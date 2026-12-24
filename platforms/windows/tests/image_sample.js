@@ -49,6 +49,32 @@
     if(element("#confirm .photo-receipt"))throw new Error();
     element("#confirm .primary").click();
     await wait(()=>element(".assistant:last-child .prose")?.textContent==="OK");
+    stage="appearance";
+    const openSettings=()=>element("#sidebar .side-bottom button:last-child").click();
+    const dismiss=()=>element("#panel header button:last-child").click();
+    openSettings();
+    element("#panel .rows:nth-child(2) button:nth-child(4)").click();
+    if(!element("#panel.appearance")||element("#panel .launcher"))throw new Error();
+    dismiss();
+    stage="history";
+    openSettings();
+    element("#panel .rows:nth-child(2) button:first-child").click();
+    const controls=element("#panel form").querySelectorAll(".toggle input");
+    const history=controls[controls.length-2];
+    if(!history || history.checked)throw new Error();
+    history.click();
+    dismiss();
+    const send=async(text,assertReply)=>{
+      input.value=text;
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      element("#send").click();
+      await wait(()=>element("#confirm .primary"));
+      element("#confirm .primary").click();
+      await wait(()=>assertReply(element(".assistant:last-child .prose")?.textContent||""));
+    };
+    await send("Record the airport allocation.",text=>text.includes("QUARTZ-9284"));
+    await send("Create an unrelated section.",text=>text.length>105000);
+    await send("Which gate for LANTERN73?",text=>text==="Earlier evidence present");
     post("done");
   } catch (_) {post(stage+"-failed");}
 })();

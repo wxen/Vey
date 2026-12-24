@@ -17,10 +17,12 @@ static const wchar_t* driver=LR"VeyTest('''+driver+''')VeyTest";''')
                 auto stage=input.value("step","");
                 if(stage=="consent" && sampleCount(0)) SetTimer(window,78,500,nullptr);
                 else if(stage=="image" && sampleCount(1)) SetTimer(window,79,600,nullptr);
-                else if(stage=="done" && sampleCount(2)) SetTimer(window,80,300,nullptr);
+                else if(stage=="done" && sampleCount(5)) SetTimer(window,80,300,nullptr);
                 else {
                     sampleReport(stage=="preview-failed"?"preview-error":
-                        stage=="image-failed"?"payload-error":"scenario-error");
+                        stage=="image-failed"?"payload-error":
+                        stage=="appearance-failed"?"icon-error":
+                        stage=="history-failed"?"history-error":"scenario-error");
                     PostMessageW(window,WM_CLOSE,0,0);
                 }
                 return;

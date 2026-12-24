@@ -102,9 +102,24 @@ Response WindowsHost::request(const Request& req,const Sink& sink,const std::ato
     if(index==0) {
         if(!last.is_array() || last.size()!=2 ||
             !verifyJPEG(last.at(1).at("image_url").at("url")))return {422,0,{},{}};
-    } else if(index!=1 || !last.is_string() || req.body.find("data:image/")!=Bytes::npos)
+    } else if(index>4 || !last.is_string() || req.body.find("data:image/")!=Bytes::npos)
         return {422,0,{},{}};
-    Json choice{{"index",0},{"delta",{{"content",index==0?answers[current.load()]:"OK"}}},{"finish_reason","stop"}};
+    std::string answer=index==0?answers[current.load()]:"OK";
+    if(index==2)answer="The LANTERN73 gate is QUARTZ-9284.";
+    if(index==3) {
+        answer.clear();
+        while(answer.size()<106000)answer+="An unrelated entry about the weather. ";
+    }
+    if(index==4) {
+        const auto& query=last.get_ref<const std::string&>();
+        if (query.find("QUARTZ-9284")==std::string::npos ||
+            query.find("Which gate for LANTERN73?")==std::string::npos)return {422,0,{},{}};
+        const auto& messages=body.at("messages");
+        for (size_t i=0; i+1<messages.size(); ++i)
+            if(messages.at(i).dump().find("QUARTZ-9284")!=Bytes::npos)return {422,0,{},{}};
+        answer="Earlier evidence present";
+    }
+    Json choice{{"index",0},{"delta",{{"content",answer}}},{"finish_reason","stop"}};
     sink("data: "+Json{{"choices",Json::array({choice})}}.dump()+"\n\ndata: [DONE]\n\n");
     return {200,0,{},{}};
 }

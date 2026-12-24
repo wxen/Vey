@@ -1,4 +1,4 @@
-# Cross-platform verification · 1.0.2
+# Cross-platform verification · 1.0.3
 
 The Windows and Android builds share the native coordinator, provider codecs and local UI. A browser layout preview, a loopback test and an authenticated provider call answer different questions. Keep their evidence separate.
 
@@ -27,11 +27,12 @@ The clients do not ship a model or an owner API key. Connecting to a provider se
 | Check | Scope | Evidence or limit |
 |---|---|---|
 | C++17 integration | AddressSanitizer and UndefinedBehaviorSanitizer | Synthetic HTTP responses exercise split UTF-8, truncated events, cancellation, tool schemas, permission decisions, proxy policy, protected-record routing and catalog filtering |
-| Common UI | Eight isolated browser configurations | Three locales at desktop and mobile widths, plus compact Japanese and tablet Chinese dark layouts. Full interaction checks cover chat, notes, branches, markup, research, cancellation, plugin setup, reload and temporary conversations |
-| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.0.2, version code 3, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
+| Common UI | Offline Node DOM double | Three languages, valid and invalid launcher advertisements, resumption events, approval invalidation, and temporary-chat isolation. The previous 1.0.2 layout suite used eight browser configurations |
+| Older evidence | Offline Node and C++ model payloads | 36 synthetic English, Chinese and Japanese cases including earlier assistant replies, stale corrections, similar IDs, missing keys, failed turns, uncut short chats and oversized threads |
+| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.0.3, version code 4, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
 | Android hardware | One ARM64 phone, API 31, WebView 114 | Cold start, protected profile restoration, three languages, offline plugin installation and removal, a streamed, instrumented conversation against a loopback TLS endpoint, branching, interrupted-stream recovery, proxy assignment and the opt-in direct retry |
 | Android transport | Isolated on-device process | TLS origin returned 200, nested TLS CONNECT returned 200, rejected CONNECT returned 407. Fixture checks chunked bytes, session metadata and separation of proxy and provider authentication |
-| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.0.2.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
+| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.0.3.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
 | Windows hardware | Windows 11 x64 | The portable executable ran with the installed WebView2 runtime. Main window, language persistence, reasoning slider, appearance, settings and online plugin refresh were observed. A credential-free transport probe returned HTTP 200 and valid catalogs from GitHub and Gitee |
 | Windows offline sample | Dedicated x64 test executable | The real coordinator, local calculator, SSE decoder and WebView2 rendered three localized album examples. The scripted model response was gated on the correct tool result and clearly labeled as a local demo |
 
@@ -46,9 +47,9 @@ The Android API 31 device does not expose the alternate-icon control. The Androi
 3. For a Windows package, run the commands below in a new verification directory. The signature-skip option applies only to unsigned Store candidates in this local read-back check. Never disable OS signature checks to install an app.
 
 ~~~sh
-makemsix unpack -p Vey-1.0.2.0-x64.msix -d verify-x64 -ss
-makemsix unpack -p Vey-1.0.2.0-arm64.msix -d verify-arm64 -ss
-makemsix unbundle -p Vey-1.0.2.0.msixbundle -d verify-bundle -ss -sl -sp -extract-all
+makemsix unpack -p Vey-1.0.3.0-x64.msix -d verify-x64 -ss
+makemsix unpack -p Vey-1.0.3.0-arm64.msix -d verify-arm64 -ss
+makemsix unbundle -p Vey-1.0.3.0.msixbundle -d verify-bundle -ss -sl -sp -extract-all
 ~~~
 
 4. Match each architecture, package family, executable and WebView2 loader. Verify that the manifest lists the same three languages and that the application has no installer, embedded browser account or private credentials.
@@ -69,6 +70,15 @@ makemsix unbundle -p Vey-1.0.2.0.msixbundle -d verify-bundle -ss -sl -sp -extrac
 | Vey name, app marks, rendered icons and drawing program | Packaged branding | [Reserved artwork and name](../../brand/NOTICE.md), excluded from the MIT grant |
 
 The project does not embed Sub2API server code, third-party prompt archives, account data or remote executable plugins.
+
+## 1.0.3 evidence and limits
+
+- Version 1.0.3 was built with the five refreshed dependency snapshots tracked in vendor/sources.json. The common coordinator still uses the public agents SDK with the original 8 MiB JSON input bound.
+- A separate staging app on Android API 31 and a Windows x64 offline test shell used the production client UI and native coordinator with synthetic responses. An assistant reply contained a unique gate code. After over 106,000 unrelated characters, Android verified the absence of the marker by default, then recovered it only when the new option was enabled. Windows completed five fixture requests per language, including the opt-in long-chat case. The fixture checks the exact outbound payload. It does not establish live-model reasoning quality.
+- The older-evidence option is off by default and does not run in temporary chats. It is limited to two short excerpts from the active thread. The tests cover named projects and structured IDs, but do not guarantee recall across every similar name, paraphrase, ambiguous correction or long document. Full transcript persistence is still subject to its 10 MiB limit.
+- The signed Android development update kept the same certificate, package UID and original install date. The installed APK matched the local digest. The stock API 31 launcher still resolved Script. No QA package remained after the test.
+- Both signed Android archives were inspected offline. The Script, Fold and Bloom aliases, target activities, native marks and default enabled states remained stable between 1.0.2 and 1.0.3. API 33–36 switching, invalid configurations, restored overrides and rejection handling were exercised with JDK doubles only. The pre-33 test also removed the API 33-only type before launch. Actual Android 13+ launcher refresh, upgrades on a switched device and OEM cache behavior still require physical coverage.
+- All sixteen files of the deployed portable Windows payload matched the x64 MSIX and ZIP. Application startup, disabled-by-default history recovery and a live public catalog refresh were observed. Neither Windows architecture packages a Fold or Bloom icon. The verification script reads actual package metadata and assets.
 
 ## Regression details
 

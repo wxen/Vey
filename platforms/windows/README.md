@@ -9,7 +9,7 @@ The C++17 Win32 application embeds the common offline UI in [Microsoft Edge WebV
 - The Store icon remains fixed. File import uses the native picker for UTF-8 text up to 256 KiB. Exports contain human-readable Markdown.
 - The native image dialog accepts JPEG and PNG files on a local drive. A worker uses Windows Imaging Component to orient, downsample and flatten each image before re-encoding. The coordinator strips metadata and requests confirmation before sending. See [image limits](../shared/README.md#image-input).
 
-## Build 1.0.2.0
+## Build 1.0.3.0
 
 Use Python 3.12+, CMake 3.29+, Ninja and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases) with its compiler prefix on PATH. The verified cross-build used LLVM-MinGW 20261215 UCRT, WebView2 SDK 1.0.4402.50 and libcurl 8.24.0. Artwork packaging uses the macOS sips tool or ImageMagick. The build fetches pinned libcurl and WebView2 archives over HTTPS and verifies their SHA-256 digests before unpacking. Runtime license notices ship with the application.
 
@@ -55,7 +55,7 @@ Use the separate image scenario to verify uploads without touching personal file
 python3 platforms/windows/tests/build_sample.py --images --cache "$C" --build "$D" --output "$LAB/VeyPictures.exe"
 ~~~
 
-The audit file in SampleScreenshots contains one line per locale. Each passing line records the two expected model requests. The application bundle contains none of the QA executables or drivers.
+The audit file in SampleScreenshots contains one line per locale. Each passing line records five expected model requests. The first two exercise the image and subsequent text turn. Three more verify older evidence after an unrelated 106,000-character response. This fixture checks that the icon control is absent and that the older-evidence switch starts disabled. The only Windows icon is the bundled Script mark. The application bundle contains none of the QA executables or drivers.
 
 For an explicit foreground screenshot of an empty QA installation, build [the window checker](tests/window.cpp) and place it alongside that installation's Vey.exe. Press Capture Vey while the client is visible. The helper verifies the window class, title, owner executable path, dimensions and foreground visibility. Use a dedicated test profile with no private data. This helper requires a work area of at least 2200 × 1100 physical pixels.
 

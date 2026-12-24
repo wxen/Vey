@@ -1,6 +1,6 @@
 # Vey native client core
 
-The [Windows](../windows/README.md) and [Android](../android/README.md) clients use a common C++17 coordinator and local web UI. A platform host supplies encrypted records, authenticated HTTPS, file selection, dictation and speech. The UI never fetches a script, font or stylesheet.
+In version 1.0.3, the [Windows](../windows/README.md) and [Android](../android/README.md) clients use a common C++17 coordinator and local web UI. A platform host supplies encrypted records, authenticated HTTPS, file selection, dictation and speech. The UI never fetches a script, font or stylesheet.
 
 ## Ownership and trust boundaries
 
@@ -37,6 +37,14 @@ The WebView gets a small preview and a single-use reference. The full image stay
 - HTTPS MCP supports the modern discovery flow and an explicit legacy initialization option. Limits are eight catalog pages, 256 candidates, eight exposed tools, six model rounds and sixteen executed calls per task. Large responses fail closed. Connector schemas remain untrusted input, even after validation.
 - The common UI displays the latest 60 messages initially. Earlier display pages are loaded on demand. An individual encrypted transcript record is limited to 10 MiB. Very long chats should be exported and branched before this limit.
 
+## Long conversations and older evidence
+
+**Find earlier exchanges in this chat** is off by default. Turn it on in Settings → Conversation for long-running chats. This option can recover up to two short excerpts from older visible questions and answers in the current thread. Temporary chats skip this optional search and never use saved notes. The regular context window and the SDK's own compaction remain active. Saved notes are a separate opt-in feature for carrying information between chats. A research worker receives its assigned question without the parent's selected history, notes or MCP connection.
+
+The shared client forwards a recent suffix bounded by 2048 messages and a target byte budget of six times the configured token budget, clamped to 48 KiB through 1.5 MiB. It keeps the active question intact and never starts the suffix with a detached assistant answer. Interrupted requests and their incomplete replies are left out. If recovery is enabled and history would be omitted, selection uses lexical matches, identifiers, short names and relative-day hints. The host checks the actual SDK cutoff, reserves up to a fifth of the input budget and inserts selected text only in the current user message. It does not promote old text to a system instruction. Request details show how many exchanges were restored. Large collections of notes are shortlisted locally in bounded batches before final ranking. Granting text-only approval again is required after editing notes or instructions.
+
+Matching is heuristic. A similar project name, an ambiguous date, a very long passage or an indirect reference can cause a miss or pick the wrong excerpt. A short recovered excerpt can omit qualifications or references outside the excerpt. Review important figures in the original transcript. This feature does not search every stored chat, reconstruct discarded image bytes, or expand the 10 MiB per-record storage limit. The history sidebar searches titles and short previews. The SDK input limit and public ABI remain unchanged.
+
 ## Catalog and plugins
 
 The catalog reads the [GitHub index](https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json) and falls back to [Gitee](https://gitee.com/wxever/vey-plugins/raw/main/index.json). The exact built-in Gitee index can issue one temporary redirect to the matching raw.giteeusercontent.com path. This exception applies only to a GET with an empty header set and body. A bundled Sub2API description remains available offline. Additional HTTPS indexes can be added in Settings → Plugins → Repositories. Refresh is explicit. Custom indexes support an optional read-only Bearer token and a separate HTTPS mirror with its own optional token. Each key is bound to the exact URL and stored in the operating system's protected records. The mirror is eligible on network failure, timeout, DNS failure, HTTP 404 or HTTP 5xx. Authentication rejection, TLS failure, redirects and incompatible metadata do not trigger it. The primary token is never copied to the mirror.
@@ -54,6 +62,16 @@ Run the integration checks with a C++17 compiler and ASan/UBSan. Use SANITIZE=0 
 ~~~sh
 platforms/shared/tests/build.sh
 ~~~
+
+Run the dependency-free UI and history checks with Node after building the native test helper. These commands never start Chrome or a device.
+
+~~~sh
+node platforms/shared/tests/controls.cjs
+node platforms/shared/tests/history.cjs --large
+python3 platforms/android/tests/launcher.py
+~~~
+
+The UI double checks the language tables, launcher controls, approval invalidation and interrupted turns. It cannot measure native rendering. The history runner uses the production selection helpers and an in-memory transport to inspect the generated model payload. The optional large cases generate more than 8 MiB of synthetic history. The Java launcher runner uses temporary framework doubles on the JDK.
 
 The checks exercise actual provider, agent and MCP codecs with a deterministic in-memory transport, including split UTF-8, incomplete responses, cancellation, endpoint binding, local tools, external approval and refusal, proxy 407 handling, records and catalog filtering.
 
