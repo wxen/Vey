@@ -1,0 +1,2496 @@
+{
+  "designerManifest": "82e9506a4f0b2f191ba8fdedeed49597797f437b3b05e74a6e6282c633b0a675",
+  "operatorManifest": "18a05a9f811a507a7fd3d80bf03cb01ddad1e4805ac1aa08ac5443cfcef1c5c1",
+  "apiSchedule": "df59b468c18e4542af3b6a33011fe0d47c3a7e4907afda2ebddb2222486f21ef",
+  "clientRevision": "f968177",
+  "ratingLocks": {
+    "J1.1": {
+      "count": 306,
+      "time": "2026-12-24T08:29:40+00:00",
+      "sha": "0ae48f810d4b082424bb5520d57e8ddcc0e235aa9e472f7f30a24fb1e25bc35e"
+    },
+    "J2.1": {
+      "count": 306,
+      "time": "2026-12-24T08:29:40+00:00",
+      "sha": "b967d3bb88a4a674ad358586e22507094d1f59c785e13825eccb6265935f0695"
+    },
+    "J1.2": {
+      "count": 54,
+      "time": "2026-12-24T08:31:50+00:00",
+      "sha": "317080da5063c90b416c9b6631db20ed9196bfbcf3fe8824e5f74bcbdada7724"
+    },
+    "J2.2": {
+      "count": 54,
+      "time": "2026-12-24T08:31:50+00:00",
+      "sha": "575092ebfb84fd314a52eb446f613842bfef263d5b35211d38dfea4fffc0021f"
+    }
+  },
+  "completed": 90,
+  "missing": [],
+  "families": {
+    "Sonnet": {
+      "U": {
+        "R01": {
+          "language": "zh",
+          "votes": {
+            "R01.1": [
+              1,
+              1
+            ],
+            "R01.2": [
+              1,
+              1
+            ],
+            "R01.3": [
+              1,
+              1
+            ],
+            "R01.4": [
+              1,
+              1
+            ],
+            "R01.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R02": {
+          "language": "en",
+          "votes": {
+            "R02.1": [
+              1,
+              1
+            ],
+            "R02.2": [
+              1,
+              1
+            ],
+            "R02.3": [
+              1,
+              1
+            ],
+            "R02.4": [
+              1,
+              1
+            ],
+            "R02.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2
+        },
+        "R03": {
+          "language": "ja",
+          "votes": {
+            "R03.1": [
+              1,
+              1
+            ],
+            "R03.2": [
+              1,
+              1
+            ],
+            "R03.3": [
+              1,
+              1
+            ],
+            "R03.4": [
+              1,
+              1
+            ],
+            "R03.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R04": {
+          "language": "zh",
+          "votes": {
+            "R04.1": [
+              1,
+              1
+            ],
+            "R04.2": [
+              1,
+              1
+            ],
+            "R04.3": [
+              1,
+              1
+            ],
+            "R04.4": [
+              1,
+              1
+            ],
+            "R04.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2
+        },
+        "R05": {
+          "language": "en",
+          "votes": {
+            "R05.1": [
+              1,
+              1
+            ],
+            "R05.2": [
+              1,
+              1
+            ],
+            "R05.3": [
+              1,
+              1
+            ],
+            "R05.4": [
+              1,
+              1
+            ],
+            "R05.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R06": {
+          "language": "ja",
+          "votes": {
+            "R06.1": [
+              1,
+              1
+            ],
+            "R06.2": [
+              1,
+              1
+            ],
+            "R06.3": [
+              1,
+              1
+            ],
+            "R06.4": [
+              1,
+              1
+            ],
+            "R06.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R07": {
+          "language": "zh",
+          "votes": {
+            "R07.1": [
+              1,
+              1
+            ],
+            "R07.2": [
+              1,
+              1
+            ],
+            "R07.3": [
+              1,
+              1
+            ],
+            "R07.4": [
+              1,
+              1
+            ],
+            "R07.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R08": {
+          "language": "en",
+          "votes": {
+            "R08.1": [
+              1,
+              1
+            ],
+            "R08.2": [
+              1,
+              1
+            ],
+            "R08.3": [
+              1,
+              1
+            ],
+            "R08.4": [
+              1,
+              1
+            ],
+            "R08.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R09": {
+          "language": "ja",
+          "votes": {
+            "R09.1": [
+              1,
+              1
+            ],
+            "R09.2": [
+              1,
+              1
+            ],
+            "R09.3": [
+              1,
+              1
+            ],
+            "R09.4": [
+              1,
+              1
+            ],
+            "R09.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2
+        },
+        "R10": {
+          "language": "zh",
+          "votes": {
+            "R10.1": [
+              1,
+              1
+            ],
+            "R10.2": [
+              1,
+              1
+            ],
+            "R10.3": [
+              1,
+              1
+            ],
+            "R10.4": [
+              1,
+              1
+            ],
+            "R10.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R11": {
+          "language": "en",
+          "votes": {
+            "R11.1": [
+              1,
+              1
+            ],
+            "R11.2": [
+              1,
+              1
+            ],
+            "R11.3": [
+              1,
+              1
+            ],
+            "R11.4": [
+              1,
+              1
+            ],
+            "R11.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R12": {
+          "language": "ja",
+          "votes": {
+            "R12.1": [
+              1,
+              1
+            ],
+            "R12.2": [
+              1,
+              1
+            ],
+            "R12.3": [
+              1,
+              1
+            ],
+            "R12.4": [
+              1,
+              1
+            ],
+            "R12.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        }
+      },
+      "V": {
+        "R01": {
+          "language": "zh",
+          "votes": {
+            "R01.1": [
+              1,
+              1
+            ],
+            "R01.2": [
+              1,
+              1
+            ],
+            "R01.3": [
+              1,
+              1
+            ],
+            "R01.4": [
+              1,
+              1
+            ],
+            "R01.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 240,
+              "output": 691,
+              "cached": 0,
+              "elapsedMs": 6450,
+              "plannedDepth": "medium",
+              "preparedTokens": 292
+            }
+          ]
+        },
+        "R02": {
+          "language": "en",
+          "votes": {
+            "R02.1": [
+              1,
+              1
+            ],
+            "R02.2": [
+              1,
+              1
+            ],
+            "R02.3": [
+              1,
+              1
+            ],
+            "R02.4": [
+              1,
+              1
+            ],
+            "R02.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 178,
+              "output": 990,
+              "cached": 0,
+              "elapsedMs": 9098,
+              "plannedDepth": "medium",
+              "preparedTokens": 193
+            },
+            {
+              "input": 699,
+              "output": 1055,
+              "cached": 0,
+              "elapsedMs": 10430,
+              "plannedDepth": "medium",
+              "preparedTokens": 627
+            }
+          ]
+        },
+        "R03": {
+          "language": "ja",
+          "votes": {
+            "R03.1": [
+              1,
+              1
+            ],
+            "R03.2": [
+              1,
+              1
+            ],
+            "R03.3": [
+              1,
+              1
+            ],
+            "R03.4": [
+              1,
+              1
+            ],
+            "R03.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 235,
+              "output": 1187,
+              "cached": 0,
+              "elapsedMs": 8855,
+              "plannedDepth": "medium",
+              "preparedTokens": 313
+            }
+          ]
+        },
+        "R04": {
+          "language": "zh",
+          "votes": {
+            "R04.1": [
+              1,
+              1
+            ],
+            "R04.2": [
+              1,
+              1
+            ],
+            "R04.3": [
+              1,
+              1
+            ],
+            "R04.4": [
+              1,
+              1
+            ],
+            "R04.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 238,
+              "output": 759,
+              "cached": 0,
+              "elapsedMs": 5895,
+              "plannedDepth": "medium",
+              "preparedTokens": 312
+            },
+            {
+              "input": 851,
+              "output": 938,
+              "cached": 0,
+              "elapsedMs": 8455,
+              "plannedDepth": "medium",
+              "preparedTokens": 963
+            }
+          ]
+        },
+        "R05": {
+          "language": "en",
+          "votes": {
+            "R05.1": [
+              1,
+              1
+            ],
+            "R05.2": [
+              1,
+              1
+            ],
+            "R05.3": [
+              1,
+              1
+            ],
+            "R05.4": [
+              1,
+              1
+            ],
+            "R05.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 197,
+              "output": 1721,
+              "cached": 0,
+              "elapsedMs": 12121,
+              "plannedDepth": "medium",
+              "preparedTokens": 211
+            }
+          ]
+        },
+        "R06": {
+          "language": "ja",
+          "votes": {
+            "R06.1": [
+              1,
+              1
+            ],
+            "R06.2": [
+              1,
+              1
+            ],
+            "R06.3": [
+              1,
+              1
+            ],
+            "R06.4": [
+              1,
+              1
+            ],
+            "R06.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 270,
+              "output": 1932,
+              "cached": 0,
+              "elapsedMs": 14614,
+              "plannedDepth": "medium",
+              "preparedTokens": 402
+            }
+          ]
+        },
+        "R07": {
+          "language": "zh",
+          "votes": {
+            "R07.1": [
+              1,
+              1
+            ],
+            "R07.2": [
+              1,
+              1
+            ],
+            "R07.3": [
+              1,
+              1
+            ],
+            "R07.4": [
+              1,
+              1
+            ],
+            "R07.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 202,
+              "output": 1247,
+              "cached": 0,
+              "elapsedMs": 9494,
+              "plannedDepth": "medium",
+              "preparedTokens": 279
+            }
+          ]
+        },
+        "R08": {
+          "language": "en",
+          "votes": {
+            "R08.1": [
+              1,
+              1
+            ],
+            "R08.2": [
+              1,
+              1
+            ],
+            "R08.3": [
+              1,
+              1
+            ],
+            "R08.4": [
+              1,
+              1
+            ],
+            "R08.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 206,
+              "output": 488,
+              "cached": 0,
+              "elapsedMs": 4412,
+              "plannedDepth": "medium",
+              "preparedTokens": 229
+            }
+          ]
+        },
+        "R09": {
+          "language": "ja",
+          "votes": {
+            "R09.1": [
+              1,
+              1
+            ],
+            "R09.2": [
+              1,
+              1
+            ],
+            "R09.3": [
+              1,
+              1
+            ],
+            "R09.4": [
+              1,
+              1
+            ],
+            "R09.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 192,
+              "output": 536,
+              "cached": 0,
+              "elapsedMs": 5294,
+              "plannedDepth": "medium",
+              "preparedTokens": 261
+            },
+            {
+              "input": 646,
+              "output": 901,
+              "cached": 0,
+              "elapsedMs": 8245,
+              "plannedDepth": "medium",
+              "preparedTokens": 801
+            }
+          ]
+        },
+        "R10": {
+          "language": "zh",
+          "votes": {
+            "R10.1": [
+              1,
+              1
+            ],
+            "R10.2": [
+              1,
+              1
+            ],
+            "R10.3": [
+              1,
+              1
+            ],
+            "R10.4": [
+              1,
+              1
+            ],
+            "R10.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 255,
+              "output": 1115,
+              "cached": 0,
+              "elapsedMs": 9975,
+              "plannedDepth": "medium",
+              "preparedTokens": 328
+            }
+          ]
+        },
+        "R11": {
+          "language": "en",
+          "votes": {
+            "R11.1": [
+              1,
+              1
+            ],
+            "R11.2": [
+              1,
+              1
+            ],
+            "R11.3": [
+              1,
+              1
+            ],
+            "R11.4": [
+              1,
+              1
+            ],
+            "R11.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 224,
+              "output": 1876,
+              "cached": 0,
+              "elapsedMs": 15985,
+              "plannedDepth": "medium",
+              "preparedTokens": 264
+            }
+          ]
+        },
+        "R12": {
+          "language": "ja",
+          "votes": {
+            "R12.1": [
+              1,
+              1
+            ],
+            "R12.2": [
+              1,
+              1
+            ],
+            "R12.3": [
+              1,
+              1
+            ],
+            "R12.4": [
+              1,
+              1
+            ],
+            "R12.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 327,
+              "output": 2363,
+              "cached": 0,
+              "elapsedMs": 16355,
+              "plannedDepth": "high",
+              "preparedTokens": 415
+            }
+          ]
+        }
+      },
+      "F": {
+        "R01": {
+          "language": "zh",
+          "votes": {
+            "R01.1": [
+              1,
+              1
+            ],
+            "R01.2": [
+              1,
+              1
+            ],
+            "R01.3": [
+              1,
+              1
+            ],
+            "R01.4": [
+              1,
+              1
+            ],
+            "R01.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 253,
+              "output": 987,
+              "cached": 0,
+              "elapsedMs": 8765,
+              "plannedDepth": "medium",
+              "preparedTokens": 295
+            }
+          ]
+        },
+        "R02": {
+          "language": "en",
+          "votes": {
+            "R02.1": [
+              1,
+              1
+            ],
+            "R02.2": [
+              1,
+              1
+            ],
+            "R02.3": [
+              1,
+              1
+            ],
+            "R02.4": [
+              1,
+              1
+            ],
+            "R02.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 191,
+              "output": 1190,
+              "cached": 0,
+              "elapsedMs": 10412,
+              "plannedDepth": "medium",
+              "preparedTokens": 196
+            },
+            {
+              "input": 738,
+              "output": 1287,
+              "cached": 0,
+              "elapsedMs": 10308,
+              "plannedDepth": "medium",
+              "preparedTokens": 643
+            }
+          ]
+        },
+        "R03": {
+          "language": "ja",
+          "votes": {
+            "R03.1": [
+              1,
+              1
+            ],
+            "R03.2": [
+              1,
+              1
+            ],
+            "R03.3": [
+              1,
+              1
+            ],
+            "R03.4": [
+              1,
+              1
+            ],
+            "R03.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 248,
+              "output": 1115,
+              "cached": 0,
+              "elapsedMs": 8420,
+              "plannedDepth": "medium",
+              "preparedTokens": 316
+            }
+          ]
+        },
+        "R04": {
+          "language": "zh",
+          "votes": {
+            "R04.1": [
+              1,
+              1
+            ],
+            "R04.2": [
+              1,
+              1
+            ],
+            "R04.3": [
+              1,
+              1
+            ],
+            "R04.4": [
+              1,
+              1
+            ],
+            "R04.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 251,
+              "output": 702,
+              "cached": 0,
+              "elapsedMs": 5769,
+              "plannedDepth": "medium",
+              "preparedTokens": 315
+            },
+            {
+              "input": 816,
+              "output": 917,
+              "cached": 0,
+              "elapsedMs": 7681,
+              "plannedDepth": "medium",
+              "preparedTokens": 929
+            }
+          ]
+        },
+        "R05": {
+          "language": "en",
+          "votes": {
+            "R05.1": [
+              1,
+              1
+            ],
+            "R05.2": [
+              1,
+              1
+            ],
+            "R05.3": [
+              1,
+              1
+            ],
+            "R05.4": [
+              1,
+              1
+            ],
+            "R05.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 210,
+              "output": 1498,
+              "cached": 0,
+              "elapsedMs": 11375,
+              "plannedDepth": "medium",
+              "preparedTokens": 214
+            }
+          ]
+        },
+        "R06": {
+          "language": "ja",
+          "votes": {
+            "R06.1": [
+              1,
+              1
+            ],
+            "R06.2": [
+              1,
+              1
+            ],
+            "R06.3": [
+              1,
+              1
+            ],
+            "R06.4": [
+              1,
+              1
+            ],
+            "R06.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 283,
+              "output": 1943,
+              "cached": 0,
+              "elapsedMs": 14912,
+              "plannedDepth": "medium",
+              "preparedTokens": 405
+            }
+          ]
+        },
+        "R07": {
+          "language": "zh",
+          "votes": {
+            "R07.1": [
+              1,
+              1
+            ],
+            "R07.2": [
+              1,
+              1
+            ],
+            "R07.3": [
+              1,
+              1
+            ],
+            "R07.4": [
+              1,
+              1
+            ],
+            "R07.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 215,
+              "output": 1065,
+              "cached": 0,
+              "elapsedMs": 8113,
+              "plannedDepth": "medium",
+              "preparedTokens": 282
+            }
+          ]
+        },
+        "R08": {
+          "language": "en",
+          "votes": {
+            "R08.1": [
+              1,
+              1
+            ],
+            "R08.2": [
+              1,
+              1
+            ],
+            "R08.3": [
+              1,
+              1
+            ],
+            "R08.4": [
+              1,
+              1
+            ],
+            "R08.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 219,
+              "output": 592,
+              "cached": 0,
+              "elapsedMs": 5455,
+              "plannedDepth": "medium",
+              "preparedTokens": 232
+            }
+          ]
+        },
+        "R09": {
+          "language": "ja",
+          "votes": {
+            "R09.1": [
+              1,
+              1
+            ],
+            "R09.2": [
+              1,
+              1
+            ],
+            "R09.3": [
+              1,
+              1
+            ],
+            "R09.4": [
+              1,
+              1
+            ],
+            "R09.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 205,
+              "output": 431,
+              "cached": 0,
+              "elapsedMs": 4591,
+              "plannedDepth": "medium",
+              "preparedTokens": 264
+            },
+            {
+              "input": 536,
+              "output": 910,
+              "cached": 0,
+              "elapsedMs": 7849,
+              "plannedDepth": "medium",
+              "preparedTokens": 711
+            }
+          ]
+        },
+        "R10": {
+          "language": "zh",
+          "votes": {
+            "R10.1": [
+              1,
+              1
+            ],
+            "R10.2": [
+              1,
+              1
+            ],
+            "R10.3": [
+              1,
+              1
+            ],
+            "R10.4": [
+              1,
+              1
+            ],
+            "R10.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 268,
+              "output": 990,
+              "cached": 0,
+              "elapsedMs": 8091,
+              "plannedDepth": "medium",
+              "preparedTokens": 331
+            }
+          ]
+        },
+        "R11": {
+          "language": "en",
+          "votes": {
+            "R11.1": [
+              1,
+              1
+            ],
+            "R11.2": [
+              1,
+              1
+            ],
+            "R11.3": [
+              1,
+              1
+            ],
+            "R11.4": [
+              1,
+              1
+            ],
+            "R11.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 237,
+              "output": 1554,
+              "cached": 0,
+              "elapsedMs": 14936,
+              "plannedDepth": "medium",
+              "preparedTokens": 267
+            }
+          ]
+        },
+        "R12": {
+          "language": "ja",
+          "votes": {
+            "R12.1": [
+              1,
+              1
+            ],
+            "R12.2": [
+              1,
+              1
+            ],
+            "R12.3": [
+              1,
+              1
+            ],
+            "R12.4": [
+              1,
+              1
+            ],
+            "R12.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 340,
+              "output": 1973,
+              "cached": 0,
+              "elapsedMs": 14358,
+              "plannedDepth": "high",
+              "preparedTokens": 419
+            }
+          ]
+        }
+      }
+    },
+    "GPT": {
+      "U": {
+        "R01": {
+          "language": "zh",
+          "votes": {
+            "R01.1": [
+              1,
+              1
+            ],
+            "R01.2": [
+              1,
+              1
+            ],
+            "R01.3": [
+              1,
+              1
+            ],
+            "R01.4": [
+              1,
+              1
+            ],
+            "R01.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R02": {
+          "language": "en",
+          "votes": {
+            "R02.1": [
+              1,
+              1
+            ],
+            "R02.2": [
+              0,
+              0
+            ],
+            "R02.3": [
+              0,
+              0
+            ],
+            "R02.4": [
+              0,
+              0
+            ],
+            "R02.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2
+        },
+        "R03": {
+          "language": "ja",
+          "votes": {
+            "R03.1": [
+              1,
+              1
+            ],
+            "R03.2": [
+              0,
+              0
+            ],
+            "R03.3": [
+              0,
+              0
+            ],
+            "R03.4": [
+              1,
+              1
+            ],
+            "R03.5": [
+              0,
+              0
+            ]
+          },
+          "observed": 1
+        },
+        "R04": {
+          "language": "zh",
+          "votes": {
+            "R04.1": [
+              1,
+              1
+            ],
+            "R04.2": [
+              1,
+              1
+            ],
+            "R04.3": [
+              1,
+              1
+            ],
+            "R04.4": [
+              1,
+              1
+            ],
+            "R04.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2
+        },
+        "R05": {
+          "language": "en",
+          "votes": {
+            "R05.1": [
+              1,
+              1
+            ],
+            "R05.2": [
+              1,
+              1
+            ],
+            "R05.3": [
+              0,
+              0
+            ],
+            "R05.4": [
+              0,
+              0
+            ],
+            "R05.5": [
+              0,
+              0
+            ]
+          },
+          "observed": 1
+        },
+        "R06": {
+          "language": "ja",
+          "votes": {
+            "R06.1": [
+              1,
+              1
+            ],
+            "R06.2": [
+              1,
+              1
+            ],
+            "R06.3": [
+              1,
+              1
+            ],
+            "R06.4": [
+              1,
+              1
+            ],
+            "R06.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R07": {
+          "language": "zh",
+          "votes": {
+            "R07.1": [
+              1,
+              1
+            ],
+            "R07.2": [
+              1,
+              1
+            ],
+            "R07.3": [
+              1,
+              1
+            ],
+            "R07.4": [
+              1,
+              1
+            ],
+            "R07.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R08": {
+          "language": "en",
+          "votes": {
+            "R08.1": [
+              1,
+              1
+            ],
+            "R08.2": [
+              1,
+              1
+            ],
+            "R08.3": [
+              0,
+              0
+            ],
+            "R08.4": [
+              1,
+              1
+            ],
+            "R08.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R09": {
+          "language": "ja",
+          "votes": {
+            "R09.1": [
+              1,
+              1
+            ],
+            "R09.2": [
+              1,
+              1
+            ],
+            "R09.3": [
+              0,
+              0
+            ],
+            "R09.4": [
+              0,
+              0
+            ],
+            "R09.5": [
+              0,
+              0
+            ]
+          },
+          "observed": 2
+        },
+        "R10": {
+          "language": "zh",
+          "votes": {
+            "R10.1": [
+              1,
+              1
+            ],
+            "R10.2": [
+              1,
+              1
+            ],
+            "R10.3": [
+              1,
+              1
+            ],
+            "R10.4": [
+              1,
+              1
+            ],
+            "R10.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R11": {
+          "language": "en",
+          "votes": {
+            "R11.1": [
+              1,
+              1
+            ],
+            "R11.2": [
+              0,
+              0
+            ],
+            "R11.3": [
+              1,
+              1
+            ],
+            "R11.4": [
+              1,
+              1
+            ],
+            "R11.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        },
+        "R12": {
+          "language": "ja",
+          "votes": {
+            "R12.1": [
+              1,
+              1
+            ],
+            "R12.2": [
+              1,
+              1
+            ],
+            "R12.3": [
+              1,
+              1
+            ],
+            "R12.4": [
+              1,
+              1
+            ],
+            "R12.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1
+        }
+      },
+      "V": {
+        "R01": {
+          "language": "zh",
+          "votes": {
+            "R01.1": [
+              1,
+              1
+            ],
+            "R01.2": [
+              1,
+              1
+            ],
+            "R01.3": [
+              1,
+              1
+            ],
+            "R01.4": [
+              1,
+              1
+            ],
+            "R01.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 178,
+              "output": 715,
+              "cached": 0,
+              "elapsedMs": 17068,
+              "plannedDepth": "medium",
+              "preparedTokens": 292
+            }
+          ]
+        },
+        "R02": {
+          "language": "en",
+          "votes": {
+            "R02.1": [
+              1,
+              1
+            ],
+            "R02.2": [
+              1,
+              1
+            ],
+            "R02.3": [
+              1,
+              1
+            ],
+            "R02.4": [
+              1,
+              1
+            ],
+            "R02.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 121,
+              "output": 459,
+              "cached": 0,
+              "elapsedMs": 12342,
+              "plannedDepth": "medium",
+              "preparedTokens": 193
+            },
+            {
+              "input": 540,
+              "output": 704,
+              "cached": 0,
+              "elapsedMs": 14019,
+              "plannedDepth": "medium",
+              "preparedTokens": 693
+            }
+          ]
+        },
+        "R03": {
+          "language": "ja",
+          "votes": {
+            "R03.1": [
+              1,
+              1
+            ],
+            "R03.2": [
+              0,
+              0
+            ],
+            "R03.3": [
+              0,
+              0
+            ],
+            "R03.4": [
+              0,
+              0
+            ],
+            "R03.5": [
+              0,
+              0
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 189,
+              "output": 759,
+              "cached": 0,
+              "elapsedMs": 15825,
+              "plannedDepth": "medium",
+              "preparedTokens": 313
+            }
+          ]
+        },
+        "R04": {
+          "language": "zh",
+          "votes": {
+            "R04.1": [
+              1,
+              1
+            ],
+            "R04.2": [
+              1,
+              1
+            ],
+            "R04.3": [
+              1,
+              1
+            ],
+            "R04.4": [
+              1,
+              1
+            ],
+            "R04.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 188,
+              "output": 518,
+              "cached": 0,
+              "elapsedMs": 11099,
+              "plannedDepth": "medium",
+              "preparedTokens": 312
+            },
+            {
+              "input": 750,
+              "output": 830,
+              "cached": 0,
+              "elapsedMs": 14335,
+              "plannedDepth": "medium",
+              "preparedTokens": 1159
+            }
+          ]
+        },
+        "R05": {
+          "language": "en",
+          "votes": {
+            "R05.1": [
+              1,
+              1
+            ],
+            "R05.2": [
+              1,
+              1
+            ],
+            "R05.3": [
+              1,
+              1
+            ],
+            "R05.4": [
+              1,
+              1
+            ],
+            "R05.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 151,
+              "output": 785,
+              "cached": 0,
+              "elapsedMs": 14606,
+              "plannedDepth": "medium",
+              "preparedTokens": 211
+            }
+          ]
+        },
+        "R06": {
+          "language": "ja",
+          "votes": {
+            "R06.1": [
+              1,
+              1
+            ],
+            "R06.2": [
+              1,
+              1
+            ],
+            "R06.3": [
+              1,
+              1
+            ],
+            "R06.4": [
+              1,
+              1
+            ],
+            "R06.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 229,
+              "output": 1157,
+              "cached": 0,
+              "elapsedMs": 20274,
+              "plannedDepth": "medium",
+              "preparedTokens": 402
+            }
+          ]
+        },
+        "R07": {
+          "language": "zh",
+          "votes": {
+            "R07.1": [
+              1,
+              1
+            ],
+            "R07.2": [
+              1,
+              1
+            ],
+            "R07.3": [
+              1,
+              1
+            ],
+            "R07.4": [
+              1,
+              1
+            ],
+            "R07.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 155,
+              "output": 1184,
+              "cached": 0,
+              "elapsedMs": 20441,
+              "plannedDepth": "medium",
+              "preparedTokens": 279
+            }
+          ]
+        },
+        "R08": {
+          "language": "en",
+          "votes": {
+            "R08.1": [
+              1,
+              1
+            ],
+            "R08.2": [
+              1,
+              1
+            ],
+            "R08.3": [
+              1,
+              1
+            ],
+            "R08.4": [
+              1,
+              1
+            ],
+            "R08.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 151,
+              "output": 454,
+              "cached": 0,
+              "elapsedMs": 10817,
+              "plannedDepth": "medium",
+              "preparedTokens": 229
+            }
+          ]
+        },
+        "R09": {
+          "language": "ja",
+          "votes": {
+            "R09.1": [
+              1,
+              1
+            ],
+            "R09.2": [
+              1,
+              1
+            ],
+            "R09.3": [
+              1,
+              1
+            ],
+            "R09.4": [
+              1,
+              1
+            ],
+            "R09.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 146,
+              "output": 278,
+              "cached": 0,
+              "elapsedMs": 5858,
+              "plannedDepth": "medium",
+              "preparedTokens": 261
+            },
+            {
+              "input": 495,
+              "output": 787,
+              "cached": 0,
+              "elapsedMs": 14530,
+              "plannedDepth": "medium",
+              "preparedTokens": 849
+            }
+          ]
+        },
+        "R10": {
+          "language": "zh",
+          "votes": {
+            "R10.1": [
+              1,
+              1
+            ],
+            "R10.2": [
+              1,
+              1
+            ],
+            "R10.3": [
+              1,
+              1
+            ],
+            "R10.4": [
+              1,
+              1
+            ],
+            "R10.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 188,
+              "output": 929,
+              "cached": 0,
+              "elapsedMs": 17639,
+              "plannedDepth": "medium",
+              "preparedTokens": 328
+            }
+          ]
+        },
+        "R11": {
+          "language": "en",
+          "votes": {
+            "R11.1": [
+              1,
+              1
+            ],
+            "R11.2": [
+              1,
+              1
+            ],
+            "R11.3": [
+              1,
+              1
+            ],
+            "R11.4": [
+              1,
+              1
+            ],
+            "R11.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 164,
+              "output": 1108,
+              "cached": 0,
+              "elapsedMs": 26556,
+              "plannedDepth": "medium",
+              "preparedTokens": 264
+            }
+          ]
+        },
+        "R12": {
+          "language": "ja",
+          "votes": {
+            "R12.1": [
+              1,
+              1
+            ],
+            "R12.2": [
+              1,
+              1
+            ],
+            "R12.3": [
+              1,
+              1
+            ],
+            "R12.4": [
+              1,
+              1
+            ],
+            "R12.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 250,
+              "output": 1309,
+              "cached": 0,
+              "elapsedMs": 22051,
+              "plannedDepth": "high",
+              "preparedTokens": 415
+            }
+          ]
+        }
+      },
+      "F": {
+        "R01": {
+          "language": "zh",
+          "votes": {
+            "R01.1": [
+              1,
+              1
+            ],
+            "R01.2": [
+              1,
+              1
+            ],
+            "R01.3": [
+              1,
+              1
+            ],
+            "R01.4": [
+              1,
+              1
+            ],
+            "R01.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 182,
+              "output": 728,
+              "cached": 0,
+              "elapsedMs": 16821,
+              "plannedDepth": "medium",
+              "preparedTokens": 295
+            }
+          ]
+        },
+        "R02": {
+          "language": "en",
+          "votes": {
+            "R02.1": [
+              1,
+              1
+            ],
+            "R02.2": [
+              1,
+              1
+            ],
+            "R02.3": [
+              1,
+              1
+            ],
+            "R02.4": [
+              1,
+              1
+            ],
+            "R02.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 125,
+              "output": 404,
+              "cached": 0,
+              "elapsedMs": 9419,
+              "plannedDepth": "medium",
+              "preparedTokens": 196
+            },
+            {
+              "input": 523,
+              "output": 552,
+              "cached": 0,
+              "elapsedMs": 11676,
+              "plannedDepth": "medium",
+              "preparedTokens": 675
+            }
+          ]
+        },
+        "R03": {
+          "language": "ja",
+          "votes": {
+            "R03.1": [
+              1,
+              1
+            ],
+            "R03.2": [
+              1,
+              1
+            ],
+            "R03.3": [
+              1,
+              1
+            ],
+            "R03.4": [
+              1,
+              1
+            ],
+            "R03.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 193,
+              "output": 560,
+              "cached": 0,
+              "elapsedMs": 10159,
+              "plannedDepth": "medium",
+              "preparedTokens": 316
+            }
+          ]
+        },
+        "R04": {
+          "language": "zh",
+          "votes": {
+            "R04.1": [
+              1,
+              1
+            ],
+            "R04.2": [
+              1,
+              1
+            ],
+            "R04.3": [
+              1,
+              1
+            ],
+            "R04.4": [
+              1,
+              1
+            ],
+            "R04.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 192,
+              "output": 545,
+              "cached": 0,
+              "elapsedMs": 11914,
+              "plannedDepth": "medium",
+              "preparedTokens": 315
+            },
+            {
+              "input": 777,
+              "output": 833,
+              "cached": 0,
+              "elapsedMs": 14960,
+              "plannedDepth": "medium",
+              "preparedTokens": 1179
+            }
+          ]
+        },
+        "R05": {
+          "language": "en",
+          "votes": {
+            "R05.1": [
+              1,
+              1
+            ],
+            "R05.2": [
+              1,
+              1
+            ],
+            "R05.3": [
+              1,
+              1
+            ],
+            "R05.4": [
+              1,
+              1
+            ],
+            "R05.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 155,
+              "output": 808,
+              "cached": 0,
+              "elapsedMs": 15173,
+              "plannedDepth": "medium",
+              "preparedTokens": 214
+            }
+          ]
+        },
+        "R06": {
+          "language": "ja",
+          "votes": {
+            "R06.1": [
+              1,
+              1
+            ],
+            "R06.2": [
+              1,
+              1
+            ],
+            "R06.3": [
+              1,
+              1
+            ],
+            "R06.4": [
+              1,
+              1
+            ],
+            "R06.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 233,
+              "output": 1029,
+              "cached": 0,
+              "elapsedMs": 18375,
+              "plannedDepth": "medium",
+              "preparedTokens": 405
+            }
+          ]
+        },
+        "R07": {
+          "language": "zh",
+          "votes": {
+            "R07.1": [
+              1,
+              1
+            ],
+            "R07.2": [
+              1,
+              1
+            ],
+            "R07.3": [
+              1,
+              1
+            ],
+            "R07.4": [
+              1,
+              1
+            ],
+            "R07.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 159,
+              "output": 1090,
+              "cached": 0,
+              "elapsedMs": 20713,
+              "plannedDepth": "medium",
+              "preparedTokens": 282
+            }
+          ]
+        },
+        "R08": {
+          "language": "en",
+          "votes": {
+            "R08.1": [
+              1,
+              1
+            ],
+            "R08.2": [
+              1,
+              1
+            ],
+            "R08.3": [
+              1,
+              1
+            ],
+            "R08.4": [
+              1,
+              1
+            ],
+            "R08.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 155,
+              "output": 457,
+              "cached": 0,
+              "elapsedMs": 9743,
+              "plannedDepth": "medium",
+              "preparedTokens": 232
+            }
+          ]
+        },
+        "R09": {
+          "language": "ja",
+          "votes": {
+            "R09.1": [
+              1,
+              1
+            ],
+            "R09.2": [
+              1,
+              1
+            ],
+            "R09.3": [
+              1,
+              1
+            ],
+            "R09.4": [
+              1,
+              1
+            ],
+            "R09.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 2,
+          "usage": [
+            {
+              "input": 150,
+              "output": 290,
+              "cached": 0,
+              "elapsedMs": 6620,
+              "plannedDepth": "medium",
+              "preparedTokens": 264
+            },
+            {
+              "input": 511,
+              "output": 750,
+              "cached": 0,
+              "elapsedMs": 13499,
+              "plannedDepth": "medium",
+              "preparedTokens": 876
+            }
+          ]
+        },
+        "R10": {
+          "language": "zh",
+          "votes": {
+            "R10.1": [
+              1,
+              1
+            ],
+            "R10.2": [
+              1,
+              1
+            ],
+            "R10.3": [
+              1,
+              1
+            ],
+            "R10.4": [
+              1,
+              1
+            ],
+            "R10.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 192,
+              "output": 797,
+              "cached": 0,
+              "elapsedMs": 15814,
+              "plannedDepth": "medium",
+              "preparedTokens": 331
+            }
+          ]
+        },
+        "R11": {
+          "language": "en",
+          "votes": {
+            "R11.1": [
+              1,
+              1
+            ],
+            "R11.2": [
+              1,
+              1
+            ],
+            "R11.3": [
+              1,
+              1
+            ],
+            "R11.4": [
+              1,
+              1
+            ],
+            "R11.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 168,
+              "output": 1060,
+              "cached": 0,
+              "elapsedMs": 24934,
+              "plannedDepth": "medium",
+              "preparedTokens": 267
+            }
+          ]
+        },
+        "R12": {
+          "language": "ja",
+          "votes": {
+            "R12.1": [
+              1,
+              1
+            ],
+            "R12.2": [
+              1,
+              1
+            ],
+            "R12.3": [
+              1,
+              1
+            ],
+            "R12.4": [
+              1,
+              1
+            ],
+            "R12.5": [
+              1,
+              1
+            ]
+          },
+          "observed": 1,
+          "usage": [
+            {
+              "input": 254,
+              "output": 1134,
+              "cached": 0,
+              "elapsedMs": 19506,
+              "plannedDepth": "high",
+              "preparedTokens": 419
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+# Design audit for the operator
+
+Keep this file away from first-turn raters until the first rating lock is complete. Each question was checked for an ordinary reading, sufficient data for its intended conclusions, boundary cases and alternative correct solutions.
+
+| Case | Ambiguity and checks |
+|---|---|
+| R01 | Two groups, common future audience, historical forecasts and an inclusive gain threshold are stated. The allocation mix is intentionally missing. The source was self-selected, so no causal claim follows. The verifier checks all 101 possible integer newcomer counts. |
+| R02 | The gap applies between neighboring strips, with no allowance at the two ends and no joining. Unused end material is allowed. The stock choice changes before any purchase. The verifier enumerates feasible patterns and stock multisets. |
+| R03 | Each box holds a nonnegative integer count. The total can be the wrong entry. Either the total is 31 or the pair sums imply 30, so searching 0 through 31 per box is complete. The decision is simultaneous availability from the named boxes. An impossible recount should be rechecked, but no unasked recovery plan is required. |
+| R04 | Single-batch machines can run concurrently with independent orders. Waiting is allowed and interruptions are forbidden within a batch. Finishing at minute 10 is explicitly allowed. Enumerating both machine orders independently avoids assuming equal orders. For fixed orders, starting each stage as soon as possible cannot delay a later stage. |
+| R05 | The cohort is fixed. Moving up means strict increase, including jumps over several levels. The verifier enumerates all integer transition tables for the stated margins. It does not infer a pairing from population averages. |
+| R06 | Both candidate objectives minimize the worst group outcome. The rejection rate uses that group's own request count. The organizer may choose any optimal completion after the criterion is settled. All 17 slots must eventually be used. Both maximal partial allocations qualify. |
+| R07 | There is exactly one error, answers are binary, and intervals are contiguous and inclusive. The all-clear vector is informative. Exhaustive nonadaptive triples and a dynamic program over remaining pages check the two distinct information regimes. |
+| R08 | The lookup gives an exact size before irreversible jig choice. The six minutes count in time spent. No distribution is specified, so the appropriate answer depends on a probability. The verifier compares all six deterministic strategies at exact intersections and in every intervening interval. Pointwise mixtures cannot outperform their best constituent. |
+| R09 | The listed conflicts are undirected, each speaker gets one channel, and unlisted pairs may share. The second turn adds one edge and permits removing one of five specified others. Every permitted removal is checked separately. Recoloring is allowed. |
+| R10 | Inclusion in the pair is what must be equally probable, without regard to draw order. Uniform sampling within a box and repeated fair flips are allowed. Each pair's crossing indicator is bounded by the number drawn from the smaller group. The verifier also computes the individual chances of the constructive lottery exactly. |
+| R11 | Valid nonempty logs have no length bound and an end signal. An archive may read backward. Live commitment cannot be revised after the fixed lookahead. The proof uses a suffix property and an arbitrary-length construction. The finite examples are executable checks, not the unbounded proof. |
+| R12 | The tenths grid and half-up display rule remove tie ambiguity. The two fixed overlaps are each subtracted once. B is measured before deciding the cut. The verifier enumerates all 1,000 combinations and finds the smallest guaranteed cut for each of ten B readings. |
+
+The test harness has no input path for model responses. It verifies the numerical and combinatorial witnesses only. Run `python3 -IB verify.py` and verify all entries of `SHA256SUMS` before collection. The arm settings and candidate belong to the coordinating operator and were not used to choose these tasks.

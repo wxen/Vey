@@ -1,0 +1,364 @@
+{
+  "R01": {
+    "observed_successes": [
+      78,
+      51
+    ],
+    "counts_checked": 101,
+    "gain_at_39_40_41": [
+      "139/20",
+      "7",
+      "141/20"
+    ]
+  },
+  "R02": {
+    "stock_cm": 100,
+    "patterns_large_small": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        0
+      ]
+    ],
+    "minimum": 4
+  },
+  "R03": {
+    "A_B_C_can_supply": [
+      [
+        9,
+        9,
+        13,
+        false
+      ],
+      [
+        10,
+        8,
+        12,
+        true
+      ],
+      [
+        11,
+        7,
+        13,
+        true
+      ],
+      [
+        11,
+        9,
+        11,
+        false
+      ]
+    ],
+    "ambiguous_readings": {
+      "A": [
+        11
+      ],
+      "B": [],
+      "C": [
+        13
+      ]
+    }
+  },
+  "R04": {
+    "order_pairs_tested": 576,
+    "feasible_order_pairs": 576,
+    "optimal_order_pairs": 4,
+    "example": {
+      "order": "甲丙丁乙",
+      "release": {
+        "甲": 2,
+        "丙": 6,
+        "丁": 12,
+        "乙": 17
+      },
+      "coating": {
+        "甲": [
+          2,
+          9
+        ],
+        "丙": [
+          9,
+          15
+        ],
+        "丁": [
+          15,
+          18
+        ],
+        "乙": [
+          18,
+          20
+        ]
+      },
+      "finish": 20
+    }
+  },
+  "R05": {
+    "tables_checked": 271,
+    "histogram": {
+      "4": 9,
+      "5": 34,
+      "6": 64,
+      "7": 88,
+      "8": 58,
+      "9": 16,
+      "10": 2
+    },
+    "lower_witness": [
+      [
+        0,
+        0,
+        0,
+        2
+      ],
+      [
+        1,
+        3,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        3,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0
+      ]
+    ],
+    "upper_witness": [
+      [
+        0,
+        2,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        6,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        2
+      ],
+      [
+        1,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "R06": {
+    "full_allocations": 110,
+    "optimal_by_count": [
+      [
+        1,
+        5,
+        11
+      ],
+      [
+        1,
+        6,
+        10
+      ],
+      [
+        1,
+        7,
+        9
+      ],
+      [
+        2,
+        5,
+        10
+      ],
+      [
+        2,
+        6,
+        9
+      ],
+      [
+        3,
+        5,
+        9
+      ]
+    ],
+    "optimal_by_rate": [
+      [
+        4,
+        6,
+        7
+      ]
+    ],
+    "worst_rate": "9/16",
+    "maximum_safe_starts": [
+      [
+        2,
+        6,
+        7
+      ],
+      [
+        3,
+        5,
+        7
+      ]
+    ]
+  },
+  "R07": {
+    "fixed_triples": 7140,
+    "best_distinct_patterns_in_three": 6,
+    "fixed_four_patterns_A_to_H": [
+      "1000",
+      "1100",
+      "1110",
+      "1111",
+      "0111",
+      "0011",
+      "0001",
+      "0000"
+    ],
+    "optimal_adaptive_depth": 3
+  },
+  "R08": {
+    "costs_20_32": {
+      "small": [
+        18,
+        50
+      ],
+      "large": [
+        36,
+        36
+      ],
+      "check_small_small": [
+        24,
+        56
+      ],
+      "check_small_large": [
+        24,
+        42
+      ],
+      "check_large_small": [
+        42,
+        56
+      ],
+      "check_large_large": [
+        42,
+        42
+      ]
+    },
+    "breakpoints_and_interior_checks": {
+      "0": [
+        "small"
+      ],
+      "3/16": [
+        "small"
+      ],
+      "3/8": [
+        "small"
+      ],
+      "45/112": [
+        "small"
+      ],
+      "3/7": [
+        "check_small_large",
+        "small"
+      ],
+      "111/224": [
+        "check_small_large"
+      ],
+      "9/16": [
+        "check_small_large"
+      ],
+      "59/96": [
+        "check_small_large"
+      ],
+      "2/3": [
+        "check_small_large",
+        "large"
+      ],
+      "17/24": [
+        "large"
+      ],
+      "3/4": [
+        "large"
+      ],
+      "7/8": [
+        "large"
+      ],
+      "1": [
+        "large"
+      ]
+    }
+  },
+  "R09": {
+    "minimum": 3,
+    "example_A_to_F": [
+      1,
+      2,
+      1,
+      2,
+      3,
+      3
+    ]
+  },
+  "R10": {
+    "inclusion_probabilities": [
+      "1/4",
+      "1/4",
+      "1/4",
+      "1/4",
+      "1/4",
+      "1/4",
+      "1/4",
+      "1/4"
+    ],
+    "cross_probability": "3/4"
+  },
+  "R11": {
+    "suffix_free": true,
+    "complete_logs_cross_checked": 9840,
+    "arbitrary_n_prefix": "X followed by 2n copies of Y",
+    "finite_prefix_examples": 128
+  },
+  "R12": {
+    "triples_checked": 1000,
+    "minimum_cut_by_B_in_tenths": {
+      "505": 0,
+      "506": 0,
+      "507": 0,
+      "508": 0,
+      "509": 0,
+      "510": 2,
+      "511": 2,
+      "512": 4,
+      "513": 4,
+      "514": 6
+    }
+  }
+}

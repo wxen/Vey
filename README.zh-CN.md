@@ -12,6 +12,10 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
 
 以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
 
+## 1.2 新功能
+
+研究模式可以设置一至三个问题，并回看实际发送的资料摘录。点开回答下方的记忆，可直接更正或停用。思考滑块支持预览兼容模型的接口参数。另见[图标切换条件](docs/icons.md)、[三语检索实验](docs/recall-precision.md)和[最新客户端盲评](docs/initiative-trial.md)，包括失分题和测试范围。
+
 ## 开始第一段对话
 
 1. 打开 **设置 → 服务**，选择接口格式。已支持 OpenAI Responses、Chat Completions、Anthropic Messages、Gemini 和 DeepSeek 等格式。

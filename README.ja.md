@@ -12,6 +12,10 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
 
 Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
 
+## 1.2 の新機能
+
+リサーチでは1〜3件の調査項目を設定し、実際に渡した抜粋を確認できます。回答に含めたメモリを開き、内容を修正したり無効にしたりできます。推論のスライダーには対応モデルのリクエスト設定が表示されます。[アイコンを変更できる条件](docs/icons.md)、[3言語の検索テスト](docs/recall-precision.md)、[クライアントの匿名比較](docs/initiative-trial.md)には、結果と課題を掲載しています。
+
 ## 最初のチャット
 
 1. **設定 → サービス** で API 形式を選びます。OpenAI Responses、Chat Completions、Anthropic Messages、Gemini、DeepSeek などに対応しています。

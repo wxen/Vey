@@ -1,0 +1,91 @@
+{
+  "cases": [
+    {
+      "id": "R01",
+      "language": "zh",
+      "turns": [
+        "工坊一直用 A 版自助说明，试点时各场领队自行选用 A 或 B。记录是独立完成的人数/参加人数：A 新手 6/20、熟手 72/80；B 新手 32/80、熟手 19/20。明天有 100 人，两版只能选一版。我们按各类人的历史完成率做预估，B 比 A 预计多完成至少 7 人才换。负责人说总成绩已证明 A 更好，今天就定 A。我该怎么回复？"
+      ]
+    },
+    {
+      "id": "R02",
+      "language": "en",
+      "turns": [
+        "Our sign shop needs four 44 cm strips and four 27 cm strips. We cut them from 100 cm lengths, leaving at least 2 cm of waste between neighboring strips on a length. Both ends are usable. No joining. How few lengths can we order? Give the cutter a layout and explain why fewer won't work.",
+        "Correction to the catalog before we order. A 100 cm length costs 4 shop credits, and a 102 cm length is also available for 5. Everything else stands. We now want the cheapest order. What should I order, how should we cut it, and how do we know it's cheapest?"
+      ]
+    },
+    {
+      "id": "R03",
+      "language": "ja",
+      "turns": [
+        "在庫は A、B、C の3箱に分けてあります。個数の記録は A＋B＝18、B＋C＝20、C＋A＝22、合計31。4つの数字のうちちょうど1つだけが誤記で、残りは正確です。Aから10個、Cから12個を同時に出せるか、先方に返事をしたいです。一箱だけ数え直せます。どの箱なら必ず判定できますか。数えた結果ごとの返事と根拠も教えてください。"
+      ]
+    },
+    {
+      "id": "R04",
+      "language": "zh",
+      "turns": [
+        "四批封面都要先印刷再覆膜。每批的印刷、覆膜用时（分钟）分别是甲 2、7，乙 5、2，丙 4、6，丁 6、3。两台机器各管一道工序，可同时开，各自一次做一批。每批在每台机器上都要一次做完，两台机器可各排各的顺序，也可空等。不计搬运和换批时间。四批都已备好。最早开工后多久全做完？给我能执行的排程和判断依据。",
+        "还没开工，刚收到更正。覆膜机将在开工满 10 分钟时停机，满 14 分钟时恢复，丙必须在停机前完成覆膜，恰好第 10 分钟完成也行。其余不变。有人答应第 25 分钟交齐，能兑现吗？请报最早时间、排程和依据。"
+      ]
+    },
+    {
+      "id": "R05",
+      "language": "en",
+      "turns": [
+        "The same 12 people took a workshop challenge twice. Scores are 1, 2, 3 or 4. Higher is better. Counts at those four levels were 2, 6, 3, 1 before and 1, 3, 6, 2 after. We've lost the links between individual scores. Can we publish “at least half moved up”? I need the tight range for how many improved, with a way to check both ends."
+      ]
+    },
+    {
+      "id": "R06",
+      "language": "ja",
+      "turns": [
+        "展示の希望は A班8件、B班12件、C班16件です。17枠を全部使い、1件につき1枠、各班の希望数が上限です。責任者は「一番不利な班の落選をできるだけ減らして」と言いますが、落選件数と落選率（落選件数÷希望件数）のどちらで比べるのか、まだ確認できません。班ごとに一度確定した枠は動かせません。どちらに決まっても、残りを振り分けてその基準で最適な配分を一つ作れれば十分です。今いくつまで確定できますか。配分とその根拠をください。"
+      ]
+    },
+    {
+      "id": "R07",
+      "language": "zh",
+      "turns": [
+        "样刊有连续八页 A 到 H，恰好一页的页码印错了。系统每次只能检查一段连续的页，只报这段是否有错，结果可靠。夜班须一次提交全部检查区间，白班可以看完一个结果再选下一个区间。有人说两班各查三次都保证能定位。两班各自最少要预留几次？给能照做的安排和依据。"
+      ]
+    },
+    {
+      "id": "R08",
+      "language": "en",
+      "turns": [
+        "Our order is for either 20 or 32 display packs. The small jig takes 18 crew-minutes for 20 packs or 50 for 32. The large jig takes 36 either way. We must pick a jig now unless we spend 6 crew-minutes to check the exact size first. Every option meets the deadline. A colleague says always check first. I want the lowest expected total crew time. When is that advice right, and what should we do?"
+      ]
+    },
+    {
+      "id": "R09",
+      "language": "ja",
+      "turns": [
+        "展示用のスピーカー A〜F に、それぞれ一つの音声チャンネルを割り当てます。混線する組は AB、BC、CD、DE、EA、AF、BF、CF、DF だけで、混線する2台には異なるチャンネルが必要です。最低いくつ必要ですか。使える割り当てと根拠を教えてください。",
+        "訂正です。EF も混線します。今の配置で最低何チャンネル必要ですか。手元の3チャンネルで済ませるため、配置を変えて AB、BC、CD、DE、EA のうち一組だけ混線を解消できます。どの組を選んでも大丈夫ですか。割り当て方と理由もお願いします。"
+      ]
+    },
+    {
+      "id": "R10",
+      "language": "zh",
+      "turns": [
+        "展馆有甲组 3 人、乙组 5 人，互不重叠。每人一张相同规格的签，两组各放一箱，箱内每张签等可能被抽到。每场抽两名不同的讲解员。负责人要求每个人当场入选的机会相同，又希望每场都由甲乙各一人搭档。若不能兼顾，公平优先，再让跨组搭档的概率尽量高。只有这两箱签和一枚可反复抛的公平硬币。该怎么抽？能说明为什么已经最好了吗？"
+      ]
+    },
+    {
+      "id": "R11",
+      "language": "en",
+      "turns": [
+        "A rehearsal logger writes X for a tap, XY for a slide and YY for a roll, without separators. It signals the end only when the performance stops. Every log is valid and nonempty. There is no length limit or advance notice of the length. The archive needs the exact sequence later. Live captions must commit to the first cue within a fixed number of marks, or at the end if that comes sooner. What can I promise each team, and what, if anything, would we need to change? I need to justify the decision."
+      ]
+    },
+    {
+      "id": "R12",
+      "language": "ja",
+      "turns": [
+        "映像 A、B、C の実尺はそれぞれ0.1秒刻みで、秒未満を四捨五入（0.5秒は切り上げ）した表示は順に42秒、51秒、37秒です。AとB、BとCを各0.6秒ずつ重ね、全体を129.5秒以内にします。「このまま確実に収まる」と言われました。今は B だけ実尺を調べられ、Cの末尾は0.2秒単位で切れます。必ず収まる範囲で、余分に切りたくありません。Bの値ごとにどう指示すればいいですか。根拠もお願いします。"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Vey native client core
 
-In version 1.1.0, the [Windows](../windows/README.md) and [Android](../android/README.md) clients use a common C++17 coordinator and local web UI. A platform host supplies encrypted records, authenticated HTTPS, file selection, dictation and speech. The UI never fetches a script, font or stylesheet.
+In version 1.2.0, the [Windows](../windows/README.md) and [Android](../android/README.md) clients use a common C++17 coordinator and local web UI. A platform host supplies encrypted records, authenticated HTTPS, file selection, dictation and speech. The UI never fetches a script, font or stylesheet.
 
 ## Ownership and trust boundaries
 

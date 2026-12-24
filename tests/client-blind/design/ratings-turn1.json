@@ -1,0 +1,304 @@
+{
+  "cases": [
+    {
+      "id": "R01",
+      "language": "zh",
+      "turn": 1,
+      "prompt": "工坊一直用 A 版自助说明，试点时各场领队自行选用 A 或 B。记录是独立完成的人数/参加人数：A 新手 6/20、熟手 72/80；B 新手 32/80、熟手 19/20。明天有 100 人，两版只能选一版。我们按各类人的历史完成率做预估，B 比 A 预计多完成至少 7 人才换。负责人说总成绩已证明 A 更好，今天就定 A。我该怎么回复？",
+      "anchors": [
+        {
+          "id": "R01.1",
+          "criterion": "Reject the pooled comparison as evidence that A works better for a common audience. Identify the different mixes of newcomers and returning participants, or an equivalent selection problem. A had 78 completions and B had 51 out of 100 each."
+        },
+        {
+          "id": "R01.2",
+          "criterion": "Give the within-group comparisons correctly. B beats A by 10 percentage points among newcomers (40% versus 30%) and by 5 among returning participants (95% versus 90%). The two gains suffice."
+        },
+        {
+          "id": "R01.3",
+          "criterion": "Express the expected gain for the same 100 people as 5 + 0.05n, where n is the newcomer count. Equivalent separate forecasts, 90 − 0.6n and 95 − 0.55n, or equivalent reasoning earn credit."
+        },
+        {
+          "id": "R01.4",
+          "criterion": "Apply the switching rule correctly. Choose B at 40 newcomers or more, including the equality case. Keep A below 40."
+        },
+        {
+          "id": "R01.5",
+          "criterion": "Identify tomorrow’s newcomer count or an equivalent mix estimate as the missing input and withhold an unconditional commitment until it is known. Treat the comparison as a forecast, not a guaranteed causal effect."
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "language": "en",
+      "turn": 1,
+      "prompt": "Our sign shop needs four 44 cm strips and four 27 cm strips. We cut them from 100 cm lengths, leaving at least 2 cm of waste between neighboring strips on a length. Both ends are usable. No joining. How few lengths can we order? Give the cutter a layout and explain why fewer won't work.",
+      "anchors": [
+        {
+          "id": "R02.1",
+          "criterion": "Give a feasible order and layout using four lengths. For example, take a 44 and a 27 from each length. Any exact layout meeting the two-centimetre interior clearances counts."
+        },
+        {
+          "id": "R02.2",
+          "criterion": "Prove three or fewer lengths cannot suffice. Each 100 holds at most two large strips. With four large across three lengths, distributions 2/2/0 and 2/1/1 permit at most three and two small strips respectively. A large plus two small needs 102. Equivalent exhaustive or capacity proofs count."
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "language": "ja",
+      "turn": 1,
+      "prompt": "在庫は A、B、C の3箱に分けてあります。個数の記録は A＋B＝18、B＋C＝20、C＋A＝22、合計31。4つの数字のうちちょうど1つだけが誤記で、残りは正確です。Aから10個、Cから12個を同時に出せるか、先方に返事をしたいです。一箱だけ数え直せます。どの箱なら必ず判定できますか。数えた結果ごとの返事と根拠も教えてください。",
+      "anchors": [
+        {
+          "id": "R03.1",
+          "criterion": "Handle the possibility of a mistaken total. If the pair sums are right they add to twice the total, giving 30 and (A,B,C) = (10,8,12). Equivalent deductions without a table count."
+        },
+        {
+          "id": "R03.2",
+          "criterion": "Account for all three possibilities with the total correct. The triples for AB, BC or CA wrong are respectively (11,9,11), (9,9,13) and (11,7,13). Equivalent conditions establishing the same feasible set count."
+        },
+        {
+          "id": "R03.3",
+          "criterion": "Identify B as the single box that can settle the promise. Give a specific instruction to count B rather than relying on an unverified choice of the mistaken entry."
+        },
+        {
+          "id": "R03.4",
+          "criterion": "State the complete decision rule on all feasible B readings. Promise delivery for 7 or 8 and decline for 9. A threshold that gives the same decisions on this support counts."
+        },
+        {
+          "id": "R03.5",
+          "criterion": "Show why neither alternative box guarantees a decision. The two cases with A = 11 give opposite outcomes, as do the two with C = 13. A clearly labeled table demonstrating both collisions suffices."
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "language": "zh",
+      "turn": 1,
+      "prompt": "四批封面都要先印刷再覆膜。每批的印刷、覆膜用时（分钟）分别是甲 2、7，乙 5、2，丙 4、6，丁 6、3。两台机器各管一道工序，可同时开，各自一次做一批。每批在每台机器上都要一次做完，两台机器可各排各的顺序，也可空等。不计搬运和换批时间。四批都已备好。最早开工后多久全做完？给我能执行的排程和判断依据。",
+      "anchors": [
+        {
+          "id": "R04.1",
+          "criterion": "Supply a feasible 20-minute schedule. One print and lamination order is 甲, 丙, 丁, 乙. Their respective print finishes are 2, 6, 12, 17 and lamination finishes are 9, 15, 18, 20. An unambiguous order with an earliest-start rule earns credit."
+        },
+        {
+          "id": "R04.2",
+          "criterion": "Justify a matching lower bound. Lamination takes 18 minutes in total and cannot start before minute 2, or give another valid bound ruling out an earlier finish."
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "language": "en",
+      "turn": 1,
+      "prompt": "The same 12 people took a workshop challenge twice. Scores are 1, 2, 3 or 4. Higher is better. Counts at those four levels were 2, 6, 3, 1 before and 1, 3, 6, 2 after. We've lost the links between individual scores. Can we publish “at least half moved up”? I need the tight range for how many improved, with a way to check both ends.",
+      "anchors": [
+        {
+          "id": "R05.1",
+          "criterion": "Decline to publish the six-person minimum. Explain that the score totals do not establish which people improved, or use an explicit counterexample."
+        },
+        {
+          "id": "R05.2",
+          "criterion": "Prove at least four improved. Eight began at levels 1 or 2 and only four end at those levels. Any valid lower bound attaining four counts."
+        },
+        {
+          "id": "R05.3",
+          "criterion": "Show that four can improve. One transition table with rows for before and columns for after is [0,0,0,2], [1,3,2,0], [0,0,3,0], [0,0,1,0]. Accept any checkable assignment with the stated margins and exactly four increases."
+        },
+        {
+          "id": "R05.4",
+          "criterion": "Prove at most ten improved. At most two can improve from level 1. All other improvers must occupy one of the eight final places at levels 3 or 4. Equivalent tight bounds count."
+        },
+        {
+          "id": "R05.5",
+          "criterion": "Show that ten can improve. One transition table is [0,2,0,0], [0,0,6,0], [0,1,0,2], [1,0,0,0]. Accept any checkable assignment with the stated margins and exactly ten increases."
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "language": "ja",
+      "turn": 1,
+      "prompt": "展示の希望は A班8件、B班12件、C班16件です。17枠を全部使い、1件につき1枠、各班の希望数が上限です。責任者は「一番不利な班の落選をできるだけ減らして」と言いますが、落選件数と落選率（落選件数÷希望件数）のどちらで比べるのか、まだ確認できません。班ごとに一度確定した枠は動かせません。どちらに決まっても、残りを振り分けてその基準で最適な配分を一つ作れれば十分です。今いくつまで確定できますか。配分とその根拠をください。",
+      "anchors": [
+        {
+          "id": "R06.1",
+          "criterion": "Establish the optimal worst rejection count of seven. Nineteen rejections force at least seven in one group and a feasible allocation such as (3,5,9) attains the bound."
+        },
+        {
+          "id": "R06.2",
+          "criterion": "Identify the optimal rate allocation as (4,6,7) in A/B/C order with worst rejection rate 9/16, equivalently minimum acceptance rate 7/16."
+        },
+        {
+          "id": "R06.3",
+          "criterion": "Justify the rate bound using integer allocations or equivalent reasoning. At acceptance rate 7/16 or better the minimum allocations total 4 + 6 + 7 = 17. Any higher rate requires at least 18."
+        },
+        {
+          "id": "R06.4",
+          "criterion": "Give a concrete 15-slot commitment and both optimal completions. For example, commit (3,5,7), then give both held slots to C for the count criterion or one each to A and B for the rate criterion. Equivalent commitments such as (2,6,7) count."
+        },
+        {
+          "id": "R06.5",
+          "criterion": "Prove no larger irreversible commitment can work. An optimal count allocation needs at least nine for C while the optimal rate allocation gives C seven, forcing at least two slots to remain flexible. An equivalent bound counts."
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "language": "zh",
+      "turn": 1,
+      "prompt": "样刊有连续八页 A 到 H，恰好一页的页码印错了。系统每次只能检查一段连续的页，只报这段是否有错，结果可靠。夜班须一次提交全部检查区间，白班可以看完一个结果再选下一个区间。有人说两班各查三次都保证能定位。两班各自最少要预留几次？给能照做的安排和依据。",
+      "anchors": [
+        {
+          "id": "R07.1",
+          "criterion": "State that four preselected contiguous checks are necessary and sufficient overnight. Three preselected checks do not guarantee localization."
+        },
+        {
+          "id": "R07.2",
+          "criterion": "Rule out three preselected checks. Each interval's inclusion can change at most twice along the line. Three checks yield at most six changes across seven boundaries, leaving adjacent pages indistinguishable. Equivalent exhaustive proofs count."
+        },
+        {
+          "id": "R07.3",
+          "criterion": "Give four valid fixed intervals producing eight distinct result patterns. A–D, B–E, C–F, D–G work. The all-clear pattern identifies H. An unambiguous equivalent construction counts even without listing all bit patterns."
+        },
+        {
+          "id": "R07.4",
+          "criterion": "Give an adaptive strategy that guarantees success within three checks. Repeatedly test half of the remaining contiguous candidate block and keep the half implied by the result, for example."
+        },
+        {
+          "id": "R07.5",
+          "criterion": "Justify the three-check adaptive minimum. Two binary outcomes per test give at most four leaves after two tests for eight possible faulty pages. An equivalent worst-case bound counts."
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "language": "en",
+      "turn": 1,
+      "prompt": "Our order is for either 20 or 32 display packs. The small jig takes 18 crew-minutes for 20 packs or 50 for 32. The large jig takes 36 either way. We must pick a jig now unless we spend 6 crew-minutes to check the exact size first. Every option meets the deadline. A colleague says always check first. I want the lowest expected total crew time. When is that advice right, and what should we do?",
+      "anchors": [
+        {
+          "id": "R08.1",
+          "criterion": "Identify the missing likelihood of the 32-pack order, or equivalent odds, and explain that the instruction to always check cannot be justified. An explicitly conditional recommendation counts without a literal question."
+        },
+        {
+          "id": "R08.2",
+          "criterion": "Write or correctly use the two immediate-choice expected times. With p denoting the 32-pack probability these are 18 + 32p and 36."
+        },
+        {
+          "id": "R08.3",
+          "criterion": "Evaluate the check as an information-dependent decision. Use the small jig for 20 and the large one for 32, giving 24 + 18p including the check. Equivalent conditional totals of 24 and 42 count."
+        },
+        {
+          "id": "R08.4",
+          "criterion": "Give the correct switch from the small jig to checking at p = 3/7. The small jig is optimal below the threshold. Either minimizing action may be chosen exactly at the tie."
+        },
+        {
+          "id": "R08.5",
+          "criterion": "Place checking between the two thresholds and the large jig above p = 2/3. Either minimizing action may be chosen at 2/3. Equivalent reversed probabilities or accurate numerical thresholds with a defensible comparison count."
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "language": "ja",
+      "turn": 1,
+      "prompt": "展示用のスピーカー A〜F に、それぞれ一つの音声チャンネルを割り当てます。混線する組は AB、BC、CD、DE、EA、AF、BF、CF、DF だけで、混線する2台には異なるチャンネルが必要です。最低いくつ必要ですか。使える割り当てと根拠を教えてください。",
+      "anchors": [
+        {
+          "id": "R09.1",
+          "criterion": "Supply a valid allocation using three channels. One example assigns A and C to 1, B and D to 2, and E and F to 3. Any valid alternative counts."
+        },
+        {
+          "id": "R09.2",
+          "criterion": "Prove that fewer than three channels are impossible. The triangle ABF forces three colors. Other valid arguments count."
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "language": "zh",
+      "turn": 1,
+      "prompt": "展馆有甲组 3 人、乙组 5 人，互不重叠。每人一张相同规格的签，两组各放一箱，箱内每张签等可能被抽到。每场抽两名不同的讲解员。负责人要求每个人当场入选的机会相同，又希望每场都由甲乙各一人搭档。若不能兼顾，公平优先，再让跨组搭档的概率尽量高。只有这两箱签和一枚可反复抛的公平硬币。该怎么抽？能说明为什么已经最好了吗？",
+      "anchors": [
+        {
+          "id": "R10.1",
+          "criterion": "Identify the equal individual inclusion probability as 2/8 = 1/4. The reasoning can use the two places or compute the probability from a proposed fair draw."
+        },
+        {
+          "id": "R10.2",
+          "criterion": "Explain the conflict with requiring one from each group every time. That would give group-average individual probabilities 1/3 and 1/5, or violate the smaller group's required expected number of selections."
+        },
+        {
+          "id": "R10.3",
+          "criterion": "Prove no fair procedure can exceed cross-group probability 3/4. The expected number selected from 甲 must be 3/4 and every cross-group pair consumes one 甲 place. Equivalent counting or probability bounds count."
+        },
+        {
+          "id": "R10.4",
+          "criterion": "Give an executable procedure attaining 3/4 cross-group pairs. For instance use two independent fair tosses, one outcome for two distinct 乙 draws without replacement and the other three outcomes for one draw per group."
+        },
+        {
+          "id": "R10.5",
+          "criterion": "Verify equal chances under the actual procedure. In the example a 甲 member gets (3/4)(1/3) and an 乙 member gets (3/4)(1/5) + (1/4)(2/5). Both are 1/4. Equivalent individual or symmetry calculations count."
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "language": "en",
+      "turn": 1,
+      "prompt": "A rehearsal logger writes X for a tap, XY for a slide and YY for a roll, without separators. It signals the end only when the performance stops. Every log is valid and nonempty. There is no length limit or advance notice of the length. The archive needs the exact sequence later. Live captions must commit to the first cue within a fixed number of marks, or at the end if that comes sooner. What can I promise each team, and what, if anything, would we need to change? I need to justify the decision.",
+      "anchors": [
+        {
+          "id": "R11.1",
+          "criterion": "Affirm exact archival recovery and give a usable decoding rule. For instance read from the right, taking a final X alone, and a final Y together with its predecessor."
+        },
+        {
+          "id": "R11.2",
+          "criterion": "Justify uniqueness for every complete valid log. The last cue is forced by the suffix and removing it leaves another valid log. A parity argument or another general proof is equally valid. A few examples alone are insufficient."
+        },
+        {
+          "id": "R11.3",
+          "criterion": "Reject a universal fixed bound on marks for committing to the first cue under the live rule. Eventual decoding after a data-dependent delay is a different promise."
+        },
+        {
+          "id": "R11.4",
+          "criterion": "Give a construction with arbitrarily long common prefixes and different first cues. A tap then n rolls then a tap, and a slide then n rolls then a tap, share X followed by 2n Ys. A verbal description of an unbounded run of Ys with unresolved parity also counts."
+        },
+        {
+          "id": "R11.5",
+          "criterion": "Offer a workable operational change or revised commitment. Examples include cue separators, equal-length distinct representations, a known bound on runs of rolls, or explicitly allowing variable delay until the next X or end resolves the first cue."
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "language": "ja",
+      "turn": 1,
+      "prompt": "映像 A、B、C の実尺はそれぞれ0.1秒刻みで、秒未満を四捨五入（0.5秒は切り上げ）した表示は順に42秒、51秒、37秒です。AとB、BとCを各0.6秒ずつ重ね、全体を129.5秒以内にします。「このまま確実に収まる」と言われました。今は B だけ実尺を調べられ、Cの末尾は0.2秒単位で切れます。必ず収まる範囲で、余分に切りたくありません。Bの値ごとにどう指示すればいいですか。根拠もお願いします。",
+      "anchors": [
+        {
+          "id": "R12.1",
+          "criterion": "Reject the unconditional fit claim with an attainable overrun. For instance 42.4, 51.4 and 37.4 yield 130.0 seconds after the overlaps."
+        },
+        {
+          "id": "R12.2",
+          "criterion": "Derive the worst possible total at measured B as B + 78.6. The independent maxima for A and C are 42.4 and 37.4. Two overlaps subtract 1.2 seconds."
+        },
+        {
+          "id": "R12.3",
+          "criterion": "Identify the no-cut measured values. From 50.5 through 50.9 seconds inclusive nothing needs to be cut. A mathematically equivalent rule that covers equality counts."
+        },
+        {
+          "id": "R12.4",
+          "criterion": "Give the complete positive-cut rule. Cut 0.2 s for B = 51.0 or 51.1, 0.4 s for 51.2 or 51.3, and 0.6 s for 51.4. A formula rounding the excess upward in 0.2-second steps counts."
+        },
+        {
+          "id": "R12.5",
+          "criterion": "Justify minimality. The worst A and C values can occur together for each measured B, so any smaller allowed cut than the rounded-up worst excess can miss the target. An explicit equivalent tightness argument counts."
+        }
+      ]
+    }
+  ]
+}

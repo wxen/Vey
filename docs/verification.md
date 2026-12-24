@@ -49,3 +49,12 @@ tests/apple-sync/run.sh --loopback
 ```
 
 Use the Vey scheme and a designated, existing empty test simulator to run the UI tests. Disable parallel testing for a single device. Tests can change the icon and create local sample conversations. A simulator can fail to present an OS icon alert on repeated changes. Inspect the effective system icon after relaunch and report denied changes separately. The primary icon is Script.
+
+## 1.2.0 verification
+
+The later [client trial](initiative-trial.md) has twelve fresh cases, ninety complete observations and two blinded AI reviewers. The [retrieval study](recall-precision.md) measures query preparation independently of a model answer. Its last unseen set contains 96 checks. The release host reproduced the same selected facts, scores and omissions across the four sets (402 cases with budget variants). Previously seen examples are regression checks. Correct retrieval does not imply correct reasoning.
+
+- The [Model Lab fixture](../tests/apple-effort/README.md) checks 38 model and endpoint profiles, each with five slider values, with and without Vey instructions. A custom service can interpret identical fields differently.
+- [Apple interface checks](../tests/apple-ui/README.md) observed one supplied note through correction, disabling and deletion without another request. In a separate fixture, a two-analysis plan excluded a clipped report while preserving the document. An explicit refusal on a third fixture produced one POST. A fresh draft displayed the backup recipient and remained editable on cancellation.
+- Both a physical Android 12 ARM64 phone and an x64 Windows 11 host exercised the three interface languages with 24 synthetic model calls and three approved loopback searches per host. The staged builds used no personal notes, model account, or paid search. Tests checked a real excerpt and an unmatched label. A separate deployment verified the production data and executable hashes. See the [shared-client record](../platforms/shared/VERIFICATION.md).
+- The public Mac application built for ARM64 and x86-64. The desktop [launcher](icons.md) carries Script only. An iPhone XR accepted the signed internal development app and reported 1.2.0 build 6. These observations do not establish App Store approval, a real voice call or a physical Android 13+ launcher change.

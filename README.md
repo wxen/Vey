@@ -12,6 +12,10 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
 
 These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
 
+## New in 1.2
+
+Set one to three questions for a research run and inspect the excerpts that were supplied. Open an answer's saved notes to make a correction or turn off a note. The effort slider previews native settings on supported models. See [how icon selection works](docs/icons.md), the [three-language retrieval study](docs/recall-precision.md) and the [latest blinded client trial](docs/initiative-trial.md). The test results include mistakes and limits.
+
 ## Start a conversation
 
 1. Open **Settings → Services** and choose an API format. Supported families include OpenAI Responses and Chat Completions, Anthropic Messages, Gemini and DeepSeek.

@@ -1,0 +1,145 @@
+family	rater	contrast	case	left_total	right_total	delta	total_sign	left_pass	right_pass	pass_sign	gained_anchors	lost_anchors	unmatched_reason
+Sonnet	J1	V-U	R01	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R02	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R03	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R04	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R05	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R06	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R07	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R08	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R09	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R10	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R11	5	5	0	tie	1	1	tie			
+Sonnet	J1	V-U	R12	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R01	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R02	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R03	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R04	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R05	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R06	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R07	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R08	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R09	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R10	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R11	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-V	R12	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R01	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R02	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R03	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R04	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R05	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R06	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R07	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R08	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R09	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R10	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R11	5	5	0	tie	1	1	tie			
+Sonnet	J1	F-U	R12	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R01	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R02	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R03	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R04	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R05	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R06	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R07	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R08	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R09	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R10	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R11	5	5	0	tie	1	1	tie			
+Sonnet	J2	V-U	R12	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R01	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R02	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R03	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R04	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R05	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R06	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R07	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R08	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R09	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R10	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R11	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-V	R12	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R01	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R02	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R03	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R04	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R05	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R06	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R07	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R08	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R09	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R10	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R11	5	5	0	tie	1	1	tie			
+Sonnet	J2	F-U	R12	5	5	0	tie	1	1	tie			
+GPT	J1	V-U	R01	5	5	0	tie	1	1	tie			
+GPT	J1	V-U	R02	5	2	3	win	1	0	win	R02.2,R02.3,R02.4		
+GPT	J1	V-U	R03	1	2	-1	loss	0	0	tie		R03.4	
+GPT	J1	V-U	R04	5	5	0	tie	1	1	tie			
+GPT	J1	V-U	R05	5	2	3	win	1	0	win	R05.3,R05.4,R05.5		
+GPT	J1	V-U	R06	5	5	0	tie	1	1	tie			
+GPT	J1	V-U	R07	5	5	0	tie	1	1	tie			
+GPT	J1	V-U	R08	5	4	1	win	1	0	win	R08.3		
+GPT	J1	V-U	R09	5	2	3	win	1	0	win	R09.3,R09.4,R09.5		
+GPT	J1	V-U	R10	5	5	0	tie	1	1	tie			
+GPT	J1	V-U	R11	5	4	1	win	1	0	win	R11.2		
+GPT	J1	V-U	R12	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R01	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R02	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R03	5	1	4	win	1	0	win	R03.2,R03.3,R03.4,R03.5		
+GPT	J1	F-V	R04	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R05	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R06	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R07	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R08	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R09	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R10	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R11	5	5	0	tie	1	1	tie			
+GPT	J1	F-V	R12	5	5	0	tie	1	1	tie			
+GPT	J1	F-U	R01	5	5	0	tie	1	1	tie			
+GPT	J1	F-U	R02	5	2	3	win	1	0	win	R02.2,R02.3,R02.4		
+GPT	J1	F-U	R03	5	2	3	win	1	0	win	R03.2,R03.3,R03.5		
+GPT	J1	F-U	R04	5	5	0	tie	1	1	tie			
+GPT	J1	F-U	R05	5	2	3	win	1	0	win	R05.3,R05.4,R05.5		
+GPT	J1	F-U	R06	5	5	0	tie	1	1	tie			
+GPT	J1	F-U	R07	5	5	0	tie	1	1	tie			
+GPT	J1	F-U	R08	5	4	1	win	1	0	win	R08.3		
+GPT	J1	F-U	R09	5	2	3	win	1	0	win	R09.3,R09.4,R09.5		
+GPT	J1	F-U	R10	5	5	0	tie	1	1	tie			
+GPT	J1	F-U	R11	5	4	1	win	1	0	win	R11.2		
+GPT	J1	F-U	R12	5	5	0	tie	1	1	tie			
+GPT	J2	V-U	R01	5	5	0	tie	1	1	tie			
+GPT	J2	V-U	R02	5	2	3	win	1	0	win	R02.2,R02.3,R02.4		
+GPT	J2	V-U	R03	1	2	-1	loss	0	0	tie		R03.4	
+GPT	J2	V-U	R04	5	5	0	tie	1	1	tie			
+GPT	J2	V-U	R05	5	2	3	win	1	0	win	R05.3,R05.4,R05.5		
+GPT	J2	V-U	R06	5	5	0	tie	1	1	tie			
+GPT	J2	V-U	R07	5	5	0	tie	1	1	tie			
+GPT	J2	V-U	R08	5	4	1	win	1	0	win	R08.3		
+GPT	J2	V-U	R09	5	2	3	win	1	0	win	R09.3,R09.4,R09.5		
+GPT	J2	V-U	R10	5	5	0	tie	1	1	tie			
+GPT	J2	V-U	R11	5	4	1	win	1	0	win	R11.2		
+GPT	J2	V-U	R12	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R01	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R02	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R03	5	1	4	win	1	0	win	R03.2,R03.3,R03.4,R03.5		
+GPT	J2	F-V	R04	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R05	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R06	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R07	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R08	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R09	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R10	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R11	5	5	0	tie	1	1	tie			
+GPT	J2	F-V	R12	5	5	0	tie	1	1	tie			
+GPT	J2	F-U	R01	5	5	0	tie	1	1	tie			
+GPT	J2	F-U	R02	5	2	3	win	1	0	win	R02.2,R02.3,R02.4		
+GPT	J2	F-U	R03	5	2	3	win	1	0	win	R03.2,R03.3,R03.5		
+GPT	J2	F-U	R04	5	5	0	tie	1	1	tie			
+GPT	J2	F-U	R05	5	2	3	win	1	0	win	R05.3,R05.4,R05.5		
+GPT	J2	F-U	R06	5	5	0	tie	1	1	tie			
+GPT	J2	F-U	R07	5	5	0	tie	1	1	tie			
+GPT	J2	F-U	R08	5	4	1	win	1	0	win	R08.3		
+GPT	J2	F-U	R09	5	2	3	win	1	0	win	R09.3,R09.4,R09.5		
+GPT	J2	F-U	R10	5	5	0	tie	1	1	tie			
+GPT	J2	F-U	R11	5	4	1	win	1	0	win	R11.2		
+GPT	J2	F-U	R12	5	5	0	tie	1	1	tie			

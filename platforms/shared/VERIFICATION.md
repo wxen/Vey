@@ -1,4 +1,4 @@
-# Cross-platform verification · 1.1.0
+# Cross-platform verification · 1.2.0
 
 The Windows and Android builds share the native coordinator, provider codecs and local UI. A browser layout preview, a loopback test and an authenticated provider call answer different questions. Keep their evidence separate.
 
@@ -11,7 +11,7 @@ The Windows and Android builds share the native coordinator, provider codecs and
 | HTTPS transport | Static libcurl with Schannel | Platform TLS sockets with a bounded HTTP/1.1 reader |
 | Local records | User-scoped DPAPI | Android Keystore and AES-GCM |
 | Tools | Time, arithmetic, approved MCP calls, optional Exa search | Same |
-| Research | Three model reviews followed by synthesis | Same |
+| Research | One to three model reviews followed by synthesis | Same |
 | File entry and export | Native file dialog, UTF-8 text, Markdown | Storage Access Framework, UTF-8 text, Android share intents, Markdown |
 | Image input | Windows Imaging Component, one JPEG or PNG | Android BitmapFactory and ExifInterface, one JPEG or PNG |
 | Model approval | Confirm by default. Optional session-only approval for text | Same |
@@ -123,3 +123,12 @@ The script checks the app payloads against the current UI source, verifies ZIP s
 - Each report shows observed transport attempts, unapproved searches and service-reported usage. Counts include explicit retry dispatches and failures. They do not estimate billing or infer unreported usage. The parameter preview encodes synthetic input locally without a key. A compatibility issue returned by the provider SDK stops the incompatible request without changing the model, API format or endpoint. Conditional tools can affect compatibility. Diagnostics display actual initial wire settings and make no claim about internal model reasoning.
 
 The offline tests use generated records in a temporary host. Run `node platforms/shared/tests/context.cjs` after building the native fixtures. Include `--large` when running the history suite for the three oversized cases. The combined fixture checks 1,667 conditions across both platform profiles and all three interface languages. The history suite covers 36 scenarios and the existing encrypted transfer suite checks 871 conditions. These tests did not send notes or transcripts to a live service.
+
+
+### Device observations for 1.2.0
+
+The installed Android build reported 1.2.0 (6), with the same application UID, signing certificate and original installation time as 1.1.0. The device APK matched the built file. A single cold launch took 542 ms on that phone. The launcher exposed Script only. A separate test application covered the new access, editing, removal, language and research controls. Temporary QA applications were removed afterward.
+
+The Windows x64 portable application started on a Windows 11 host. The production payload and staged fixtures passed two remote digest checks. The separate WebView2 fixture completed the new controls in all three languages, using 24 simulated model calls and three approved searches. The Android staging run used the same counts. The two-analyst scenario displayed a match for the supplied excerpt and flagged a missing label. The existing transfer and image paths also passed. Neither test environment contacted provider accounts or copied private histories.
+
+Both MSIX architectures matched the portable payload for their CPU. The ARM64 package was built and unpacked. No Windows ARM64 device was available. A launcher's caching behavior on Android 13 and later is still hardware-dependent.

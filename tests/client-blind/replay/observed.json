@@ -1,0 +1,97 @@
+{
+  "allReceiptsMatch": true,
+  "allStableFieldsMatch": true,
+  "bodyMapSHA256": {
+    "canonicalDigest": {
+      "release": "903597de6ea1e33ace27e2afdbe5f55cea714410efc71adf36c08506df0aa55d",
+      "trial": "903597de6ea1e33ace27e2afdbe5f55cea714410efc71adf36c08506df0aa55d"
+    },
+    "providerDigest": {
+      "release": "903597de6ea1e33ace27e2afdbe5f55cea714410efc71adf36c08506df0aa55d",
+      "trial": "903597de6ea1e33ace27e2afdbe5f55cea714410efc71adf36c08506df0aa55d"
+    }
+  },
+  "calls": 60,
+  "firstTurns": 48,
+  "followUps": 12,
+  "matched": {
+    "canonicalDigest": 60,
+    "messagesDigest": 60,
+    "plannedDepth": 60,
+    "preparedTokens": 60,
+    "projectionDigest": 60,
+    "promptDigest": 60,
+    "providerDigest": 60
+  },
+  "matchedReceipts": {
+    "release": {
+      "plannedDepth": 60,
+      "preparedTokens": 60,
+      "promptDigest": 60
+    },
+    "trial": {
+      "plannedDepth": 60,
+      "preparedTokens": 60,
+      "promptDigest": 60
+    }
+  },
+  "pairedPrompts": 30,
+  "recordedCallsChecked": 60,
+  "revisions": {
+    "release": "fa171aef27452592b51b5e57b9eb3eba658f531d",
+    "trial": "f968177316fa3ebdfea1af9f0fac7daaa598f567"
+  },
+  "sameLowSystemAcrossArms": 0,
+  "sameSystemAcrossArms": 0,
+  "subsets": {
+    "alternate": {
+      "calls": 30,
+      "matched": {
+        "canonicalDigest": 30,
+        "messagesDigest": 30,
+        "plannedDepth": 30,
+        "preparedTokens": 30,
+        "projectionDigest": 30,
+        "promptDigest": 30,
+        "providerDigest": 30
+      }
+    },
+    "astra": {
+      "calls": 30,
+      "matched": {
+        "canonicalDigest": 30,
+        "messagesDigest": 30,
+        "plannedDepth": 30,
+        "preparedTokens": 30,
+        "projectionDigest": 30,
+        "promptDigest": 30,
+        "providerDigest": 30
+      }
+    },
+    "current": {
+      "calls": 30,
+      "matched": {
+        "canonicalDigest": 30,
+        "messagesDigest": 30,
+        "plannedDepth": 30,
+        "preparedTokens": 30,
+        "projectionDigest": 30,
+        "promptDigest": 30,
+        "providerDigest": 30
+      }
+    },
+    "sonnet": {
+      "calls": 30,
+      "matched": {
+        "canonicalDigest": 30,
+        "messagesDigest": 30,
+        "plannedDepth": 30,
+        "preparedTokens": 30,
+        "projectionDigest": 30,
+        "promptDigest": 30,
+        "providerDigest": 30
+      }
+    }
+  },
+  "unsortedBodyByteMatches": 60
+}

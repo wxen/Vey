@@ -13,7 +13,7 @@ The C++17 Win32 application embeds the common offline UI in [Microsoft Edge WebV
 
 The transfer workflow uses a native file dialog with a .veytransfer filter, overwrite confirmation and the option to omit recent documents. The ordinary text path rejects transfer file names and recognized envelopes. Minimize or close the key page when leaving your desk. Vey also requests dismissal of sensitive transfer views when minimized. The [shared transfer guide](../shared/README.md#encrypted-device-transfer) explains key handling and retention limits.
 
-## Build 1.1.0.0
+## Build 1.2.0.0
 
 Use Python 3.12+, CMake 3.29+, Ninja and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases) with its compiler prefix on PATH. The verified cross-build used LLVM-MinGW 20261215 UCRT, WebView2 SDK 1.0.4402.50 and libcurl 8.24.0. Artwork packaging uses the macOS sips tool or ImageMagick. The build fetches pinned libcurl and WebView2 archives over HTTPS and verifies their SHA-256 digests before unpacking. Runtime license notices ship with the application.
 

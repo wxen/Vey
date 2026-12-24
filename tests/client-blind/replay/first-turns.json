@@ -1,0 +1,83 @@
+{
+  "allStableFieldsMatch": true,
+  "bodyMapSHA256": {
+    "canonicalDigest": {
+      "release": "0d94d891ea84f6f1b8bb30af39f1665571a0cff716d8359d4c7146cf38536398",
+      "trial": "0d94d891ea84f6f1b8bb30af39f1665571a0cff716d8359d4c7146cf38536398"
+    },
+    "providerDigest": {
+      "release": "0d94d891ea84f6f1b8bb30af39f1665571a0cff716d8359d4c7146cf38536398",
+      "trial": "0d94d891ea84f6f1b8bb30af39f1665571a0cff716d8359d4c7146cf38536398"
+    }
+  },
+  "calls": 48,
+  "firstTurns": 48,
+  "followUps": 0,
+  "matched": {
+    "canonicalDigest": 48,
+    "messagesDigest": 48,
+    "plannedDepth": 48,
+    "preparedTokens": 48,
+    "projectionDigest": 48,
+    "promptDigest": 48,
+    "providerDigest": 48
+  },
+  "pairedPrompts": 24,
+  "recordedCallsChecked": 0,
+  "revisions": {
+    "release": "fa171aef27452592b51b5e57b9eb3eba658f531d",
+    "trial": "f968177316fa3ebdfea1af9f0fac7daaa598f567"
+  },
+  "sameLowSystemAcrossArms": 0,
+  "sameSystemAcrossArms": 0,
+  "subsets": {
+    "alternate": {
+      "calls": 24,
+      "matched": {
+        "canonicalDigest": 24,
+        "messagesDigest": 24,
+        "plannedDepth": 24,
+        "preparedTokens": 24,
+        "projectionDigest": 24,
+        "promptDigest": 24,
+        "providerDigest": 24
+      }
+    },
+    "astra": {
+      "calls": 24,
+      "matched": {
+        "canonicalDigest": 24,
+        "messagesDigest": 24,
+        "plannedDepth": 24,
+        "preparedTokens": 24,
+        "projectionDigest": 24,
+        "promptDigest": 24,
+        "providerDigest": 24
+      }
+    },
+    "current": {
+      "calls": 24,
+      "matched": {
+        "canonicalDigest": 24,
+        "messagesDigest": 24,
+        "plannedDepth": 24,
+        "preparedTokens": 24,
+        "projectionDigest": 24,
+        "promptDigest": 24,
+        "providerDigest": 24
+      }
+    },
+    "sonnet": {
+      "calls": 24,
+      "matched": {
+        "canonicalDigest": 24,
+        "messagesDigest": 24,
+        "plannedDepth": 24,
+        "preparedTokens": 24,
+        "projectionDigest": 24,
+        "promptDigest": 24,
+        "providerDigest": 24
+      }
+    }
+  }
+}

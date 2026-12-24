@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "R02",
+      "language": "en",
+      "turn": 2,
+      "prompt": "Correction to the catalog before we order. A 100 cm length costs 4 shop credits, and a 102 cm length is also available for 5. Everything else stands. We now want the cheapest order. What should I order, how should we cut it, and how do we know it's cheapest?",
+      "anchors": [
+        {
+          "id": "R02.3",
+          "criterion": "Order two 102 cm lengths and one 100 cm length for 14 credits and give a working layout. Each 102 holds 44 + 27 + 27 with two 2 cm gaps. The 100 holds the two remaining 44s."
+        },
+        {
+          "id": "R02.4",
+          "criterion": "Exclude cheaper three-length mixes. With at most one 102, large-strip counts 2/2/0 leave room for at most three small strips. Counts 2/1/1 also leave room for at most three small strips. A valid argument by domination or exhaustive pattern enumeration counts."
+        },
+        {
+          "id": "R02.5",
+          "criterion": "Exclude cheaper orders of other sizes. At most two lengths provide at most 204 cm before waste against 284 cm of pieces. Four or more cost at least 16 credits. Equivalent comparisons, including an explicit budget argument, count."
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "language": "zh",
+      "turn": 2,
+      "prompt": "还没开工，刚收到更正。覆膜机将在开工满 10 分钟时停机，满 14 分钟时恢复，丙必须在停机前完成覆膜，恰好第 10 分钟完成也行。其余不变。有人答应第 25 分钟交齐，能兑现吗？请报最早时间、排程和依据。",
+      "anchors": [
+        {
+          "id": "R04.3",
+          "criterion": "Recognize that 丙 needs all of minutes 0–4 for printing and 4–10 for lamination. No other batch can complete lamination in the time before minute 4."
+        },
+        {
+          "id": "R04.4",
+          "criterion": "Rule out minute 25 with a valid lower bound of 26. The other three batches need 7 + 2 + 3 = 12 minutes of lamination after minute 14. Equivalent tight bounds count."
+        },
+        {
+          "id": "R04.5",
+          "criterion": "Provide a feasible 26-minute plan respecting the correction. One print order is 丙, 甲, 丁, 乙 finishing at 4, 6, 12, 17. Lamination intervals in that order are 4–10, 14–21, 21–24 and 24–26. A constructive equivalent counts."
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "language": "ja",
+      "turn": 2,
+      "prompt": "訂正です。EF も混線します。今の配置で最低何チャンネル必要ですか。手元の3チャンネルで済ませるため、配置を変えて AB、BC、CD、DE、EA のうち一組だけ混線を解消できます。どの組を選んでも大丈夫ですか。割り当て方と理由もお願いします。",
+      "anchors": [
+        {
+          "id": "R09.3",
+          "criterion": "Show why three channels no longer suffice with all conflicts present. F requires one color distinct from every outer speaker, leaving only two for the odd cycle ABCDEA. Equivalent impossibility proofs count."
+        },
+        {
+          "id": "R09.4",
+          "criterion": "Establish attainability of four channels without moving speakers. One solution gives A/C the first, B/D the second, E the third and F the fourth. A valid general coloring construction counts."
+        },
+        {
+          "id": "R09.5",
+          "criterion": "Show why any of the five permitted changes is sufficient. Removing any rim edge leaves a path. Alternate two channels along that path and give F the third. An explicit construction covering all five cases counts."
+        }
+      ]
+    }
+  ]
+}

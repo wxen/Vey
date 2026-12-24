@@ -1,0 +1,33 @@
+{
+  "revision": "R12-1",
+  "design_frozen_utc": "2026-12-24T08:05:46+00:00",
+  "cases": 12,
+  "turns_per_arm": 15,
+  "anchors": 60,
+  "first_ratings": 51,
+  "later_ratings": 9,
+  "languages": {
+    "zh": 4,
+    "en": 4,
+    "ja": 4
+  },
+  "two_turn_cases": [
+    "R02",
+    "R04",
+    "R09"
+  ],
+  "rating_sets": [
+    "J1",
+    "J2"
+  ],
+  "endpoints": [
+    "anchor_total",
+    "complete_pass"
+  ],
+  "within_family_contrasts": [
+    "V-U",
+    "F-V",
+    "F-U"
+  ],
+  "designed_before_sampling": true
+}

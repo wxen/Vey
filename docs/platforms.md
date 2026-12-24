@@ -9,7 +9,7 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Chat and history | Persistent and temporary chats, search, stars, branches, optional ongoing chat, scoped notes | Persistent and temporary chats, search, branches, optional notes |
 | Credentials | Device Keychain, excluded from ordinary exports | Windows DPAPI or Android Keystore protected records |
 | Formats | Responses, Chat Completions, Messages, Gemini and DeepSeek | Same five families |
-| Research | One to three editable angles, optional configured search, local documents, synthesis and source review | Three analyses, optional configured tools and synthesis |
+| Research | One to three editable angles, optional configured search, local documents, synthesis and source review | One to three editable analyses, optional approved search and synthesis with excerpt review |
 | Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa |
 | Service controls | Per-service HTTPS CONNECT, explicit authentication fallback, optional backup key and service routing, counters | Per-service proxy, authenticated CONNECT, explicit authentication fallback, counters and manual model selection |
 | Connectors | Static catalogs, Sub2API, Telegram, Slack and unencrypted Matrix | Public and private static catalogs with separate mirror keys and Sub2API |
