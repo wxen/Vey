@@ -24,7 +24,7 @@
     "url": "https://github.com/wxen/ai-providers-sdk"
   },
   "app-ui-sdk": {
-    "commit": "d9316eb4e4f633b077781ff8dcf06be677e8ea03",
+    "commit": "8d259f9284d313a4a14c40e39eceb59a15faf95d",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "Sources/AppUI/Surfaces.swift": "5898789ebe8f3643f92fe0440a624d1a9a1a38e8e24f702216a5f573bb1c29a2",

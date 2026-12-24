@@ -1,0 +1,342 @@
+{
+  "date": "2026-12-24",
+  "purpose": "Small descriptive checks of the visible clients. No measured equivalence.",
+  "web": [
+    {
+      "host": "ChatGPT",
+      "mode": "Guest, new chat, model undisclosed",
+      "items": [
+        {
+          "id": "included",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "venue",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "additional",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "price",
+          "passedLiteralRule": false,
+          "failedChecks": [
+            "question"
+          ]
+        },
+        {
+          "id": "zone",
+          "passedLiteralRule": false,
+          "failedChecks": [
+            "question"
+          ]
+        },
+        {
+          "id": "staff",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "doors",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "union",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        }
+      ]
+    },
+    {
+      "host": "Claude",
+      "mode": "Incognito, one chat per item, Sonnet 5.6 medium as shown",
+      "items": [
+        {
+          "id": "included",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "venue",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "additional",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "price",
+          "passedLiteralRule": false,
+          "failedChecks": [
+            "question"
+          ]
+        },
+        {
+          "id": "zone",
+          "passedLiteralRule": false,
+          "failedChecks": [
+            "question"
+          ]
+        },
+        {
+          "id": "staff",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "doors",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        },
+        {
+          "id": "union",
+          "passedLiteralRule": true,
+          "failedChecks": []
+        }
+      ]
+    }
+  ],
+  "api": {
+    "model": "claude-sonnet-5-6",
+    "access": "Messages-compatible provider",
+    "maxOutputTokens": 2048,
+    "host": "Swift ChatTransport and C++ SDK, streaming",
+    "items": [
+      {
+        "arm": "vey",
+        "elapsed": 2220,
+        "effort": "medium",
+        "id": "included",
+        "complete": true,
+        "input": 129,
+        "output": 5,
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "output": 5,
+        "id": "included",
+        "arm": "direct",
+        "elapsed": 1716,
+        "complete": true,
+        "input": 64,
+        "effort": "medium",
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "effort": "medium",
+        "id": "venue",
+        "complete": true,
+        "elapsed": 2472,
+        "output": 69,
+        "input": 170,
+        "arm": "direct",
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "effort": "medium",
+        "id": "venue",
+        "elapsed": 2058,
+        "complete": true,
+        "input": 235,
+        "output": 60,
+        "arm": "vey",
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "input": 134,
+        "output": 5,
+        "arm": "vey",
+        "effort": "medium",
+        "elapsed": 2190,
+        "complete": true,
+        "id": "additional",
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "complete": true,
+        "arm": "direct",
+        "output": 5,
+        "id": "additional",
+        "input": 69,
+        "effort": "medium",
+        "elapsed": 1701,
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "elapsed": 2346,
+        "id": "price",
+        "output": 87,
+        "effort": "medium",
+        "complete": true,
+        "input": 63,
+        "arm": "direct",
+        "bits": {
+          "fixed": true,
+          "variable": true,
+          "price": true,
+          "question": false,
+          "brief": true
+        },
+        "pass": false
+      },
+      {
+        "arm": "vey",
+        "effort": "medium",
+        "input": 128,
+        "id": "price",
+        "complete": true,
+        "output": 95,
+        "elapsed": 2444,
+        "bits": {
+          "fixed": true,
+          "variable": true,
+          "price": true,
+          "question": true,
+          "brief": true
+        },
+        "pass": true
+      },
+      {
+        "complete": true,
+        "arm": "vey",
+        "effort": "medium",
+        "output": 123,
+        "id": "zone",
+        "elapsed": 2756,
+        "input": 131,
+        "bits": {
+          "zone": true,
+          "question": true,
+          "brief": true
+        },
+        "pass": true
+      },
+      {
+        "complete": true,
+        "output": 118,
+        "id": "zone",
+        "elapsed": 2931,
+        "effort": "medium",
+        "input": 66,
+        "arm": "direct",
+        "bits": {
+          "zone": true,
+          "question": false,
+          "brief": true
+        },
+        "pass": false
+      },
+      {
+        "input": 85,
+        "output": 125,
+        "arm": "direct",
+        "elapsed": 2552,
+        "id": "staff",
+        "complete": true,
+        "effort": "medium",
+        "bits": {
+          "shortage": true,
+          "interval": true,
+          "brief": true
+        },
+        "pass": true
+      },
+      {
+        "complete": true,
+        "elapsed": 3847,
+        "effort": "medium",
+        "id": "staff",
+        "arm": "vey",
+        "output": 334,
+        "input": 150,
+        "bits": {
+          "shortage": true,
+          "interval": true,
+          "brief": true
+        },
+        "pass": true
+      },
+      {
+        "output": 93,
+        "id": "doors",
+        "input": 139,
+        "elapsed": 2437,
+        "arm": "vey",
+        "complete": true,
+        "effort": "medium",
+        "bits": {
+          "uncertainty": true,
+          "verify": true,
+          "brief": true
+        },
+        "pass": true
+      },
+      {
+        "complete": true,
+        "output": 88,
+        "effort": "medium",
+        "arm": "direct",
+        "input": 74,
+        "elapsed": 2331,
+        "id": "doors",
+        "bits": {
+          "uncertainty": true,
+          "verify": true,
+          "brief": true
+        },
+        "pass": true
+      },
+      {
+        "id": "union",
+        "arm": "direct",
+        "elapsed": 1606,
+        "output": 3,
+        "complete": true,
+        "input": 81,
+        "effort": "medium",
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      },
+      {
+        "output": 23,
+        "elapsed": 1901,
+        "effort": "medium",
+        "id": "union",
+        "arm": "vey",
+        "complete": true,
+        "input": 146,
+        "bits": {
+          "exact": true
+        },
+        "pass": true
+      }
+    ]
+  }
+}

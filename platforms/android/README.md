@@ -2,7 +2,7 @@
 
 The app supports Android 8.0 and above with an up-to-date WebView. The native coordinator is built for arm64-v8a, armeabi-v7a and x86_64. The manifest targets API 36. Each APK build verifies the package signature and 16 KiB native library alignment.
 
-## Build a test APK
+## Build a 1.0.1 test APK
 
 Install JDK 17, Python 3.12+, Android SDK Platform 36, Build Tools 36.0.0 and NDK r29. Set ANDROID_HOME to the SDK root and ANDROID_NDK_HOME to the NDK root. The resource packer uses the macOS sips tool or ImageMagick. The build also accepts explicit ANDROID_JAR and ANDROID_BUILD_TOOLS paths.
 
@@ -31,7 +31,11 @@ python3 platforms/android/build.py --keystore /path/to/release.p12 --alias vey
 
 Run the [shared integration tests](../shared/README.md) and install on a designated development device. Exercise a cold start, process recreation, localized settings, model create/edit/delete, a denied connector, temporary chat and the offline catalog. Check that collecting crash reports does not include prompts, access tokens or private keys.
 
-The [transport fixture](tests/TransportTest.java) runs only in a separate test process on loopback. It exercises a real TLS origin, a nested TLS CONNECT proxy, rejected authentication, request-header isolation, chunked response framing and MCP session metadata. Generate a disposable PKCS#12 certificate for 127.0.0.1 in a temporary test directory. Never import it into a device-wide trust store. It is not packaged into the app.
+The [transport fixture](tests/TransportTest.java) runs only in a separate test process on loopback. It exercises a real TLS origin, a nested TLS CONNECT proxy, rejected authentication, request-header isolation, chunked response framing and MCP session metadata. Generate a disposable PKCS#12 certificate for 127.0.0.1 in a temporary test directory. Never import it into a device-wide trust store. The runner removes both of its own temporary device files. It is not packaged into the app.
+
+~~~sh
+python3 platforms/android/tests/loopback.py
+~~~
 
 ### Instrument an installed development APK
 
@@ -43,7 +47,7 @@ python3 platforms/android/tests/device.py --build .build/android \
   --apk .build/android/Vey-development.apk --output .build/android/evidence
 ~~~
 
-The runner checks the installed package digest and refuses to replace any existing instrumentation package. It creates a short-lived loopback certificate inside a temporary directory. Trust is scoped to the instrumented application process. The local fixture implements a small Chat Completions exchange. The test operates the actual service editor, input, branch button and diagnostic panel. Each language requires a streamed calculator call, a validated result of 42, a partial UI update before the final event and a formatted answer. A cancellation check verifies that incomplete text stays out of the next request.
+The runner checks the installed package digest and refuses to replace any existing instrumentation package. It creates a short-lived loopback certificate inside a temporary directory. Trust is scoped to the instrumented application process. The local fixture implements a small Chat Completions exchange. The test operates the actual service editor, input, branch button and diagnostic panel. Each language requires a streamed calculator call, a validated result of 42, a partial UI update before the final event and a formatted answer. A cancellation check verifies that incomplete text stays out of the next request. A second scenario adds a local proxy, checks that an outer HTTP 407 blocks the default route, explicitly enables a direct retry, counts the single retry and removes the fixture records.
 
 Screenshots are copied directly from the application's WebView region using PixelCopy. They show a real device with a local fixture, without external model inference or account data. The generated development certificate and test application must never ship in the Store package. Keep the development identity private. A deployment build signed with a different key typically cannot update this test installation in place.
 

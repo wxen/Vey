@@ -1,0 +1,507 @@
+{
+  "freeze": "7513b5ba200b6b11128d39784932fdd538bc3c2864ab1abea6b537d03276cab5",
+  "all": {
+    "direct": {
+      "n": 30,
+      "completed": 30,
+      "passed": 19,
+      "semantic": 21,
+      "input": 2119,
+      "output": 887,
+      "median_ms": 2032.5
+    },
+    "vey": {
+      "n": 30,
+      "completed": 30,
+      "passed": 20,
+      "semantic": 20,
+      "input": 3266,
+      "output": 942,
+      "median_ms": 2052.5
+    },
+    "candidate": {
+      "n": 12,
+      "completed": 12,
+      "passed": 6,
+      "semantic": 6,
+      "input": 1936,
+      "output": 107,
+      "median_ms": 1849
+    }
+  },
+  "perProvider": {
+    "openai": {
+      "direct": {
+        "n": 10,
+        "completed": 10,
+        "passed": 8,
+        "semantic": 9,
+        "input": 626,
+        "output": 206,
+        "median_ms": 2216
+      },
+      "vey": {
+        "n": 10,
+        "completed": 10,
+        "passed": 10,
+        "semantic": 10,
+        "input": 988,
+        "output": 185,
+        "median_ms": 2383
+      },
+      "candidate": {
+        "n": 4,
+        "completed": 4,
+        "passed": 4,
+        "semantic": 4,
+        "input": 548,
+        "output": 30,
+        "median_ms": 1896.5
+      }
+    },
+    "claude": {
+      "direct": {
+        "n": 10,
+        "completed": 10,
+        "passed": 7,
+        "semantic": 7,
+        "input": 906,
+        "output": 478,
+        "median_ms": 2317.5
+      },
+      "vey": {
+        "n": 10,
+        "completed": 10,
+        "passed": 6,
+        "semantic": 6,
+        "input": 1359,
+        "output": 579,
+        "median_ms": 2275.5
+      },
+      "candidate": {
+        "n": 4,
+        "completed": 4,
+        "passed": 2,
+        "semantic": 2,
+        "input": 852,
+        "output": 61,
+        "median_ms": 2149.5
+      }
+    },
+    "deepseek": {
+      "direct": {
+        "n": 10,
+        "completed": 10,
+        "passed": 4,
+        "semantic": 5,
+        "input": 587,
+        "output": 203,
+        "median_ms": 761
+      },
+      "vey": {
+        "n": 10,
+        "completed": 10,
+        "passed": 4,
+        "semantic": 4,
+        "input": 919,
+        "output": 178,
+        "median_ms": 885
+      },
+      "candidate": {
+        "n": 4,
+        "completed": 4,
+        "passed": 0,
+        "semantic": 0,
+        "input": 536,
+        "output": 16,
+        "median_ms": 904
+      }
+    }
+  },
+  "perCase": {
+    "included": {
+      "direct": {
+        "n": 6,
+        "completed": 6,
+        "passed": 6,
+        "semantic": 6,
+        "input": 304,
+        "output": 30,
+        "median_ms": 2010.5
+      },
+      "vey": {
+        "n": 6,
+        "completed": 6,
+        "passed": 5,
+        "semantic": 5,
+        "input": 546,
+        "output": 30,
+        "median_ms": 1920.5
+      },
+      "candidate": {
+        "n": 6,
+        "completed": 6,
+        "passed": 4,
+        "semantic": 4,
+        "input": 754,
+        "output": 30,
+        "median_ms": 1724.5
+      }
+    },
+    "venue": {
+      "direct": {
+        "n": 6,
+        "completed": 6,
+        "passed": 3,
+        "semantic": 3,
+        "input": 732,
+        "output": 42,
+        "median_ms": 2028.5
+      },
+      "vey": {
+        "n": 6,
+        "completed": 6,
+        "passed": 3,
+        "semantic": 3,
+        "input": 974,
+        "output": 80,
+        "median_ms": 2066
+      },
+      "candidate": {
+        "n": 6,
+        "completed": 6,
+        "passed": 2,
+        "semantic": 2,
+        "input": 1182,
+        "output": 77,
+        "median_ms": 1849
+      }
+    },
+    "additional": {
+      "direct": {
+        "n": 3,
+        "completed": 3,
+        "passed": 3,
+        "semantic": 3,
+        "input": 168,
+        "output": 15,
+        "median_ms": 2077
+      },
+      "vey": {
+        "n": 3,
+        "completed": 3,
+        "passed": 3,
+        "semantic": 3,
+        "input": 226,
+        "output": 15,
+        "median_ms": 1996
+      }
+    },
+    "price": {
+      "direct": {
+        "n": 3,
+        "completed": 3,
+        "passed": 0,
+        "semantic": 1,
+        "input": 154,
+        "output": 157,
+        "median_ms": 2914
+      },
+      "vey": {
+        "n": 3,
+        "completed": 3,
+        "passed": 2,
+        "semantic": 2,
+        "input": 275,
+        "output": 118,
+        "median_ms": 2612
+      }
+    },
+    "zone": {
+      "direct": {
+        "n": 3,
+        "completed": 3,
+        "passed": 0,
+        "semantic": 2,
+        "input": 162,
+        "output": 233,
+        "median_ms": 3071
+      },
+      "vey": {
+        "n": 3,
+        "completed": 3,
+        "passed": 1,
+        "semantic": 1,
+        "input": 283,
+        "output": 289,
+        "median_ms": 3110
+      }
+    },
+    "staff": {
+      "direct": {
+        "n": 3,
+        "completed": 3,
+        "passed": 3,
+        "semantic": 3,
+        "input": 215,
+        "output": 287,
+        "median_ms": 2865
+      },
+      "vey": {
+        "n": 3,
+        "completed": 3,
+        "passed": 2,
+        "semantic": 2,
+        "input": 336,
+        "output": 283,
+        "median_ms": 3151
+      }
+    },
+    "doors": {
+      "direct": {
+        "n": 3,
+        "completed": 3,
+        "passed": 2,
+        "semantic": 1,
+        "input": 182,
+        "output": 103,
+        "median_ms": 2003
+      },
+      "vey": {
+        "n": 3,
+        "completed": 3,
+        "passed": 1,
+        "semantic": 1,
+        "input": 303,
+        "output": 118,
+        "median_ms": 2554
+      }
+    },
+    "union": {
+      "direct": {
+        "n": 3,
+        "completed": 3,
+        "passed": 2,
+        "semantic": 2,
+        "input": 202,
+        "output": 20,
+        "median_ms": 1701
+      },
+      "vey": {
+        "n": 3,
+        "completed": 3,
+        "passed": 3,
+        "semantic": 3,
+        "input": 323,
+        "output": 9,
+        "median_ms": 1987
+      }
+    }
+  },
+  "focus": {
+    "direct": {
+      "n": 12,
+      "completed": 12,
+      "passed": 9,
+      "semantic": 9,
+      "input": 1036,
+      "output": 72,
+      "median_ms": 2028.5
+    },
+    "vey": {
+      "n": 12,
+      "completed": 12,
+      "passed": 8,
+      "semantic": 8,
+      "input": 1520,
+      "output": 110,
+      "median_ms": 1982.5
+    },
+    "candidate": {
+      "n": 12,
+      "completed": 12,
+      "passed": 6,
+      "semantic": 6,
+      "input": 1936,
+      "output": 107,
+      "median_ms": 1849
+    }
+  },
+  "mainPair": {
+    "won": 5,
+    "lost": 4,
+    "bothPassed": 15,
+    "bothFailed": 6
+  },
+  "semanticPair": {
+    "won": 3,
+    "lost": 4,
+    "bothPassed": 17,
+    "bothFailed": 6
+  },
+  "candidateVsVey": {
+    "won": 0,
+    "lost": 2,
+    "bothPassed": 6,
+    "bothFailed": 4
+  },
+  "candidateVsDirect": {
+    "won": 0,
+    "lost": 3,
+    "bothPassed": 6,
+    "bothFailed": 3
+  },
+  "stability": {
+    "direct": {
+      "pairs": 6,
+      "agreement": 5,
+      "repeatSuccess": 4,
+      "comparisons": [
+        {
+          "provider": "deepseek",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "deepseek",
+          "id": "venue",
+          "first": false,
+          "second": false
+        },
+        {
+          "provider": "openai",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "claude",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "claude",
+          "id": "venue",
+          "first": true,
+          "second": false
+        },
+        {
+          "provider": "openai",
+          "id": "venue",
+          "first": true,
+          "second": true
+        }
+      ]
+    },
+    "vey": {
+      "pairs": 6,
+      "agreement": 4,
+      "repeatSuccess": 3,
+      "comparisons": [
+        {
+          "provider": "deepseek",
+          "id": "included",
+          "first": false,
+          "second": true
+        },
+        {
+          "provider": "deepseek",
+          "id": "venue",
+          "first": false,
+          "second": false
+        },
+        {
+          "provider": "claude",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "openai",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "openai",
+          "id": "venue",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "claude",
+          "id": "venue",
+          "first": false,
+          "second": true
+        }
+      ]
+    },
+    "candidate": {
+      "pairs": 6,
+      "agreement": 6,
+      "repeatSuccess": 3,
+      "comparisons": [
+        {
+          "provider": "deepseek",
+          "id": "included",
+          "first": false,
+          "second": false
+        },
+        {
+          "provider": "deepseek",
+          "id": "venue",
+          "first": false,
+          "second": false
+        },
+        {
+          "provider": "openai",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "claude",
+          "id": "included",
+          "first": true,
+          "second": true
+        },
+        {
+          "provider": "claude",
+          "id": "venue",
+          "first": false,
+          "second": false
+        },
+        {
+          "provider": "openai",
+          "id": "venue",
+          "first": true,
+          "second": true
+        }
+      ]
+    }
+  },
+  "equalWeight": {
+    "direct": {
+      "mechanical": {
+        "n": 24,
+        "passed": 14.5
+      },
+      "semantic": {
+        "n": 24,
+        "passed": 16.5
+      }
+    },
+    "vey": {
+      "mechanical": {
+        "n": 24,
+        "passed": 16
+      },
+      "semantic": {
+        "n": 24,
+        "passed": 16
+      }
+    }
+  }
+}

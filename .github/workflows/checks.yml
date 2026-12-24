@@ -11,7 +11,7 @@ jobs:
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
   apple:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -scheme VeyMac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build

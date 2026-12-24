@@ -4,13 +4,13 @@ The C++17 Win32 application embeds the common offline UI in [Microsoft Edge WebV
 
 - Only the local virtual origin can send and receive native messages. Navigation, new windows, browser permissions, host objects, autofill and browser accelerators are disabled.
 - Per-user [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) protects settings, notes and chats. A failed decryption never recreates an empty account. Portable records are under the current user's local application data directory. Windows may virtualize this path for a Store package.
-- Static libcurl uses the Windows Schannel trust store. HTTPS proxy credentials are isolated to CONNECT. Redirects and implicit proxy environment variables are disabled.
+- Static libcurl uses the Windows Schannel trust store. HTTPS proxy credentials are isolated to CONNECT. Provider redirects and implicit proxy environment variables are disabled. Only the public, unauthenticated built-in catalog can follow its exact Gitee download path.
 - Speech uses local Windows SAPI components. Dictation and playback depend on installed recognition and voice packs. Vey never installs a language pack automatically.
 - The Store icon remains fixed. File import uses the native picker for UTF-8 text up to 256 KiB. Exports contain human-readable Markdown.
 
-## Build
+## Build 1.0.1.0
 
-Use Python 3.12+, CMake 3.29+, Ninja and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases) with its compiler prefix on PATH. Artwork packaging uses the macOS sips tool or ImageMagick. The build fetches pinned libcurl and WebView2 archives over HTTPS and verifies their SHA-256 digests before unpacking. Runtime license notices ship with the application.
+Use Python 3.12+, CMake 3.29+, Ninja and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases) with its compiler prefix on PATH. The verified cross-build used LLVM-MinGW 20261215 UCRT, WebView2 SDK 1.0.4402.50 and libcurl 8.24.0. Artwork packaging uses the macOS sips tool or ImageMagick. The build fetches pinned libcurl and WebView2 archives over HTTPS and verifies their SHA-256 digests before unpacking. Runtime license notices ship with the application.
 
 ~~~sh
 python3 platforms/windows/build.py --portable-only --arch x64
@@ -34,3 +34,35 @@ The SDK's cross-platform writer produces a validated flat bundle. The [bundle he
 See [shared design and regression checks](../shared/README.md).
 
 See the [platform verification record and dependency notices](../shared/VERIFICATION.md). A portable ZIP is intended for development checks. A Store-signed build and a portable executable have different signing, update and storage behavior.
+
+## Reproduce the Windows checks
+
+Build x64 with the normal script first. Keep the object files and dependency directory. Run these examples from the repository root with the same LLVM-MinGW toolchain. Adapt C and D to an explicit cache and build directory if you supplied build flags. For a separate local run, extract the x64 portable ZIP under an isolated QA folder and set LAB to the extracted directory containing Vey.exe and ui. Keep every QA binary outside package assembly.
+
+~~~sh
+C="$PWD/.build/windows/dependencies"
+D="$PWD/.build/windows"
+LAB="$PWD/.build/windows/qa/Vey"
+python3 platforms/windows/tests/build_sample.py --cache "$C" --build "$D" --output "$LAB/VeySample.exe"
+~~~
+
+[The sample builder](tests/build_sample.py) reuses the actual core objects, the Win32 shell and packaged WebView2 assets. It generates temporary copies of the shell sources, switches the shell to a dedicated profile and replaces the production network and record adapters with [a deterministic local fixture](tests/sample.cpp). Launch VeySample.exe on a Windows test desktop that can fit a 1536 × 960 client. The test writes only its own visible client area to SampleScreenshots, moves through three localizations and exits. The visible label identifies the local demo. The fixture checks that the SDK selected the calculator, executed exactly one call and supplied 42 as the result before returning a prewritten explanation.
+
+For an explicit foreground screenshot of an empty QA installation, build [the window checker](tests/window.cpp) and place it alongside that installation's Vey.exe. Press Capture Vey while the client is visible. The helper verifies the window class, title, owner executable path, dimensions and foreground visibility. Use a dedicated test profile with no private data. This helper requires a work area of at least 2200 × 1100 physical pixels.
+
+~~~sh
+x86_64-w64-mingw32-clang++ -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 \
+  -std=c++17 -static -municode -mwindows -Os -s platforms/windows/tests/window.cpp \
+  -ldwmapi -lgdiplus -lgdi32 -o "$LAB/VeyQA.exe"
+~~~
+
+[The network probe](tests/transport.cpp) uses the same network object and static Schannel build as Vey. Launch it only when the two public index URLs may be contacted. It shows the expected diagnostic for the removed option, both HTTP statuses, response sizes and index shape. No account or gateway key is required.
+
+~~~sh
+x86_64-w64-mingw32-clang++ -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 \
+  -DCURL_STATICLIB -I"$C/curl-8.24.0/include" -Iplatforms/windows/src -Iplatforms/shared/native -Ivendor \
+  -std=c++17 -static -municode -mwindows -Os -s platforms/windows/tests/transport.cpp \
+  "$D/x64/records.o" "$D/x64/network.o" "$C/curl-8.24.0-x64/lib/libcurl.a" \
+  -lole32 -loleaut32 -luuid -lshell32 -lgdi32 -ladvapi32 -lbcrypt -lcrypt32 -lsecur32 \
+  -lws2_32 -liphlpapi -o "$LAB/VeyTransport.exe"
+~~~

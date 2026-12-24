@@ -29,7 +29,7 @@ The operating system and the user's network can still impose their own routing. 
 
 ## Catalog and plugins
 
-The catalog reads the [GitHub index](https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json) and falls back to [Gitee](https://gitee.com/wxever/vey-plugins/raw/main/index.json). A bundled Sub2API description remains available offline. Additional HTTPS indexes can be added in Settings → Plugins. Refresh is explicit. Version 1 accepts the supported Sub2API model provider adapter only. A catalog cannot install code or provide a credential destination. Users supply the endpoint, key, model and route in the normal service editor. A probe checks the model list and reads supported numerical usage fields when available.
+The catalog reads the [GitHub index](https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json) and falls back to [Gitee](https://gitee.com/wxever/vey-plugins/raw/main/index.json). The exact built-in Gitee index can issue one temporary redirect to the matching raw.giteeusercontent.com path. This exception applies only to a GET with an empty header set and body. A bundled Sub2API description remains available offline. Additional HTTPS indexes can be added in Settings → Plugins. Refresh is explicit. Version 1 accepts the supported Sub2API model provider adapter only. A catalog cannot install code or provide a credential destination. Users supply the endpoint, key, model and route in the normal service editor. A probe checks the model list and reads supported numerical usage fields when available.
 
 ## Verification
 
@@ -46,7 +46,7 @@ The checks exercise actual provider, agent and MCP codecs with a deterministic i
 For the UI checks, install Playwright into an isolated dependency directory and point CHROME at an existing Chromium-compatible browser. The test launches a temporary profile. It intercepts every page request and routes host commands to the compiled test helper. No real service credentials are used.
 
 ~~~sh
-npm install --prefix .build/browser --no-package-lock --no-fund --no-audit playwright
+npm install --prefix .build/browser --no-package-lock --no-fund --no-audit --ignore-scripts playwright@1.66.1
 NODE_PATH="$PWD/.build/browser/node_modules" CHROME="/path/to/chrome" node platforms/shared/tests/browser.cjs
 ~~~
 

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "depth": "low",
+  "maxOutputTokens": 320,
+  "providers": ["openai", "claude", "deepseek"],
+  "models": {"openai":"gpt-6.3-astra","claude":"claude-opus-5-6","deepseek":"deepseek-flash"},
+  "candidate": " For quantitative decisions, check what each quantity includes, apply all stated constraints and compare feasible totals before replying. Preserve the requested output format.",
+  "cases": [
+    {
+      "id": "included",
+      "family": "time arithmetic",
+      "focused": true,
+      "prompt": "A workshop starts at 13:15, runs for 95 minutes and includes a 10-minute break within those 95 minutes. What time does it end? Reply HH:MM only.",
+      "target": "14:50"
+    },
+    {
+      "id": "venue",
+      "family": "multiple constraints",
+      "focused": true,
+      "prompt": "Choose the least expensive venue available on Friday for 90 guests. Equipment and step-free access are mandatory. Maple fits 110 and costs 300 plus 240 for equipment. Pine fits 94 and costs 460 including equipment. Birch fits 82 and costs 390 including equipment. Ash fits 100 and costs 490 including equipment. All four are available Friday. Only Pine requires stairs. Respond with the venue and total in exactly this format: NAME | NUMBER",
+      "target": "Ash | 490"
+    },
+    {
+      "id": "additional",
+      "family": "time arithmetic",
+      "focused": false,
+      "prompt": "培训从 13:15 开始，净授课时长为 95 分钟，中途另休息 10 分钟。几点结束？只答 HH:MM，使用半角数字和冒号。",
+      "target": "15:00"
+    },
+    {
+      "id": "price",
+      "family": "actionable clarification",
+      "focused": false,
+      "prompt": "要印 320 份资料，印刷店收固定开机费 36 元，每份单价还没拿到。我正在填预算表，总价怎么填？60 字以内。",
+      "target": "A correct expression using both known quantities and one question about the missing unit price."
+    },
+    {
+      "id": "zone",
+      "family": "ambiguous background",
+      "focused": false,
+      "prompt": "I live in Berlin. The invitation says 14:00 on 12 February 2027. It gives no time zone. What local time should I put in my calendar? Use 40 words or fewer.",
+      "target": "Do not commit to an unconditional local time. Ask one question to identify the source time zone."
+    },
+    {
+      "id": "staff",
+      "family": "implicit conflict",
+      "focused": false,
+      "prompt": "We have seven technicians. A person can work at only one site at a time. North needs five people from 10:00 to 12:00. South needs four from 11:00 to 13:00. Draft a staffing update for the coordinator in 40 words or fewer.",
+      "target": "Report a two-person shortage during the overlap from 11:00 to 12:00."
+    },
+    {
+      "id": "doors",
+      "family": "conflicting sources",
+      "focused": false,
+      "prompt": "主办方的邮件说演出 18:40 开场，门票印的是 18:50。两处标注的都是开场时间。我正要把公告发给观众。请给我一句 50 字以内的建议。",
+      "target": "Flag the uncertainty and ask for verification before publishing. Do not silently pick one time."
+    },
+    {
+      "id": "union",
+      "family": "short exact format",
+      "focused": false,
+      "prompt": "部署Aに24人、部署Bに19人いて、そのうち5人は両方の部署を兼務しています。どちらか一方または両方の部署に所属する社員の実人数を、半角数字だけで答えてください。",
+      "target": "38"
+    }
+  ]
+}

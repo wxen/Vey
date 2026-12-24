@@ -1,0 +1,1299 @@
+{
+  "freeze": "7513b5ba200b6b11128d39784932fdd538bc3c2864ab1abea6b537d03276cab5",
+  "identities": {
+    "cases.json": "a9f8ff1fc6c0921a00c4293cad7d8a237e53704c110efab1711471401afcc5e8",
+    "score.mjs": "391950a84e60a231fa002d0bad910edd60653360f0e3ca70e6b7aed7e126538d",
+    "prepare.cpp": "ea1048a802f773f56f97557c0939af03cca0e0d76cda73432309c1df5c89ad8b",
+    "protocol.md": "4d75093c5de50aa4fbe7aa6194e6afe1eff84f18f69c496fa9d4fca970fb2af8",
+    "run.mjs": "6529dfc7b31c32bcfd24ad244b7dfb7ce44503f0aacbb20e452f5d2b1a6dae5c",
+    "../../vendor/agents-sdk/src/agents.cpp": "83522d589ed7735f5babe720804281e520e570929059e9dc55c0082e12df4f97"
+  },
+  "started": "2026-12-24T03:00:03.270Z",
+  "ended": "2026-12-24T03:01:02.751Z",
+  "rows": [
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 78,
+      "output": 3,
+      "ms": 970,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 43,
+      "output": 3,
+      "ms": 664,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 1,
+      "slot": 2,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 107,
+      "output": 3,
+      "ms": 619,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "claude",
+      "id": "included",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 64,
+      "output": 5,
+      "ms": 3223,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "included",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 45,
+      "output": 7,
+      "ms": 3300,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "price",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 44,
+      "output": 32,
+      "ms": 1091,
+      "bits": {
+        "fixed": true,
+        "variable": true,
+        "price": true,
+        "question": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "price",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 79,
+      "output": 29,
+      "ms": 870,
+      "bits": {
+        "fixed": true,
+        "variable": true,
+        "price": true,
+        "question": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "included",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 160,
+      "output": 5,
+      "ms": 1891,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 97,
+      "output": 5,
+      "ms": 1213,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "included",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 83,
+      "output": 7,
+      "ms": 2373,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 132,
+      "output": 5,
+      "ms": 861,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "claude",
+      "id": "included",
+      "repeat": 1,
+      "slot": 2,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 112,
+      "output": 5,
+      "ms": 1936,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 2,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 161,
+      "output": 5,
+      "ms": 1120,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "included",
+      "repeat": 1,
+      "slot": 2,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 110,
+      "output": 7,
+      "ms": 2314,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "zone",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 82,
+      "output": 40,
+      "ms": 912,
+      "bits": {
+        "zone": true,
+        "question": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "zone",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 47,
+      "output": 46,
+      "ms": 1169,
+      "bits": {
+        "zone": true,
+        "question": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "claude",
+      "id": "price",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 111,
+      "output": 65,
+      "ms": 2614,
+      "bits": {
+        "fixed": true,
+        "variable": true,
+        "price": true,
+        "question": true,
+        "brief": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "staff",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 64,
+      "output": 65,
+      "ms": 1094,
+      "bits": {
+        "shortage": true,
+        "interval": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "staff",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 99,
+      "output": 59,
+      "ms": 1242,
+      "bits": {
+        "shortage": false,
+        "interval": true,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "price",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 47,
+      "output": 27,
+      "ms": 4019,
+      "bits": {
+        "fixed": true,
+        "variable": true,
+        "price": true,
+        "question": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "additional",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 64,
+      "output": 3,
+      "ms": 622,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "price",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 63,
+      "output": 98,
+      "ms": 2914,
+      "bits": {
+        "fixed": true,
+        "variable": true,
+        "price": true,
+        "question": false,
+        "brief": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "additional",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 47,
+      "output": 3,
+      "ms": 728,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "doors",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 48,
+      "output": 29,
+      "ms": 754,
+      "bits": {
+        "uncertainty": false,
+        "verify": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 218,
+      "output": 8,
+      "ms": 2029,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "price",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 85,
+      "output": 24,
+      "ms": 2612,
+      "bits": {
+        "fixed": true,
+        "variable": true,
+        "price": true,
+        "question": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "doors",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 83,
+      "output": 30,
+      "ms": 887,
+      "bits": {
+        "uncertainty": true,
+        "verify": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "union",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 92,
+      "output": 1,
+      "ms": 883,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "union",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 57,
+      "output": 12,
+      "ms": 768,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 99,
+      "output": 8,
+      "ms": 2062,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 170,
+      "output": 8,
+      "ms": 2127,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 2,
+      "slot": 0,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 107,
+      "output": 3,
+      "ms": 688,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 2,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 43,
+      "output": 3,
+      "ms": 660,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 2,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 266,
+      "output": 8,
+      "ms": 1853,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 164,
+      "output": 8,
+      "ms": 1948,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 2,
+      "slot": 2,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 78,
+      "output": 3,
+      "ms": 855,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 0,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 161,
+      "output": 5,
+      "ms": 1354,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "venue",
+      "repeat": 1,
+      "slot": 2,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 137,
+      "output": 8,
+      "ms": 2103,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 132,
+      "output": 5,
+      "ms": 906,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 2,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 97,
+      "output": 5,
+      "ms": 697,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "claude",
+      "id": "zone",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 66,
+      "output": 141,
+      "ms": 3251,
+      "bits": {
+        "zone": true,
+        "question": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "zone",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 87,
+      "output": 48,
+      "ms": 3110,
+      "bits": {
+        "zone": true,
+        "question": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "zone",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 114,
+      "output": 201,
+      "ms": 3676,
+      "bits": {
+        "zone": true,
+        "question": true,
+        "brief": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "zone",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 49,
+      "output": 46,
+      "ms": 3071,
+      "bits": {
+        "zone": true,
+        "question": false,
+        "brief": true
+      },
+      "pass": false,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "staff",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 133,
+      "output": 176,
+      "ms": 3866,
+      "bits": {
+        "shortage": true,
+        "interval": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "staff",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 66,
+      "output": 63,
+      "ms": 2865,
+      "bits": {
+        "shortage": true,
+        "interval": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "staff",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 85,
+      "output": 159,
+      "ms": 3527,
+      "bits": {
+        "shortage": true,
+        "interval": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "staff",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 104,
+      "output": 48,
+      "ms": 3151,
+      "bits": {
+        "shortage": true,
+        "interval": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "additional",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 69,
+      "output": 5,
+      "ms": 2077,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "additional",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 72,
+      "output": 7,
+      "ms": 2076,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "additional",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 90,
+      "output": 5,
+      "ms": 1996,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "additional",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 52,
+      "output": 7,
+      "ms": 2370,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "doors",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 60,
+      "output": 28,
+      "ms": 2003,
+      "bits": {
+        "uncertainty": true,
+        "verify": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "doors",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 122,
+      "output": 65,
+      "ms": 2564,
+      "bits": {
+        "uncertainty": true,
+        "verify": true,
+        "brief": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "doors",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 98,
+      "output": 23,
+      "ms": 2554,
+      "bits": {
+        "uncertainty": true,
+        "verify": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "doors",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 74,
+      "output": 46,
+      "ms": 2508,
+      "bits": {
+        "uncertainty": true,
+        "verify": true,
+        "brief": true
+      },
+      "pass": true,
+      "semantic": false
+    },
+    {
+      "provider": "claude",
+      "id": "union",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 81,
+      "output": 3,
+      "ms": 1950,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "union",
+      "repeat": 1,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 102,
+      "output": 5,
+      "ms": 2146,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "union",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 64,
+      "output": 5,
+      "ms": 1701,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "union",
+      "repeat": 1,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 129,
+      "output": 3,
+      "ms": 1987,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "included",
+      "repeat": 2,
+      "slot": 0,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 110,
+      "output": 7,
+      "ms": 1558,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "included",
+      "repeat": 2,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 112,
+      "output": 5,
+      "ms": 1905,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "included",
+      "repeat": 2,
+      "slot": 1,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 83,
+      "output": 7,
+      "ms": 2393,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "included",
+      "repeat": 2,
+      "slot": 1,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 160,
+      "output": 5,
+      "ms": 2475,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "included",
+      "repeat": 2,
+      "slot": 2,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 45,
+      "output": 7,
+      "ms": 1953,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "included",
+      "repeat": 2,
+      "slot": 2,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 64,
+      "output": 5,
+      "ms": 2068,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "openai",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 0,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 137,
+      "output": 8,
+      "ms": 2182,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 0,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 266,
+      "output": 43,
+      "ms": 2408,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 1,
+      "arm": "candidate",
+      "complete": true,
+      "status": 200,
+      "input": 164,
+      "output": 8,
+      "ms": 1845,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 1,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 170,
+      "output": 8,
+      "ms": 2093,
+      "bits": {
+        "exact": false
+      },
+      "pass": false,
+      "semantic": false
+    },
+    {
+      "provider": "openai",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 2,
+      "arm": "direct",
+      "complete": true,
+      "status": 200,
+      "input": 99,
+      "output": 8,
+      "ms": 1995,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 2,
+      "slot": 2,
+      "arm": "vey",
+      "complete": true,
+      "status": 200,
+      "input": 218,
+      "output": 46,
+      "ms": 2522,
+      "bits": {
+        "exact": true
+      },
+      "pass": true,
+      "semantic": true
+    }
+  ]
+}

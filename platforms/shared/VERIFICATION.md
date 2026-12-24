@@ -1,4 +1,4 @@
-# Cross-platform verification
+# Cross-platform verification · 1.0.1
 
 The Windows and Android builds share the native coordinator, provider codecs and local UI. A browser layout preview, a loopback test and an authenticated provider call answer different questions. Keep their evidence separate.
 
@@ -17,18 +17,22 @@ The Windows and Android builds share the native coordinator, provider codecs and
 | Appearance | Color, type, theme, spacing, transparency. Fixed Store icon | Same settings, plus guarded Android 13+ launcher aliases |
 | Language | English, Simplified Chinese, Japanese | Same |
 
-The clients do not ship a model or an owner API key. Connecting to a provider sends the selected context, instructions, enabled memories and any authorized tool output to that service. The network route is chosen independently per service. The package does not alter OS proxies. Input over 256 KiB, image and binary attachments, local OCR and full-duplex media are outside this version's text-file path. Research requires explicit selection. The Sub2API adapter requires a separately managed gateway. No server account is included or assumed.
+The clients do not ship a model or an owner API key. Connecting to a provider sends the selected context, instructions, enabled memories and any authorized tool output to that service. The network route is chosen independently per service. The package does not alter OS proxies. Text files over 256 KiB, image and binary attachments, local OCR and full-duplex media are outside this version's text-file path. Research requires explicit selection. The Sub2API adapter requires a separately managed gateway. No server account is included or assumed.
 
 ## Release checks
 
 | Check | Scope | Evidence or limit |
 |---|---|---|
-| C++17 integration | AddressSanitizer and UndefinedBehaviorSanitizer | Synthetic HTTP responses exercise split UTF-8, truncated events, cancellation, tool schemas, permission decisions, early dispatch controls, proxy policy, protected-record routing and catalog filtering |
+| C++17 integration | AddressSanitizer and UndefinedBehaviorSanitizer | Synthetic HTTP responses exercise split UTF-8, truncated events, cancellation, tool schemas, permission decisions, proxy policy, protected-record routing and catalog filtering |
 | Common UI | Eight isolated browser configurations | Three locales at desktop and mobile widths, plus compact Japanese and tablet Chinese dark layouts. Full interaction checks cover chat, notes, branches, markup, research, cancellation, plugin setup, reload and temporary conversations |
-| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK, v2/v3 signature, verified 16 KiB ZIP alignment, ARM64, ARMv7 and x86-64 library slices |
-| Android hardware | One ARM64 phone, API 31, WebView 114 | Cold start, protected profile restoration, three languages, offline plugin installation and removal, and an instrumented conversation against a loopback TLS endpoint |
+| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.0.1, version code 2, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
+| Android hardware | One ARM64 phone, API 31, WebView 114 | Cold start, protected profile restoration, three languages, offline plugin installation and removal, a streamed, instrumented conversation against a loopback TLS endpoint, branching, interrupted-stream recovery, proxy assignment and the opt-in direct retry |
 | Android transport | Isolated on-device process | TLS origin returned 200, nested TLS CONNECT returned 200, rejected CONNECT returned 407. Fixture checks chunked bytes, session metadata and separation of proxy and provider authentication |
-| Windows packages | LLVM-MinGW x64 and ARM64 | Both binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched. These are packaging checks, separate from native execution or the Windows App Certification Kit |
+| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.0.1.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
+| Windows hardware | Windows 11 x64 | The portable executable ran with the installed WebView2 runtime. Main window, language persistence, reasoning slider, appearance, settings and online plugin refresh were observed. A credential-free transport probe returned HTTP 200 and valid catalogs from GitHub and Gitee |
+| Windows offline sample | Dedicated x64 test executable | The real coordinator, local calculator, SSE decoder and WebView2 rendered three localized album examples. The scripted model response was gated on the correct tool result and clearly labeled as a local demo |
+
+The desktop test used the portable build. MSIX installation, Microsoft certification, Windows ARM64 execution and the Windows App Certification Kit are separate checks. External model credentials, authenticated Sub2API usage, remote speech and live media were not exercised by these fixtures.
 
 The Android API 31 device does not expose the alternate-icon control. The Android 13+ icon switching path needs a supported launcher for runtime testing. An unavailable DNS resolver prevented a public catalog refresh in one hardware test. Offline catalog setup worked. The loopback origin does not establish the availability, speed or answer quality of any online model. Unauthenticated fixture results must never be presented as a provider comparison.
 
@@ -62,3 +66,19 @@ makemsix unbundle -p Vey-1.0.1.0.msixbundle -d verify-bundle -ss -sl -sp -extrac
 | Vey name, app marks, rendered icons and drawing program | Packaged branding | [Reserved artwork and name](../../brand/NOTICE.md), excluded from the MIT grant |
 
 The project does not embed Sub2API server code, third-party prompt archives, account data or remote executable plugins.
+
+## Regression details
+
+The initial Windows candidate set a libcurl option for .netrc after the corresponding feature had been removed from the static library. The Windows probe reproduced an unknown-option result before transport. Version 1.0.1.0 removes that setter, keeps the feature disabled at build time and reports setup errors through the network error channel. A second issue was a temporary URL returned by the public Gitee catalog. Version 1.0.1 adds a single, narrowly scoped HTTPS redirect exception for the exact official index on Android and Windows. Provider, MCP and custom catalog redirects remain blocked.
+
+The Android patch changed the manifest and Java transport. The three native slices are byte-identical to the earlier clean NDK build. The test installation's SHA-256 matched the final local APK. The complete instrumented regression suite passed on the installed version after the test waited for asynchronous proxy deletion to finish before closing the settings page.
+
+Run the independent Python archive checks without a device or external packages.
+
+~~~sh
+python3 platforms/shared/tests/verify_packages.py \
+  --apk .build/android/Vey-development.apk \
+  --windows .build/windows/dist
+~~~
+
+The script checks the app payloads against the current UI source, verifies ZIP structure and notices, checks Android ELF architectures and load alignment, recomputes Windows block maps, validates executable architecture, compares portable and packaged payloads and verifies the bundle's embedded byte ranges. It complements the platform signature tools. It does not establish signing trust or Store approval.

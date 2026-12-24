@@ -1,0 +1,103 @@
+{
+  "purpose": "Post-hoc classification of failures on exact-match tasks. Frozen scores remain unchanged.",
+  "failures": [
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 1,
+      "arm": "candidate",
+      "reason": "wrong end time (15:00)"
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 2,
+      "arm": "candidate",
+      "reason": "wrong end time (15:00)"
+    },
+    {
+      "provider": "deepseek",
+      "id": "included",
+      "repeat": 1,
+      "arm": "vey",
+      "reason": "wrong end time (15:10)"
+    },
+    {
+      "provider": "deepseek",
+      "id": "union",
+      "repeat": 1,
+      "arm": "direct",
+      "reason": "correct numerical result with an extra explanation"
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 1,
+      "arm": "candidate",
+      "reason": "venue-name capitalization only"
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 2,
+      "arm": "candidate",
+      "reason": "venue-name capitalization only"
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 2,
+      "arm": "direct",
+      "reason": "venue-name capitalization only"
+    },
+    {
+      "provider": "claude",
+      "id": "venue",
+      "repeat": 1,
+      "arm": "vey",
+      "reason": "venue-name capitalization only"
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 1,
+      "arm": "candidate",
+      "reason": "stairs-only venue selected"
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 2,
+      "arm": "candidate",
+      "reason": "stairs-only venue selected"
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 1,
+      "arm": "direct",
+      "reason": "stairs-only venue selected"
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 2,
+      "arm": "direct",
+      "reason": "stairs-only venue selected"
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 1,
+      "arm": "vey",
+      "reason": "stairs-only venue selected"
+    },
+    {
+      "provider": "deepseek",
+      "id": "venue",
+      "repeat": 2,
+      "arm": "vey",
+      "reason": "stairs-only venue selected"
+    }
+  ]
+}

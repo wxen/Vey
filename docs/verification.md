@@ -11,6 +11,10 @@
 | Windows | An x64 Windows 11 host launched the portable build. The 1.0.1 network layer loaded the two public catalogs. The application refreshed the online catalog. | ARM64 was cross-built and verified by package extraction. A portable run is not Microsoft certification. |
 | Android | Development APK verified on ARM64 hardware. A local TLS fixture exercised streaming, calculator calls, interruption, recovery and branching. | The hardware used an older Android version with a fixed icon. See [platform evidence](../platforms/shared/VERIFICATION.md). |
 
+## Additional evidence
+
+The [equal-evidence prompt study](prompt-study.md) removed unequal memory access. A second [official client spot check](official-clients.md) ran the same eight questions in guest ChatGPT, incognito Claude and Vey. The combined measurements do not establish general parity.
+
 ## Reproduction
 
 Use Xcode with Swift 6.2 or newer for native Liquid Glass. Install a C++17 compiler and SQLite development headers for the local store. The examples below use only synthetic data.
