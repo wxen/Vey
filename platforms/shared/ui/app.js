@@ -501,9 +501,20 @@ async function reportAI() {
   if(platform.platform!=="android")return;
   if(!await ask(t("reportAI"),[muted("reportRecipient"),muted("reportPrivacy"),muted("reportNetwork")],
     t("openReport")))return;
-  // Only the native close button uses the selected language. No conversation or destination is passed.
-  try {await rpc("reportAI",{locale:languages[locale]});}
-  catch {notify(t("reportUnavailable"));}
+  // A retry always creates a fresh form. A failed submission may already have
+  // reached the form owner, so never repeat the last POST or retry implicitly.
+  const support="wxshyys@gmail.com";
+  for(;;) {
+    try {await rpc("reportAI",{locale:languages[locale]});return;}
+    catch {
+      const again=await ask(t("reportUnavailable"),[
+        muted("reportConnection"),muted("reportNetwork"),muted("reportDelivery"),
+        dom("div",{class:"card"},muted("reportMailNote"),dom("strong",{dir:"ltr"},support),
+          action(t("copySupport"),()=>copy(support),"secondary","copy"))
+      ],t("newReport"),t("close"));
+      if(!again)return;
+    }
+  }
 }
 
 async function privacyPolicy() {

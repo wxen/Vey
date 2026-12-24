@@ -26,6 +26,8 @@ Settings includes a read-only copy of the [privacy policy](../../PRIVACY.md). Us
 
 A flag under an AI reply and a Settings entry both open the reporting disclosure. After confirmation, a separate WebView loads the public report form from Google. Its allowlist covers only the blank form, its submission route and selected static resources. This view has no native message channel, service secret, chat context, file chooser or hardware access. The report connection goes directly to Google outside a configured model proxy. Responders can choose a category and optionally describe the problem. Keep editor access restricted and public response summaries disabled. Review reports when improving safeguards, test representative cases with synthetic examples and honor the [deletion procedure](../../PRIVACY.md#android-ai-reports-and-deletion).
 
+If Google Forms is unreachable, the app offers a new blank form or a return to the current screen. Only the user can initiate another request. An interrupted response does not establish whether a submission arrived, so Vey never retries a submission automatically. A separate button copies only the public support email address. Email identifies its sender.
+
 Run these checks from the repository root with JDK 17 and Node.js 20 or later. The first command builds the native helpers used by the Android UI fixtures. Both commands work offline.
 
 ~~~sh

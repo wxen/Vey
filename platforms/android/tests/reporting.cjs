@@ -41,10 +41,31 @@ async function check(host,lang,thread) {
   api.closePanel();
   bridge.reportAI=(_q,done)=>done(null,"reportUnavailable");
   const failure=button("reportAI",row).click();
-  await decide("openReport");await failure;
-  assert.equal(ids.toast.textContent,t("reportUnavailable"));
-  const sent=requests.slice(start);
-  assert.equal(sent.length,2);
+  await decide("openReport");await tick();
+  const inspectFailure=()=>{
+    assert.equal(confirm.attrs["aria-label"],t("reportUnavailable"));
+    for(const key of ["reportConnection","reportDelivery","reportNetwork","reportMailNote"])
+      assert(confirm.textContent.includes(t(key))&&t(key)!==key);
+    assert(!confirm.textContent.includes("Private"));
+    assert(confirm.textContent.includes("wxshyys@gmail.com"));
+  };
+  inspectFailure();
+  assert.equal(requests.length,start+2);
+  await button("copySupport",confirm).click();
+  assert.deepEqual(Object.keys(requests.at(-1)).sort(),["id","op","text"]);
+  assert.equal(requests.at(-1).op,"copy");
+  assert.equal(requests.at(-1).text,"wxshyys@gmail.com");
+  assert.equal(ids.toast.textContent,t("copied"));
+  await decide("close",inspectFailure);await failure;
+  assert.equal(requests.length,start+3);
+  const restart=button("reportAI",row).click();
+  await decide("openReport");await tick();inspectFailure();
+  assert.equal(requests.length,start+4);
+  bridge.reportAI=(_q,done)=>done(true);
+  await decide("newReport");await restart;
+  assert(!confirm.open);
+  const sent=requests.slice(start).filter(r=>r.op!=="copy");
+  assert.equal(sent.length,4);
   for(const request of sent) {
     assert.deepEqual(Object.keys(request).sort(),["id","locale","op"]);
     assert.equal(request.op,"reportAI");
