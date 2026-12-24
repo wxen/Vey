@@ -63,6 +63,7 @@
                     p.services.append(try s.validated())
                 }
                 p.autoFallback = true
+                p.selectNextOnRefusal = true
                 p.theme = ChatTheme()
                 p.language = "zh"
                 try p.save()

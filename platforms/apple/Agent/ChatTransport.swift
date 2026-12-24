@@ -104,6 +104,7 @@ enum ChatTransport {
         }
         guard answer.done else { throw NetworkFault.response }
         if answer.refused { answer.calls.removeAll() }
+        if answer.refused && answer.text.isEmpty && !comparison { throw VeyFault.native("provider_refused") }
         // The lab can still report a refusal or an exhausted output budget without visible text.
         if answer.calls.isEmpty && answer.text.isEmpty && !comparison { throw VeyFault.native("no_text") }
         return answer

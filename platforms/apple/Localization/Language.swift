@@ -80,6 +80,8 @@ func describe(_ error: Error) -> String {
         return L("Use one output limit and one thinking control in custom parameters.")
     case .native("effort_top_k"):
         return L("Remove top_k from the custom parameters for this model and thinking depth.")
+    case .native("provider_refused"):
+        return L("The provider declined the request.")
     case .native("invalid_output_limit"):
         return L("The output token limit must be a positive integer.")
     case .native("limit"): return L("The tool loop reached its limit.")

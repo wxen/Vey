@@ -48,3 +48,9 @@ Open **Settings → Proxies** to route built-in web search and page reading sepa
 ## Offline regression checks
 
 Run `tests/apple-host/run.sh`, `tests/apple-settings/run.sh` and `scripts/test-store.sh`. The host fixtures cover scoped and expired notes, catalog isolation, paged lists, ignored and late descriptions, unavailable tools, incomplete worker responses and 4K, 8K and 24K synthesis projections. See the [local host harness](../tests/apple-host/README.md) for limitations and the frozen [1.0.2 evaluation](../tests/research-quality/README.md) for comparison. The live media path has a separate [readiness guide](media-readiness.md).
+
+## Choose what happens after an explicit decline
+
+**Settings → Services → Select the next model after a refusal** changes this chat's model for a future message. It starts off in public builds. A structured refusal ends the current request. Vey never infers a refusal from an ordinary sentence. With this option enabled, the next active model in priority order becomes the current chat's selection. The last entry has no successor. A manual change during the response, a removed service or a changed proxy can cancel the selection.
+
+The next message requires destination review, even if a route was previously approved. A different provider can receive earlier visible conversation text with the next message. Start a fresh chat if you do not want earlier messages included. Cancelling keeps the draft. Network failover before an answer begins and a backup credential after a quota error are independent settings.

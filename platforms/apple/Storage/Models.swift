@@ -16,6 +16,7 @@ struct Conversation: Identifiable, Codable, Hashable, Sendable {
     var rootMessage: String?
     var instructions = ""
     var modelID: String?
+    var reviewNextModel: Bool?
     var tags: [String] = []
     var checkpoint = ""
     var folder = ""

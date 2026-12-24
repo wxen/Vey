@@ -59,6 +59,11 @@ extension Session {
         }
         var data = [L("Your current message")]
         if kind == .chat {
+            if current.reviewNextModel == true {
+                data.insert(
+                    L("The previous request stopped. Confirm the new model and the context it will receive."), at: 0
+                )
+            }
             data.append(L("Relevant chat context and enabled instructions"))
             if !current.privateMode {
                 if prefs.singleTimeline && prefs.retrieveEarlier && current.id == prefs.longID {

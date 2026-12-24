@@ -11,7 +11,7 @@ enum TurnEvent: Sendable {
     case phase(String), delta(String), notice(String), route(String), detail(String), usage(Int, Int, Int)
     case media(String, String)
     case review(ActivityReview), caption(String, String)
-    case initialNotes([InitialNote]), incomplete, refused
+    case initialNotes([InitialNote]), incomplete, refused(String)
     case researchReview(ResearchReview)
 }
 typealias EventSink = @Sendable (TurnEvent) async -> Void

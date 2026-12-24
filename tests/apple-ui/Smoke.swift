@@ -102,7 +102,7 @@ final class Smoke: XCTestCase {
         XCTAssertFalse(review.isEnabled)
         press("done-panel")
     }
-    private func connectToFixture() throws {
+    private func connectToFixture(withBackup: Bool = false) throws {
         guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
         else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }
         app.launch()
@@ -110,6 +110,16 @@ final class Smoke: XCTestCase {
             throw XCTSkip("The scenario requires an empty app profile.")
         }
         press("connect-model")
+        try addFixture(port: port, model: "local-fixture")
+        if withBackup {
+            try addFixture(port: port, model: "local-backup")
+            let picker = find("select-next-after-refusal")
+            XCTAssertTrue(picker.waitForExistence(timeout: 8))
+            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        press("done-panel")
+    }
+    private func addFixture(port: UInt16, model: String) throws {
         press("add-service")
         let choice = app.buttons.matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "add-chat", "Chat")
@@ -128,11 +138,30 @@ final class Smoke: XCTestCase {
         XCTAssertEqual(endpoint.value as? String, url)
         let id = find("model-id")
         id.tap()
-        id.typeText("local-fixture")
+        id.typeText(model)
         shot("Endpoint")
         press("save-service")
         XCTAssertTrue(find("add-service").waitForExistence(timeout: 8))
-        press("done-panel")
+    }
+    func testModelChange() throws {
+        try connectToFixture(withBackup: true)
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Test a stopped turn")
+        press("send-Send")
+        press("approve-transfer")
+        XCTAssertTrue(app.staticTexts["The provider declined the request."].waitForExistence(timeout: 12))
+        field.tap()
+        field.typeText("Check the selection")
+        press("send-Send")
+        let caption = "The previous request stopped. Confirm the new model and the context it will receive."
+        XCTAssertTrue(app.staticTexts[caption].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["local-backup"].firstMatch.waitForExistence(timeout: 5))
+        shot("Review the next selection")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        XCTAssertTrue((field.value as? String ?? "").contains("Check the selection"))
     }
     func testIncludedNotes() throws {
         try connectToFixture()

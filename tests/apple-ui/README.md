@@ -10,3 +10,5 @@ Additional tests in the Vey scheme cover local arithmetic, branching, service na
 
 
 Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testResearchChoice` on an empty test profile. The scenario adds a synthetic document through Knowledge, switches to two analyses, changes the first angle and disables search and tools. The local service verifies both worker requests. It marks one answer as cut off. The synthesis is accepted only if it contains the original entrance, the completed report and a missing-report marker while excluding the incomplete report. The final check opens the source and verifies that the excluded pass is identified. No external service or real document is used.
+
+Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testModelChange` to configure two keyless loopback models and select the optional next-model behavior. The test server issues an explicit terminal refusal with no text. The current turn ends. The test enters a new draft and checks that the review sheet names the backup. Cancelling must retain that draft and the observed number of HTTP POSTs must be exactly one.

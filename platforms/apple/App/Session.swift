@@ -113,7 +113,8 @@ final class Session {
     @ObservationIgnored private var generated: [(String, String)] = []
     @ObservationIgnored private var initialNotes: [InitialNote]?
     @ObservationIgnored private var clippedAnswer = false
-    @ObservationIgnored private var declinedAnswer = false
+    @ObservationIgnored private var declinedBy: String?
+    @ObservationIgnored private var originalSelection: String?
     var selected: Service? {
         prefs.ordered(.chat, preferred: current.modelID ?? prefs.selectedChat).first
     }
@@ -219,7 +220,8 @@ final class Session {
         initialNotes = nil
         pendingReview = nil
         clippedAnswer = false
-        declinedAnswer = false
+        declinedBy = nil
+        originalSelection = nil
     }
     private func leaveCurrent(retaining: Set<String> = []) {
         researchReviews.clear()
@@ -319,6 +321,7 @@ final class Session {
                 title: L("Branch") + " · " + parent.title, privateMode: parent.privateMode, parentThread: parent.id,
                 rootMessage: message.id)
             thread.modelID = parent.modelID; thread.instructions = parent.instructions
+            thread.reviewNextModel = parent.reviewNextModel
             rows = rows.map {
                 var m = $0.portableCopy; m.id = uuid(); return m
             }
@@ -389,7 +392,7 @@ final class Session {
         case .initialNotes(let references):
             if !current.privateMode { initialNotes = references }
         case .incomplete: clippedAnswer = true
-        case .refused: declinedAnswer = true
+        case .refused(let service): declinedBy = service
         case .researchReview(let review): pendingReview = review
         }
     }
@@ -420,6 +423,7 @@ final class Session {
         if let review = disclosure(action), approved != review.fingerprint,
             (attach != nil || current.privateMode || prefs.confirmEveryTime
                 || review.research?.hasCustomAngle == true
+                || (action.kind == .chat && current.reviewNextModel == true)
                 || !prefs.approvals.contains(review.fingerprint))
         {
             delivery = review
@@ -427,6 +431,10 @@ final class Session {
         }
         resetTurn()
         let runID = token
+        if action.kind == .chat {
+            originalSelection = selected?.id
+            current.reviewNextModel = nil
+        }
         let time = max(ClockStamp.now, (messages.last?.time ?? 0) + 1)
         if current.title.isEmpty {
             current.title = String(text.prefix(52)).replacingOccurrences(of: "\n", with: " ")
@@ -514,7 +522,14 @@ final class Session {
         let nextTime = max(ClockStamp.now, (messages.last?.time ?? 0) + 1)
         var new = [Message]()
         let complete = failure == nil && !wasCancelled && !clippedAnswer
-        let followUp = complete && !declinedAnswer && !current.privateMode && action.kind == .chat
+        let followUp = complete && declinedBy == nil && !current.privateMode && action.kind == .chat
+        if complete, let id = declinedBy, selected?.id == originalSelection,
+            let next = approved.nextSelection(after: id, current: prefs)
+        {
+            current.modelID = next.id
+            current.reviewNextModel = true
+            notices.append(L("Selected for your next message") + " · " + next.title)
+        }
         if !response.isEmpty || wasCancelled {
             new.append(
                 Message(

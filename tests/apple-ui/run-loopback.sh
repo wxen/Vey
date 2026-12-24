@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 device=${1:?Specify the UDID of an existing, booted test simulator}
 scenario=${2:-testZStreaming}
 case "$scenario" in
-    testZStreaming|testIncludedNotes|testResearchChoice) ;;
-    *) echo "Choose testZStreaming, testIncludedNotes or testResearchChoice"; exit 2 ;;
+    testZStreaming|testIncludedNotes|testResearchChoice|testModelChange) ;;
+    *) echo "Choose testZStreaming, testIncludedNotes, testResearchChoice or testModelChange"; exit 2 ;;
 esac
 if [[ ! "$device" =~ ^[a-fA-F0-9-]{36}$ ]] || ! xcrun simctl list devices booted | grep -Fq "($device)"; then
     echo "Select a booted simulator. This test does not create or reset devices."
@@ -32,7 +32,14 @@ TEST_RUNNER_VEY_UI_PORT="$port" xcodebuild test -project Vey.xcodeproj -scheme V
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
   -maximum-parallel-testing-workers 1 -only-testing:VeyUITests/Smoke/"$scenario" \
   -derivedDataPath "$PWD/.build/apple" CODE_SIGNING_ALLOWED=NO
+if [[ "$scenario" = testModelChange ]]; then
+    [[ "$(grep -c '^POST attempt$' "$log")" = 1 ]]
+    [[ "$(grep -c '^received stopped turn$' "$log")" = 1 ]]
+    echo "One stopped request. The next model was selected. No replay or automatic second request."
+    exit 0
+fi
 if [[ "$scenario" = testResearchChoice ]]; then
+    [[ "$(grep -c '^POST attempt$' "$log")" = 3 ]]
     for step in "door check" "countercheck" "checked synthesis"; do
         [[ "$(grep -c "^received $step$" "$log")" = 1 ]]
     done
@@ -41,11 +48,13 @@ if [[ "$scenario" = testResearchChoice ]]; then
     exit 0
 fi
 if [[ "$scenario" = testIncludedNotes ]]; then
+    [[ "$(grep -c '^POST attempt$' "$log")" = 1 ]]
     [[ "$(grep -c '^received verified initial note$' "$log")" = 1 ]]
     [[ "$(grep -c '^received ' "$log")" = 1 ]]
     echo "One verified note entered the model request. Editing, disabling and deletion stayed local."
     exit 0
 fi
+[[ "$(grep -c '^POST attempt$' "$log")" = 2 ]]
 [[ "$(grep -c '^received first request$' "$log")" = 1 ]]
 [[ "$(grep -c '^received checked tool result$' "$log")" = 1 ]]
 echo "One accepted turn, two model requests, one calculator dispatch. The cancelled prompt did not reach the service."

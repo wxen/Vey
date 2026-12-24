@@ -45,12 +45,23 @@ struct ServiceList: View {
                 Toggle(
                     L("Try the next route on service failure"),
                     isOn: Binding(get: { app.prefs.autoFallback }, set: { app.prefs.autoFallback = $0 }))
+                Toggle(
+                    L("Select the next model after a refusal"),
+                    isOn: Binding(
+                        get: { app.prefs.selectNextOnRefusal },
+                        set: { app.prefs.selectNextOnRefusal = $0 })
+                )
+                .accessibilityIdentifier("select-next-after-refusal")
                 Destination(.proxies)
                 Destination(.plugins)
             } footer: {
                 Text(
                     L(
                         "The selected model runs first. Lower priority numbers run next. Automatic fallback can send a request to another provider. It stops after output or a tool call."
+                    ))
+                Text(
+                    L(
+                        "An explicit refusal ends this request. You can select the next model for this chat automatically and review the destination before your next message."
                     ))
             }
             if app.prefs.services.count > 5 {

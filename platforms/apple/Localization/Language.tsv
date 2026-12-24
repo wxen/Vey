@@ -547,3 +547,8 @@ Remove top_k from the custom parameters for this model and thinking depth.	此�
 The output token limit must be a positive integer.	输出令牌上限必须为正整数。	出力トークン上限には正の整数を指定してください。
 Output limit too small	输出上限不足	出力上限が小さすぎます
 Vey chooses a level when you send.	发送时由 Vey 根据本次请求选择档位。	送信時に Vey がリクエストに応じて推論レベルを選びます。
+Select the next model after a refusal	拒答后选中下一顺位模型	拒否後に次のモデルを選択
+An explicit refusal ends this request. You can select the next model for this chat automatically and review the destination before your next message.	服务明确拒答后，本次请求结束。可在这段对话中自动选中下一顺位模型，下一次发消息时再确认接收方。	明示的な拒否があった場合、このリクエストは終了します。このチャットの次のモデルを自動選択し、次の送信前に宛先を確認できます。
+The provider declined the request.	服务方拒绝了本次请求。	サービスがリクエストを拒否しました。
+Selected for your next message	下一条消息将使用	次のメッセージ用に選択
+The previous request stopped. Confirm the new model and the context it will receive.	上一条请求已结束。请确认新模型及其将收到的对话内容。	前のリクエストは終了しました。新しいモデルと送信する会話の内容を確認してください。

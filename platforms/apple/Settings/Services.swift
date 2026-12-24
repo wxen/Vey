@@ -173,6 +173,7 @@ struct Preferences: Codable, Equatable, Sendable {
     var description = "native"
     var incremental = false
     var autoFallback = false
+    var selectNextOnRefusal = false
     var useMemory = false
     var useDocuments = false
     var autoRemember = false
@@ -226,8 +227,21 @@ struct Preferences: Codable, Equatable, Sendable {
     }
     func approvedSpeechRoute(current: Self) -> Bool {
         guard readAloud, current.readAloud, let service = ordered(.speech).first,
-            current.ordered(.speech).first == service else { return false }
+            current.ordered(.speech).first == service
+        else { return false }
         return unchangedRoute(service, current: current)
+    }
+    /// Change only the selection for a future user-initiated message. Request
+    /// replay remains stopped. Never wrap from the last model to the first.
+    func nextSelection(after id: String, current: Self) -> Service? {
+        guard selectNextOnRefusal && current.selectNextOnRefusal else { return nil }
+        let configured = ordered(.chat)
+        guard configured == current.ordered(.chat),
+            let position = configured.firstIndex(where: { $0.id == id }),
+            position + 1 < configured.count
+        else { return nil }
+        let next = configured[position + 1]
+        return unchangedRoute(next, current: current) ? next : nil
     }
     func route(_ s: Service, alternate: Bool = false) throws -> ServiceRoute {
         guard s.enabled else { throw VeyFault.disabled }

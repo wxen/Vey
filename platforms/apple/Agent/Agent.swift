@@ -237,7 +237,7 @@ struct Agent {
                         await events(.incomplete)
                         await events(.notice(L("The model reached its output limit.")))
                     }
-                    if answer.refused { await events(.refused) }
+                    if answer.refused { await events(.refused(service.id)) }
                     if answer.calls.isEmpty { return }
                     guard !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
                     hasStarted = true
@@ -264,6 +264,11 @@ struct Agent {
                 throw VeyFault.native("limit")
             } catch {
                 try Task.checkCancellation()
+                if case VeyFault.native("provider_refused") = error {
+                    await events(.refused(service.id))
+                    await events(.delta(L("The provider declined the request.")))
+                    return
+                }
                 let next = ChatTransport.next(
                     error, hasKey: !alternate && service.alternateKeyID != nil,
                     hasProvider: prefs.autoFallback && index + 1 < routes.count, started: hasStarted)

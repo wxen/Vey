@@ -45,6 +45,21 @@ import Foundation
         precondition(prefs.proxies.count == 1 && prefs.proxies[0].concurrency == 24)
         let configured = prefs.services.filter { $0.kind != .catalog }
         precondition(configured.count == original.count && prefs.selectedChat == configured.first?.id)
+        precondition(!Preferences().selectNextOnRefusal && prefs.selectNextOnRefusal)
+        let ordered = prefs.ordered(.chat)
+        precondition(ordered.count >= 2)
+        for (index, service) in ordered.enumerated() {
+            let proposed = prefs.nextSelection(after: service.id, current: prefs)
+            precondition(proposed == (index + 1 < ordered.count ? ordered[index + 1] : nil))
+        }
+        var altered = prefs
+        altered.selectNextOnRefusal = false
+        precondition(prefs.nextSelection(after: ordered[0].id, current: altered) == nil)
+        precondition(altered.nextSelection(after: ordered[0].id, current: prefs) == nil)
+        altered = prefs
+        altered.services.removeAll(where: { $0.id == ordered[1].id })
+        precondition(prefs.nextSelection(after: ordered[0].id, current: altered) == nil)
+        precondition(prefs.nextSelection(after: "absent", current: prefs) == nil)
         for (item, raw) in zip(configured, original) {
             let match = try Vault.read(item.keyID!)
             precondition(match == tokens[raw.integer("keyIndex") - 1])

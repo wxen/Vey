@@ -9,6 +9,7 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
+        print("POST attempt",flush=True)
         if self.path!='/v1/chat/completions' or self.headers.get("Authorization"):
             self.send_error(403); return
         length=int(self.headers.get("Content-Length",0))
@@ -46,6 +47,9 @@ class Fixture(BaseHTTPRequestHandler):
             deltas=([{"role":"assistant"},{"content":"Confirmed entrance [S1]"}],"stop")
         elif not request.get("stream"):
             self.send_error(422);return
+        elif last.get("content")=="Test a stopped turn":
+            print("received stopped turn",flush=True)
+            deltas=([{"role":"assistant"}],"content_filter")
         elif last.get("role")=="user" and "Which berth for vessel Solandra?" in last.get("content",""):
             if "Solandra has berth 312." not in last["content"]:
                 self.send_error(422); return
