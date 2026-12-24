@@ -19,6 +19,12 @@ jobs:
       - run: platforms/shared/tests/build.sh
       - run: node platforms/shared/tests/controls.cjs
       - run: node platforms/shared/tests/history.cjs
+      # Match the Android build toolchain and keep Java 8 compatibility warnings strict.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: javac -version
       - run: sh platforms/shared/tests/transfer.sh
       - run: python3 platforms/android/tests/launcher.py
   apple:
