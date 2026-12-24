@@ -78,7 +78,9 @@ struct PluginPage:View {
                 configure(p)
             }
             Button(L("Cancel"),role:.cancel){}
-        } message:{p in Text(p.name+" · "+p.version+"\n"+p.adapter+"\n"+(p.description[Language.code] ?? ""))}
+        } message: { plugin in
+            Text(verbatim: installationSummary(plugin))
+        }
         .alert(L("Uninstall connector?"),isPresented:Binding(get:{remove != nil},set:{if !$0{remove=nil}}),presenting:remove){p in
             Button(L("Uninstall"),role:.destructive){
                 app.prefs.installed.removeAll{$0.localID==p.localID}
@@ -90,6 +92,11 @@ struct PluginPage:View {
             Button(L("Delete"),role:.destructive){do{try app.deleteService(s);loadBundled()}catch{app.fail(error)}}
             Button(L("Cancel"),role:.cancel){}
         }
+    }
+    private func installationSummary(_ plugin: Plugin) -> String {
+        let title = "\(plugin.name) · \(plugin.version)"
+        let details = plugin.description[Language.code] ?? plugin.description["en"] ?? ""
+        return [title, plugin.adapter, details].joined(separator: "\n")
     }
     func item(_ p:Plugin)->some View {
         VStack(alignment:.leading,spacing:5) {
