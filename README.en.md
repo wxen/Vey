@@ -33,6 +33,8 @@ The Apple client also includes local document and image recognition, peer sharin
 
 [Agent controls](docs/agent-controls.md) explains how to search earlier notes, filter MCP discovery and choose progress updates on Apple devices. The [research comparison](docs/research-quality.md) measures latency, context size and answer quality separately.
 
+[Move a copy between devices](docs/transfer.md) using an encrypted file and a separate key. [Receive files and links](docs/apple-sharing.md) on Apple devices and review them in a draft. Read the [blinded client comparison](docs/paired-clients.md) for the latest measured results and limits.
+
 ## Build
 
 Open [Vey.xcodeproj](Vey.xcodeproj) in Xcode and choose Vey for iPhone and iPad, or VeyMac for macOS. Select your own signing team for a physical device. The public schemes build without a private preset. Source snapshots are pinned in [vendor](vendor/sources.json). See [Windows](platforms/windows/README.md) and [Android](platforms/android/README.md) for platform builds.

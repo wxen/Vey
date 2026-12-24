@@ -4,6 +4,8 @@ package app.wxen.vey.qa;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.provider.OpenableColumns;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -15,17 +17,29 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 
-/** Only a generated two-color JPEG. This test provider cannot access a camera or media library. */
+/** Isolated staging provider. Serves a synthetic JPEG and the encrypted test
+ * document in this app's private cache. No camera or media-library access. */
 public final class TestImageProvider extends ContentProvider {
     static final Uri TEST=Uri.parse("content://app.wxen.vey.staging.image/test");
+    static final Uri ARCHIVE=Uri.parse("content://app.wxen.vey.staging.image/document");
     @Override public boolean onCreate() {return true;}
-    @Override public String getType(Uri uri) {return "image/jpeg";}
-    @Override public Cursor query(Uri uri,String[] a,String b,String[] c,String d) {return null;}
+    @Override public String getType(Uri uri) {return ARCHIVE.equals(uri)?"application/octet-stream":"image/jpeg";}
+    @Override public Cursor query(Uri uri,String[] a,String b,String[] c,String d) {
+        if(!ARCHIVE.equals(uri))return null;
+        MatrixCursor result=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME});
+        result.addRow(new Object[]{"Sample.VEYTRANSFER"});
+        return result;
+    }
     @Override public Uri insert(Uri uri,ContentValues values) {throw new UnsupportedOperationException();}
     @Override public int delete(Uri uri,String s,String[] a) {throw new UnsupportedOperationException();}
     @Override public int update(Uri uri,ContentValues values,String s,String[] a) {throw new UnsupportedOperationException();}
 
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
+        if(ARCHIVE.equals(uri)) {
+            if(!"r".equals(mode)&&!"wt".equals(mode))throw new FileNotFoundException("BadMode");
+            File file=new File(getContext().getCacheDir(),"sample.veytransfer");
+            return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
+        }
         if(!"r".equals(mode) || !TEST.equals(uri)) throw new FileNotFoundException("BadMode");
         File file=new File(getContext().getCacheDir(),"synthetic.jpg");
         Bitmap image=Bitmap.createBitmap(2400,1200,Bitmap.Config.ARGB_8888);

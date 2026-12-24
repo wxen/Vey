@@ -22,7 +22,7 @@ fs::path executableDir();
 fs::path selectPhoto(HWND owner);
 Json preparePhoto(const std::string& token,const fs::path& path);
 void clipboard(HWND owner, const std::string& text);
-std::string selectFile(HWND owner, bool writing, const std::string& text);
+std::string selectFile(HWND owner, bool writing, const std::string& text, bool encrypted = false);
 
 class WindowsHost final : public Host {
 public:

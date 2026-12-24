@@ -337,3 +337,16 @@ dialog header .ico+h2 { padding-left:0; }
   .photo-receipt img {width:48px;height:48px;}
   .photo-receipt .ico {width:32px;height:32px;}
 }
+
+/* Transfers use inert text previews. No hyperlinks or media are rendered here. */
+.transfer .transfer-choice {display:grid;gap:5px;padding:9px 0;border-bottom:1px solid var(--line);min-width:0;}
+.transfer .transfer-choice .toggle {min-height:42px;}
+.transfer .transfer-choice .toggle span {overflow-wrap:anywhere;}
+.transfer .transfer-preview {min-width:0;max-width:100%;padding:11px 13px;}
+.transfer .transfer-preview summary {cursor:pointer;overflow-wrap:anywhere;line-height:1.4;}
+.transfer .transfer-preview pre {overflow-wrap:anywhere;font-family:inherit;font-size:14px;line-height:1.55;}
+.transfer .transfer-key {font-family:ui-monospace,Consolas,monospace;font-size:16px;letter-spacing:0.03em;
+  overflow-x:auto;user-select:text;-webkit-user-select:text;direction:ltr;}
+.transfer .primary,.transfer .secondary {min-height:44px;}
+.transfer .toggle input:disabled {opacity:.4;cursor:default;}
+.transfer .panel-body>.primary.stretch {position:sticky;bottom:0;z-index:1;box-shadow:var(--floater);}

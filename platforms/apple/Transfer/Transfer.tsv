@@ -1,0 +1,39 @@
+Encrypted transfer	加密迁移	暗号化して移行
+Send a copy	导出副本	コピーを書き出す
+Receive a copy	接收副本	コピーを受け取る
+Use a file to move selected text and appearance between devices. Nothing is sent to a model.	用文件在设备间迁移选中的文字和外观。这一步不会把内容发送给模型。	選択したテキストや外観をファイルで他の端末に移せます。モデルへの送信はありません。
+The encrypted file could not be saved.	加密文件保存失败。	暗号化ファイルを保存できませんでした。
+Conversation	会话	会話
+Light or dark mode, glass and text size	明暗模式、玻璃效果和字号	ライト／ダーク、ガラス効果、文字サイズ
+Only completed text is copied. Attached files, private chats, credentials and instructions stay here.	仅复制已完成的消息正文。附件、临时会话、凭证与指令都留在本机。	完了したメッセージの本文のみをコピーします。添付ファイル、一時チャット、認証情報、指示は移しません。
+Review selection	预览所选内容	選択内容を確認
+Choose one conversation of up to 500 messages and up to 64 notes. The combined limit is 1 MiB.	可选一个会话，最多 500 条消息和 64 条笔记，合计不超过 1 MiB。	1 会話につきメッセージ 500 件まで、メモは 64 件まで。合計の上限は 1 MiB です。
+Choose encrypted file	选择加密文件	暗号化ファイルを選択
+Transfer key	迁移密钥	移行キー
+Unlock and review	解锁并预览	解除して確認
+Use the separate key from the sender. Unlocking a file does not import it.	输入发送方另外提供的密钥。解锁后先预览，确认后才导入。	送り手から別に受け取ったキーを入力します。解除しただけでは取り込まれません。
+Import this chat as a copy	将会话导入为新副本	新しい会話として取り込む
+Imported notes start disabled. Enable them individually in Memory.	导入的笔记默认停用。可在“记忆”中逐条开启。	取り込んだメモは無効の状態です。「メモリ」で個別に有効にできます。
+Apply appearance	应用外观设置	外観を適用
+On	开启	オン
+Off	关闭	オフ
+Import selection	导入所选内容	選択内容を取り込む
+Save encrypted file	保存加密文件	暗号化ファイルを保存
+Review the visible text for sensitive details. A recipient with the file and key can keep a copy.	请检查正文中有没有敏感信息。持有文件和密钥的人可以保留副本。	本文に機密情報が含まれていないか確認してください。ファイルとキーを受け取った人はコピーを保管できます。
+Encrypted file saved	加密文件已保存	暗号化ファイルを保存しました
+Key copied	密钥已复制	キーをコピーしました
+Copy transfer key	复制迁移密钥	移行キーをコピー
+Keep the key separate from this file. Save it now. Vey cannot recover it when you leave this page.	请立即单独保存密钥，避免和文件一起发送。离开此页后，Vey 无法找回密钥。	キーはファイルと分けて今すぐ保管してください。この画面を離れると Vey ではキーを復元できません。
+Import complete	导入完成	取り込み完了
+Find imported chats in Library and disabled notes in Memory.	导入的会话可在“资料库”中找到。笔记保存在“记忆”中，默认停用。	取り込んだ会話は「ライブラリ」に、無効なメモは「メモリ」にあります。
+Finish	完成	完了
+The selection changed. Review it again.	所选内容已变化，请重新预览。	選択内容が変わりました。再度確認してください。
+This transfer is too large. Choose fewer items.	迁移内容过大，请减少所选条目。	データが大きすぎます。項目を減らしてください。
+This selection may contain credentials. Remove sensitive content before sharing.	所选内容可能含有凭证。请移除敏感信息再分享。	認証情報が含まれている可能性があります。機密情報を削除してから共有してください。
+Check the file and its separate transfer key.	请检查文件以及对应的迁移密钥。	ファイルと対応する移行キーを確認してください。
+Choose a completed chat, active notes or appearance.	请选择有完整消息的会话、可用的笔记或外观。	完了した会話、有効なメモ、または外観を選んでください。
+Could not complete the transfer.	未能完成迁移。	移行を完了できませんでした。
+The text was imported, but appearance could not be saved.	文字已经导入，外观设置未能保存。	テキストは取り込まれましたが、外観を保存できませんでした。
+Imported chat	导入的会话	取り込んだ会話
+Open this file in Settings → Encrypted transfer when the current task ends.	请在当前任务结束后，从“设置 → 加密迁移”打开此文件。	現在の操作が終わったら「設定 → 暗号化して移行」からファイルを開いてください。
+Use the full 43-character transfer key.	请输入完整的 43 位迁移密钥。	43 文字の移行キーをすべて入力してください。

@@ -2,7 +2,7 @@
 
 The app supports Android 8.0 and above with an up-to-date WebView. The native coordinator is built for arm64-v8a, armeabi-v7a and x86_64. The manifest targets API 36. Each APK build verifies the package signature and 16 KiB native library alignment.
 
-## Build a 1.0.3 test APK
+## Build a 1.1.0 test APK
 
 Install JDK 17, Python 3.12+, Android SDK Platform 36, Build Tools 36.0.0 and NDK r29. Set ANDROID_HOME to the SDK root and ANDROID_NDK_HOME to the NDK root. The resource packer uses the macOS sips tool or ImageMagick. The build also accepts explicit ANDROID_JAR and ANDROID_BUILD_TOOLS paths.
 
@@ -29,6 +29,10 @@ python3 platforms/android/build.py --keystore /path/to/release.p12 --alias vey
 - A fresh installation on an earlier Android version starts with Script and never exposes the switch. The app does not rewrite an externally imposed component state on unsupported systems. Stable alias names allow an existing selection to survive an upgrade when the package manager preserves overrides. A reset or reinstall uses the manifest default. OEM launchers may cache or substitute icons, and the app cannot guarantee that every launcher renders an alternate icon immediately.
 
 A separate local-only image picker requests one JPEG or PNG. It needs no broad media permission. The decoder bounds the original, applies EXIF orientation and produces a metadata-free JPEG plus a small preview. See [image limits](../shared/README.md#image-input).
+
+## Device transfer
+
+The dedicated picker requests a local-only content URI for a .veytransfer document through the Storage Access Framework. Vey requests FLAG_SECURE for transfer views. Only encrypted ASCII is sent to the provider. Some providers may rename a file or synchronize it independently. Use a local destination that you trust. The ordinary text path checks a selected document's display name when available and also screens for a transfer envelope. Refer to the [shared transfer guide](../shared/README.md#encrypted-device-transfer) for limits, key handling and import behavior.
 
 ## Checks
 
@@ -62,7 +66,7 @@ The runner checks the installed package digest and refuses to replace any existi
 
 Screenshots are copied directly from the application's WebView region using PixelCopy. They show a real device with a local fixture, without external model inference or account data. The generated development certificate and test application must never ship in the Store package. Keep the development identity private. A deployment build signed with a different key typically cannot update this test installation in place.
 
-For the image scenarios, use a separate staged application. The QA provider is non-exported and is compiled into staging only. A test activity monitor consumes the image picker intent and returns a two-color image made in the test process. The normal APK contains no fixture provider or test image.
+For the image scenarios, use a separate staged application. The QA provider is non-exported and is compiled into staging only. A test activity monitor consumes the image picker intent and returns a two-color image made in the test process. The normal APK contains no fixture provider or test image. The same staging-only provider creates a disposable encrypted document for the export and import checks. The test driver runs inside the staging renderer. It makes the synthetic key field non-rendering before it reads the value, never logs or copies the key, and checks that the field is empty on dismissal. The production user-facing reveal action remains explicitly controlled by the user.
 
 ~~~sh
 python3 platforms/android/build.py --staging --abis arm64-v8a

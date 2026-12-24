@@ -24,9 +24,11 @@ def main():
     p.add_argument("--cache",type=Path,default=ROOT/".build/windows/dependencies")
     p.add_argument("--build",type=Path,default=ROOT/".build/windows")
     p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--images",action="store_true",help="Exercise a generated image in the local test shell")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--images",action="store_true",help="Exercise a generated image in the local test shell")
+    mode.add_argument("--transfer",action="store_true",help="Exercise an isolated encrypted file round trip")
     args=p.parse_args()
-    expected="VeyPictures.exe" if args.images else "VeySample.exe"
+    expected="VeyTransfer.exe" if args.transfer else "VeyPictures.exe" if args.images else "VeySample.exe"
     if args.output.name!=expected: p.error(f"Output filename must be {expected}")
     objects=args.build/"x64"
     webview=args.cache/f"webview2-{WEBVIEW_VERSION}"/"build/native/include"
@@ -37,6 +39,9 @@ def main():
         a,b=records.index("Bytes WindowsHost::read("),records.index("void clipboard(")
         records=records[:a]+records[b:]
         records=once(records,'path /= L"Vey";','path /= L"VeyOfflineSample";')
+        if args.transfer:
+            import transfer_case
+            records=transfer_case.file_bridge(records)
         (work/"sample-records.cpp").write_text(records)
         frame=(HERE/"window.cpp").read_text()
         frame=frame[:frame.index("LRESULT CALLBACK events(")]+"}\n"
@@ -80,6 +85,7 @@ static bool snapshot() {
         if args.images:
             import image_case
             app=image_case.integrate(app)
+        if args.transfer: app=transfer_case.integrate(app)
         (work/"sample-main.cpp").write_text(app)
         # This test substitutes memory records and an offline transport. It
         # links neither the production network object nor the DPAPI record code.

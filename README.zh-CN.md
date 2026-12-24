@@ -33,6 +33,8 @@ Apple 客户端还提供本地文档解析、图片文字识别、附近设备�
 
 [代理与工具设置](docs/agent-controls.md)介绍 Apple 端的笔记检索、MCP 关键词筛选和进展说明。[研究模式对照实验](docs/research-quality.md)分别记录了耗时、上下文用量和答案质量。
 
+你可以用加密文件和独立密钥[在设备间迁移副本](docs/transfer.md)。Apple 设备可以[接收其他应用分享的文件与链接](docs/apple-sharing.md)，核对后再添加到草稿。[客户端盲评报告](docs/paired-clients.md)列出了最新的逐题结果和局限。
+
 ## 构建
 
 用 Xcode 打开 [Vey.xcodeproj](Vey.xcodeproj)。iPhone 与 iPad 选择 Vey，Mac 选择 VeyMac。真机构建请指定自己的签名团队。公开版构建不依赖任何私有预设。SDK 源码版本锁定在 [vendor](vendor/sources.json)。其他平台请参考 [Windows 构建说明](platforms/windows/README.md)和 [Android 构建说明](platforms/android/README.md)。

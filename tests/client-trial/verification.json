@@ -1,0 +1,153 @@
+{
+  "T01": {
+    "all_cable_1_fail": 4,
+    "fallback_B2X": true,
+    "single_checks_determining_A2X": [
+      "A2X"
+    ],
+    "stable_tables": 32
+  },
+  "T02": {
+    "corrected": {
+      "EADBC": 8
+    },
+    "feasible_at_seven": false,
+    "first": {
+      "ADEBC": 6,
+      "AEBDC": 6,
+      "EBADC": 8
+    },
+    "permutations": 120
+  },
+  "T03": {
+    "requested": "HCEF",
+    "stages": [
+      "AFEDCBGH",
+      "GHAFEDCB",
+      "HFDBGAEC"
+    ]
+  },
+  "T04": {
+    "first_quota_guaranteeing_two": 6,
+    "labelled_boxes_waterproof_at_least_five": 475136,
+    "min_triples_by_common_quota_0_to_7": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      3,
+      5
+    ],
+    "unordered_boxes": 3432
+  },
+  "T05": {
+    "corrected": {
+      "floor_pick": "A",
+      "floors": {
+        "A": 4,
+        "B": 2,
+        "C": 2
+      },
+      "maxima": [
+        8,
+        4,
+        9
+      ],
+      "regret_pick": "C",
+      "worst_shortfalls": {
+        "A": 2,
+        "B": 4,
+        "C": 2
+      }
+    },
+    "first": {
+      "floor_pick": "A",
+      "floors": {
+        "A": 4,
+        "B": 2,
+        "C": 2
+      },
+      "maxima": [
+        11,
+        4,
+        9
+      ],
+      "regret_pick": "B",
+      "worst_shortfalls": {
+        "A": 5,
+        "B": 4,
+        "C": 5
+      }
+    }
+  },
+  "T06": {
+    "options": {
+      "丙": [
+        "blue"
+      ],
+      "乙": [
+        "yellow"
+      ],
+      "甲": [
+        "blue",
+        "white"
+      ]
+    },
+    "witness_policies": [
+      {
+        "丙": "blue",
+        "乙": "yellow",
+        "甲": "blue"
+      },
+      {
+        "丙": "blue",
+        "乙": "yellow",
+        "甲": "white"
+      }
+    ]
+  },
+  "T07": {
+    "legal_boards": [
+      "BDEH",
+      "BDFH",
+      "CDEH",
+      "CDFH"
+    ],
+    "selected_counts": [
+      0,
+      2,
+      2,
+      4,
+      2,
+      2,
+      0,
+      4
+    ],
+    "statuses": "NVVYVVNY"
+  },
+  "T08": {
+    "area_double_rounded": [
+      14.14,
+      8.49
+    ],
+    "linear_double": [
+      20,
+      12
+    ],
+    "max_aligned_scale": "8/5",
+    "max_aligned_size": [
+      "16",
+      "48/5"
+    ],
+    "targets": [
+      "帆",
+      "鸟"
+    ]
+  },
+  "anchors": 32,
+  "cases_sha256": "a51f437adbd59b0fd21dc43e593296fa4f187f7fec32a30e86ac6da726f73571",
+  "tasks": 8,
+  "turns": 10
+}

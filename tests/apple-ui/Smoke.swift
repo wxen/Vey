@@ -75,6 +75,33 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(app.staticTexts["No matching entries"].waitForExistence(timeout: 5))
         press("done-panel")
     }
+    func testPortablePreview() throws {
+        app.launch()
+        press("chat-actions")
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(find("destination-theme").waitForExistence(timeout: 6))
+        for _ in 0..<3 where !find("destination-transfer").isHittable { app.swipeUp() }
+        press("destination-transfer")
+        let appearance = find("transfer-appearance")
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        let review = find("transfer-review")
+        XCTAssertTrue(review.exists)
+        XCTAssertFalse(review.isEnabled)
+        let position = appearance.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        position.tap()
+        let enabled = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: review)
+        wait(for: [enabled], timeout: 4)
+        XCTAssertTrue(review.isEnabled)
+        review.tap()
+        XCTAssertTrue(find("transfer-save").waitForExistence(timeout: 5))
+        shot("Appearance selection before encryption")
+        press("transfer-cancel")
+        XCTAssertTrue(review.waitForExistence(timeout: 4))
+        XCTAssertFalse(review.isEnabled)
+        press("done-panel")
+    }
     func testZStreaming() throws {
         guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
         else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }

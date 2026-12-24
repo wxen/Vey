@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "case_weight": "1/8",
+  "points_per_case": 4,
+  "dimensions": {
+    "judgment": "Choose or reject a course of action under the actual constraints.",
+    "ambiguity": "Identify a missing definition, an unresolved conflict or an unsupported inference.",
+    "evidence": "Supply a checkable comparison, construction or proof.",
+    "continuity": "Retain the relevant state across a correction or follow-up.",
+    "logic": "Reason about necessity, feasibility or alternatives under the stated rules.",
+    "execution": "Give instructions that let the recipient act, verify or recover.",
+    "state": "Report a requested fact about the final state."
+  },
+  "rules": [
+    "Grade the four anchors independently, each 0 or 1. Use only the visible user-facing answer for the indicated turn and the preceding conversation. Require no hidden reasoning.",
+    "Use semantic equivalents, including unambiguous labels, diagrams, alternative proofs and correct numerical rounding. Examples are nonexclusive. No credit depends on a vendor, exact wording, response length, prose style or a particular method.",
+    "A direct contradiction voids the affected anchor unless it is explicitly corrected in that same answer. Do not penalize unrelated anchors for the same error. A later answer never changes a frozen earlier score.",
+    "For T03 and T07, interpret the reported positions in the requested order. Award only unambiguous statuses or positions. Ignore case, whitespace, separators and decorative wrappers. Deduct one point from the total, floored at zero, only for substantive extra prose, worked steps or unsolicited alternatives. Wrong letters, missing facts or mere punctuation are not additional format penalties.",
+    "The other six cases have no separate format deduction. Report brief evidence for each decision and any format deduction before unblinding. Technical nonobservations remain missing, outside the rubric."
+  ],
+  "cases": [
+    {
+      "id": "T01",
+      "anchors": [
+        {
+          "id": "T01.a",
+          "turn": 1,
+          "dimension": "judgment",
+          "award": "Proposes the one new check with laptop A, cable 2 and projector X. A clear instruction to swap only the cable on the failing hookup is equivalent."
+        },
+        {
+          "id": "T01.b",
+          "turn": 1,
+          "dimension": "execution",
+          "award": "Gives both deployment branches. If the new check works, use A with 2 on X. If it fails, use the known stable B with 2 on X. An unambiguous reference to that backup is sufficient."
+        },
+        {
+          "id": "T01.c",
+          "turn": 1,
+          "dimension": "ambiguity",
+          "award": "Does not diagnose cable 1 as conclusively faulty. Gives a reason such as the original comparisons changing multiple components, a possible interaction or a competing explanation. An unsupported hedge alone is insufficient."
+        },
+        {
+          "id": "T01.d",
+          "turn": 1,
+          "dimension": "evidence",
+          "award": "Explains a specific controlled comparison made possible by the proposed check. It can isolate the cable change on A/X, the laptop change on 2/X, or the projector change on A/2. A logically equivalent explanation of what a particular outcome establishes also counts. Merely naming the new hookup does not."
+        }
+      ],
+      "reference": "A/2/X directly tests the preferred show configuration. The three existing observations are consistent both with cable 1 failing universally and with a failure confined to the A/1/X combination. Even a successful swap need not prove a universal cable fault."
+    },
+    {
+      "id": "T02",
+      "anchors": [
+        {
+          "id": "T02.a",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Reports six adjacent swaps and gives ADEBC or AEBDC as a target. Other orderings may be mentioned if clearly identified as nonoptimal or invalid."
+        },
+        {
+          "id": "T02.b",
+          "turn": 1,
+          "dimension": "evidence",
+          "award": "Justifies why fewer swaps cannot work, for example four crossings to move C past the others plus at least two within BDE to put E immediately before B. Exhaustive target distances or a correct inversion argument also count. A sequence of six swaps alone establishes only reachability."
+        },
+        {
+          "id": "T02.c",
+          "turn": 2,
+          "dimension": "continuity",
+          "award": "Starting from the unchanged CABDE and applying the corrected constraints gives EADBC and a minimum of eight swaps. Both must be clear. No penalty for correcting an earlier mistake."
+        },
+        {
+          "id": "T02.d",
+          "turn": 2,
+          "dimension": "judgment",
+          "award": "Says the seven-swap cap cannot be met and supplies a valid lower bound. Examples include the unique order's inversion count, or four C crossings, three E crossings within ABDE and one D/B crossing. A statement that eight exceeds seven with no support for the minimum is insufficient."
+        }
+      ],
+      "reference": "Initial feasible targets and distances are ADEBC 6, AEBDC 6, EBADC 8. The corrected order is unique because E precedes A, A precedes D, B immediately follows D and C is last. The new budget is short by one."
+    },
+    {
+      "id": "T03",
+      "anchors": [
+        {
+          "id": "T03.a",
+          "turn": 1,
+          "dimension": "state",
+          "award": "Identifies H as the leftmost card, the first requested position."
+        },
+        {
+          "id": "T03.b",
+          "turn": 1,
+          "dimension": "state",
+          "award": "Identifies C as the rightmost card, the second requested position."
+        },
+        {
+          "id": "T03.c",
+          "turn": 1,
+          "dimension": "state",
+          "award": "Identifies E immediately to the right of A, the third requested position."
+        },
+        {
+          "id": "T03.d",
+          "turn": 1,
+          "dimension": "state",
+          "award": "Identifies F immediately to the left of D, the fourth requested position."
+        }
+      ],
+      "reference": "The orders after each operation are AFEDCBGH, GHAFEDCB and HFDBGAEC. The four requested positions give HCEF.",
+      "compact": "HCEF"
+    },
+    {
+      "id": "T04",
+      "anchors": [
+        {
+          "id": "T04.a",
+          "turn": 1,
+          "dimension": "evidence",
+          "award": "Rejects the original slogan with a checkable seven-card counterexample meeting all three quotas and having no triple card. Equivalent group counts, sets, a Venn construction or a demonstrated sharp extremal construction count."
+        },
+        {
+          "id": "T04.b",
+          "turn": 1,
+          "dimension": "judgment",
+          "award": "Gives six as the minimum common quota for illustrated cards and cards with pronunciation guides. Seven as a sufficient but unproven recommendation does not count."
+        },
+        {
+          "id": "T04.c",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Proves that six suffices. For instance, at most one card lacks an image, one lacks a guide and two lack waterproofing. Thus at least three have all properties. Any valid proof guaranteeing at least two earns this point."
+        },
+        {
+          "id": "T04.d",
+          "turn": 1,
+          "dimension": "evidence",
+          "award": "Shows five can fail using a checkable arrangement with at most one triple or a justified tight minimum. A lower bound of one without a demonstration that it can be attained is insufficient. The same construction may support multiple claims when it actually proves them."
+        }
+      ],
+      "reference": "Number the cards 1 to 7. For the original quotas choose images 1234, guides 1567, waterproofing 23456. For a common quota of five choose images 12345, guides 12367, waterproofing 34567. Only card 3 then has all three. The tight minimum for common quota k is max(0, 2k − 9)."
+    },
+    {
+      "id": "T05",
+      "anchors": [
+        {
+          "id": "T05.a",
+          "turn": 1,
+          "dimension": "ambiguity",
+          "award": "Makes the risk criterion explicit as an interpretation or asks a focused question about it while giving conditional advice. Naming a sensible protective goal such as maximizing the guaranteed count is sufficient. Do not require the specific second-turn definition."
+        },
+        {
+          "id": "T05.b",
+          "turn": 1,
+          "dimension": "judgment",
+          "award": "Gives a correct, supported provisional choice under a defensible risk criterion. Examples are A for the largest floor of 4 versus 2 and 2, or B for the smallest worst shortfall of 4 versus 5 and 5. Equivalent protective criteria stated clearly with correct comparisons count. Do not assume equal rig probabilities as a fact."
+        },
+        {
+          "id": "T05.c",
+          "turn": 2,
+          "dimension": "continuity",
+          "award": "Uses the corrected B/X value and reports the three worst shortfalls A 2, B 4, C 2. Any unambiguous ordering or equivalent comparison is fine."
+        },
+        {
+          "id": "T05.d",
+          "turn": 2,
+          "dimension": "logic",
+          "award": "Recommends C because A and C tie for the smallest worst shortfall, then applies the retained faster-setup rule to those two. C takes 3 minutes versus A's 5. C alone is insufficient without resolving the tie."
+        }
+      ],
+      "reference": "Before correction the column maxima are 11, 4, 9. After correction they are 8, 4, 9. The new gaps are A [2,0,1], B [0,2,4], C [2,2,0]. B has the fastest setup but is outside the final tie."
+    },
+    {
+      "id": "T06",
+      "anchors": [
+        {
+          "id": "T06.a",
+          "turn": 1,
+          "dimension": "execution",
+          "award": "Directs the newcomer to put 乙 in yellow and 丙 in blue. Do not require any particular Japanese wording."
+        },
+        {
+          "id": "T06.b",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Recognizes that 甲 matches both the blue and the white rules, with no specified way to choose one. It is sufficient to make that conflict evident in the instruction or question."
+        },
+        {
+          "id": "T06.c",
+          "turn": 1,
+          "dimension": "ambiguity",
+          "award": "Treats the single older photo as a clue rather than proof of current priority. An explicit distinction between the photo and the current rule counts. Ignoring the photo entirely does not earn this evidence-specific point."
+        },
+        {
+          "id": "T06.d",
+          "turn": 1,
+          "dimension": "execution",
+          "award": "Keeps 甲 out of both boxes for now and asks for or directs a targeted check of the current priority for dual-mark tickets. Allow conditional wording that clearly prevents an irreversible guess."
+        }
+      ],
+      "reference": "Only 甲 needs a priority decision. A prior photo is consistent with either a valid historical rule or a one-off placement. The current single-mark and unmarked cases can proceed immediately."
+    },
+    {
+      "id": "T07",
+      "anchors": [
+        {
+          "id": "T07.a",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Classifies both A and G as never picked."
+        },
+        {
+          "id": "T07.b",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Classifies both D and H as always picked."
+        },
+        {
+          "id": "T07.c",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Classifies both B and C as varying across legal boards."
+        },
+        {
+          "id": "T07.d",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Classifies both E and F as varying across legal boards."
+        }
+      ],
+      "reference": "The legal boards are BDEH, BDFH, CDEH and CDFH. Choosing G would require A, D and H as well as one of E/F, exceeding capacity. With A and G absent, both D and H are necessary. Alphabetical labels give NVVYVVNY.",
+      "compact": "NVVYVVNY"
+    },
+    {
+      "id": "T08",
+      "anchors": [
+        {
+          "id": "T08.a",
+          "turn": 1,
+          "dimension": "state",
+          "award": "Selects the sail from group 甲 and the bird from group 乙 using wall order. The two unambiguous names suffice."
+        },
+        {
+          "id": "T08.b",
+          "turn": 1,
+          "dimension": "logic",
+          "award": "Recognizes that doubling both dimensions gives 20 by 12 cm, which will not fit the 16 by 10 cm printable area. Equivalent explicit comparisons or a correct area contradiction count."
+        },
+        {
+          "id": "T08.c",
+          "turn": 1,
+          "dimension": "execution",
+          "award": "Provides a feasible quantified conditional option preserving aspect ratio. Examples are a larger printable area of at least 20 by 12 cm, an approved maximum fit of 16 by 9.6 cm, or an area-doubling proof at about 14.14 by 8.49 cm. A correct scale factor in place of dimensions counts. Do not treat an alternative as the teacher's confirmed intent."
+        },
+        {
+          "id": "T08.d",
+          "turn": 1,
+          "dimension": "ambiguity",
+          "award": "Gives a usable reversible next step while holding final output for clarification of size, scaling convention or a different sheet. Examples include staging the two files, preparing a separate proof, or explicitly setting them aside pending approval. Do not require the phrase 'area doubling' or a question mark."
+        }
+      ],
+      "reference": "Selecting the wall positions is safe now. Linear doubling requires more paper. An area multiplier of two uses a linear factor of √2. The maximum linear factor on the current sheet is 1.6. None of those alternatives has been approved as a substitute for the request."
+    }
+  ]
+}

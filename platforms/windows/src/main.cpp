@@ -242,8 +242,11 @@ public:
                 DwmSetWindowAttribute(window,20,&dark,sizeof(dark));
             } else if (op=="copy") {
                 clipboard(window,input.at("text"));
-            } else if (op=="open" || op=="export" || op=="share") {
-                auto value=selectFile(window,op!="open",input.value("text",""));
+            } else if (op=="open" || op=="export" || op=="share" ||
+                       op=="transfer.open" || op=="transfer.save") {
+                const bool encrypted=op=="transfer.open" || op=="transfer.save";
+                const bool writing=op!="open" && op!="transfer.open";
+                auto value=selectFile(window,writing,input.value("text",""),encrypted);
                 status(id,value);
                 return;
             } else if (op=="listen") {
@@ -275,7 +278,8 @@ public:
             status(id,true);
         } catch (const std::exception& ex) {
             std::string error=ex.what();
-            if (error!="cancelled" && error!="large" && error!="file")
+            if (error!="cancelled" && error!="large" && error!="file" &&
+                error!="transferInvalid" && error!="transferLarge" && error!="transferWrongPicker")
                 error=op=="speak"?"speech":"platform";
             status(id,nullptr,error);
         }
@@ -386,7 +390,11 @@ public:
                     info->ptMinTrackSize={420,450};
                     return 0;
                 }
-                case WM_SIZE:self->resize();return 0;
+                case WM_SIZE:
+                    if (wp==SIZE_MINIMIZED && self->view)
+                        self->post(R"({"event":"transfer.hide"})");
+                    self->resize();
+                    return 0;
                 case WM_SETFOCUS:
                     if (self->controller) self->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                     return 0;

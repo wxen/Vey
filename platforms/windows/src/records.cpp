@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "platform.h"
+#include "transfer-file.h"
 #include <dpapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -127,21 +128,23 @@ void clipboard(HWND owner,const std::string& text) {
     ensure(ok);
 }
 
-std::string selectFile(HWND owner,bool writing,const std::string& text) {
+std::string selectFile(HWND owner,bool writing,const std::string& text,bool encrypted) {
+    if (writing && encrypted && !transfer::valid(text)) throw std::runtime_error("transferInvalid");
     ComPtr<IFileDialog> dialog;
     auto cls = writing ? CLSID_FileSaveDialog : CLSID_FileOpenDialog;
     ensure(SUCCEEDED(CoCreateInstance(cls,nullptr,CLSCTX_INPROC_SERVER,IID_IFileDialog,
                                       reinterpret_cast<void**>(dialog.GetAddressOf()))));
     FILEOPENDIALOGOPTIONS opts{};
-    dialog->GetOptions(&opts);
-    dialog->SetOptions(opts|FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT|FOS_NOCHANGEDIR|
-                       (writing ? FOS_OVERWRITEPROMPT : FOS_FILEMUSTEXIST));
+    ensure(SUCCEEDED(dialog->GetOptions(&opts)));
+    ensure(SUCCEEDED(dialog->SetOptions(opts|FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT|FOS_NOCHANGEDIR|
+                       (writing ? FOS_OVERWRITEPROMPT : FOS_FILEMUSTEXIST))));
     COMDLG_FILTERSPEC filter[]={{writing ? L"Markdown" : L"UTF-8",
         writing ? L"*.md" : L"*.txt;*.md;*.csv;*.json;*.xml;*.py;*.js;*.cpp;*.log"}};
-    dialog->SetFileTypes(1,filter);
+    const COMDLG_FILTERSPEC transferFilter[]={{L"Vey",L"*.veytransfer"}};
+    ensure(SUCCEEDED(dialog->SetFileTypes(1,encrypted ? transferFilter : filter)));
     if (writing) {
-        dialog->SetDefaultExtension(L"md");
-        dialog->SetFileName(L"Vey.md");
+        ensure(SUCCEEDED(dialog->SetDefaultExtension(encrypted ? L"veytransfer" : L"md")));
+        ensure(SUCCEEDED(dialog->SetFileName(encrypted ? L"Vey.veytransfer" : L"Vey.md")));
     }
     if (FAILED(dialog->Show(owner))) throw std::runtime_error("cancelled");
     ComPtr<IShellItem> item;
@@ -150,6 +153,8 @@ std::string selectFile(HWND owner,bool writing,const std::string& text) {
     ensure(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&raw)));
     fs::path path(raw);
     CoTaskMemFree(raw);
+    if (!encrypted && transfer::protectedName(path.filename().native()))
+        throw std::runtime_error("transferWrongPicker");
     if (writing) {
         std::ofstream file(path,std::ios::binary);
         file.write(text.data(),static_cast<std::streamsize>(text.size()));
@@ -157,9 +162,16 @@ std::string selectFile(HWND owner,bool writing,const std::string& text) {
         ensure(!file.fail());
         return {};
     }
+    if (encrypted) {
+        if (fs::file_size(path)>transfer::limit) throw std::runtime_error("transferLarge");
+        auto bytes=load(path,transfer::limit);
+        if (!transfer::valid(bytes)) throw std::runtime_error("transferInvalid");
+        return bytes;
+    }
     if (fs::file_size(path)>256*1024) throw std::runtime_error("large");
     auto bytes=load(path,256*1024);
     if (bytes.find('\0')!=std::string::npos) throw std::runtime_error("file");
+    if (transfer::containsEnvelope(bytes)) throw std::runtime_error("transferWrongPicker");
     wide(bytes);
     return bytes;
 }

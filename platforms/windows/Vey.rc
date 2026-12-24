@@ -2,8 +2,8 @@
 101 ICON "Vey.ico"
 1 RT_MANIFEST "Vey.manifest"
 1 VERSIONINFO
-FILEVERSION 1,0,3,0
-PRODUCTVERSION 1,0,3,0
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,11 +13,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "wxhyy\0"
             VALUE "FileDescription", "Vey\0"
-            VALUE "FileVersion", "1.0.3.0\0"
+            VALUE "FileVersion", "1.1.0.0\0"
             VALUE "InternalName", "Vey\0"
             VALUE "OriginalFilename", "Vey.exe\0"
             VALUE "ProductName", "Vey\0"
-            VALUE "ProductVersion", "1.0.3\0"
+            VALUE "ProductVersion", "1.1.0\0"
         END
     END
     BLOCK "VarFileInfo"

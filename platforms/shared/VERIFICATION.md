@@ -1,4 +1,4 @@
-# Cross-platform verification · 1.0.3
+# Cross-platform verification · 1.1.0
 
 The Windows and Android builds share the native coordinator, provider codecs and local UI. A browser layout preview, a loopback test and an authenticated provider call answer different questions. Keep their evidence separate.
 
@@ -18,6 +18,7 @@ The Windows and Android builds share the native coordinator, provider codecs and
 | Private plugin indexes | Primary and mirror credentials bound to separate URLs | Same |
 | Speech | Local SAPI voice and in-process recognition if installed | Offline voice and Android 12+ on-device speech recognition if available |
 | Appearance | Color, type, theme, spacing, transparency. Fixed Store icon | Same settings, plus guarded Android 13+ launcher aliases |
+| Encrypted transfer | Web Crypto and native file dialog | Web Crypto, local document picker and protected transfer views |
 | Language | English, Simplified Chinese, Japanese | Same |
 
 The clients do not ship a model or an owner API key. Connecting to a provider sends the selected context, instructions, enabled memories and any authorized tool output to that service. The network route is chosen independently per service. The package does not alter OS proxies. Text files over 256 KiB, PDF extraction, local OCR and full-duplex media are outside this version's attachment path. Binary files are limited to JPEG and PNG input through a separate native image flow. Research requires explicit selection. The Sub2API adapter requires a separately managed gateway. No server account is included or assumed.
@@ -29,10 +30,10 @@ The clients do not ship a model or an owner API key. Connecting to a provider se
 | C++17 integration | AddressSanitizer and UndefinedBehaviorSanitizer | Synthetic HTTP responses exercise split UTF-8, truncated events, cancellation, tool schemas, permission decisions, proxy policy, protected-record routing and catalog filtering |
 | Common UI | Offline Node DOM double | Three languages, valid and invalid launcher advertisements, resumption events, approval invalidation, and temporary-chat isolation. The previous 1.0.2 layout suite used eight browser configurations |
 | Older evidence | Offline Node and C++ model payloads | 36 synthetic English, Chinese and Japanese cases including earlier assistant replies, stale corrections, similar IDs, missing keys, failed turns, uncut short chats and oversized threads |
-| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.0.3, version code 4, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
+| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.1.0, version code 5, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
 | Android hardware | One ARM64 phone, API 31, WebView 114 | Cold start, protected profile restoration, three languages, offline plugin installation and removal, a streamed, instrumented conversation against a loopback TLS endpoint, branching, interrupted-stream recovery, proxy assignment and the opt-in direct retry |
 | Android transport | Isolated on-device process | TLS origin returned 200, nested TLS CONNECT returned 200, rejected CONNECT returned 407. Fixture checks chunked bytes, session metadata and separation of proxy and provider authentication |
-| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.0.3.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
+| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.1.0.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
 | Windows hardware | Windows 11 x64 | The portable executable ran with the installed WebView2 runtime. Main window, language persistence, reasoning slider, appearance, settings and online plugin refresh were observed. A credential-free transport probe returned HTTP 200 and valid catalogs from GitHub and Gitee |
 | Windows offline sample | Dedicated x64 test executable | The real coordinator, local calculator, SSE decoder and WebView2 rendered three localized album examples. The scripted model response was gated on the correct tool result and clearly labeled as a local demo |
 
@@ -47,9 +48,9 @@ The Android API 31 device does not expose the alternate-icon control. The Androi
 3. For a Windows package, run the commands below in a new verification directory. The signature-skip option applies only to unsigned Store candidates in this local read-back check. Never disable OS signature checks to install an app.
 
 ~~~sh
-makemsix unpack -p Vey-1.0.3.0-x64.msix -d verify-x64 -ss
-makemsix unpack -p Vey-1.0.3.0-arm64.msix -d verify-arm64 -ss
-makemsix unbundle -p Vey-1.0.3.0.msixbundle -d verify-bundle -ss -sl -sp -extract-all
+makemsix unpack -p Vey-1.1.0.0-x64.msix -d verify-x64 -ss
+makemsix unpack -p Vey-1.1.0.0-arm64.msix -d verify-arm64 -ss
+makemsix unbundle -p Vey-1.1.0.0.msixbundle -d verify-bundle -ss -sl -sp -extract-all
 ~~~
 
 4. Match each architecture, package family, executable and WebView2 loader. Verify that the manifest lists the same three languages and that the application has no installer, embedded browser account or private credentials.
@@ -70,6 +71,15 @@ makemsix unbundle -p Vey-1.0.3.0.msixbundle -d verify-bundle -ss -sl -sp -extrac
 | Vey name, app marks, rendered icons and drawing program | Packaged branding | [Reserved artwork and name](../../brand/NOTICE.md), excluded from the MIT grant |
 
 The project does not embed Sub2API server code, third-party prompt archives, account data or remote executable plugins.
+
+## 1.1.0 evidence and limits
+
+- The separate transfer test suite passed 157 codec and storage checks, 618 UI checks in two host modes and three languages, 67 Android file checks and 29 Windows framing checks. They cover normal records without a per-note activation flag, old attachment markers, new disabled imported notes, explicit scope selection and error recovery.
+- The Android staging run on API 31 exercised the actual WebView, local fixture provider and protected record storage. It intercepted the system chooser intent and supplied only synthetic data. It checked the window protection flag, export confirmation, hidden-field cleanup, refusal to attach the transfer document as ordinary text, two successful unlocks, cancel-before-commit, retained draft, imported copies and disabled notes. The number of model requests did not change during the transfer.
+- A Windows x64 staging executable similarly exercised WebView2 and production file I/O in English, Chinese and Japanese. The test shell replaced the model and record adapters and supplied only a disposable test path. The one-time key never crossed the test bridge or entered a screenshot. The result log contains only fixed labels. The local provider and preselected Windows path exercise data flow. They cannot prove behavior of every file picker, clipboard, synchronization service or OEM overlay.
+- Windows x64 also completed the image and older-history checks in all three languages. The production executable started, exposed the new setting and loaded the public catalog. All 18 remote files matched the local x64 MSIX and portable ZIP. Microsoft Store approval and ARM64 execution remain separate.
+- The Android development APK upgraded the existing 1.0.3 installation in place. Its signing identity, application UID and original installation time were preserved. The installed digest matched the local APK. Both release archives retained the three launcher aliases, artwork and default states. The real API 31 phone exposed only Script. Android 13+ switching and launcher caching were tested with framework doubles. Compatible-device testing remains open.
+- The transfer path is for encrypted file copies. It does not include live device discovery, LAN, Bluetooth or relay synchronization. No personal photos, real provider credentials or user migration data were used in these tests.
 
 ## 1.0.3 evidence and limits
 

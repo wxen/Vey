@@ -53,7 +53,7 @@
     const openSettings=()=>element("#sidebar .side-bottom button:last-child").click();
     const dismiss=()=>element("#panel header button:last-child").click();
     openSettings();
-    element("#panel .rows:nth-child(2) button:nth-child(4)").click();
+    element("#panel .rows:nth-child(2) button:nth-last-child(2)").click();
     if(!element("#panel.appearance")||element("#panel .launcher"))throw new Error();
     dismiss();
     stage="history";

@@ -58,6 +58,7 @@ struct SharedDraft: Identifiable, Sendable {
 
     static func validateText(_ value: String, limit: Int) throws {
         guard value.utf8.count <= limit else { throw IntakeIssue.tooLarge }
+        guard !TransferMarker.contains(value) else { throw IntakeIssue.deviceTransfer }
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw IntakeIssue.empty }
         guard !value.unicodeScalars.contains(where: { $0.value < 32 && ![9, 10, 13].contains($0.value) }) else {
             throw IntakeIssue.invalidFile

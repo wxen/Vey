@@ -68,7 +68,7 @@ final class DocumentText {
 
     func finish() throws -> String {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { throw VeyFault.invalidFile }
+        guard !body.isEmpty, !TransferMarker.contains(body) else { throw VeyFault.invalidFile }
         return omitted ? body + marker : body
     }
 }

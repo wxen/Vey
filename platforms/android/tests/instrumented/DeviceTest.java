@@ -423,6 +423,63 @@ public final class DeviceTest extends Instrumentation {
         waitGone("#panel[open]");
     }
 
+    private void transferRound() throws Exception {
+        step("transfer-setup");
+        selectLanguage("en");
+        addService();
+        send("Archive a short ferry note.");
+        waitFor(query("#messages .assistant:last-child .prose")+".textContent==='Ready.'");
+        int count=fixture.calls.get();
+        final int[] requests={0,0,0};
+        ActivityMonitor monitor=new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                if(!intent.hasCategory(Intent.CATEGORY_OPENABLE))return new ActivityResult(Activity.RESULT_CANCELED,null);
+                if(Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction()) &&
+                        intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false) &&
+                        "Vey.veytransfer".equals(intent.getStringExtra(Intent.EXTRA_TITLE)))requests[0]++;
+                else if(Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) {
+                    if(intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false))requests[1]++;
+                    else requests[2]++;
+                } else return new ActivityResult(Activity.RESULT_CANCELED,null);
+                return new ActivityResult(Activity.RESULT_OK,new Intent().setData(
+                    android.net.Uri.parse("content://app.wxen.vey.staging.image/document")));
+            }
+        };
+        addMonitor(monitor);
+        try {
+            String driver;
+            try(java.io.InputStream input=getContext().getAssets().open("transfer-device.js")) {
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                byte[] buffer=new byte[4096];
+                int n;
+                while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
+                driver=out.toString("UTF-8");
+            }
+            step("transfer-start");
+            js(driver+";return true;");
+            long until=SystemClock.elapsedRealtime()+65000;
+            boolean protectedWindow=false;
+            String phase="";
+            while(SystemClock.elapsedRealtime()<until) {
+                String label=js("return globalThis.veyTransferQA || 'startup'").replace(String.valueOf((char)34),"");
+                if(!label.matches("[a-z-]{2,24}"))throw new IllegalStateException();
+                if(!phase.equals(label)){phase=label;step("transfer-"+phase);}
+                if(label.endsWith("-failed"))throw new IllegalStateException();
+                final boolean[] guard={false};
+                runOnMainSync(()->guard[0]=(activity.getWindow().getAttributes().flags &
+                    android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0);
+                protectedWindow|=guard[0];
+                if(label.equals("passed")&&!guard[0])break;
+                SystemClock.sleep(25);
+            }
+            if(!phase.equals("passed") || requests[0]!=1 || requests[1]!=2 || requests[2]!=1 ||
+                    !protectedWindow || fixture.calls.get()!=count) {
+                step("transfer-count-"+requests[0]+"-"+requests[1]+"-"+requests[2]+"-"+protectedWindow);
+                throw new IllegalStateException();
+            }
+        }finally {removeMonitor(monitor);}
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         int code=Activity.RESULT_CANCELED;
@@ -450,9 +507,10 @@ public final class DeviceTest extends Instrumentation {
             privateCatalog();
             step("restore");
             selectLanguage("system");
+            if(staging)transferRound();
             waitGone("#panel[open]");
             step("counts");
-            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?17:5)||fixture.historyChecks.get()!=(staging?2:0)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
+            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?18:5)||fixture.historyChecks.get()!=(staging?2:0)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
             result.putString("veyResult","pass");
             code=Activity.RESULT_OK;
         } catch (Throwable e) {

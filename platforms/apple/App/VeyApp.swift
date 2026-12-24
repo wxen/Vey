@@ -50,6 +50,19 @@ import AppIntents
                 if value == .active { session.handleShortcut() }
             }
             .onOpenURL { url in
+                if url.isFileURL, url.pathExtension.lowercased() == "veytransfer" {
+                    guard session.panel == nil, !session.running, !session.preparing,
+                        session.delivery == nil, session.decision == nil,
+                        DraftInbox.shared.owner == nil, let selected = try? PortableAccess(url)
+                    else {
+                        session.error = L(
+                            "Open this file in Settings → Encrypted transfer when the current task ends.")
+                        return
+                    }
+                    session.incomingTransfer = selected
+                    session.panel = .transfer
+                    return
+                }
                 if url.isFileURL {
                     DraftInbox.shared.openFile(url)
                     return

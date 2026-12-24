@@ -33,6 +33,8 @@ Apple 版では端末上の文書解析、文字認識、近くの端末との�
 
 [エージェント設定](docs/agent-controls.md)では Apple 版のメモ検索、MCP のキーワード指定、進捗表示について説明します。[調査モードの比較](docs/research-quality.md)では所要時間、入力の量、回答の質を個別に検証しています。
 
+暗号化ファイルと別のキーで[選択した内容を他の端末に移行](docs/transfer.md)できます。Apple 版では[他のアプリからファイルやリンクを受け取り](docs/apple-sharing.md)、確認してから下書きに追加できます。[ブラインド比較](docs/paired-clients.md)に最新の結果と限界を記載しています。
+
 ## ビルド
 
 Xcode で [Vey.xcodeproj](Vey.xcodeproj) を開き、iPhone と iPad では Vey、Mac では VeyMac を選びます。実機ではご自身の署名チームを指定します。公開版のビルドに非公開のプリセットは不要です。SDK のリビジョンは [vendor](vendor/sources.json) に記録しています。[Windows](platforms/windows/README.md) と [Android](platforms/android/README.md) の手順もご用意しています。

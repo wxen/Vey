@@ -13,9 +13,13 @@ jobs:
       - run: node tests/agent-study/summary.mjs >/dev/null
       - run: node tests/long-context/summary.mjs >/dev/null
       - run: node tests/research-quality/analyze.mjs >/dev/null
+      - run: python3 -B tests/client-trial/score.py | cmp - tests/client-trial/summary.txt
+      - run: python3 -B tests/client-trial/verify.py | cmp - tests/client-trial/verification.json
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
       - run: node platforms/shared/tests/controls.cjs
+      - run: node platforms/shared/tests/history.cjs
+      - run: sh platforms/shared/tests/transfer.sh
       - run: python3 platforms/android/tests/launcher.py
   apple:
     runs-on: macos-26-intel
@@ -27,6 +31,8 @@ jobs:
       - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - run: python3 platforms/apple-extensions/Tests/verify-project.py
       - run: tests/apple-settings/run.sh
+      - run: tests/apple-transfer/run.sh
+      - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh
       - run: tests/apple-media/run.sh
       - run: tests/apple-messaging/run.sh

@@ -17,8 +17,8 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Output | Markdown, plain text, structured JSON, share sheets, isolated HTML preview | Markdown, copy and system file export |
 | Voice | System recognition when available, recorded and streaming transcription, speech playback, WebSocket duplex adapters and an interruptible turn-by-turn mode | Installed local recognizers and speech engines |
 | Images and video | Explicit provider requests and image edits, optional live image or window still where supported | Image input with native re-encoding and metadata removal. No integrated generation panel |
-| Devices | Foreground Apple peer discovery, verified pairing, selected chats, notes, appearance and live updates | No peer synchronization client in this version |
-| Automation | App Intents, Shortcuts, iOS widgets, phase-only Live Activities, local reminders and foreground tools | Android share targets, file and clipboard actions |
+| Devices | Encrypted portable copies plus foreground Apple discovery, verified pairing, selected chats, notes, appearance and live updates | Encrypted portable copies of selected text, notes and basic appearance. No live peer client |
+| Automation | App Intents, Shortcuts, Open With, macOS Services, iOS widgets, phase-only Live Activities, local reminders and foreground tools | Android share targets, file and clipboard actions |
 | Appearance | Native glass on 26+, older material or solid fallback, custom themes, type and wallpaper | Local adaptive glass styling, accent, type and spacing |
 | Launcher icons | iPhone and iPad use the system alternate-icon API when available. Mac retains the primary icon | Android 13+ uses guarded atomic launcher updates where supported. Windows and older Android retain the primary icon |
 
@@ -30,4 +30,4 @@ The app does not run an arbitrary operating-system shell on the model's behalf. 
 
 ## What was checked
 
-See [Apple integration](apple-integration.md), [Windows and Android checks](../platforms/shared/VERIFICATION.md), [agent experiments](https://github.com/wxen/agents-sdk/blob/main/docs/evaluation.md), [client research](client-research.md) and the [verification record](verification.md). Only claim a feature on a host with an implementation and identify the test conditions. Some service operations are verified using fixtures because paid jobs and private account access require separate live validation.
+See [portable transfer](transfer.md), [Apple sharing](apple-sharing.md), [Apple integration](apple-integration.md), [Windows and Android checks](../platforms/shared/VERIFICATION.md), [agent experiments](https://github.com/wxen/agents-sdk/blob/main/docs/evaluation.md), [client research](client-research.md) and the [verification record](verification.md). Only claim a feature on a host with an implementation and identify the test conditions. Some service operations are verified using fixtures because paid jobs and private account access require separate live validation.

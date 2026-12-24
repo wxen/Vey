@@ -41,7 +41,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
     const u=new URL(route.request().url());
     if(u.origin!=="https://vey.invalid") {diagnostics.push(u.origin);await route.abort();return;}
     const name = u.pathname.slice(1);
-    const allowed = new Set(["app.css","app.js","words.js","index.html","mark.png"]);
+    const allowed = new Set(["app.css","app.js","words.js","transfer.js","transfer-ui.js","index.html","mark.png"]);
     if(!allowed.has(name)){await route.abort();return;}
     await route.fulfill({path:name==="mark.png"?path.join(root,"brand/Icon.png"):path.join(ui,name)});
   });

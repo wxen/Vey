@@ -1,6 +1,6 @@
 # Vey native client core
 
-In version 1.0.3, the [Windows](../windows/README.md) and [Android](../android/README.md) clients use a common C++17 coordinator and local web UI. A platform host supplies encrypted records, authenticated HTTPS, file selection, dictation and speech. The UI never fetches a script, font or stylesheet.
+In version 1.1.0, the [Windows](../windows/README.md) and [Android](../android/README.md) clients use a common C++17 coordinator and local web UI. A platform host supplies encrypted records, authenticated HTTPS, file selection, dictation and speech. The UI never fetches a script, font or stylesheet.
 
 ## Ownership and trust boundaries
 
@@ -45,6 +45,18 @@ The shared client forwards a recent suffix bounded by 2048 messages and a target
 
 Matching is heuristic. A similar project name, an ambiguous date, a very long passage or an indirect reference can cause a miss or pick the wrong excerpt. A short recovered excerpt can omit qualifications or references outside the excerpt. Review important figures in the original transcript. This feature does not search every stored chat, reconstruct discarded image bytes, or expand the 10 MiB per-record storage limit. The history sidebar searches titles and short previews. The SDK input limit and public ABI remain unchanged.
 
+## Encrypted device transfer
+
+Use **Settings → Transfer between devices**. Export is a user-initiated local file operation. Select a completed text chat, eligible notes or appearance, review the preview and confirm. Save the encrypted .veytransfer file to a trusted location. Reveal the one-time key separately and deliver it through a different trusted channel. Vey does not copy the key to the clipboard automatically. Closing the panel, hiding the page or a two-minute timeout clears the export field. A manual copy can remain in the operating system's clipboard history.
+
+On the destination, open the file from the same settings page, enter the key, review and select the desired scopes. Nothing is preselected. A second confirmation creates local copies with new identifiers. It preserves the open chat, unsent draft, home chat, services, API keys and proxy settings. Imported notes start disabled. To use them for model context, activate the individual note and the global notes setting. Older local notes without an enabled field retain their existing behavior. Clients from before 1.1.0 may ignore this field after a downgrade.
+
+The file carries at most one current non-temporary text chat with up to 500 completed messages, 64 notes and the selected theme, glass effect and text size. It omits attachment-bearing turns and their related replies, incomplete turns, protected or disabled notes, credentials and service configuration. Detection of text resembling credentials is only a safeguard. Check the preview before sharing. Keep plaintext JSON within 1 MiB and the encoded file within 1,400,000 bytes. This format moves snapshots. It does not run a pairing server, perform live synchronization or authorize a background connection.
+
+[The codec](ui/transfer.js) uses Web Crypto AES-GCM with a freshly generated 256-bit key and a 96-bit IV under a fixed compact JWE profile. Use a current secure-origin WebView. There is no password or plaintext fallback. Only the encrypted envelope is passed to the native transfer picker. The regular text path rejects recognized transfer file names and envelopes, including a marker embedded in surrounding text. Avoid pasting the separate recovery key into chat or public documents.
+
+Writes use the normal local protected record store. The import publishes the chat index last and attempts rollback after a reported error. Each record is replaced atomically. A power loss between records can still interrupt a multi-record import. In-memory JavaScript strings, external keyboards, file providers and manually copied data are not subject to guaranteed secure erasure by Vey.
+
 ## Catalog and plugins
 
 The catalog reads the [GitHub index](https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json) and falls back to [Gitee](https://gitee.com/wxever/vey-plugins/raw/main/index.json). The exact built-in Gitee index can issue one temporary redirect to the matching raw.giteeusercontent.com path. This exception applies only to a GET with an empty header set and body. A bundled Sub2API description remains available offline. Additional HTTPS indexes can be added in Settings → Plugins → Repositories. Refresh is explicit. Custom indexes support an optional read-only Bearer token and a separate HTTPS mirror with its own optional token. Each key is bound to the exact URL and stored in the operating system's protected records. The mirror is eligible on network failure, timeout, DNS failure, HTTP 404 or HTTP 5xx. Authentication rejection, TLS failure, redirects and incompatible metadata do not trigger it. The primary token is never copied to the mirror.
@@ -66,6 +78,7 @@ platforms/shared/tests/build.sh
 Run the dependency-free UI and history checks with Node after building the native test helper. These commands never start Chrome or a device.
 
 ~~~sh
+sh platforms/shared/tests/transfer.sh
 node platforms/shared/tests/controls.cjs
 node platforms/shared/tests/history.cjs --large
 python3 platforms/android/tests/launcher.py

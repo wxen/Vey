@@ -1,5 +1,12 @@
 # Changes
 
+## 1.1.0 · 24 December 2026
+
+- Transfer selected conversation text, notes and basic appearance across all five platforms with an authenticated, one-time encrypted file. Review content before importing a new copy. Imported notes start disabled.
+- Receive text, links, documents and still images on Apple devices with local review. Preserve existing drafts on cancellation. Handle encrypted files outside the chat attachment path.
+- When accurate local OCR fails, accept fast results only if two image scales agree. Mark fallback extractions and retain the original source.
+- Add a second blinded client comparison, paired results and reproducible score calculations. Keep unknown web routing and missing data explicit.
+
 ## 1.0.3 · 24 December 2026
 
 - Choose Script by default. On Android, verify the launcher and distinct alias resources, restore manifest defaults and withdraw the picker after a rejected change.

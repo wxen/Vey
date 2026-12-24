@@ -4,7 +4,7 @@ import Observation
 
 enum Panel: String, Identifiable {
     case settings, services, proxies, memory, documents, library, live, theme, advanced, export, integrations,
-        plugins, shortcuts, tasks, sync, invite, canvas, instructions, inspector, compare
+        plugins, shortcuts, tasks, sync, invite, canvas, instructions, inspector, compare, transfer
     var id: String { rawValue }
 }
 enum Composition: String, CaseIterable, Identifiable {
@@ -63,7 +63,10 @@ final class Session {
             scheduleSave()
         }
     }
-    var panel: Panel?
+    var incomingTransfer: PortableAccess?
+    var panel: Panel? {
+        didSet { if panel != .transfer { incomingTransfer = nil } }
+    }
     var conversations = [Conversation]()
     var current = Conversation(title: "")
     var messages = [Message]()
@@ -387,6 +390,10 @@ final class Session {
             return
         }
         guard text.utf8.count <= 200_000 else { fail(NetworkFault.tooLarge); return }
+        if TransferMarker.contains(text) || attach?.text.map(TransferMarker.contains) == true {
+            error = L("Use the transfer option in Settings to import this file.")
+            return
+        }
         if let review = disclosure(action), approved != review.fingerprint,
             (attach != nil || current.privateMode || prefs.confirmEveryTime
                 || !prefs.approvals.contains(review.fingerprint))

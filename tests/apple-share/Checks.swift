@@ -188,6 +188,13 @@ private struct Checks {
         try await reject(.invalidFile) { _ = try SharedFileLease(URL(string: "https://example.test/o.txt")!) }
         try await reject(.invalidFile) { _ = try SharedFileReader.fileName("x\u{202E}etouq.txt") }
         try await reject(.deviceTransfer) { _ = try SharedFileReader.fileName("One.VEYTransfer ") }
+        let wrapped = "Read this first\n\u{FEFF}" + TransferMarker.header + ".." + String(repeating: "a", count: 48)
+        try await reject(.deviceTransfer) { _ = try SharedDraft.plain(wrapped) }
+        try check(!TransferMarker.contains("How do I use .veytransfer files?"))
+        do {
+            _ = try await DocumentReader.preview(Data(wrapped.utf8), fileExtension: "txt")
+            throw Failure(description: "A renamed transfer entered the text reader")
+        } catch VeyFault.invalidFile {}
         try await reject(.deviceTransfer) { _ = try SharedDraft.link("https://example.test/one.veytransfer") }
         try await reject(.deviceTransfer) { _ = try SharedDraft.plain("file:///tmp/one.VeyTransfer") }
         let intentBytes = IntentFile(data: Data("Shortcuts text".utf8), filename: "take.txt", type: .plainText)

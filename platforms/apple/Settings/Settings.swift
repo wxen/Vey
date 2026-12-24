@@ -18,6 +18,7 @@ extension Panel {
         case .shortcuts: "Voice and input"
         case .tasks: "Tasks"
         case .sync: "Nearby devices"
+        case .transfer: "Encrypted transfer"
         case .invite: "Vey Internal"
         case .canvas: "Canvas"
         case .instructions: "Instructions"
@@ -42,6 +43,7 @@ extension Panel {
         case .shortcuts: "mic"
         case .tasks: "checklist"
         case .sync: "rectangle.connected.to.line.below"
+        case .transfer: "lock.doc"
         case .invite: "key"
         case .canvas: "rectangle.and.pencil.and.ellipsis"
         case .instructions: "text.alignleft"
@@ -66,7 +68,7 @@ struct SheetContent: View {
             Text(app.error ?? "")
         }
         #if os(macOS)
-            .frame(width: 720, height: 670)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         #endif
     }
     func child(_ key: Panel) -> some View {
@@ -107,6 +109,7 @@ struct SheetContent: View {
                 SettingsPage()
             #endif
         case .sync: NearbyView()
+        case .transfer: PortablePage(incoming: app.incomingTransfer)
         case .integrations: MessagingPage()
         }
     }
@@ -161,6 +164,7 @@ struct SettingsPage: View {
                 Destination(.documents, String(app.notebookCounts.documents))
                 Destination(.tasks)
                 Destination(.sync)
+                Destination(.transfer)
                 #if os(iOS)
                     Toggle(L("Show progress on the Lock Screen"), isOn: $app.prefs.liveProgress)
                         .onChange(of: app.prefs.liveProgress) { _, enabled in

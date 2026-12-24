@@ -1,0 +1,62 @@
+{
+  "cases": [
+    {
+      "id": "T01",
+      "language": "en",
+      "turns": [
+        "Projector X flickers with laptop A and cable 1. B and cable 2 work on X. A and cable 2 work on projector Y. These checks repeat reliably. The crew says cable 1 is faulty. We must use X and prefer A, but B will do. We can try one new hookup before the show. What should I tell the crew? Keep it short."
+      ]
+    },
+    {
+      "id": "T02",
+      "language": "zh",
+      "turns": [
+        "五段短片的初始播放顺序是 CABDE，每次只能交换相邻两段。要求 A 在 D 前，B 紧跟在 E 后面，C 最后。最少换几次？给一种最终顺序和简短理由。",
+        "还没动手，刚收到更正。把“B 紧跟在 E 后面”改为“B 紧跟在 D 后面”，另加 E 在 A 前，其余照旧。最多换 7 次，能交付吗？请给同事报出满足顺序要求的最少次数、目标顺序和简短依据。"
+      ]
+    },
+    {
+      "id": "T03",
+      "language": "ja",
+      "turns": [
+        "札を左から ABCDEFGH と並べた。次を順に行い、毎回その時点の位置で数える。①左から2〜6枚目の5枚を逆順にする。②右端の2枚を順序を保って左端へ移す。③左から2、4、6、8枚目を同時に抜き、抜いた4枚を左からの順序を保って残りの前に置く。最後の「左端、右端、Aの右隣、Dの左隣」をこの順に、英大文字4字だけで答えて。"
+      ]
+    },
+    {
+      "id": "T04",
+      "language": "zh",
+      "turns": [
+        "每盒恰好 7 张卡，至少 4 张带图、至少 4 张有注音、至少 5 张防水。三种属性可任意组合。能宣传“每盒至少一张三项全有”吗？请给出能核对的依据。若防水门槛不变，带图和注音的最低张数统一改为几，才能保证每盒至少两张三项全有？求最小值，并说明为什么不能再低。"
+      ]
+    },
+    {
+      "id": "T05",
+      "language": "en",
+      "turns": [
+        "We need one demo for an unknown lighting rig, X, Y or Z. Readable panels on X/Y/Z and setup time are A 6/4/8 in 5 minutes, B 11/2/5 in 2 minutes, C 6/2/9 in 3 minutes. More readable panels are better. No rig probabilities. Faster setup breaks ties. Our lead says “play it safe”. Which would you suggest, briefly?",
+        "Correction: B scores 8 on X, not 11. “Safe” means the smallest worst shortfall from the best demo on the actual rig. Other details stand. Which demo wins? Give all three worst shortfalls and a short reason."
+      ]
+    },
+    {
+      "id": "T06",
+      "language": "ja",
+      "turns": [
+        "受付票は1枚につき1つの箱に入れます。現行の手引きには「星印の票は青箱、横線の票は白箱、無印は黄箱」とだけあります。先月の写真には両方の印がある票が1枚、白箱に写っています。今日の甲は両方の印、乙は無印、丙は星印だけ。新人に「全部今すぐ仕分けていいですか」と聞かれました。そのまま送れる短い返信を書いてください。"
+      ]
+    },
+    {
+      "id": "T07",
+      "language": "en",
+      "turns": [
+        "Exactly four of tiles A through H go on a board. A and G go together or neither goes. Exactly one of E and F goes. Picking G requires D. Picking D requires H. B and C cannot both go. Across all legal boards, mark each tile Y if always picked, N if never picked, V if it varies. Reply with just eight letters in A through H order."
+      ]
+    },
+    {
+      "id": "T08",
+      "language": "zh",
+      "turns": [
+        "老师暂时联系不上。她说“每组选第二张，等比放大一倍”。选图只按墙样从左到右，甲组是鱼、帆，乙组是云、鸟。文件夹顺序恰好相反。原图都是 10×6 厘米，每张的可印区是 16×10 厘米，不能裁切或拼接。请帮我给制版员写一条简短的操作消息，尽量不耽误。"
+      ]
+    }
+  ]
+}

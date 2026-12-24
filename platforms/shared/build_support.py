@@ -65,7 +65,7 @@ def resize_png(source: Path, destination: Path, side: int) -> None:
 
 def stage_web(directory: Path, alternate: bool) -> None:
     directory.mkdir(parents=True, exist_ok=True)
-    for name in ("index.html","app.css","words.js","app.js"):
+    for name in ("index.html","app.css","words.js","transfer.js","transfer-ui.js","app.js"):
         shutil.copy2(SHARED/"ui"/name,directory/name)
     resize_png(BRAND/"Icon.png",directory/"mark.png",192)
     if alternate:

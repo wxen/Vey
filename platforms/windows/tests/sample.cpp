@@ -67,6 +67,7 @@ Response WindowsHost::request(const Request& request,const Sink& sink,const std:
 bool prepareSample(int locale) {
     using namespace std::chrono;
     WindowsHost host([](std::string){});
+    records.clear();
     current=locale;
     auto call=[&](Json input) {
         input["id"]="demo-run";

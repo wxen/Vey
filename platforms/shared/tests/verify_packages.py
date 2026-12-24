@@ -31,7 +31,7 @@ def check_members(archive: ZipFile):
 
 
 def check_ui(archive: ZipFile, prefix: str):
-    for name in ("index.html","app.js","app.css","words.js"):
+    for name in ("index.html","app.js","app.css","words.js","transfer.js","transfer-ui.js"):
         require(archive.read(prefix+name)==(UI/name).read_bytes(),f"Different UI payload: {name}")
 
 

@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String START = ORIGIN + "/index.html";
     private static final int PICK = 10, SAVE = 11, RECORD = 12, IMAGE = 13;
+    private static final int TRANSFER_PICK = 14, TRANSFER_SAVE = 15;
     private static final int MAX_ATTACHMENT = 256 * 1024;
     private static final Map<String,String> ASSETS;
     static {
@@ -58,6 +59,8 @@ public final class MainActivity extends Activity {
         allow.put("/index.html","text/html");
         allow.put("/app.css","text/css");
         allow.put("/app.js","text/javascript");
+        allow.put("/transfer.js","text/javascript");
+        allow.put("/transfer-ui.js","text/javascript");
         allow.put("/words.js","text/javascript");
         allow.put("/mark.png","image/png");
         allow.put("/fold.png","image/png");
@@ -74,6 +77,7 @@ public final class MainActivity extends Activity {
     private Launcher launcher;
     private String sharedText;
     private String fileId, export;
+    private int fileRequest;
     private String listenId;
     private String language;
     private SpeechRecognizer speech;
@@ -260,15 +264,36 @@ public final class MainActivity extends Activity {
                     startActivity(Intent.createChooser(share,"Vey"));
                     result(id,true,null);
                     return;
+                case "transfer.guard":
+                    if (request.optBoolean("privateView"))
+                        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                    else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                    result(id,true,null);
+                    return;
+                case "transfer.open":
+                case "transfer.save":
                 case "image":
                 case "open":
                 case "export":
                     if (fileId != null) {result(id,null,"busy"); return;}
-                    boolean save = "export".equals(request.getString("op"));
-                    boolean image = "image".equals(request.getString("op"));
+                    String operation = request.getString("op");
+                    boolean transfer = operation.startsWith("transfer.");
+                    boolean save = "export".equals(operation) || "transfer.save".equals(operation);
+                    boolean image = "image".equals(operation);
+                    if (save && transfer && !TransferFile.valid(request.optString("text",null))) {
+                        result(id,null,"transferInvalid");
+                        return;
+                    }
                     Intent picker = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
                     picker.addCategory(Intent.CATEGORY_OPENABLE);
-                    if (save) {
+                    if (transfer) {
+                        picker.setType(save ? "application/octet-stream" : "*/*")
+                              .putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+                        if (save) {
+                            picker.putExtra(Intent.EXTRA_TITLE,TransferFile.NAME);
+                            export = request.getString("text");
+                        }
+                    } else if (save) {
                         picker.setType("text/markdown").putExtra(Intent.EXTRA_TITLE,"Vey.md");
                         export = request.getString("text");
                     } else if (image) {
@@ -278,8 +303,9 @@ public final class MainActivity extends Activity {
                         picker.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/*","application/json"});
                     }
                     fileId = id;
-                    try {startActivityForResult(picker,save ? SAVE : image ? IMAGE : PICK);}
-                    catch (Exception ex) {fileId=export=null;throw ex;}
+                    fileRequest = transfer ? (save ? TRANSFER_SAVE : TRANSFER_PICK) : (save ? SAVE : image ? IMAGE : PICK);
+                    try {startActivityForResult(picker,fileRequest);}
+                    catch (Exception ex) {fileId=export=null;fileRequest=0;throw ex;}
                     return;
                 case "listen":
                     if (listenId != null) {result(id,null,"busy"); return;}
@@ -308,9 +334,25 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {result(id,null,"platform");}
     }
 
+    private boolean protectedSelection(Uri uri) {
+        if (TransferFile.protectedName(uri.getLastPathSegment())) return true;
+        String name = android.provider.OpenableColumns.DISPLAY_NAME;
+        try (android.database.Cursor cursor = getContentResolver().query(
+                uri, new String[]{name}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(name);
+                return index >= 0 && TransferFile.protectedName(cursor.getString(index));
+            }
+        } catch (RuntimeException ignored) {
+            // Some providers omit DISPLAY_NAME. The byte-level check still applies.
+        }
+        return false;
+    }
+
     @Override protected void onActivityResult(int code, int state, Intent data) {
         super.onActivityResult(code,state,data);
-        if ((code != IMAGE && code != PICK && code != SAVE) || fileId == null) return;
+        if (fileId == null || code != fileRequest) return;
+        fileRequest = 0;
         String id = fileId, contents = export;
         fileId = export = null;
         if (state != RESULT_OK || data == null || data.getData() == null) {
@@ -321,7 +363,25 @@ public final class MainActivity extends Activity {
         if (!"content".equals(uri.getScheme())) {result(id,null,"file"); return;}
         files.execute(() -> {
             try {
-                if (code == IMAGE) {
+                if ((code == PICK || code == SAVE) && protectedSelection(uri)) {
+                    result(id,null,"transferWrongPicker");
+                    return;
+                }
+                if (code == TRANSFER_PICK || code == TRANSFER_SAVE) {
+                    try {
+                        if (code == TRANSFER_PICK) {
+                            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                                result(id,TransferFile.read(in),null);
+                            }
+                        } else {
+                            try (OutputStream out = getContentResolver().openOutputStream(uri,"wt")) {
+                                TransferFile.write(out,contents);
+                            }
+                            result(id,true,null);
+                        }
+                    } catch (TransferFile.TooLarge e) { result(id,null,"transferLarge"); }
+                    catch (Exception e) { result(id,null,"transferInvalid"); }
+                } else if (code == IMAGE) {
                     try {
                         byte[][] photo=Photo.prepare(getContentResolver(),uri);
                         result(id,bridge.stage(id,photo),null);
@@ -341,6 +401,7 @@ public final class MainActivity extends Activity {
                         }
                         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
                         if (text.indexOf('\0') != -1) { result(id,null,"file"); return; }
+                        if (TransferFile.containsEnvelope(text)) {result(id,null,"transferWrongPicker");return;}
                         result(id,text,null);
                     }
                 } else {
@@ -449,9 +510,12 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop() {
         super.onStop();
+        if (ready && fileId == null) event("transfer.hide","");
         if (listenId != null) finishListen(null,"cancelled");
     }
     @Override protected void onDestroy() {
+        fileId=export=null;
+        fileRequest=0;
         bridge.close();
         files.shutdown();
         stopSpeaker();

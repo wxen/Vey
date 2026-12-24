@@ -84,6 +84,10 @@ let searchTerm="", toastTimeout, connected=false, initialized=false, sequence=0,
 const inbox=new Map();
 const uuid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n=>n.toString(16).padStart(2,"0")).join("");
 const errorMap = {
+  transferInvalid:"transferInvalid",transferAuth:"transferAuth",transferLarge:"transferLarge",
+  transferSecret:"transferSecret",transferRecordLimit:"transferRecordLimit",transferConflict:"transferConflict",
+  transferNoteLimit:"transferNoteLimit",transferRecovery:"transferRecovery",transferUnavailable:"transferUnavailable",
+  transferWrongPicker:"transferWrongPicker",
   consent:"approvalChanged",image:"imageError",image_large:"imageLarge",unsupported_image:"imageDisabled",
   image_expired:"imageReattach",
   dns:"errorDNS",pluginInUse:"pluginInUse",invalid:"errorInvalid",provider:"errorProvider",http:"errorHttp",network:"errorNetwork",timeout:"errorTimeout",
@@ -144,6 +148,7 @@ function receive(e) {
         if(panel.open && panel.classList.contains("appearance"))appearance(panelBack);
       }
     }
+    if (response.event==="transfer.hide") transfers?.hide();
     if (response.event==="back") back();
     if (response.event==="share") void paste(response.value);
     if (response.event==="dictating" && listening) $("draft").placeholder=response.value;
@@ -230,15 +235,19 @@ window.addEventListener("message",e=>{
   void initialize(data=>port.postMessage(data));
 });
 
-let panelBack=null;
+let panelBack=null, transfers=null;
 const panel=$("panel"), confirmation=$("confirm");
 function closePanel() {
+  if(transfers?.writing)return;
+  transfers?.leave();
   if ($("toast").parentNode===panel) document.body.append($("toast"));
   panel.close();
   replace(panel);
   panelBack=null;
 }
 function page(title,body,up=null,kind="") {
+  if(transfers?.writing)return;
+  transfers?.leave(kind);
   if ($("toast").parentNode===panel) document.body.append($("toast"));
   panelBack=up;
   panel.className=kind;
@@ -269,6 +278,7 @@ function ask(title,body,yes=t("yes"),no=t("cancel"),danger=false) {
   return confirmQueue;
 }
 function back() {
+  if(transfers?.writing)return;
   if (confirmation.open) {confirmation.dispatchEvent(new Event("cancel",{cancelable:true}));return;}
   if (panel.open) {if(panelBack) panelBack();else closePanel();return;}
   if ($("app").classList.contains("open")) {sidebar(false);return;}
@@ -334,6 +344,39 @@ const formats={
   mcp:["MCP · HTTPS","",""],
   exa:["Exa Search","https://api.exa.ai",""]
 };
+// Transfer imports serialize with normal chat writes. Never select or send the new copy.
+async function importTransfer(value) {
+  const transaction=pendingWrites.then(async()=>{
+    const result=await VeyTransferUI.writeCopies(value,{rpc,uuid,title:readableTitle});
+    if(result.index)index=result.index;
+    if(result.notes){notes=result.notes;invalidateApprovals();}
+    if(result.appearance) {
+      const {theme,glass,size}=result.appearance;
+      Object.assign(preferences,{theme,glass,size});
+      applySettings();
+    }
+    render();
+  });
+  pendingWrites=transaction.catch(()=>{});
+  return transaction;
+}
+transfers=globalThis.VeyTransferUI?.create({
+  dom,t,page,group,item,action,input,field,muted,heading,ask,rpc,closePanel,notify,settings,
+  local:()=>({thread:state,notes,prefs:preferences,labels:lexicon.attachment}),
+  platform:()=>platform.platform,
+  active:()=>panel.open && panel.classList.contains("transfer"),
+  cancelConfirmation:()=>{if(confirmation.open)back();},
+  busy:()=>!!(running||listening||picking||confirming),
+  commit:importTransfer
+});
+// Ordinary text paths must not forward a recognized transfer envelope, even
+// if a provider renamed the file or another app wrapped it in extra text.
+const transferText=value=>typeof value==="string"&&!!globalThis.VeyTransfer&&
+  value.includes(VeyTransfer.protectedPart+"..");
+const usableNote=n=>!transferText(n?.text)&&(globalThis.VeyTransferUI?.allowedNote(n) ?? (n?.enabled!==false));
+document.addEventListener("visibilitychange",()=>{if(document.hidden)transfers?.hide();});
+window.addEventListener("pagehide",()=>transfers?.hide());
+
 function settings() {
   page(t("settings"),[
     group(
@@ -345,11 +388,12 @@ function settings() {
     group(
       item("sliders",t("behavior"),()=>behavior(settings)),
       item("memory",t("memory"),()=>memories(settings),String(notes.length)),
+      transfers?item("share",t("transfer"),transfers.home):null,
       item("shield",t("sendPrivacy"),()=>privacy(settings)),
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.0.3 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.1.0 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -655,7 +699,9 @@ function appearance(up) {
 function memories(up=null) {
   const here=()=>memories(up);
   const cards=[];
-  for(const n of notes) cards.push(dom("div",{class:"card"},dom("p",{class:"note"},n.text),
+  for(const n of notes) cards.push(dom("div",{class:"card"},
+    n.title?dom("h3",{},n.title):null,dom("p",{class:"note"},n.text),
+    !usableNote(n)?muted("transferNoteOff"):null,
     dom("div",{class:"inline-actions"},action(t("edit"),()=>noteEditor(n,here),"secondary","new"),
       action(t("delete"),async()=>{
         if(!await ask(t("delete"),[muted("deleteNote")],t("delete"),t("cancel"),true))return;
@@ -667,11 +713,13 @@ function memories(up=null) {
 }
 function noteEditor(old,up) {
   const text=dom("textarea",{rows:8,maxLength:8192,required:true,value:old.text||""});
-  page(t("saveNote"),[form([field(t("note"),text),muted("notesNote")],async()=>{
+  let active=old.enabled!==false;
+  const enable=toggle("transferNoteUse",active,v=>{active=v;});
+  page(t("saveNote"),[form([field(t("note"),text),enable,muted("notesNote")],async()=>{
     const value=text.value.trim();
     validation(value);
     if (new TextEncoder().encode(value).length>8192 || (!old.id&&notes.length>=512)) throw {error:"large"};
-    const entry={id:old.id||uuid(),text:value,updated:Date.now()};
+    const entry={...old,id:old.id||uuid(),text:value,updated:Date.now(),enabled:active};
     notes=[entry,...notes.filter(n=>n.id!==entry.id)];
     await saveNotes();
     up();
@@ -1211,7 +1259,7 @@ function disclosure(model) {
   const scope=[t("sendQuestion")];
   if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
   if(preferences.instructions.trim())scope.push(t("instructions"));
-  if(!state.temporary&&preferences.notes&&notes.length)scope.push(t("sendMemory"));
+  if(!state.temporary&&preferences.notes&&notes.some(n=>usableNote(n)))scope.push(t("sendMemory"));
   if(!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
   if(preferences.tools||preferences.mcpId||preferences.searchId)scope.push(t("toolData"));
@@ -1299,6 +1347,7 @@ async function attach() {
   closePanel();
   const text=await rpc("open");
   if (!text) return;
+  if(transferText(text))throw {error:"transferWrongPicker"};
   selectedFile=text;
   renderControls();
   $("draft").focus();
@@ -1306,6 +1355,7 @@ async function attach() {
 async function paste(text) {
   if(!initialized){initialShare=text;return;}
   if(typeof text!=="string" || !text)return;
+  if(transferText(text)){notify(t("transferWrongPicker"));return;}
   const existing=$("draft").value;
   const next=existing?existing+"\n"+text:text;
   if(next.length>300000){notify(t("errorLarge"));return;}
@@ -1343,6 +1393,12 @@ function autoSize() {
 function setupInput() {
   const draft=$("draft");
   draft.addEventListener("input",autoSize);
+  draft.addEventListener("paste",e=>{
+    if(transferText(e.clipboardData?.getData("text/plain"))) {
+      e.preventDefault();
+      notify(t("transferWrongPicker"));
+    }
+  });
   draft.addEventListener("keydown",e=>{
     if(e.key==="Enter" && !e.shiftKey && !e.isComposing &&
       (platform.platform==="windows" || e.ctrlKey || e.metaKey)) {
@@ -1437,7 +1493,8 @@ function visibleTurns(items) {
   for(let i=0;i<items.length;i++) {
     const m=items[i];
     if(!m || typeof m.text!=="string" || (m.role!=="user"&&m.role!=="assistant"))continue;
-    const failed=m.failure || m.partial || m.exclude_from_recall || m.tool_calls || m.calls;
+    const failed=m.failure || m.partial || m.exclude_from_recall || m.tool_calls || m.calls ||
+      transferText(m.text) || (m.role==="assistant" && transferText(items[i-1]?.text));
     const next=items[i+1];
     if(failed || (m.role==="user" && next?.role==="assistant" && (next.failure||next.partial)))continue;
     visible.push({role:m.role,content:m.text});
@@ -1631,7 +1688,10 @@ async function runResearch(task,request) {
 }
 async function sendMessage() {
   const question=$("draft").value.trim()||(!selectedFile&&selectedImage?t("imagePrompt"):"");
-  if(running || listening || confirming || picking || (!question && !selectedFile))return;
+  if(transfers?.writing || running || listening || confirming || picking || (!question && !selectedFile))return;
+  if(transferText(question)||transferText(selectedFile)||transferText(preferences.instructions)) {
+    notify(t("transferWrongPicker"));return;
+  }
   const model=service();
   if(!model){selectModel();return;}
   if(selectedImage&&(!model.images||!visionProvider(model.provider)))throw {error:"unsupported_image"};
@@ -1647,6 +1707,7 @@ async function sendMessage() {
   const started=performance.now();
   const text=[question,selectedFile?t("attachment")+"\n\n"+selectedFile:""].filter(Boolean).join("\n\n");
   const message={role:"user",text};
+  if(selectedFile)message.hasAttachment=true;
   if(photo)message.photo={width:photo.width,height:photo.height,bytes:photo.bytes};
   state.messages.push(message);
   if(!state.title)state.title=readableTitle(question||t("attachment"));
@@ -1658,7 +1719,7 @@ async function sendMessage() {
     mcpId:preferences.mcpId,searchId:preferences.searchId,incremental:preferences.incremental,
     memories:[],research,
     ...boundedHistory(state.messages,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary)};
-  const allowedNotes=preferences.notes&&!state.temporary?notes:[];
+  const allowedNotes=preferences.notes&&!state.temporary?notes.filter(n=>usableNote(n)):[];
   research=false;
   let reply={role:"assistant",model:model.name,text:""};
   $("partial").hidden=false;

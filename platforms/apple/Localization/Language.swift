@@ -8,7 +8,7 @@ enum Language {
     }
     static let table: [String: [String]] = {
         var values = [String: [String]]()
-        for file in ["Language", "Nearby", "Messaging", "Live", "ShareIn"] {
+        for file in ["Language", "Nearby", "Messaging", "Live", "ShareIn", "Transfer"] {
             guard let url = Bundle.main.url(forResource: file, withExtension: "tsv"),
                 let contents = try? String(contentsOf: url, encoding: .utf8)
             else { continue }
