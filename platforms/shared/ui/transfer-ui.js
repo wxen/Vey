@@ -57,6 +57,8 @@ function projection(local) {
     try {
       result.chat=codec.validate({version:1,notes:[],chat}).chat;
       if(thread.messages.length!==chat.messages.length)excluded.add("transferOmitted");
+      if(thread.messages.some(m=>m?.initialContext?.notes?.length||m?.info?.memories?.length||m?.info?.recovered))
+        excluded.add("visibleQuotes");
     } catch(e) {excluded.add(e.error||"transferInvalid");}
   } else excluded.add(thread?.temporary||thread?.privateMode?"transferPrivate":"transferNoChat");
   for(const n of notes) {
@@ -153,7 +155,7 @@ function create(host) {
     epoch++;
     if(onExit)onExit();
     onExit=null;secretVisible=false;
-    const next=nextKind==="transfer";
+    const next=nextKind==="transfer"||nextKind==="note-context"||nextKind==="research-context";
     if(secure!==next && host.platform()==="android")
       void rpc("transfer.guard",{privateView:next}).catch(()=>{});
     secure=next;

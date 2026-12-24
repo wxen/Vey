@@ -1,0 +1,763 @@
+// SPDX-License-Identifier: MIT
+// Exercise the actual shared renderer against synthetic records and, for chat,
+// the C++ client + SDKs + an in-memory HTTP fixture. No browser or account.
+"use strict";
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const {webcrypto}=require("node:crypto"),{spawnSync}=require("node:child_process");
+const ui=path.resolve(__dirname,"../ui"),out=process.env.VEY_TEST_DIR||path.resolve(__dirname,"../../../.build/client-tests");
+const read=name=>fs.readFileSync(path.join(ui,name+".js"),"utf8");
+const clone=value=>JSON.parse(JSON.stringify(value)),next=()=>new Promise(resolve=>setImmediate(resolve));
+let checks=0;
+function check(pass,key){checks++;if(!pass)throw Error("Context check failed: "+key);}
+function outbound(packet) {
+  const proc=spawnSync(path.join(out,"outbound"),[],{input:JSON.stringify(packet)+"\n",encoding:"utf8"});
+  check(!proc.error&&!proc.status,"native outbound fixture");
+  const result=JSON.parse(proc.stdout);
+  check(result.reply.ok,"native accepted");
+  return result;
+}
+class Element {
+  constructor(kind="div") {
+    this.kind=kind;this.children=[];this.attrs={};this.events={};this.dataset={};this.value="";
+    this.style={setProperty:(k,v)=>this.style[k]=v};this.open=false;this.className="";
+    this.classList={contains:key=>this.className.split(/\s+/).includes(key),toggle:(key,on)=>{
+      const set=new Set(this.className.split(/\s+/));on?set.add(key):set.delete(key);this.className=[...set].join(" ");
+    }};
+  }
+  append(...items) {
+    for(const item of items) {
+      if(item instanceof Element) {
+        const parent=item.parentNode;
+        if(parent)parent.children=parent.children.filter(x=>x!==item);
+        item.parentNode=this;
+      }
+      this.children.push(item);
+    }
+  }
+  replaceChildren(...items){this.children=[];this.append(...items);}
+  get parentElement(){return this.parentNode;}
+  addEventListener(type,fn){this.events[type]=fn;}
+  dispatchEvent(e){return (this["on"+e.type] || this.events[e.type])?.(e);}
+  setAttribute(key,value){this.attrs[key]=String(value);}
+  get textContent(){return this.children.map(x=>x?.textContent??String(x??"")).join("");}
+  set textContent(x){this.replaceChildren(x);}
+  querySelector(q){return this.walk().find(e=>q.startsWith(".")?e.classList.contains(q.slice(1)):e.kind===q);}
+  walk(){return [this,...this.children.flatMap(x=>x instanceof Element?x.walk():[])];}
+  showModal(){this.open=true;}close(){this.open=false;}
+  focus(){}select(){}scrollIntoView(){}
+  click(){return !this.disabled&&this.events.click?.({});}
+}
+function setup(platform,lang,seed={}) {
+  const ids={},events={},requests=[],transport=[],store={},bridge={};
+  const listen=(event,fn)=>{events[event]=fn;};
+  const document={body:new Element(),documentElement:new Element(),createElement:k=>new Element(k),
+    createElementNS:(_,k)=>new Element(k),getElementById:key=>ids[key]??(ids[key]=new Element()),
+    addEventListener:listen,querySelector:()=>new Element()};
+  const ctx=vm.createContext({window:{addEventListener:listen},document,navigator:{language:"en-US"},
+    matchMedia:()=>({matches:false,addEventListener:()=>{}}),URL,TextEncoder,TextDecoder,btoa,atob,
+    crypto:webcrypto,Event,performance,queueMicrotask,setTimeout:()=>0,clearTimeout:()=>{},
+    requestAnimationFrame:x=>x(),cancelAnimationFrame:()=>{}});
+  for(const name of ["words","transfer","transfer-ui"])vm.runInContext(read(name),ctx);
+  const src=read("app"),tail=src.lastIndexOf("})();");
+  const hooks=[
+    "globalThis.hooks={t,lexicon,receive,turn,details,closePanel,back,initialNotes,contextButton,memories,",
+    "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,permissions,service,depth,editResearch,validTopics,",
+    "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,visibleTurns,",
+    "scope:()=>({state,preferences,config,index,notes,research,running,researchTopics}),",
+    "init:(json,send)=>{const data=JSON.parse(json);locale=data.lang;",
+    "platform={platform:data.platform,locale:locales[locale]};channel=send;initialized=true;",
+    "config={revision:3,proxies:[],services:[{provider:'openai',name:'Fixture',id:'local',",
+    "model:'chat-demo',baseURL:'https://demo.invalid/v1'},",
+    "{provider:'exa',name:'Search',id:'search',baseURL:'https://lookup.invalid'},",
+    "{provider:'mcp',name:'External',id:'mcp',baseURL:'https://mcp.invalid'}]};",
+    "preferences={...defaults,model:'local',notes:true,confirmEvery:false,...data.prefs};",
+    "notes=data.notes||[];state={id:'current',title:'Visible',messages:[],...data.thread};renderControls();}",
+    "};"
+  ].join("");
+  vm.runInContext(src.slice(0,tail)+hooks+src.slice(tail),ctx);
+  const api=ctx.hooks,{t}=api;
+  api.init(JSON.stringify({platform,lang,...seed}),raw=>{
+    const q=JSON.parse(raw);
+    requests.push(q);
+    const emit=(event,value)=>api.receive({data:{id:q.id,event,value}});
+    const reply=(value,error)=>queueMicrotask(()=>api.receive({data:{id:q.id,ok:!error,value,error}}));
+    if(bridge[q.op])return bridge[q.op](q,reply,emit);
+    switch(q.op) {
+      case "read":reply(store[q.record]??null);break;
+      case "write":store[q.record]=q.value;reply(true);break;
+      case "chat":{
+        const r=outbound(q);transport.push(r);
+        for(const event of r.events)api.receive({data:event});
+        reply(r.reply.value);break;
+      }
+      case "transfer.guard":case "bars":case "export":case "share":case "copy":case "cancel":case "answer":reply(true);break;
+      default:reply(null,"unsupported");
+    }
+  });
+  const confirm=ids.confirm,panel=ids.panel;
+  function button(key,root=panel) {
+    const b=root.walk().find(e=>e.kind==="button"&&(e.textContent===t(key)||e.attrs["aria-label"]===t(key)));
+    check(b,"control "+key);return b;
+  }
+  async function decide(key="send",inspect) {
+    await next();
+    check(confirm.open,"explicit confirmation");
+    if(inspect)inspect(confirm);
+    await button(key,confirm).click();
+  }
+  return {api,t,ctx,ids,document,events,requests,store,button,confirm,panel,decide,bridge,transport};
+}
+const noteId="LocalOpaque-127",body="NoteBody-729 <script>test</script>",headline="PrivateTitle-91";
+const hidden=/LocalOpaque|NoteBody|PrivateTitle|RestrictedEntry|InvalidMetric/;
+const seedNote=()=>({id:noteId,text:body,title:headline,updated:112,pinned:true,tags:["lantern"],extra:"preserved"});
+async function memoryFlow(platform,lang) {
+  const notes=[seedNote(),{id:"unrelated",text:"Other"},{id:"private",text:"RestrictedEntry",private:true},
+    {id:"expired",expiresAt:1,text:"RestrictedEntry"},{id:"disabled",enabled:false,text:"RestrictedEntry"},
+    {id:"repeat",text:"RestrictedEntry"},{id:"repeat",enabled:false,text:"RestrictedEntry"}];
+  const app=setup(platform,lang,{notes});
+  const {api,t,ctx,ids,document,events,requests,store,button,panel,decide,bridge,transport}=app;
+  const current=()=>api.scope().state;
+  check(api.eligibleNotes().length===2,"eligibility and duplicate IDs");
+  ids.draft.value="What was the lantern color?";
+  const offered=api.sendMessage();
+  await decide("send",root=>check(root.textContent.includes(t("sendMemory"))&&!hidden.test(root.textContent),"disclosure"));
+  await offered;
+  const first=transport[0],reply=current().messages[1];
+  check(first?.calls===1&&!reply.failure,"reply completed");
+  const wire=JSON.stringify(first.sent);
+  check(wire.includes("NoteBody")&&!wire.includes(noteId)&&!wire.includes(headline)&&
+    !wire.includes("RestrictedEntry"),"eligible body alone sent");
+  check(first.reply.value.initialContext.notes.length===1&&first.reply.value.initialContext.notes[0].id===noteId,
+        "native attribution from SDK");
+  check(!hidden.test(JSON.stringify(first.events)+JSON.stringify(reply.info)+JSON.stringify(store.index)),
+    "diagnostics and previews carry no ID, title or body");
+  check(!JSON.stringify(store["thread-current"]).includes("NoteBody")&&reply.info.memoryCount===1&&
+    reply.initialContext.notes[0].id===noteId&&reply.initialContext.notes[0].updated===112,
+    "local reference without body");
+  const projection=ctx.VeyTransferUI.projection({thread:current(),notes:api.scope().notes,
+        prefs:api.scope().preferences,labels:api.lexicon.attachment});
+  check(!hidden.test(JSON.stringify(projection.profile.chat))&&projection.excluded.includes("visibleQuotes"),
+    "transfer chat excludes private references");
+  check(!JSON.stringify(projection.profile.notes).includes(noteId),"explicit transfer of a note strips ID");
+  check(!hidden.test(api.markdown(current())+JSON.stringify(api.visibleTurns(current().messages))),
+    "export and replay only visible text");
+  const canceled=api.shareVisible(current(),"export");await decide("cancel");await canceled;
+  check(!requests.some(q=>q.op==="export"),"export cancelled");
+  const accepted=api.shareVisible(current(),"export");await decide("export");await accepted;
+  check(!hidden.test(JSON.stringify(requests.find(q=>q.op==="export"))),"confirmed export clean");
+  const row=api.turn(reply,1),badge=row.querySelector(".context-button");
+  check(badge?.kind==="button"&&badge.type==="button"&&badge.attrs["aria-haspopup"]==="dialog"&&
+    badge.attrs["aria-label"].includes(t("reviewNotes"))&&!hidden.test(row.textContent),"accessible reference control");
+  if(platform==="android") {
+    const share=button("share",row).click();await decide("share");await share;
+    check(!hidden.test(JSON.stringify(requests.find(q=>q.op==="share"))),"share clean");
+  }
+  await button("diagnostics",row).click();
+  check(panel.textContent.includes(t("notesSupplied"))&&!hidden.test(panel.textContent),"diagnostic count only");
+  api.closePanel();await badge.click();
+  check(panel.open&&panel.attrs["aria-label"]===t("contextNotes")&&panel.textContent.includes(headline)&&
+    !panel.textContent.includes("NoteBody")&&!panel.textContent.includes(noteId),"titles on demand");
+  const detail=panel.querySelector("details");
+  check(detail.querySelector("summary")?.textContent.includes(headline),"native disclosure");
+  detail.open=true;detail.events.toggle();
+  check(detail.textContent.includes(body)&&!detail.querySelector("script"),"body uses text nodes");
+  detail.open=false;detail.events.toggle();
+  check(!detail.textContent.includes(body),"body removed on collapse");
+  detail.open=true;detail.events.toggle();
+  if(lang===0){document.hidden=true;events.visibilitychange();document.hidden=false;}
+  else if(lang===1)events.pagehide();
+  else api.receive({data:{event:"transfer.hide"}});
+  check(!panel.open&&!panel.children.length,"background clears details");
+  const guards=requests.filter(q=>q.op==="transfer.guard");
+  check(platform==="android"?guards.some(q=>q.privateView)&&!guards.at(-1).privateView:!guards.length,
+    "private sheets use Android capture protection only");
+  await badge.click();
+  const previously=api.permissionKey(api.service());
+  check(api.permissions.has(previously),"original approval exists");
+  bridge.write=(_q,respond)=>respond(null,"vault");
+  await button("disableNote").click();
+  check(api.scope().notes[0].enabled!==false&&!api.permissions.has(previously),"failed write leaves memory unchanged");
+  delete bridge.write;
+  await button("disableNote").click();
+  check(store.memory[0].enabled===false&&api.eligibleNotes().length===1&&panel.textContent.includes(t("disabledNow")),
+    "disable immediately excludes");
+  await button("edit").click();
+  const edit=panel.querySelector("form"),box=edit.querySelector("textarea");
+  check(box.value===body&&box.attrs["aria-label"]===t("note"),"accessible editor");
+  box.value="Corrected NoteBody-912";edit.querySelector("input").value="Corrected";
+  await edit.events.submit({preventDefault(){}});
+  check(store.memory[0].id===noteId&&store.memory[0].enabled===false&&store.memory[0].text===box.value&&
+    store.memory[0].extra==="preserved"&&store.memory[0].tags[0]==="lantern","correct preserves unknown fields and status");
+  check(panel.textContent.includes(t("noteChangedSince"))&&panel.textContent.includes("Corrected"),
+    "current version distinguished");
+  const enable=button("enableNote").click();await decide("enableNote");await enable;
+  check(api.eligibleNotes().some(n=>n.text===box.value),"enable after approval");
+  const decline=button("delete").click();await decide("cancel");await decline;
+  check(store.memory[0].id===noteId,"deletion cancelled");
+  const remove=button("delete").click();await decide("delete");await remove;
+  check(!store.memory.some(n=>n.id===noteId)&&panel.textContent.includes(t("noteUnavailable"))&&
+    !panel.querySelector("details")&&!hidden.test(panel.textContent),"missing entry after delete");
+  api.closePanel();
+  check(reply.initialContext.notes[0].id===noteId&&reply.text==="fixture","history unchanged");
+  ids.draft.value="Follow up";
+  const again=api.sendMessage();await decide();await again;
+  check(!hidden.test(JSON.stringify(transport[1].sent))&&!current().messages.at(-1).initialContext,
+    "deleted note and receipt excluded on next turn");
+  await api.branch(1);
+  check(api.initialNotes(current().messages[1]).length===1,"local branch retains evidence");
+}
+async function legacyFlow(platform,lang) {
+  const earlier={role:"assistant",text:"Visible answer",model:"Local",info:{
+    memories:[noteId,"deleted","restricted","repeat"],depth:"InvalidMetric",
+    estimated:"InvalidMetric",usage:{inputTokens:7,outputTokens:noteId,raw:"NoteBody"}}};
+  const thread={messages:[{role:"user",text:"Visible prompt"},earlier]};
+  const notes=[{id:noteId,text:body},{id:"restricted",text:"RestrictedEntry",private:true},
+    {id:"repeat",text:"RestrictedEntry"},{id:"repeat",text:"RestrictedEntry"}];
+  const {api,t,button,panel,requests}=setup(platform,lang,{thread,notes});
+  const old=api.scope().state.messages[1],row=api.turn(old,1);
+  check(!hidden.test(row.textContent),"legacy reference does not leak");
+  await button("diagnostics",row).click();
+  check(!hidden.test(panel.textContent)&&panel.textContent.includes("inputTokens"),"legacy diagnostics numeric allowlist");
+  api.closePanel();await row.querySelector(".context-button").click();
+  check(panel.textContent.includes(t("noteVersionUnknown"))&&panel.textContent.includes(t("untitledNote"))&&
+    panel.walk().filter(x=>x.classList.contains("note-unavailable")).length===3&&!hidden.test(panel.textContent),
+    "version unknown, untitled, restricted, missing and ambiguous");
+  check(JSON.stringify(old)===JSON.stringify(earlier)&&!requests.some(q=>q.op==="write"),"1.1.0 read-only compatibility");
+  api.scope().notes[0].expiresAt=1;
+  const detail=panel.querySelector("details");
+  detail.open=true;detail.events.toggle();
+  check(!panel.querySelector("details")&&!hidden.test(panel.textContent),"recheck expiry before expansion");
+  api.closePanel();
+  const altered={...old,initialContext:{version:9,notes:[{id:noteId}]}};
+  check(!api.contextButton({...old,info:{memories:[null,noteId]}})&&
+    !api.contextButton({...old,info:{memoryCount:0},initialContext:{version:1,notes:[{id:noteId}]}}),
+    "malformed or mismatched receipt treated as unknown");
+  check(!api.contextButton(altered)&&!api.contextButton({...old,failure:{error:"network"}})&&
+    !api.contextButton({...old,private:true}),"no speculative fallbacks");
+  check(api.initialNotes({role:"assistant",info:{memoryCount:0}}).length===0&&
+    api.initialNotes({role:"assistant",info:{}})===null,"recorded zero differs from unknown");
+}
+async function privateFlow(platform,lang) {
+  const {api,ids,t,requests,decide,transport}=setup(platform,lang,
+    {thread:{temporary:true},notes:[seedNote()],prefs:{olderEvidence:true}});
+  ids.draft.value="Question";
+  const send=api.sendMessage();
+  await decide("send",root=>check(!root.textContent.includes(t("sendMemory"))&&!root.textContent.includes(t("olderEvidence")),
+    "temporary disclosure"));
+  await send;
+  const q=requests.find(q=>q.op==="chat"),reply=api.scope().state.messages[1];
+  check(q.temporary&&!q.memories.length&&!q.recoverHistory&&!q.historyEvidence.length&&
+    !requests.some(q=>q.op==="write"),"temporary no persistence or retrieval");
+  check(!reply.initialContext&&!("memoryCount" in reply.info)&&
+    !hidden.test(JSON.stringify(transport))&&!api.contextButton({role:"assistant",info:{memories:[noteId]}}),
+    "temporary no private metadata");
+}
+async function writeRace() {
+  const {api,bridge,button,panel,events}=setup("android",1,{notes:[seedNote()]});
+  const msg={role:"assistant",text:"Visible",initialContext:{version:1,notes:[{id:noteId}]}};
+  api.scope().state.messages.push(msg);
+  await api.contextButton(msg).click();
+  let complete;
+  bridge.write=(_,done)=>{complete=done;};
+  const pending=button("disableNote").click();
+  await next();events.pagehide();complete(true);await pending;
+  check(!panel.open&&!panel.children.length&&api.scope().notes[0].enabled===false,"late save cannot reopen private panel");
+  const a=api.saveNotes([seedNote()]),b=api.saveNotes([]);
+  await next();complete(true);
+  const result=await Promise.allSettled([a,b]);
+  check(result[0].status==="fulfilled"&&result[1].reason.error==="noteChanged"&&api.scope().notes.length===1,
+    "concurrent stale version rejected");
+}
+function replan() {
+  // An older excerpt consumes part of the budget. The second SDK prepare
+  // can select fewer notes. Compare the receipt to the actual wire body.
+  const memories=Array.from({length:6},(_,i)=>({id:"opaque-"+i,updated:i,pinned:true,
+    text:"Marker"+i+" sample."+" xyz ".repeat(20)}));
+  const base={id:"test-1",op:"chat",serviceId:"local",approvedService:"local",approvedRevision:3,
+    messages:[{role:"user",content:"What was the lantern color?"}],memories,historyOffset:2,
+    budget:1024,historyEvidence:[{index:0,user:"prev "+"evidence words ".repeat(10),assistant:"long ago."}]};
+  const count=[];
+  for(const recoverHistory of [false,true]) {
+    const row=outbound({...base,recoverHistory}),receipt=row.reply.value.initialContext;
+    const wire=JSON.stringify(row.sent);
+    check(row.reply.value.info.recovered===Number(recoverHistory),"actual history replan");
+    for(const [i,n] of memories.entries())
+      check(wire.includes("Marker"+i)===receipt.notes.some(r=>r.id===n.id&&!wire.includes(n.id)),
+        "initial receipt agrees with final request");
+    count.push(receipt.notes.length);
+  }
+  check(count[1]<count[0]&&count[0]<memories.length,"budget dropped matches and replan changed selection");
+}
+const source="https://research.example/guide",untrusted="https://guess.invalid/fake";
+const selected={searchId:"search",mcpId:"mcp",olderEvidence:true,instructions:"Private instruction"};
+function wirePlanner(app,options={}) {
+  app.bridge.research=(q,reply)=>reply(outbound({...q,...options}).reply.value);
+  app.bridge.merge=(q,reply)=>reply(outbound(q).reply.value);
+}
+async function choose(app) {
+  const selection=app.api.chooseResearch();await app.decide("yes");await selection;
+  check(app.api.scope().research&&!app.ids.modes.textContent.includes("External")&&
+    !app.ids.modes.textContent.includes(app.t("webSearch")),"research scope replaces ordinary connectors");
+}
+async function decision(app,{search=false,approve=true,count=3,limit=3,configured=true}={}) {
+  const {ids,t,confirm,button}=app;
+  await next();
+  check(confirm.open&&confirm.textContent.includes(t("worker")+" · "+count)&&
+    confirm.textContent.includes(t("researchParallel")+" · "+limit)&&confirm.textContent.includes(t("researchTerms")),
+    "provider plan and pricing disclosure");
+  check(confirm.textContent.includes("demo.invalid")&&!confirm.textContent.includes("mcp.invalid")&&
+    !confirm.textContent.includes("Private instruction")&&!hidden.test(confirm.textContent),"destination privacy");
+  const checkbox=confirm.walk().find(e=>e.type==="checkbox");
+  if(configured) {
+    check(checkbox&&!checkbox.checked&&confirm.textContent.includes("lookup.invalid")&&
+      confirm.textContent.includes(t("researchSearch")),"unchecked single-query permission");
+    if(search) {checkbox.checked=true;await checkbox.events.change({});}
+  } else check(!checkbox&&confirm.textContent.includes(t("researchNoSearch")),"no connector, no toggle");
+  check(!!ids.draft.value,"draft retained before approval");
+  await button(approve?"send":"cancel",confirm).click();
+}
+async function defaultResearch(platform,lang) {
+  const app=setup(platform,lang,{notes:[seedNote()],prefs:selected});
+  const {api,ids,t,requests,transport,store,button,panel,ctx}=app;
+  wirePlanner(app);
+  await choose(app);
+  ids.draft.value="Compare harbors";
+  const cancel=api.sendMessage();await decision(app,{search:true,approve:false});await cancel;
+  check(api.scope().research&&!requests.some(q=>q.op==="chat"||q.op==="write"),
+    "cancel did not send or erase draft");
+  const send=api.sendMessage();
+  await decision(app);await send;
+  const chats=requests.filter(q=>q.op==="chat"),reviews=chats.slice(0,-1),final=chats.at(-1);
+  check(chats.length===4&&reviews.length===3&&transport.length===4,"three actual reviews and synthesis");
+  check(reviews.every(q=>q.researchWorker&&q.research&&!q.searchId&&!q.approvedResearchSearch&&!q.mcpId&&
+    !q.memories.length&&!q.recoverHistory&&!q.historyEvidence.length&&!JSON.stringify(q).includes("Private instruction")),
+    "reviewers get neither ordinary connectors nor memory");
+  check(!final.searchId&&!final.mcpId&&!final.researchWorker&&final.memories.length===1&&
+    final.instructions.includes("Private instruction"),"final independent context");
+  const state=api.scope().state,message=state.messages.at(-1);
+  check(!message.failure&&message.initialContext?.notes[0].id===noteId&&!api.scope().research&&
+    api.scope().preferences.searchId==="search"&&api.scope().preferences.mcpId==="mcp",
+    "only synthesis gets receipt, original connectors intact");
+  const turn=api.turn(message,1),badge=turn.querySelector(".research-button");
+  check(badge?.textContent.includes("3 / 3")&&badge.attrs["aria-haspopup"]==="dialog","three successes");
+  await badge.click();
+  check(panel.textContent.includes(t("researchAttempts")+" · 4")&&panel.textContent.includes(t("researchQueries")+" · 0")
+    &&!panel.textContent.includes(t("researchTokens"))&&!panel.querySelector(".source-link"),
+    "real dispatch counts, no guessed usage or sources");
+  api.closePanel();
+  const projection=ctx.VeyTransferUI.projection({thread:state,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
+  check(!JSON.stringify(projection.profile).includes("research")&&!JSON.stringify(store).includes("researchComplete"),
+    "research summary never persists");
+  await api.branch(1);
+  check(!api.turn(api.scope().state.messages[1],1).querySelector(".research-button"),"new branch forgets session report");
+  await button("diagnostics",turn).click();
+  check(!hidden.test(panel.textContent),"diagnostic context redacted");
+}
+async function grantedResearch(platform,lang,temporary=false) {
+  const app=setup(platform,lang,{notes:[seedNote()],prefs:selected,thread:{temporary}});
+  const {api,ids,t,requests,store,bridge,panel,button,decide}=app;
+  wirePlanner(app);
+  await choose(app);
+  ids.draft.value="Compare the ports";
+  const permissions=new Map();
+  let order=0;
+  bridge.chat=(q,reply,emit)=>{
+    if(!q.researchWorker) {
+      const native=outbound(q);
+      for(const event of native.events)emit(event.event,event.value);
+      return reply(native.reply.value);
+    }
+    const n=order++;
+    emit("requestAttempt","model");
+    if(n===1)return reply(null,"timeout");
+    emit("modelUsage",{totalTokens:8,inputTokens:3,outputTokens:5,raw:"InvalidMetric"});
+    permissions.set(q.id,granted=>{
+      if(granted) {
+        emit("requestAttempt","search");
+        emit("searchResults",{count:5,sources:[source,source,"https://example.com/file?token=InvalidMetric",
+          "http://invalid.example/InvalidMetric","https://127.0.0.1/InvalidMetric"]});
+      } else emit("searchDeclined",true);
+      emit("requestAttempt","model");emit("modelUsage",{totalTokens:11,inputTokens:7,outputTokens:4});
+      reply({text:"Review mentions "+untrusted,info:{usage:{totalTokens:999}}});
+    });
+    emit("permission",{service:"Search",tool:"web_search",challenge:"unit-"+n,arguments:{query:"public"+n}});
+  };
+  bridge.answer=(q,reply)=>{
+    const finish=permissions.get(q.target);
+    check(!!finish,"approval bound to live request");
+    permissions.delete(q.target);finish(q.allow);reply(true);
+  };
+  const send=api.sendMessage();
+  await decision(app,{search:true});
+  await decide("deny",root=>check(root.textContent.includes("public0"),"first query displayed"));
+  await decide("allow",root=>check(root.textContent.includes("public2"),"second independent permission"));
+  await send;
+  const chats=requests.filter(q=>q.op==="chat"),merge=requests.find(q=>q.op==="merge");
+  check(chats.length===4&&chats.slice(0,-1).every(q=>q.approvedResearchSearch==="search"&&q.searchId==="search"&&
+    !q.mcpId&&!q.memories.length)&&!chats.at(-1).searchId&&!chats.at(-1).approvedResearchSearch,
+    "only authorized workers have search");
+  check(merge.reports[0].sources.length===0&&merge.reports[1].failed&&merge.reports[2].sources.length===Number(!temporary)
+    &&(temporary||merge.reports[2].sources[0]===source),"ordered merge of actual approved source addresses only");
+  const state=api.scope().state,reply=state.messages.at(-1),row=api.turn(reply,1);
+  check(reply.partial===true&&!reply.failure&&row.querySelector(".research-button").textContent.includes("2 / 3"),
+    "partial review explicitly marked");
+  await row.querySelector(".research-button").click();
+  const text=panel.textContent,stages=panel.walk().filter(e=>e.classList.contains("research-stage"));
+  check(stages.length===5&&stages[0].textContent.includes(t("researchDeclined")+" · 1")&&
+    stages[1].textContent.includes(t("errorTimeout"))&&stages[1].textContent.includes(t("researchFailed")),
+    "failure and decline are separate");
+  check(text.includes(t("researchAttempts")+" · 6")&&text.includes(t("researchQueries")+" · 1")&&
+    stages[0].textContent.includes(t("researchTokens")+" · 19")&&stages[0].textContent.includes(t("researchReported")+" · 2")
+    &&!text.includes("999"),"sum observed per-round usage without using repeated summary");
+  check(!hidden.test(text)&&!text.includes(untrusted),"no model-generated links or unsupported values");
+  if(temporary) {
+    check(text.includes(t("researchPrivate"))&&!text.includes(source)&&!panel.querySelector(".source-link")&&
+      !Object.keys(store).length&&!reply.initialContext,"temporary source isolation");
+  } else {
+    const links=panel.walk().filter(x=>x.classList.contains("source-link"));
+    check(links.length===1&&links[0].textContent===source&&links[0].attrs["aria-label"].includes(t("copyLink")),
+      "single accessible exact HTTPS result link");
+    await links[0].click();
+    check(requests.filter(q=>q.op==="copy").at(-1).text===source,"copy by explicit action");
+  }
+  api.closePanel();await button("diagnostics",row).click();
+  const saved=JSON.stringify(store)+JSON.stringify(reply.info)+panel.textContent+api.markdown(state);
+  check(!saved.includes(source)&&!saved.includes(untrusted)&&!saved.includes("public2")&&!saved.includes("InvalidMetric"),
+    "no worker output, query or source in storage, diagnostics or export");
+}
+async function dynamicResearch() {
+  const app=setup("windows",0);
+  const {api,ids,requests,bridge,t,panel}=app;
+  wirePlanner(app,{parallelism:2});
+  await choose(app);ids.draft.value="Schedule test";
+  let active=0,maxActive=0,started=0;
+  const completions=[];
+  bridge.chat=(q,reply,emit)=>{
+    emit("requestAttempt","model");
+    if(!q.researchWorker)return reply({text:"success",info:{memoryCount:0}});
+    const n=++started;active++;maxActive=Math.max(maxActive,active);
+    completions.push(()=>{active--;reply({text:"job"+n});});
+  };
+  const send=api.sendMessage();await decision(app,{count:3,limit:2,configured:false});
+  await next();
+  check(completions.length===2,"bounded parallelism");
+  for(let i=0;i<3;i++) {completions.pop()();await next();}
+  await send;
+  const merge=requests.find(q=>q.op==="merge");
+  check(maxActive===2&&merge.reports.map(r=>r.text).join(",")==="job1,job2,job3",
+    "asynchronous completion cannot reorder evidence");
+  const reply=api.scope().state.messages.at(-1);
+  await api.turn(reply,1).querySelector(".research-button").click();
+  check(panel.textContent.includes(t("researchAttempts")+" · 4"),"three reviews plus one synthesis");
+}
+async function interruptedResearch(mode) {
+  const app=setup("android",1,{notes:[seedNote()],prefs:selected});
+  const {api,ids,requests,bridge,t,panel}=app;
+  wirePlanner(app);
+  await choose(app);ids.draft.value="Unfinished";
+  let paused=false;
+  bridge.chat=(q,reply,emit)=>{
+    emit("requestAttempt","model");
+    if(!q.researchWorker)return reply(null,"network");
+    if(mode==="all")return reply(null,"InvalidMetric");
+    if(mode==="stop")return;
+    if(mode==="changed"&&!paused) {
+      paused=true;void api.saveNotes([]);
+    }
+    reply({text:"worker report"});
+  };
+  if(mode==="merge")bridge.merge=(_,reply)=>reply(null,"provider");
+  if(mode==="stop")bridge.cancel=(q,reply)=>{
+    api.receive({data:{id:q.target,ok:false,error:"cancelled"}});reply(true);
+  };
+  const send=api.sendMessage();await decision(app,{});
+  if(mode==="stop") {await next();await api.stopRunning();}
+  await send;
+  const message=api.scope().state.messages.at(-1);
+  check(!!message.failure&&!message.initialContext&&!JSON.stringify(message).includes("InvalidMetric"),
+    "failure stores no raw details");
+  await api.turn(message,1).querySelector(".research-button").click();
+  const steps=panel.walk().filter(e=>e.classList.contains("research-stage"));
+  check(steps.length===5&&!panel.textContent.includes("InvalidMetric"),"known failure messages only");
+  if(mode==="all"||mode==="stop")check(!requests.some(q=>q.op==="merge")&&
+    steps[0].textContent.includes(t(mode==="stop"?"stopped":"researchFailed")),"stop before merge");
+  if(mode==="merge")check(steps[3].textContent.includes(t("researchFailed")),"failed local merge");
+  if(mode==="changed")check(message.failure.error==="consent","memory changed while reviews were active");
+  check(steps.at(-1).textContent.includes(t(mode==="final"?"researchFailed":"researchAwaiting"))&&
+    requests.filter(q=>q.op==="chat").length===(mode==="final"?4:3),"accurate final status and request count");
+}
+async function expiredPrompt() {
+  const app=setup("android",0,{prefs:selected});
+  const {api,ids,requests,bridge,confirm}=app;
+  wirePlanner(app);
+  await choose(app);ids.draft.value="Expiry check";
+  const replies=[];
+  bridge.chat=(q,reply,emit)=>{
+    if(!q.researchWorker)return reply({text:"done",info:{memoryCount:0}});
+    emit("permission",{service:"Search",tool:"web_search",challenge:"test",arguments:{query:"PrivateQuery"}});
+    replies.push(()=>{emit("searchDeclined",true);reply({text:"no search"});});
+  };
+  const send=api.sendMessage();await decision(app,{search:true});await next();
+  check(confirm.open&&confirm.textContent.includes("PrivateQuery")&&replies.length===3,"live permission prompt");
+  for(const finish of replies)finish();
+  await send;await next();
+  check(!confirm.open&&!confirm.textContent&&!requests.some(q=>q.op==="answer"),
+    "expired permissions removed, no stale query or approval");
+}
+async function staleResearch() {
+  const app=setup("windows",2,{prefs:selected});
+  const {api,ids,requests}=app;
+  wirePlanner(app);
+  await choose(app);ids.draft.value="長".repeat(24000);
+  let limit;
+  try {await api.sendMessage();} catch(e) {limit=e.error;}
+  check(limit==="researchLimit"&&!requests.some(q=>q.op==="research"||q.op==="chat"),
+    "oversize request stopped before planning or disclosure");
+  ids.draft.value="Example";
+  const send=api.sendMessage();await next();api.scope().config.revision++;
+  await decision(app,{search:true});
+  let failed;
+  try {await send;} catch(e){failed=e.error;}
+  check(failed==="consent"&&!requests.some(q=>q.op==="chat")&&ids.draft.value==="Example",
+    "destination changed after approval screen");
+}
+
+async function effortFlow(platform,lang) {
+  const app=setup(platform,lang,{prefs:{depth:"auto"}});
+  const {api,ids,t,requests,bridge,button,panel,decide,ctx}=app;
+  bridge["effort.preview"]=(q,reply)=>{
+    const test=outbound(q);
+    check(test.calls===0&&!q.messages&&!q.memories&&!q.model&&!q.apiKey,"no conversation, key or dispatch in preview");
+    reply(test.reply.value);
+  };
+  api.depth();await next();
+  const slider=panel.walk().find(e=>e.type==="range"),host=panel.querySelector(".effort-preview");
+  if(host.hidden) {
+    // A previous SDK cannot attest to the finished effort value.
+    check(!host.textContent,"missing evidence yields no estimate");
+    api.closePanel();return;
+  }
+  check(host.attrs["aria-live"]==="polite"&&host.textContent.includes(t("effortAutomatic")),
+    "auto preview avoids guessing");
+  slider.value=4;slider.events.input();
+  check(host.textContent.includes(t("effortMissing"))&&host.textContent.includes(t("effortUnmapped")),
+    "unknown model indicates instructions only");
+  api.closePanel();
+  const direct={selected:"max",appliedEffort:"xhigh",effortSource:"mapped",effortField:"reasoning_effort",
+    effortValue:"xhigh",extra:"InvalidMetric"};
+  const budget={selected:"high",appliedEffort:"budget",effortSource:"mapped",
+    effortField:"generationConfig.thinkingConfig.thinkingBudget",effortValue:"2048"};
+  const native={selected:"low",appliedEffort:"low",effortSource:"native",effortField:"output_config.effort",
+    effortValue:"low",thinkingType:"adaptive",outputLimit:8192};
+  bridge["effort.preview"]=(_q,reply)=>reply({max:direct,high:budget,medium:{compatibilityIssue:"responses_tools"},low:native});
+  api.depth();await next();
+  const scale=panel.walk().find(e=>e.type==="range");
+  const controls=panel.querySelector(".effort-preview");
+  const checks=[["1","thinking.type = adaptive"],["2",t("effortResponsesTools")],
+    ["3","thinkingBudget = 2048"],["4",t("effortXHigh")]];
+  for(const [position,expected] of checks) {
+    scale.value=position;scale.events.input();
+    check(controls.textContent.includes(expected)&&!/-?InvalidMetric/.test(controls.textContent),
+      "accessible slider maps actual values");
+  }
+  api.closePanel();
+  let release;
+  bridge["effort.preview"]=(_q,reply)=>{release=reply;};
+  api.depth();api.closePanel();release({max:direct});await next();
+  check(!panel.open&&!panel.children.length,"preview cannot reopen a closed panel");
+  ids.draft.value="Test effort";
+  const send=api.sendMessage();await decide();await send;
+  const message=api.scope().state.messages.at(-1),info=message.info;
+  check(info.effort.selected==="auto"&&info.depth!=="auto"&&info.effort.appliedEffort==="auto"&&
+    info.effort.effortSource==="unmapped","chosen, resolved and actual settings survive real reply");
+  await button("diagnostics",api.turn(message,1)).click();
+  check(panel.textContent.includes(t("effortInitial"))&&panel.textContent.includes(t("effortUnmapped"))&&
+    panel.textContent.includes(t("effortResolved")+" · "+t(info.depth))&&
+    panel.textContent.includes(t("effortSelected")+" · "+t("auto")),"actual initial effort diagnostics");
+  api.closePanel();
+  const prior={role:"assistant",text:"x",info:{depth:"high",appliedEffort:"max"}};
+  await button("diagnostics",api.turn(prior,1)).click();
+  check(!panel.textContent.includes(t("effortInitial")),"legacy records never become API claims");
+  api.closePanel();
+  for(const raw of [direct,budget,native,{...native,effortValue:"InvalidMetric",thinkingType:"InvalidMetric",
+        outputLimit:"InvalidMetric",effortField:"InvalidMetric"},{...direct,effortSource:"__proto__"}]) {
+    const card=api.turn({...prior,info:{...prior.info,effort:raw}},1);
+    await button("diagnostics",card).click();
+    check(!panel.textContent.includes("InvalidMetric"),"whitelisted metadata only");
+    api.closePanel();
+  }
+  const projection=ctx.VeyTransferUI.projection({thread:api.scope().state,notes:[],prefs:api.scope().preferences,
+    labels:api.lexicon.attachment});
+  check(!JSON.stringify(projection.profile).includes("effortSource")&&!api.markdown(api.scope().state).includes("effortSource"),
+    "provider metadata excluded from exports");
+  const original=clone(api.scope().config);
+  bridge.chat=(_,reply)=>reply(null,"responses_required");
+  ids.draft.value="Incompatible combination";
+  await api.sendMessage();
+  const failed=api.scope().state.messages.at(-1);
+  const failure=api.turn(failed,3);
+  check(failure.textContent.includes(t("effortResponsesOnly"))&&!!button("services",failure)&&
+    JSON.stringify(original)===JSON.stringify(api.scope().config)&&!requests.some(q=>q.op==="service.save"),
+    "helpful failure without endpoint changes");
+}
+
+async function assignmentFlow(platform,lang) {
+  const app=setup(platform,lang,{notes:[seedNote()],prefs:selected});
+  const {api,ids,t,requests,bridge,button,panel,confirm,decide,events,store,ctx}=app;
+  wirePlanner(app);
+  const first=api.chooseResearch();await next();
+  const count=confirm.querySelector("select");
+  const boxes=confirm.walk().filter(x=>x.kind==="textarea");
+  const setCount=n=>{count.value=String(n);count.events.change();};
+  const set=(i,text)=>{boxes[i].value=text;boxes[i].events.input();};
+  const commit=button("yes",confirm);
+  check(count.value==="3"&&boxes.length===3&&count.attrs["aria-label"]===t("researchCount")&&
+    boxes[0].attrs["aria-label"].includes(t("researchScope"))&&
+    confirm.textContent.includes(t("researchPlannedCalls")+" · 4"),"three localized Apple defaults");
+  set(0,"  Custom angle  ");set(1,"Custom ANGLE");
+  check(commit.disabled&&!confirm.querySelector(".error").hidden,"case-insensitive duplicate");
+  set(1,"別".repeat(171));
+  check(commit.disabled,"UTF-8 byte limit");
+  set(1,"a\0b");check(commit.disabled,"NUL");
+  set(1,"A".repeat(512));check(!commit.disabled,"512 bytes accepted");
+  set(1,"A".repeat(513));check(commit.disabled,"513 bytes rejected");
+  setCount(1);
+  check(!commit.disabled&&boxes[1].parentNode.hidden&&confirm.textContent.includes(t("researchPlannedCalls")+" · 2"),
+    "inactive assignments ignored");
+  await button("researchReset",confirm).click();
+  check(!commit.disabled&&count.value==="3"&&boxes.every(x=>!x.value),"restore defaults");
+  const names=["PrivateAngle-A","比較材料の条件"];
+  setCount(2);set(0,"  "+names[0]+"  ");set(1,names[1]);
+  await commit.click();await first;
+  check(api.scope().researchTopics.join("|")===names.join("|")&&ids.modes.textContent.includes(t("researchPlan")+" · 2"),
+    "editable single-use plan");
+  const edit=api.editResearch();await next();
+  check(confirm.querySelector("textarea").value===names[0]&&confirm.querySelector("select").value==="2","edit existing plan");
+  events.pagehide();await edit;
+  check(!confirm.open&&!confirm.children.length&&api.scope().researchTopics[0]===names[0],"hidden dialog cleared");
+  check(!api.validTopics(["A","a"])&&!api.validTopics(["A","B","C","D"])&&!api.validTopics([])&&
+    !api.validTopics(["é","e\u0301"])&&!api.validTopics(["Ω","ω"]),"strict normalized angles");
+  bridge.chat=(q,reply,emit)=>{
+    emit("requestAttempt","model");
+    if(!q.researchWorker)return reply({text:"A [S2] and [S10]. [s1] [S10] [S1234567]",info:{memoryCount:0}});
+    const slot=q.reviewPosition;
+    check(q.reviewCount===2&&q.messages[0].content.includes(names[slot-1])&&!q.messages[0].content.includes(names[2-slot]),
+      "each reviewer sees exactly one angle");
+    if(slot===1)return reply({text:"Evidence [S1]"});
+    emit("requestAttempt","search");emit("searchResults",{count:2,sources:[source]});
+    reply({text:"Evidence [S2]",researchMaterials:[
+      {id:"S2",address:source,text:"ExactSnippet <b>body</b>",shortened:true},
+      {id:"S1",address:source,text:"InvalidMetric"},
+      {id:"S4",address:"https://guess.invalid/fake",text:"InvalidMetric"}]});
+  };
+  ids.draft.value="Compare ports";
+  const send=api.sendMessage();await next();
+  check(confirm.textContent.includes(names[0])&&confirm.textContent.includes(names[1]),"angles visible at send approval");
+  await decision(app,{count:2,limit:2,search:true});await send;
+  const merge=requests.find(q=>q.op==="merge"),requestsSent=requests.filter(q=>q.op==="chat");
+  check(requestsSent.length===3&&merge.reports[1].sources.join(",")==="[S2]"&&!JSON.stringify(merge).includes("ExactSnippet"),
+    "merge receives accepted labels without extra private evidence");
+  const state=api.scope().state,message=state.messages.at(-1);
+  check(!api.scope().researchTopics&&!api.scope().research,"plan cleared at dispatch");
+  const badge=api.turn(message,1).querySelector(".research-button");
+  await badge.click();
+  check(panel.textContent.includes(names[0])&&panel.textContent.includes(t("researchReduced"))&&
+    panel.textContent.includes(t("researchUnmatched")+" · [S10]")&&!panel.textContent.includes("S1234567")&&
+    !panel.textContent.includes("InvalidMetric"),"only exact case-sensitive 1–6 digit labels matched");
+  const material=panel.querySelector(".material-preview");
+  check(material&&material.textContent==="[S2] "+source&&!panel.textContent.includes("ExactSnippet"),
+    "exact source, excerpt collapsed");
+  material.open=true;material.events.toggle();
+  check(material.textContent.includes("ExactSnippet <b>body</b>")&&!material.querySelector("b")&&
+    material.textContent.includes(t("researchCited")),"matched label is not a verification claim");
+  material.open=false;material.events.toggle();
+  check(!material.textContent.includes("ExactSnippet"),"excerpt removed");
+  api.closePanel();
+  const transfer=ctx.VeyTransferUI.projection({thread:state,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
+  const visible=JSON.stringify(store)+api.markdown(state)+JSON.stringify(transfer.profile)+api.permissionKey(api.service());
+  check(!visible.includes(names[0])&&!visible.includes(names[1])&&!visible.includes("ExactSnippet")&&
+    !visible.includes(source)&&!visible.includes(noteId),"assignments and materials remain transient");
+  const anew=api.chooseResearch();await next();
+  check(confirm.querySelector("select").value==="3"&&confirm.walk().filter(x=>x.kind==="textarea").every(x=>!x.value),
+    "subsequent research begins fresh");
+  await button("cancel",confirm).click();await anew;
+}
+async function metadataErrors() {
+  for(const host of ["android","windows"]) {
+    const app=setup(host,0,{notes:[seedNote()]});
+    const {api,bridge,ids,decide,requests,panel,button,ctx}=app;
+    const legacy={role:"assistant",text:"Visible",info:{memories:[noteId],usage:{raw:body},depth:noteId}};
+    const bad={role:"assistant",text:"",failure:{error:noteId,status:body,stack:noteId}};
+    api.scope().state.messages.push({role:"user",text:"Question"},legacy,bad);
+    for(const mode of ["throw","reject","unexpected"]) {
+      bridge.chat=(q,_,emit)=>{
+        if(mode==="throw")throw Error(noteId+body);
+        if(mode==="unexpected")emit("prepared",{memories:[noteId],body});
+        api.receive({data:{id:q.id,ok:false,error:mode==="reject"?noteId:[noteId],status:body,message:noteId,stack:body}});
+      };
+      ids.draft.value="Follow up";
+      const send=api.sendMessage();
+      if(mode==="throw")await decide();
+      await send;
+      const last=api.scope().state.messages.at(-1);
+      check(last.failure&&!hidden.test(JSON.stringify(last)+api.turn(last,1).textContent),"JS error sanitized");
+    }
+    await button("diagnostics",api.turn(legacy,1)).click();
+    check(!hidden.test(panel.textContent),"legacy diagnostics strip IDs and raw metrics");
+    api.closePanel();
+    const state=api.scope().state;
+    const share=api.shareVisible(state,"export");await decide("export");await share;
+    const exported=requests.find(q=>q.op==="export");
+    const projection=ctx.VeyTransferUI.projection({thread:state,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
+    check(!!exported&&!hidden.test(JSON.stringify(exported)+api.markdown(state)+JSON.stringify(projection.profile)+
+      JSON.stringify(api.scope().index)+api.permissionKey(api.service())),"no selected note ID in raw exports or errors");
+  }
+}
+async function evidenceLimits() {
+  const app=setup("windows",0);
+  const {api,ids,bridge,panel,t}=app;
+  wirePlanner(app);
+  check(!api.validTopics(["", "b"])&&!api.validTopics(["A", "A"]),"invalid explicit input");
+  bridge.chat=(q,reply)=>reply(q.researchWorker?{text:"worker"}:
+    {text:Array.from({length:513},(_,i)=>"[S"+(i+1)+"]").join(" "),info:{memoryCount:0}});
+  const replies=[];
+  for(let i=0;i<4;i++) {
+    await choose(app);ids.draft.value="Review "+i;
+    const send=api.sendMessage();await decision(app,{configured:false});await send;
+    replies.push(api.scope().state.messages.at(-1));
+  }
+  check(!api.turn(replies[0],1).querySelector(".research-button")&&
+    replies.slice(1).every(m=>api.turn(m,1).querySelector(".research-button")),"last three only");
+  await api.turn(replies.at(-1),1).querySelector(".research-button").click();
+  check(panel.textContent.includes(t("researchPartialScan"))&&panel.textContent.includes("[S12]")&&
+    !panel.textContent.includes("[S13]")&&panel.textContent.includes(t("researchNoExcerpts")),
+    "bounded scan with at most 12 unknown labels");
+  api.closePanel();await api.branch(1);
+  check(replies.every(m=>!api.turn(m,1).querySelector(".research-button")),"thread change clears all reviews");
+}
+
+async function main() {
+  const keys=Array.from(read("words").matchAll(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*\[/gm),x=>x[1]);
+  check(new Set(keys).size===keys.length,"no duplicated strings");
+  for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
+    await assignmentFlow(host,lang);
+    await effortFlow(host,lang);
+    await memoryFlow(host,lang);
+    await legacyFlow(host,lang);
+    await privateFlow(host,lang);
+    await defaultResearch(host,lang);
+    await grantedResearch(host,lang);
+    await grantedResearch(host,lang,true);
+  }
+  await metadataErrors();
+  await evidenceLimits();
+  await dynamicResearch();
+  await staleResearch();
+  await expiredPrompt();
+  for(const mode of ["stop","all","merge","changed","final"])await interruptedResearch(mode);
+  await writeRace();
+  replan();
+  console.log(checks+" offline effort, note-context and research checks passed across two host profiles and three languages.");
+}
+const watchdog=setTimeout(()=>{throw Error("An approval or a synthetic response never completed");},30000);
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));

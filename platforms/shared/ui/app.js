@@ -83,8 +83,15 @@ let state, platform={}, selectedFile="", research=false, running=null, listening
 let searchTerm="", toastTimeout, connected=false, initialized=false, sequence=0, channel;
 const inbox=new Map();
 const uuid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n=>n.toString(16).padStart(2,"0")).join("");
+const compatibilityErrors={
+  responses_required:"effortResponsesOnly",responses_tools:"effortResponsesTools",
+  effort_temperature:"effortSampling",effort_top_k:"effortSampling",effort_top_p:"effortSampling",
+  effort_logprobs:"effortSampling",unsupported_pro:"effortIncompatible",adaptive_required:"effortAdaptive",
+  unsupported_forced_tool:"effortForced",invalid_output_limit:"effortInvalidLimit",incompatible_settings:"effortIncompatible"
+};
 const errorMap = {
-  transferInvalid:"transferInvalid",transferAuth:"transferAuth",transferLarge:"transferLarge",
+  ...compatibilityErrors,
+  research_plan:"researchPlanInvalid",researchLimit:"researchLimit",noteChanged:"noteChanged",transferInvalid:"transferInvalid",transferAuth:"transferAuth",transferLarge:"transferLarge",
   transferSecret:"transferSecret",transferRecordLimit:"transferRecordLimit",transferConflict:"transferConflict",
   transferNoteLimit:"transferNoteLimit",transferRecovery:"transferRecovery",transferUnavailable:"transferUnavailable",
   transferWrongPicker:"transferWrongPicker",
@@ -97,7 +104,8 @@ const errorMap = {
   permission:"errorPermission",dictation:"errorDictation",speech:"errorSpeech",tool:"errorTool",catalog:"errorCatalog",
   cancelled:"stopped"
 };
-const reason = e => t(errorMap[e?.error] || "errorOther") + (e?.status ? " "+e.status:"");
+const reason = e => t(known(errorMap,e?.error)?errorMap[e.error]:"errorOther") +
+  (Number.isInteger(e?.status)&&e.status>=100&&e.status<600?" "+e.status:"");
 function notify(message) {
   const el=$("toast");
   el.textContent=message;
@@ -148,7 +156,7 @@ function receive(e) {
         if(panel.open && panel.classList.contains("appearance"))appearance(panelBack);
       }
     }
-    if (response.event==="transfer.hide") transfers?.hide();
+    if (response.event==="transfer.hide") {transfers?.hide();hideSensitiveContext();}
     if (response.event==="back") back();
     if (response.event==="share") void paste(response.value);
     if (response.event==="dictating" && listening) $("draft").placeholder=response.value;
@@ -156,6 +164,12 @@ function receive(e) {
   }
   const slot=inbox.get(response.id);
   if (!slot) return;
+  // A native permission times out independently. Dismiss the exact dialog
+  // (or skip its queued turn) once the request continues or completes.
+  if(slot.prompt&&(!response.event||["permission","searchDeclined","step","requestAttempt"].includes(response.event))) {
+    slot.prompt.cancel?.();
+    slot.prompt=null;
+  }
   if (response.event) {slot.events?.(response);return;}
   inbox.delete(response.id);
   slot.tracker?.delete(response.id);
@@ -173,9 +187,18 @@ function writeRecord(record,value) {
 const readRecord=async record=>{await pendingWrites;return rpc("read",{record});};
 const savePrefs=()=>writeRecord("prefs",preferences);
 const saveIndex=()=>writeRecord("index",index);
-const saveNotes=()=>{
+const saveNotes=(next=notes)=>{
+  // Publish the new in-memory list only after the encrypted store succeeds.
+  const previous=notes;
   invalidateApprovals();
-  return writeRecord("memory",notes);
+  const transaction=pendingWrites.then(async()=>{
+    if(notes!==previous)throw {error:"noteChanged"};
+    await rpc("write",{record:"memory",value:next});
+    notes=next;
+    invalidateApprovals();
+  });
+  pendingWrites=transaction.catch(()=>{});
+  return transaction;
 };
 function applySettings() {
   locale=Math.max(0,language(preferences.language==="system"? platform.locale:preferences.language));
@@ -235,10 +258,11 @@ window.addEventListener("message",e=>{
   void initialize(data=>port.postMessage(data));
 });
 
-let panelBack=null, transfers=null;
+let panelBack=null, transfers=null, panelRevision=0;
 const panel=$("panel"), confirmation=$("confirm");
 function closePanel() {
   if(transfers?.writing)return;
+  panelRevision++;
   transfers?.leave();
   if ($("toast").parentNode===panel) document.body.append($("toast"));
   panel.close();
@@ -247,6 +271,7 @@ function closePanel() {
 }
 function page(title,body,up=null,kind="") {
   if(transfers?.writing)return;
+  panelRevision++;
   transfers?.leave(kind);
   if ($("toast").parentNode===panel) document.body.append($("toast"));
   panelBack=up;
@@ -258,17 +283,22 @@ function page(title,body,up=null,kind="") {
   panel.querySelector(".panel-body").scrollTop=0;
 }
 let confirmQueue=Promise.resolve();
-function ask(title,body,yes=t("yes"),no=t("cancel"),danger=false) {
+function ask(title,body,yes=t("yes"),no=t("cancel"),danger=false,prompt=null) {
   const task=()=>new Promise(resolve=>{
+    if(prompt&&!prompt.live()){resolve(false);return;}
     const finish=value=>{
+      if(prompt)prompt.cancel=null;
       if ($("toast").parentNode===confirmation) document.body.append($("toast"));
       confirmation.close();
       replace(confirmation);
       resolve(value);
     };
+    if(prompt)prompt.cancel=()=>finish(false);
     const negative=action(no,()=>finish(false));
+    const positive=action(yes,()=>finish(true),danger?"secondary danger":"primary");
+    prompt?.install?.(positive);
     replace(confirmation,dom("header",{},dom("h2",{},title)),dom("div",{class:"panel-body"},...body,
-      dom("div",{class:"button-row"},negative,action(yes,()=>finish(true),danger?"secondary danger":"primary"))));
+      dom("div",{class:"button-row"},negative,positive)));
     confirmation.oncancel=e=>{e.preventDefault();finish(false);};
     confirmation.setAttribute("aria-label",title);
     confirmation.showModal();
@@ -373,9 +403,9 @@ transfers=globalThis.VeyTransferUI?.create({
 // if a provider renamed the file or another app wrapped it in extra text.
 const transferText=value=>typeof value==="string"&&!!globalThis.VeyTransfer&&
   value.includes(VeyTransfer.protectedPart+"..");
-const usableNote=n=>!transferText(n?.text)&&(globalThis.VeyTransferUI?.allowedNote(n) ?? (n?.enabled!==false));
-document.addEventListener("visibilitychange",()=>{if(document.hidden)transfers?.hide();});
-window.addEventListener("pagehide",()=>transfers?.hide());
+const usableNote=n=>!transferText(n?.text)&&!!globalThis.VeyTransferUI?.allowedNote(n);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){transfers?.hide();hideSensitiveContext();}});
+window.addEventListener("pagehide",()=>{transfers?.hide();hideSensitiveContext();});
 
 function settings() {
   page(t("settings"),[
@@ -580,13 +610,61 @@ function routes(up) {
     up();
   })],up);
 }
+// SDK metadata is useful only if it came from a finished request. Accept
+// known parameters only, including when reading an older protected thread.
+const effortKinds={native:"effortNative",mapped:"effortMapped",custom:"effortCustom",default:"effortDefault",
+  unmapped:"effortUnmapped",limited:"effortLimited"};
+const effortLevels={auto:"effortMissing",none:"effortOff",minimal:"effortMinimal",low:"low",medium:"medium",
+  high:"high",xhigh:"effortXHigh",max:"max",budget:"effortBudget"};
+const known=(table,key)=>typeof key==="string"&&Object.prototype.hasOwnProperty.call(table,key);
+function publicEffort(raw) {
+  if(!depthSteps.includes(raw?.selected)||!known(effortKinds,raw.effortSource)||
+     !known(effortLevels,raw.appliedEffort))return null;
+  const data={selected:raw.selected,appliedEffort:raw.appliedEffort,effortSource:raw.effortSource};
+  const field=raw.effortField,value=raw.effortValue;
+  const fields=["reasoning.effort","reasoning_effort","output_config.effort","thinking.type",
+    "generationConfig.thinkingConfig.thinkingLevel","generationConfig.thinkingConfig.thinkingBudget"];
+  if(fields.includes(field)&&typeof value==="string"&&
+    (/^(?:none|minimal|low|medium|high|xhigh|max|disabled)$/i.test(value)||
+    (field.endsWith("thinkingBudget")&&/^(?:-1|\d{1,8})$/.test(value)))) {
+    data.effortField=field;
+    data.effortValue=value;
+  }
+  if(["enabled","disabled","adaptive","between_tools"].includes(raw.thinkingType))data.thinkingType=raw.thinkingType;
+  if(Number.isSafeInteger(raw.outputLimit)&&raw.outputLimit>0&&raw.outputLimit<=16777216)data.outputLimit=raw.outputLimit;
+  return data;
+}
+function effortCard(record,planned,preview=false) {
+  const effort=publicEffort(record);
+  if(preview&&known(compatibilityErrors,record?.compatibilityIssue))
+    return dom("p",{class:"error"},reason({error:record.compatibilityIssue}));
+  if(!effort)return null;
+  if(preview&&effort.selected==="auto")return muted("effortAutomatic");
+  const code=[];
+  if(effort.effortField)code.push(effort.effortField+" = "+effort.effortValue);
+  if(effort.thinkingType&&effort.effortField!=="thinking.type")code.push("thinking.type = "+effort.thinkingType);
+  const choice=[t("effortSelected")+" · "+t(effort.selected)];
+  if(!preview&&depthSteps.includes(planned))choice.push(t("effortResolved")+" · "+t(planned));
+  return dom("section",{class:"card effort-summary"},
+    dom("strong",{},t(preview?"effortPreview":"effortInitial")),
+    dom("p",{},choice.join("  /  ")),dom("p",{},t("effortSent")+" · "+t(effortLevels[effort.appliedEffort])),
+    muted(effortKinds[effort.effortSource]),code.length?dom("pre",{dir:"ltr"},code.join("\n")):null,
+    effort.outputLimit?dom("p",{},t("effortOutput")+" · "+effort.outputLimit):null,
+    muted(preview?"effortPreviewNote":"effortNotice"));
+}
+
 function depth(up=null) {
   const scale=input(depthSteps.indexOf(preferences.depth),"",{type:"range",min:0,max:4,step:1,
       "aria-label":t("depth")});
   const cells=dom("div",{class:"ticks"});
+  const preview=dom("div",{class:"effort-preview","aria-live":"polite",hidden:true});
+  let records=null;
   const show=()=>{
     const n=Number(scale.value);
     scale.setAttribute("aria-valuetext",t(depthSteps[n]));
+    const card=effortCard(records?.[depthSteps[n]],null,true);
+    preview.hidden=!card;
+    replace(preview,card);
     for (const [i,button] of [...cells.children].entries()) button.classList.toggle("sel",i===n);
   };
   const commit=async()=>{
@@ -598,8 +676,13 @@ function depth(up=null) {
   depthSteps.forEach((step,n)=>cells.append(action(t(step),()=>{scale.value=n;show();return commit();},"")));
   scale.addEventListener("input",show);
   show();
-  page(t("depth"),[dom("div",{class:"depth-scale"},scale,cells),muted("depthNote"),
+  page(t("depth"),[dom("div",{class:"depth-scale"},scale,cells),muted("depthNote"),preview,
     action(t("done"),commit,"primary stretch")],up);
+  const chosen=service(),revision=panelRevision;
+  if(chosen)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
+    tools:!research&&!!(preferences.searchId||preferences.mcpId)}).then(data=>{
+    if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
+  }).catch(()=>{});
 }
 function tools(up=settings) {
   const here=()=>tools(up);
@@ -696,35 +779,220 @@ function appearance(up) {
   }
   page(t("appearance"),fields,up,"appearance");
 }
+// These links stay only in the OS-protected local chat. Never match by text,
+// title, order or similarity. A missing receipt differs from a confirmed zero.
+function noteRef(ref) {
+  const id=typeof ref==="string"?ref:ref?.id;
+  if(typeof id!=="string"||!id||id.length>256||/[\u0000-\u001f\u007f]/.test(id))return null;
+  const value={id};
+  if(ref?.ambiguous===true)value.ambiguous=true;
+  if(Number.isSafeInteger(ref?.updated)&&ref.updated>=0)value.updated=ref.updated;
+  return value;
+}
+function initialNotes(message) {
+  if(!message || message.failure || message.role!=="assistant" || state.temporary || message.temporary ||
+      message.privateMode || message.private || message.deleted)return null;
+  const current=message.initialContext;
+  if(current!=null) {
+    if(current.version!==1||!Array.isArray(current.notes)||current.notes.length>64)return null;
+    const refs=current.notes.map(noteRef);
+    if(refs.some(r=>!r)||(message.info?.memoryCount!==undefined&&message.info.memoryCount!==refs.length))return null;
+    return refs;
+  }
+  // 1.1 stored the exact used_memories identifiers in info.memories. Read
+  // them on demand without rewriting or inventing historical note versions.
+  const old=message.info?.memories;
+  if(Array.isArray(old)&&old.length<=64) {
+    const refs=old.map(id=>typeof id==="string"?noteRef(id):null);
+    return refs.some(r=>!r)?null:refs;
+  }
+  return message.info?.memoryCount===0?[]:null;
+}
+function reviewableNote(n) {
+  return !!noteRef(n) && (n.enabled===undefined || typeof n.enabled==="boolean") &&
+    usableNote({...n,enabled:true});
+}
+// Only pass the fields consumed by ranking, expiration and local references.
+// Reject collisions before filtering. A hidden duplicate cannot be mistaken
+// for a separately enabled note. Existing records are never rewritten here.
+function eligibleNotes() {
+  const ids=new Map(),encoder=new TextEncoder();
+  for(const n of notes)if(n?.id)ids.set(n.id,(ids.get(n.id)||0)+1);
+  const result=[];
+  for(const n of notes) {
+    if(!usableNote(n)||!noteRef(n)||ids.get(n.id)!==1||encoder.encode(n.id).length>256)continue;
+    const value={id:n.id,text:n.text};
+    if(Number.isSafeInteger(n.updated)&&n.updated>=0)value.updated=n.updated;
+    if(n.pinned===true)value.pinned=true;
+    if(Array.isArray(n.tags))value.tags=n.tags.filter(x=>typeof x==="string").slice(0,64);
+    if(n.expiresAt!=null)value.expiresAt=typeof n.expiresAt==="number"?n.expiresAt:Date.parse(n.expiresAt);
+    result.push(value);
+  }
+  return result;
+}
+function currentNote(ref) {
+  if(!ref||ref.ambiguous)return null;
+  const matches=notes.filter(n=>n?.id===ref.id);
+  if(matches.length!==1||!reviewableNote(matches[0]))return null;
+  return matches[0];
+}
+function displayNoteName(note) {
+  return typeof note?.title==="string"&&note.title.trim() ? note.title.trim() : t("untitledNote");
+}
+function noteTimestamp(note) {
+  const previous=Number.isSafeInteger(note?.updated)?note.updated:0;
+  return Math.max(Date.now(),previous<Number.MAX_SAFE_INTEGER?previous+1:0);
+}
+function assertCurrent(note) {
+  if(!note?.id || currentNote({id:note.id})!==note)throw {error:"noteChanged"};
+}
+async function removeNote(note,backTo) {
+  const revision=panelRevision;
+  if(!await ask(t("deleteSavedNote"),[muted("deleteNoteEffect")],t("delete"),t("cancel"),true))return;
+  assertCurrent(note);
+  if(revision!==panelRevision)return;
+  await saveNotes(notes.filter(item=>item!==note));
+  if(revision===panelRevision)backTo();
+}
+async function flipNote(note,backTo) {
+  assertCurrent(note);
+  const revision=panelRevision,enable=note.enabled===false;
+  if(enable&&!await ask(t("enableNote"),[muted("enableNoteEffect")],t("enableNote")))return;
+  assertCurrent(note);
+  if(revision!==panelRevision)return;
+  const revised={...note,updated:noteTimestamp(note),enabled:enable};
+  await saveNotes(notes.map(item=>item===note?revised:item));
+  if(revision===panelRevision)backTo();
+}
+function noteControls(note,backTo,caption) {
+  const key=note.enabled===false?"enableNote":"disableNote";
+  return dom("div",{class:"inline-actions note-actions",role:"group","aria-label":caption},
+    action(t("edit"),()=>noteEditor(note,backTo),"secondary","new"),
+    action(t(key),()=>flipNote(note,backTo),"secondary",note.enabled===false?"check":"close"),
+    action(t("delete"),()=>removeNote(note,backTo),"danger","trash"));
+}
+function openNoteContext(message) {
+  const refs=initialNotes(message);
+  if(!refs?.length || !state.messages.includes(message))return;
+  const thread=state.id;
+  const again=()=>{
+    if(panel.open && panel.classList.contains("note-context") &&
+        state.id===thread && state.messages.includes(message))openNoteContext(message);
+  };
+  const rows=refs.map((ref,index)=>{
+    const note=currentNote(ref);
+    const ordinal=t("note")+" "+(index+1);
+    if(!note)return dom("section",{class:"card note-unavailable"},
+      dom("h3",{},ordinal),muted("noteUnavailable"));
+    const changed=Number.isSafeInteger(ref.updated)&&Number.isSafeInteger(note.updated)&&ref.updated!==note.updated;
+    const status=note.enabled===false?t("disabledNow"):t("availableNow");
+    const view=dom("details",{class:"context-note"},
+      dom("summary",{},dom("span",{},ordinal+" · "+displayNoteName(note))));
+    // Keep the body out of the initial DOM and remove it on collapse. Resolve
+    // the entry again on expansion to honor deletions and expiry.
+    const contents=dom("div",{class:"context-text"});
+    view.append(contents);
+    view.addEventListener("toggle",()=>{
+      if(!view.open) {replace(contents);return;}
+      if(currentNote(ref)!==note || state.id!==thread || state.temporary) {again();return;}
+      replace(contents,dom("p",{class:"note",dir:"auto",tabIndex:0},note.text));
+    });
+    return dom("section",{class:"card note-reference"},view,dom("p",{},status),
+      changed?muted("noteChangedSince"):
+        (!Number.isSafeInteger(ref.updated)||!Number.isSafeInteger(note.updated))?muted("noteVersionUnknown"):null,
+      noteControls(note,again,ordinal+" · "+displayNoteName(note)));
+  });
+  page(t("contextNotes"),[muted("contextExplanation"),muted("noteEditEffect"),
+    ...rows,action(t("memory"),()=>memories(again),"secondary stretch","memory")],null,"note-context");
+}
+function hideSensitiveContext() {
+  if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")))back();
+  if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")))return;
+  if(confirmation.open)back();
+  closePanel();
+}
+function contextButton(message) {
+  const refs=initialNotes(message);
+  if(!refs?.length)return null;
+  const caption=t("notesSupplied")+" · "+refs.length;
+  return dom("button",{type:"button",class:"context-button","aria-haspopup":"dialog",
+    "aria-label":t("reviewNotes")+" · "+refs.length,onclick:safe(()=>openNoteContext(message))},
+    icon("memory",15),dom("span",{},caption));
+}
+const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheWriteTokens","reasoningTokens"];
+function publicUsage(usage) {
+  const clean={};
+  for(const name of usageKeys) {
+    const value=usage?.[name];
+    if(Number.isSafeInteger(value)&&value>=0)clean[name]=value;
+  }
+  return clean;
+}
+function publicInfo(raw,ms,direct) {
+  const info={depth:depthSteps.includes(raw?.depth)?raw.depth:"auto",usage:publicUsage(raw?.usage),
+      ms:Math.max(0,Math.round(ms)),directFallback:!!direct};
+  for(const name of ["estimated","omitted","calls","rounds","toolCount","recovered"])
+    if(Number.isSafeInteger(raw?.[name])&&raw[name]>=0)info[name]=raw[name];
+  const effort=publicEffort(raw?.effort);
+  if(effort)info.effort=effort;
+  if(raw?.image===true)info.image=true;
+  return info;
+}
+function attachReceipt(reply,result,request) {
+  if(request.temporary||request.researchWorker||state.temporary)return;
+  const refs=initialNotes({role:"assistant",initialContext:result.initialContext,info:result.info});
+  if(!refs)return;
+  reply.info.memoryCount=refs.length;
+  if(refs.length)reply.initialContext={version:1,notes:refs};
+}
+function hasPrivateContext(message) {
+  return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
+}
+async function shareVisible(thread,op) {
+  const sensitive=thread.messages.some(m=>m?.initialContext?.notes?.length ||
+    m?.info?.memories?.length || m?.info?.recovered);
+  if(sensitive&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t(op)))return false;
+  await rpc(op,{text:markdown(thread)});
+  return true;
+}
+
 function memories(up=null) {
   const here=()=>memories(up);
   const cards=[];
-  for(const n of notes) cards.push(dom("div",{class:"card"},
-    n.title?dom("h3",{},n.title):null,dom("p",{class:"note"},n.text),
-    !usableNote(n)?muted("transferNoteOff"):null,
-    dom("div",{class:"inline-actions"},action(t("edit"),()=>noteEditor(n,here),"secondary","new"),
-      action(t("delete"),async()=>{
-        if(!await ask(t("delete"),[muted("deleteNote")],t("delete"),t("cancel"),true))return;
-        notes=notes.filter(entry=>entry.id!==n.id);
-        await saveNotes();here();
-      },"danger","trash"))));
+  const counts=new Map();
+  for(const n of notes)if(n?.id)counts.set(n.id,(counts.get(n.id)||0)+1);
+  for(const n of notes) {
+    if(!reviewableNote(n)||counts.get(n.id)!==1) {
+      cards.push(dom("div",{class:"card"},muted("noteUnavailable")));continue;
+    }
+    cards.push(dom("div",{class:"card"},
+      n.title?dom("h3",{},displayNoteName(n)):null,dom("p",{class:"note",dir:"auto"},n.text),
+      !usableNote(n)?muted("transferNoteOff"):null,noteControls(n,here,displayNoteName(n))));
+  }
   page(t("memory"),[switchPref("notes","notesNote"),action(t("addNote"),()=>noteEditor({},here),"primary stretch","plus"),
-       cards.length?heading("library"):muted("notesEmpty"),...cards],up);
+       cards.length?heading("library"):muted("notesEmpty"),...cards],up,"note-context");
 }
 function noteEditor(old,up) {
-  const text=dom("textarea",{rows:8,maxLength:8192,required:true,value:old.text||""});
+  if(old.id)assertCurrent(old);
+  const name=input(old.title||"",t("untitledNote"),{maxLength:512});
+  const text=dom("textarea",{rows:8,maxLength:8192,required:true,autocomplete:"off",spellcheck:false,value:old.text||""});
   let active=old.enabled!==false;
   const enable=toggle("transferNoteUse",active,v=>{active=v;});
-  page(t("saveNote"),[form([field(t("note"),text),enable,muted("notesNote")],async()=>{
-    const value=text.value.trim();
+  page(t("saveNote"),[form([field(t("title"),name),field(t("note"),text),enable,muted("notesNote")],async()=>{
+    const value=text.value.trim(),title=name.value.trim();
     validation(value);
-    if (new TextEncoder().encode(value).length>8192 || (!old.id&&notes.length>=512)) throw {error:"large"};
-    const entry={...old,id:old.id||uuid(),text:value,updated:Date.now(),enabled:active};
-    notes=[entry,...notes.filter(n=>n.id!==entry.id)];
-    await saveNotes();
-    up();
-    notify(t("saved"));
-  })],up===closePanel?null:up);
+    if(transferText(value)||transferText(title))throw {error:"transferWrongPicker"};
+    if (new TextEncoder().encode(value).length>8192 || new TextEncoder().encode(title).length>1024 ||
+        (!old.id&&notes.length>=512)) throw {error:"large"};
+    if(old.id)assertCurrent(old);
+    const entry={...old,id:old.id||uuid(),title,text:value,updated:noteTimestamp(old),enabled:active};
+    const revision=panelRevision;
+    await saveNotes(old.id?notes.map(n=>n===old?entry:n):[entry,...notes]);
+    if(revision===panelRevision) {
+      up();
+      notify(t("saved"));
+    }
+  })],up===closePanel?null:up,"note-context");
 }
 
 const official=[
@@ -961,6 +1229,7 @@ async function canLeave() {
   return true;
 }
 function switchThread(next,draft="") {
+  researchRuns.clear();researchTopics=null;
   state=next;
   closePanel();
   sidebarIfNarrow();
@@ -1010,7 +1279,7 @@ function chatMenu(entry) {
   const options=[];
   const withText=async op=>{
     const thread=current?state:await readRecord("thread-"+entry.id);
-    await rpc(op,{text:markdown(thread)});
+    if(!await shareVisible(thread,op))return;
     if(op==="export")notify(t("exported"));
     closePanel();
   };
@@ -1070,10 +1339,12 @@ function renderControls() {
   const modes=[];
   const chip=(name,sym,fn)=>dom("button",{type:"button",class:"control",onclick:safe(fn)},icon(sym,15),
     label(name),icon("close",13));
-  if(research) modes.push(chip(t("research"),"research",()=>{research=false;renderControls();}));
-  if(preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
+  if(research)modes.push(
+    action(t("researchPlan")+" · "+researchTopics.length,editResearch,"control","sliders"),
+    chip(t("research"),"research",()=>{research=false;researchTopics=null;renderControls();}));
+  if(!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
-  if(preferences.searchId)modes.push(chip(t("webSearch"),"network",
+  if(!research&&!running?.review&&preferences.searchId)modes.push(chip(t("webSearch"),"network",
       async()=>{preferences.searchId="";await savePrefs();renderControls();}));
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
@@ -1177,21 +1448,28 @@ function markdownView(text) {
   }
   return root;
 }
-function details(info) {
-  const values=[t(info.depth),info.estimated+" "+t("tokens"),info.omitted+" "+t("omitted"),
-     (info.memories?.length||0)+" "+t("remembered"),info.calls+" "+t("toolCalls"),
-     (info.ms/1000).toFixed(1)+" "+t("seconds")];
-  if(info.recovered)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
+function details(message) {
+  const info=publicInfo(message.info,Number.isFinite(message.info?.ms)?message.info.ms:0,false);
+  const refs=initialNotes(message);
+  const depth=info.effort?t("effortSent")+" · "+t(effortLevels[info.effort.appliedEffort]):
+    t("effortResolved")+" · "+t(info.depth);
+  const values=[depth,(info.estimated||0)+" "+t("tokens"),(info.omitted||0)+" "+t("omitted"),
+    (info.calls||0)+" "+t("toolCalls"),(info.ms/1000).toFixed(1)+" "+t("seconds")];
+  if(!state.temporary)values.push(refs?t("notesSupplied")+" · "+refs.length:t("noNoteRecord"));
+  if(info.recovered&&!state.temporary)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
   return dom("div",{class:"stats"},...values.map(x=>dom("span",{},x)));
 }
 function turn(message,position) {
   const user=message.role==="user";
   const content=dom("article",{class:"turn "+(user?"user":"assistant")});
-  if(!user) content.append(dom("div",{class:"turn-label"},brand(),label(message.model||"Vey")));
+  if(!user) content.append(dom("div",{class:"turn-label"},brand(),label(message.model||"Vey"),
+    contextButton(message),researchButton(message)));
   if(user && message.photo)content.append(dom("span",{class:"turn-image"},icon("image",16),
     message.photo.width+" × "+message.photo.height+" · "+t("imageOnce")));
   if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
   if(message.failure) content.append(dom("div",{class:"failure"},reason(message.failure)));
+  if(known(compatibilityErrors,message.failure?.error))
+    content.append(action(t("services"),()=>services(null),"secondary","sliders"));
   if(message.partial)content.append(muted("partial"));
   const controls=dom("div",{class:"turn-actions"});
   if(message.text) controls.append(ico("copy",t("copy"),()=>copy(message.text)));
@@ -1204,12 +1482,16 @@ function turn(message,position) {
   }
   if(!message.failure)controls.append(ico("branch",t("branch"),()=>branch(position)));
   if(!user && position>0)controls.append(ico("retry",t("retry"),()=>branch(position-1,true,true)));
-  if(platform.platform==="android"&&message.text)controls.append(ico("share",t("share"),()=>rpc("share",{text:message.text})));
+  if(platform.platform==="android"&&message.text)controls.append(ico("share",t("share"),async()=>{
+    if(state.messages.some(hasPrivateContext)&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t("share")))return;
+    await rpc("share",{text:message.text});
+  }));
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
-    details(message.info),dom("pre",{class:"muted"},JSON.stringify(message.info.usage||{},null,2))
+    details(message),effortCard(message.info.effort,message.info.depth),
+    dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2))
   ])));
   content.append(controls);
-  if(message.info && preferences.metrics)content.append(details(message.info));
+  if(message.info && preferences.metrics)content.append(details(message));
   return content;
 }
 function renderMessages(older=false) {
@@ -1250,8 +1532,8 @@ function photoPreview(value,remove=false) {
     dom("div",{},dom("strong",{},describeImage(value)),dom("p",{},t("cleanImage"))),spacer(),
     remove?ico("close",t("discardImage"),discardImage):null);
 }
-function disclosure(model) {
-  const routes=[model,...config.services.filter(s=>s.id===preferences.mcpId||s.id===preferences.searchId)];
+function disclosure(model,plan=null) {
+  const routes=research?[model]:[model,...config.services.filter(s=>s.id===preferences.mcpId||s.id===preferences.searchId)];
   const details=routes.map(s=>dom("div",{class:"recipient"},
     dom("strong",{},recipient(s)),
     dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId)].join(" · ")),
@@ -1259,13 +1541,13 @@ function disclosure(model) {
   const scope=[t("sendQuestion")];
   if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
   if(preferences.instructions.trim())scope.push(t("instructions"));
-  if(!state.temporary&&preferences.notes&&notes.some(n=>usableNote(n)))scope.push(t("sendMemory"));
+  if(!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
   if(!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
-  if(preferences.tools||preferences.mcpId||preferences.searchId)scope.push(t("toolData"));
+  if(preferences.tools||(!research&&(preferences.mcpId||preferences.searchId)))scope.push(t("toolData"));
   return [muted("sendNotice"),...details,dom("p",{class:"scope"},scope.join(" · ")),
     selectedImage?photoPreview(selectedImage):null,selectedImage?muted("imageNotice"):null,
-    research?muted("researchNote"):null,routes.length>1?muted("connectorConsent"):null];
+    ...(research?researchDisclosure(plan):[]),routes.length>1?muted("connectorConsent"):null];
 }
 function privacy(up=null) {
   const chosen=service();
@@ -1277,11 +1559,11 @@ function privacy(up=null) {
     action(t("forgetApprovals"),()=>{permissions.clear();notify(t("clearedApprovals"));},"secondary stretch","shield")
   ],up);
 }
-async function approveSend(model) {
+async function approveSend(model,plan=null) {
   const key=permissionKey(model);
   const oneTime=!!(selectedImage||selectedFile||research);
   if(!oneTime&&!preferences.confirmEvery&&permissions.has(key))return true;
-  const decision=await ask(t("sendToModel"),[...disclosure(model),
+  const decision=await ask(t("sendToModel"),[...disclosure(model,plan),
     !oneTime&&!preferences.confirmEvery?muted("rememberApproval"):null],t("send"));
   if(!decision)return false;
   if(service()?.id!==model.id||permissionKey(model)!==key)throw {error:"consent"};
@@ -1328,13 +1610,229 @@ async function attachImage() {
   }
 }
 
+// Localized explanations of the same default assignments used on Apple.
+// The unmodified English topics go to the SDK. Custom text is never saved.
+const researchDefaults=["researchScope","researchAlternatives","researchFeasibility"];
+const topicDefault=index=>lexicon[researchDefaults[index]][0];
+const topicLabel=(text,index)=>text===topicDefault(index)?t(researchDefaults[index]):text;
+let researchTopics=null;
+function validTopics(topics) {
+  const encoder=new TextEncoder();
+  return Array.isArray(topics)&&topics.length>=1&&topics.length<=3&&
+    topics.every(s=>typeof s==="string"&&s.trim()&&!s.includes("\0")&&!transferText(s)&&encoder.encode(s).length<=512)&&
+    new Set(topics.map(s=>s.trim().normalize("NFC").toLowerCase())).size===topics.length;
+}
+async function editResearch() {
+  if(confirming||running||selectedImage)return;
+  const thread=state.id,prior=researchTopics||[];
+  const count=select([1,2,3].map(n=>[String(n),String(n)]),String(prior.length||3));
+  const inputs=researchDefaults.map((_,i)=>dom("textarea",{rows:2,maxLength:2048,autocomplete:"off",spellcheck:false,
+      value:prior[i]&&prior[i]!==topicDefault(i)?prior[i]:"",placeholder:t("researchCustom")}));
+  const rows=inputs.map((box,i)=>field((i+1)+" · "+t(researchDefaults[i]),box));
+  const warning=dom("p",{class:"error",role:"alert"},t("researchPlanInvalid"));
+  const estimate=dom("strong",{"aria-live":"polite"});
+  let proceed;
+  const topics=()=>inputs.slice(0,Number(count.value)).map((box,i)=>box.value.trim()||topicDefault(i));
+  const refresh=()=>{
+    const n=Number(count.value),valid=validTopics(topics());
+    rows.forEach((row,i)=>{row.hidden=i>=n;});
+    estimate.textContent=t("researchPlannedCalls")+" · "+(n+1);
+    warning.hidden=valid;
+    if(proceed)proceed.disabled=!valid;
+  };
+  count.addEventListener("change",refresh);
+  for(const box of inputs)box.addEventListener("input",refresh);
+  const reset=action(t("researchReset"),()=>{
+    count.value="3";inputs.forEach(box=>{box.value="";});refresh();
+  });
+  const editor=dom("div",{class:"research-editor"},
+    field(t("researchCount"),count),estimate,muted("researchTerms"),...rows,warning,reset);
+  const gate={live:()=>state.id===thread&&!running&&!confirming,install:button=>{proceed=button;refresh();}};
+  if(!await ask(t("researchPlan"),[muted("researchNote"),editor],t("yes"),t("cancel"),false,gate))return;
+  if(!gate.live()||!validTopics(topics()))return;
+  researchTopics=topics();
+  research=true;
+  renderControls();
+  $("draft").focus();
+}
+
+// The local SDK plans before authorization. A new plan always starts without
+// search permission and is discarded on cancel, completion or failure.
+async function researchPlan(text) {
+  if(new TextEncoder().encode(text).length>65536)throw {error:"researchLimit"};
+  const topics=researchTopics;
+  if(!validTopics(topics))throw {error:"research_plan"};
+  const {jobs,parallelism}=await rpc("research",{query:text,topics,parallelism:topics.length,
+    instructions:preferences.instructions,depth:preferences.depth,description:preferences.description,
+    budget:preferences.budget,tools:preferences.tools||!!preferences.searchId});
+  if(!Array.isArray(jobs)||jobs.length!==topics.length||!Number.isInteger(parallelism)||
+     parallelism<1||parallelism>jobs.length)throw {error:"research_plan"};
+  return {jobs,parallelism,topics,query:text,searchId:""};
+}
+function researchDisclosure(plan) {
+  const rows=[muted("researchNote")];
+  if(!plan)return rows;
+  rows.push(dom("div",{class:"research-plan"},
+    dom("strong",{},t("worker")+" · "+plan.jobs.length),
+    dom("span",{},t("researchParallel")+" · "+plan.parallelism),
+    dom("strong",{},t("researchPlannedCalls")+" · "+(plan.jobs.length+1))),
+    ...plan.topics.map((name,index)=>dom("p",{dir:"auto"},(index+1)+" · "+topicLabel(name,index))),
+    muted("researchTerms"),muted("researchBoundary"));
+  const search=config.services.find(s=>s.id===preferences.searchId&&s.provider==="exa");
+  if(!search)return [...rows,muted("researchNoSearch")];
+  rows.push(dom("div",{class:"card"},
+    dom("strong",{},recipient(search)),
+    dom("p",{},search.name+" · "+proxyName(search.proxyId)),
+    search.fallback?dom("p",{class:"error"},t("fallbackNote")):null,
+    toggle("researchSearch",false,on=>{plan.searchId=on?search.id:"";},"researchSearchNote")));
+  return rows;
+}
+
+// Nothing in this event summary is stored with the thread. In particular,
+// source links, raw queries, worker text and model output are never copied
+// to diagnostics, transfer or history. Only provider events can add a URL.
+const researchRuns=new Map();
+function researchStage() {
+  return {status:"researchAwaiting",model:0,search:0,declined:0,results:0,reported:0,usage:{},sources:[],labels:[]};
+}
+function researchRun(plan,temporary) {
+  return {workers:plan.jobs.map(researchStage),parallelism:plan.parallelism,
+    merge:researchStage(),final:researchStage(),temporary,allowed:!!plan.searchId,
+    topics:temporary?[]:plan.topics,materials:new Map(),unmatched:new Set()};
+}
+function safeSource(value) {
+  if(typeof value!=="string"||value.length>512||!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/[a-z0-9._~/-]*)?$/i.test(value)||
+     /\/\.\.|[a-z0-9]{32}|token|password|secret|api_key|apikey|signature|session|credential|oauth/i.test(value))return false;
+  try {
+    const url=new URL(value);
+    return !/(\.local|\.internal|\.localhost|\.lan|\.home)$/i.test(url.hostname)&&
+      !url.hostname.includes("..")&&!url.hostname.startsWith(".");
+  } catch {return false;}
+}
+function researchEvent(run,stage,event,value) {
+  if(event==="requestAttempt"&&(value==="model"||value==="search"))stage[value]++;
+  if(event==="searchDeclined"&&value===true)stage.declined++;
+  if(event==="searchResults"&&run.allowed&&stage!==run.final) {
+    if(Number.isInteger(value?.count)&&value.count>=0&&value.count<=5)stage.results+=value.count;
+    if(!run.temporary&&Array.isArray(value?.sources))for(const url of value.sources.slice(0,5))
+      if(stage.sources.length<16&&safeSource(url)&&!stage.sources.includes(url))stage.sources.push(url);
+  }
+  if(event==="modelUsage") {
+    const data=publicUsage(value);
+    if(Object.keys(data).length)stage.reported++;
+    for(const [key,count] of Object.entries(data)) {
+      const sum=(stage.usage[key]||0)+count;
+      if(Number.isSafeInteger(sum))stage.usage[key]=sum;
+    }
+  }
+}
+function failStage(stage,error) {
+  stage.status=error?.error==="cancelled"?"stopped":"researchFailed";
+  if(stage.status==="researchFailed")stage.error=known(errorMap,error?.error)?error.error:"internal";
+}
+// The native worker returns only links/excerpts carried by a completed model
+// round. Preserve exact labels. Never promote text from an answer into a source.
+function acceptMaterials(run,index,result) {
+  if(!run.allowed||run.temporary||!Array.isArray(result.researchMaterials))return;
+  const stage=run.workers[index],encoder=new TextEncoder();
+  for(const row of result.researchMaterials.slice(0,12)) {
+    if(typeof row?.id!=="string"||!/^S(?:[1-9]|1[0-2])$/.test(row.id)||
+      (Number(row.id.slice(1))-1)%run.workers.length!==index||!stage.sources.includes(row.address)||
+      !safeSource(row.address)||typeof row.text!=="string"||!row.text.trim()||row.text.length>1320||
+      encoder.encode(row.text).length>1320||transferText(row.text)||run.materials.has(row.id))continue;
+    run.materials.set(row.id,{address:row.address,text:row.text});
+    stage.labels.push("["+row.id+"]");
+    if(row.shortened===true)run.reduced=true;
+  }
+  if(result.materialsReduced===true||stage.labels.length!==result.researchMaterials.length)run.reduced=true;
+}
+function keepResearch(message,run) {
+  if(!run.temporary) {
+    let count=0;
+    for(const match of message.text.matchAll(/\[(S[0-9]{1,6})\]/g)) {
+      if(++count>512){run.limited=true;break;}
+      const id=match[1],material=run.materials.get(id);
+      if(material)material.matched=true;
+      else if(run.unmatched.size<12)run.unmatched.add(id);
+      else if(!run.unmatched.has(id))run.limited=true;
+    }
+  }
+  researchRuns.set(message,run);
+  if(researchRuns.size>3)researchRuns.delete(researchRuns.keys().next().value);
+}
+function researchMaterials(message,run) {
+  if(run.temporary)return [];
+  const rows=[heading("researchMaterials")];
+  if(run.unmatched.size)rows.push(dom("p",{class:"error"},t("researchUnmatched")+" · "+
+    [...run.unmatched].map(id=>"["+id+"]").join(", ")));
+  if(run.limited)rows.push(muted("researchPartialScan"));
+  if(run.reduced)rows.push(muted("researchReduced"));
+  if(!run.materials.size)rows.push(muted("researchNoExcerpts"));
+  const ordered=[...run.materials].sort(([a],[b])=>Number(a.slice(1))-Number(b.slice(1)));
+  for(const [id,material] of ordered) {
+    const view=dom("details",{class:"card material-preview"},
+      dom("summary",{dir:"ltr"},"["+id+"] "+material.address));
+    const body=dom("div");
+    view.append(body);
+    view.addEventListener("toggle",()=>{
+      if(!view.open||researchRuns.get(message)!==run||!panel.open)return replace(body);
+      replace(body,material.matched?muted("researchCited"):null,
+        dom("pre",{class:"note",tabIndex:0,dir:"auto"},material.text));
+    });
+    rows.push(view);
+  }
+  return rows;
+}
+
+function showResearch(message) {
+  const run=researchRuns.get(message);
+  if(!run||!state.messages.includes(message))return;
+  const row=(label,stage,index=-1)=>{
+    const metrics=[];
+    const add=(key,value)=>metrics.push(dom("span",{},t(key)+" · "+value));
+    if(stage!==run.merge) {
+      add("researchAttempts",stage.model);
+      if(stage.search)add("researchQueries",stage.search);
+      if(stage.declined)add("researchDeclined",stage.declined);
+      if(stage.results)add("researchResults",stage.results);
+      if(stage.reported)add("researchReported",stage.reported);
+      for(const [field,key] of [["inputTokens","researchTokensIn"],["outputTokens","researchTokensOut"],
+          ["totalTokens","researchTokens"]])if(field in stage.usage)add(key,stage.usage[field]);
+    }
+    const sources=stage.sources.map(address=>dom("button",{type:"button",class:"source-link",
+      "aria-label":t("copyLink")+" · "+address,onclick:safe(()=>copy(address))},
+      icon("copy",16),dom("span",{dir:"ltr"},address)));
+    return dom("section",{class:"card research-stage"},
+      dom("h3",{},label+" · "+t(stage.status)),
+      run.topics[index]?dom("p",{dir:"auto"},topicLabel(run.topics[index],index)):null,
+      stage.error?dom("p",{class:"error"},reason({error:stage.error})):null,
+      metrics.length?dom("div",{class:"research-stats"},...metrics):null,
+      sources.length?heading("researchSources"):null,...sources);
+  };
+  const all=[...run.workers,run.final];
+  const count=key=>all.reduce((sum,r)=>sum+r[key],0);
+  const summary=[t("researchAttempts")+" · "+count("model"),t("researchQueries")+" · "+count("search")];
+  page(t("researchDetails"),[dom("strong",{},summary.join("  /  ")),muted("researchQuota"),
+    muted("researchSession"),run.temporary?muted("researchPrivate"):run.allowed?muted("researchSourceNote"):null,
+    ...run.workers.map((stage,i)=>row(t("researchReview")+" "+(i+1),stage,i)),
+    row(t("researchMerge"),run.merge),row(t("researchSynthesis"),run.final),
+    ...researchMaterials(message,run)],null,"research-context");
+}
+function researchButton(message) {
+  const run=researchRuns.get(message);
+  if(!run)return null;
+  const done=run.workers.filter(r=>r.status==="researchComplete").length;
+  const title=t("researchDetails")+" · "+done+" / "+run.workers.length;
+  return dom("button",{type:"button",class:"context-button research-button","aria-haspopup":"dialog",
+    "aria-label":title,onclick:safe(()=>showResearch(message))},icon("research",15),dom("span",{},title));
+}
+
 async function chooseResearch() {
+  if(confirming||running) {notify(t("errorBusy"));return;}
   if(selectedImage) {notify(t("imageResearch"));return;}
   closePanel();
-  if(research)research=false;
-  else research=await ask(t("research"),[muted("researchNote")]);
-  renderControls();
-  if(research)$("draft").focus();
+  if(research){research=false;researchTopics=null;renderControls();}
+  else await editResearch();
 }
 function addMenu() {
   const list=[item("image",t("attachImage"),attachImage),item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
@@ -1451,14 +1949,21 @@ async function stopRunning() {
   $("progress").textContent=t("stopped");
   for(const target of [...running.requests]) rpc("cancel",{target}).catch(report);
 }
-function streamEvent(task,worker=false) {
+function streamEvent(task,worker=false,stage=null) {
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
+    if(stage)researchEvent(task.review,stage,event,value);
     if(event==="permission") {
       const details=dom("pre",{},JSON.stringify(value.arguments,null,2));
+      const slot=inbox.get(id);
+      const prompt={live:()=>inbox.get(id)?.prompt===prompt&&task===running&&!task.cancelled};
+      slot.prompt=prompt;
       void ask(t("confirmation"),[muted("confirmNote"),dom("strong",{},value.service+" · "+value.tool),details],
-        t("allow"),t("deny")).then(allow=>rpc("answer",{target:id,challenge:value.challenge,
-          allow:allow && task===running && !task.cancelled})).catch(report);
+        t("allow"),t("deny"),false,prompt).then(allow=>{
+          if(!prompt.live())return;
+          slot.prompt=null;
+          return rpc("answer",{target:id,challenge:value.challenge,allow});
+        }).catch(report);
       return;
     }
     if(event==="fallback") {
@@ -1661,30 +2166,51 @@ async function boundedNotes(records,query) {
   return shortlist;
 }
 
-async function runResearch(task,request) {
-  const query=request.messages.at(-1).content;
-  const {jobs}=await rpc("research",{query,parallelism:3});
-  const reports=[];
-  const update=()=>{$("progress").textContent=t("worker")+" · "+reports.length+" / "+jobs.length;};
+async function runResearch(task,request,plan) {
+  const {jobs,parallelism,query,searchId}=plan,run=task.review;
+  const reports=new Array(jobs.length);
+  let cursor=0,done=0;
+  const update=()=>{if(!task.cancelled)$("progress").textContent=t("worker")+" · "+done+" / "+jobs.length;};
   update();
-  await Promise.all(jobs.map(async job=>{
-    if(task.cancelled)return;
-    try {
-      const worker={...request,memories:[],mcpId:"",instructions:job.system,messages:job.messages,
+  // The plan is ordered. A slow review never changes the merge order.
+  async function lane() {
+    while(!task.cancelled&&cursor<jobs.length) {
+      const i=cursor++,job=jobs[i],stage=run.workers[i];
+      const worker={...request,memories:[],researchWorker:true,mcpId:"",searchId,approvedResearchSearch:searchId,
+        reviewPosition:i+1,reviewCount:jobs.length,instructions:job.system,messages:job.messages,
         historyOffset:0,historyEvidence:[],recoverHistory:false,retrievalQuery:""};
-      const result=await rpc("chat",worker,streamEvent(task,true),task.requests);
-      reports.push({id:job.id,text:result.text});
-    } catch {reports.push({id:job.id,failed:true});}
-    update();
-  }));
+      try {
+        const result=await rpc("chat",worker,streamEvent(task,true,stage),task.requests);
+        if(task.cancelled)throw {error:"cancelled"};
+        if(typeof result?.text!=="string"||!result.text.trim())throw {error:"empty"};
+        acceptMaterials(run,i,result);
+        reports[i]={id:job.id,text:result.text,sources:stage.labels.length?stage.labels:stage.sources};
+        stage.status="researchComplete";
+      } catch(e) {
+        reports[i]={id:job.id,failed:true};
+        failStage(stage,task.cancelled?{error:"cancelled"}:e);
+      }
+      done++;update();
+    }
+  }
+  await Promise.all(Array.from({length:parallelism},lane));
   if(task.cancelled)throw {error:"cancelled"};
-  if(reports.every(r=>r.failed))throw {error:"provider"};
-  const merged=await rpc("merge",{query,reports});
-  task.partial=merged.failed.length!==0;
+  if(reports.every(r=>r.failed)) {
+    const first=run.workers[0].error;
+    const same=known(compatibilityErrors,first)&&run.workers.every(r=>r.error===first);
+    throw {error:same?first:"provider"};
+  }
   $("progress").textContent=t("merging");
-  request.retrievalQuery=historyQuery(query);
-  request.instructions=[request.instructions,merged.system].filter(Boolean).join("\n");
-  request.messages=[...request.messages.slice(0,-1),...merged.messages];
+  try {
+    const merged=await rpc("merge",{query,reports});
+    if(task.cancelled)throw {error:"cancelled"};
+    task.partial=merged.failed.length!==0;
+    request.retrievalQuery=historyQuery(query);
+    const cite=run.materials.size?"Cite only listed [S#] source labels. Never invent labels.":"";
+    request.instructions=[request.instructions,merged.system,cite].filter(Boolean).join("\n");
+    request.messages=[...request.messages.slice(0,-1),...merged.messages];
+    run.merge.status="researchComplete";
+  } catch(e) {failStage(run.merge,e);throw e;}
 }
 async function sendMessage() {
   const question=$("draft").value.trim()||(!selectedFile&&selectedImage?t("imagePrompt"):"");
@@ -1696,16 +2222,28 @@ async function sendMessage() {
   if(!model){selectModel();return;}
   if(selectedImage&&(!model.images||!visionProvider(model.provider)))throw {error:"unsupported_image"};
   if(selectedImage&&research){notify(t("imageResearch"));return;}
+  const content=$("draft").value,file=selectedFile,image=selectedImage;
+  const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
+  const mode=research;
+  let plan=null;
   confirming=true;
   autoSize();
-  try {if(!await approveSend(model))return;}
+  try {
+    await pendingWrites;
+    if(mode)plan=await researchPlan(text);
+    if(research!==mode||service()?.id!==model.id)throw {error:"consent"};
+    if(!await approveSend(model,plan))return;
+    if(research!==mode||$("draft").value!==content||selectedFile!==file||selectedImage!==image)
+      throw {error:"consent"};
+  }
   finally {confirming=false;autoSize();}
+  const authorized=permissionKey(model);
   const photo=selectedImage;
   selectedImage=null;
-  const task={requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0};
+  const task={requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
+    review:plan?researchRun(plan,!!state.temporary):null};
   running=task;
   const started=performance.now();
-  const text=[question,selectedFile?t("attachment")+"\n\n"+selectedFile:""].filter(Boolean).join("\n\n");
   const message={role:"user",text};
   if(selectedFile)message.hasAttachment=true;
   if(photo)message.photo={width:photo.width,height:photo.height,bytes:photo.bytes};
@@ -1716,11 +2254,11 @@ async function sendMessage() {
   const request={serviceId:model.id,approvedService:model.id,approvedRevision:config.revision||0,
     imageToken:photo?.token||"",approvedImage:photo?.token||"",depth:preferences.depth,description:preferences.description,
     instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
-    mcpId:preferences.mcpId,searchId:preferences.searchId,incremental:preferences.incremental,
-    memories:[],research,
+    mcpId:plan?"":preferences.mcpId,searchId:plan?"":preferences.searchId,incremental:preferences.incremental,
+    memories:[],temporary:!!state.temporary,research,
     ...boundedHistory(state.messages,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary)};
-  const allowedNotes=preferences.notes&&!state.temporary?notes.filter(n=>usableNote(n)):[];
-  research=false;
+  const allowedNotes=preferences.notes&&!state.temporary?eligibleNotes():[];
+  research=false;researchTopics=null;
   let reply={role:"assistant",model:model.name,text:""};
   $("partial").hidden=false;
   $("output").textContent="";
@@ -1733,18 +2271,37 @@ async function sendMessage() {
     if(task.cancelled)throw {error:"cancelled"};
     request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
-    if(request.research)await runResearch(task,request);
+    if(permissionKey(model)!==authorized)throw {error:"consent"};
+    if(plan)await runResearch(task,request,plan);
     if(task.cancelled)throw {error:"cancelled"};
-    const result=await rpc("chat",request,streamEvent(task),task.requests);
+    // A note may have expired, been disabled or been edited while research ran.
+    // Check the current approval and eligibility before the first model request.
+    await pendingWrites;
+    if(task.cancelled)throw {error:"cancelled"};
+    if(permissionKey(model)!==authorized)throw {error:"consent"};
+    request.memories=request.memories.filter(n=>usableNote(n));
+    let result;
+    try {
+      result=await rpc("chat",request,streamEvent(task,false,task.review?.final),task.requests);
+      if(task.cancelled)throw {error:"cancelled"};
+      if(task.review)task.review.final.status="researchComplete";
+    } catch(e) {
+      if(task.review)failStage(task.review.final,task.cancelled?{error:"cancelled"}:e);
+      throw e;
+    }
     reply.text=result.text;
     reply.partial=task.partial;
-    reply.info={...result.info,ms:Math.round(performance.now()-started),directFallback:task.direct};
+    reply.info=publicInfo(result.info,performance.now()-started,task.direct);
+    attachReceipt(reply,result,request);
   } catch(e) {
     reply.text=task.partialText;
-    reply.failure={error:task.cancelled?"cancelled":e?.error||"internal",status:e?.status||0};
+    const failure=known(errorMap,e?.error)?e.error:"internal";
+    reply.failure={error:task.cancelled?"cancelled":failure,
+      status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
   } finally {
     if (task.frame)cancelAnimationFrame(task.frame);
     if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
+    if(task.review)keepResearch(reply,task.review);
     state.messages.push(reply);
     running=null;
     $("output").textContent="";

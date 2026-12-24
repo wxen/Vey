@@ -375,6 +375,7 @@ struct Task {
     Host& host;
     std::string requestId;
     std::shared_ptr<Work> work;
+    bool research=false;
 
     void live() const { if (work->cancelled) fail("cancelled"); }
     void progress(const char* kind, Json data) {
@@ -429,7 +430,13 @@ struct Task {
                 return false;
             }
         };
-        auto reply = host.request(req,sink,work->cancelled);
+        // Count dispatches, including failures and explicit proxy fallback.
+        // They describe work attempted, never a promise about billing.
+        const auto dispatch=[&]() {
+            if(research)progress("requestAttempt",route.service.value("provider","")=="exa"?"search":"model");
+            return host.request(req,sink,work->cancelled);
+        };
+        auto reply = dispatch();
         bool direct = !req.proxy.empty() && !work->cancelled && !failure && !received &&
                       reply.proxyStatus == 407 && !reply.status && route.service.value("fallback",false);
         account(host,route.proxy,req.body.size() + received,direct);
@@ -437,7 +444,7 @@ struct Task {
         if (direct) {
             progress("fallback",route.service.at("name"));
             req.proxy.clear();
-            reply = host.request(req,sink,work->cancelled);
+            reply = dispatch();
         }
         live();
         if (failure) std::rethrow_exception(failure);
@@ -703,6 +710,229 @@ struct Task {
         return revised;
     }
 
+    // Apply a second eligibility check at the shared native boundary. Clients
+    // normalize a valid expiration date to epoch milliseconds before dispatch.
+    using Versions=std::map<std::string,int64_t>;
+    static Json eligibleNotes(const Json& input,Versions& versions) {
+        Json out=Json::array();
+        if (!input.contains("memories"))return out;
+        const auto& items=input.at("memories");
+        check(items.is_array() && items.size()<=8192);
+        std::map<std::string,size_t> counts;
+        for(const auto& item:items) {
+            if(item.is_object() && item.contains("id") && item.at("id").is_string())
+                ++counts[item.at("id").get_ref<const std::string&>()];
+        }
+        const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        for(const auto& item:items) {
+            if(!item.is_object() || !item.contains("id") || !item.at("id").is_string() ||
+               !item.contains("text") || !item.at("text").is_string())continue;
+            const auto& key=item.at("id").get_ref<const std::string&>();
+            if(key.empty() || key.size()>256 || !printable(key) || counts.at(key)!=1 ||
+               (item.contains("enabled") && item.at("enabled")!=true))continue;
+            bool blocked=false;
+            for(const auto flag:{"private","privateMode","restricted","deleted","temporary","disabled","expired"})
+                if(item.contains(flag) && item.at(flag)!=false && !item.at(flag).is_null())blocked=true;
+            if(blocked || (item.contains("scope") && !item.at("scope").is_null() && item.at("scope")!=""))continue;
+            if(item.contains("expiresAt") && !item.at("expiresAt").is_null()) {
+                const auto& end=item.at("expiresAt");
+                if(!end.is_number() || !(end.get<double>()>static_cast<double>(now)))continue;
+            }
+            versions[key]=-1;
+            if(item.contains("updated")) {
+                const auto& stamp=item.at("updated");
+                if(stamp.is_number_integer() && stamp>=0 && stamp<=9007199254740991LL)
+                    versions[key]=stamp.get<int64_t>();
+            }
+            out.push_back(item);
+        }
+        return out;
+    }
+
+    // Keep local references separate from diagnostics. Only the SDK's final
+    // prepared context can attest to a note's inclusion. No text or title is
+    // copied into the receipt. A timestamp helps identify subsequent edits.
+    static Json initialNotes(const Json& plan,const Versions& versions) {
+        Json references=Json::array();
+        const auto& selected=plan.at("used_memories");
+        check(selected.is_array() && selected.size()<=64,"agent");
+        for (const auto& key:selected) {
+            check(key.is_string() && !key.get_ref<const std::string&>().empty() &&
+                  key.get_ref<const std::string&>().size()<=256,"agent");
+            Json ref{{"id",key}};
+            const auto row=versions.find(key.get_ref<const std::string&>());
+            check(row!=versions.end(),"agent");
+            if(row->second>=0)ref["updated"]=row->second;
+            references.push_back(std::move(ref));
+        }
+        return references;
+    }
+
+    // Keep exact source links only. Reject ambiguous addresses, query strings,
+    // fragments, credentials and opaque path tokens. Never reconstruct a URL.
+    static bool displaySource(const std::string& raw) {
+        if(raw.size()>512)return false;
+        try {endpoint(raw);}catch(const Failure&) {return false;}
+        const std::string host=origin(raw).substr(8);
+        auto lower=raw;
+        for(auto& ch:lower)if(ch>='A' && ch<='Z')ch+=('a'-'A');
+        const auto dot=host.rfind('.');
+        if(dot==std::string::npos || host.find(':')!=std::string::npos ||
+            host.size()-dot<3 || host.find_first_of("0123456789",dot)!=std::string::npos)return false;
+        const auto suffix=lower.substr(8+dot);
+        const auto zone=suffix.substr(0,suffix.find('/'));
+        if(zone==".localhost" || zone==".local" || zone==".internal" || zone==".lan" || zone==".home")return false;
+        for(const auto token:{"token","password","secret","api_key","apikey","signature","session","credential","oauth"})
+            if(lower.find(token,8+host.size())!=std::string::npos)return false;
+        size_t run=0;
+        for(char c:lower) {
+            run=((c>='a' && c<='z') || (c>='0' && c<='9'))?run+1:0;
+            if(run>=32)return false;
+        }
+        return true;
+    }
+
+    // Use provider-reported metadata from the finished request. A previous
+    // SDK exposed only a preliminary appliedEffort. Do not treat it as proof.
+    static std::string compatibilityIssue(const Json& request) {
+        if(!request.contains("compatibilityIssue"))return {};
+        static const std::set<std::string> codes{"responses_required","responses_tools","unsupported_pro",
+            "effort_temperature","effort_top_p","effort_top_k","effort_logprobs","unsupported_forced_tool",
+            "adaptive_required","invalid_output_limit"};
+        const auto& raw=request.at("compatibilityIssue");
+        if(!raw.is_string())return "incompatible_settings";
+        const auto& code=raw.get_ref<const std::string&>();
+        return codes.count(code)?code:"incompatible_settings";
+    }
+    static void checkCompatibility(const Json& request) {
+        auto issue=compatibilityIssue(request);
+        if(!issue.empty())throw Failure{issue,0};
+    }
+    static Json effortMetadata(const Json& request,const std::string& choice) {
+        static const std::set<std::string> sources{"native","mapped","custom","default","unmapped","limited"};
+        static const std::set<std::string> levels{"auto","none","minimal","low","medium","high","xhigh","max","budget"};
+        static const std::set<std::string> fields{"reasoning.effort","reasoning_effort","output_config.effort",
+            "thinking.type","generationConfig.thinkingConfig.thinkingLevel",
+            "generationConfig.thinkingConfig.thinkingBudget"};
+        static const std::set<std::string> modes{"disabled","enabled","adaptive","between_tools"};
+        const auto source=request.value("effortSource","");
+        const auto applied=request.value("appliedEffort","");
+        if(!sources.count(source)||!levels.count(applied)||!levels.count(choice))return Json::object();
+        Json result{{"selected",choice},{"effortSource",source},{"appliedEffort",applied}};
+        const auto name=request.value("effortField","");
+        const auto value=request.value("effortValue","");
+        auto label=value;
+        for(auto& c:label)if(c>='A'&&c<='Z')c+='a'-'A';
+        const bool numeric=name=="generationConfig.thinkingConfig.thinkingBudget"&&
+            !value.empty()&&value.size()<=8&&(value=="-1"||value.find_first_not_of("0123456789")==std::string::npos);
+        if(fields.count(name)&&(numeric||levels.count(label)||label=="disabled")) {
+            result["effortField"]=name;
+            result["effortValue"]=value;
+        }
+        const auto mode=request.value("thinkingType","");
+        if(modes.count(mode))result["thinkingType"]=mode;
+        if(request.contains("outputLimit")) {
+            const auto& cap=request.at("outputLimit");
+            if(cap.is_number_integer()&&cap>0&&cap<=16777216)result["outputLimit"]=cap;
+        }
+        return result;
+    }
+    // Encode a minimal local example without a key, conversation, note, file
+    // or network operation. The final request must still pass the same check.
+    static Json previewRequest(const Json& service,const std::string& depth,bool tools) {
+        const auto mode=service.value("provider","");
+        check(mode!="exa" && mode!="mcp" && mode!="registry","provider");
+        Json input{{"op","request"},{"provider",mode},{"baseURL",service.at("baseURL")},
+            {"model",service.at("model")},{"effort",depth},
+            {"messages",Json::array({{{"role","user"},{"content","Preview"}}})}};
+        if(tools)input["tools"]=Json::array({{{"name","preview"},{"description","Preview tool support."},
+            {"inputSchema",{{"type","object"},{"properties",Json::object()}}}}});
+        return provider(input);
+    }
+    Json previewEffort(const Json& input) {
+        const auto route=resolve(host,id(input,"serviceId"),input.value("revision",int64_t(-1)));
+        auto preview=Json::object();
+        for(const auto level:{"auto","low","medium","high","max"}) {
+            const auto request=previewRequest(route.service,level,input.value("tools",false));
+            auto info=effortMetadata(request,level);
+            const auto issue=compatibilityIssue(request);
+            if(!issue.empty())info["compatibilityIssue"]=issue;
+            if(!info.empty())preview[level]=std::move(info);
+        }
+        return preview;
+    }
+
+    // Before any reviewer starts, check the question, custom instructions and
+    // every actual assignment with the same local SDK that will build them.
+    // Later tool results and reports have their own runtime limits.
+    static Json planResearch(const Json& input) {
+        if(input.contains("topics")) {
+            const auto& topics=input.at("topics");
+            check(topics.is_array()&&!topics.empty()&&topics.size()<=3,"research_plan");
+            for(const auto& topic:topics) {
+                check(topic.is_string(),"research_plan");
+                const auto& value=topic.get_ref<const std::string&>();
+                check(value.size()<=512&&value.find('\0')==std::string::npos&&
+                      value.find_first_not_of(" \n\r\t")!=std::string::npos,"research_plan");
+            }
+        }
+        auto plan=agent(input);
+        const auto& jobs=plan.at("jobs");
+        check(!input.contains("topics")||jobs.size()==input.at("topics").size(),"research_plan");
+        Json checkInput{{"op","prepare"},{"research",true},{"budget",input.value("budget",16384)},
+            {"depth",input.value("depth","auto")},{"tools",input.value("tools",false)},
+            {"instructions",input.value("instructions","")},{"description",input.value("description","native")},
+            {"messages",Json::array({{{"role","user"},{"content",input.at("query")}}})}};
+        agent(checkInput);
+        for(auto& job:plan.at("jobs")) {
+            auto text=job.at("system").get<std::string>()+
+                " Cite only exact [S#] labels provided with tool results. Never invent citations.";
+            job["system"]=text;
+            checkInput["instructions"]=std::move(text);
+            checkInput["messages"]=job.at("messages");
+            agent(checkInput);
+        }
+        return plan;
+    }
+
+    // Label precisely the excerpt supplied to the reviewer. Assign interleaved
+    // IDs before dispatch so parallel responses can never change a citation.
+    struct ResearchMaterials {
+        size_t start=1,stride=1;
+        bool reduced=false;
+        Json rows=Json::array();
+        void include(const Json& hit,Json& clean) {
+            if(!clean.contains("url")) {reduced=true;clean.clear();return;}
+            const auto label=start+rows.size()*stride;
+            if(label>12) {reduced=true;clean.clear();return;}
+            std::string text=hit.contains("title")&&hit.at("title").is_string()?hit.at("title").get<std::string>():"";
+            if(hit.contains("highlights") && hit.at("highlights").is_array()) {
+                for(const auto& item:hit.at("highlights")) {
+                    if(!item.is_string()||item.empty())continue;
+                    if(!text.empty())text+='\n';
+                    text+=item.get_ref<const std::string&>();
+                }
+            } else if(hit.contains("text")&&hit.at("text").is_string()) {
+                if(!text.empty())text+='\n';
+                text+=hit.at("text").get_ref<const std::string&>();
+            }
+            if(text.empty())return;
+            // Stay under 24 KiB of excerpt bodies and addresses per run.
+            const bool shortened=text.size()>1320;
+            if(shortened) {
+                size_t end=880,tail=text.size()-430;
+                while(end&&(static_cast<unsigned char>(text[end])&0xC0)==0x80)--end;
+                while(tail<text.size()&&(static_cast<unsigned char>(text[tail])&0xC0)==0x80)++tail;
+                text=text.substr(0,end)+"\n...\n"+text.substr(tail);
+                reduced=true;
+            }
+            const auto mark=std::string("S")+std::to_string(label);
+            rows.push_back({{"id",mark},{"address",clean.at("url")},{"text",text},{"shortened",shortened}});
+            clean={{"url",clean.at("url")},{"source","["+mark+"]"},{"excerpt",std::move(text)}};
+        }
+    };
+
     Json chat(const Json& input) {
         // Resolve only the settings revision the local confirmation described.
         // A concurrent endpoint, credential or route edit invalidates consent.
@@ -731,12 +961,29 @@ struct Task {
         Json catalog = input.value("tools",false) ? localCatalog() : Json::array();
         Peer peer{};
         auto mcp = field(input,"mcpId",64,true);
+        auto exa = field(input,"searchId",64,true);
+        research=input.value("research",false);
+        const bool worker=input.value("researchWorker",false);
+        ResearchMaterials materials;
+        if(worker) {
+            materials.start=input.value("reviewPosition",size_t(1));
+            materials.stride=input.value("reviewCount",size_t(1));
+            check(materials.start>=1&&materials.start<=materials.stride&&materials.stride<=3,"research_plan");
+        }
+        // No general connector discovery during research. A named search
+        // service may be offered only to a reviewer, never to synthesis.
+        check(!worker || research,"consent");
+        if(research) {
+            check(mcp.empty() && (exa.empty() || (worker &&
+                field(input,"approvedResearchSearch",64,true)==exa)),"consent");
+        }
         if (!mcp.empty()) {
+            // Check mandatory connector support before discovery can leave the device.
+            checkCompatibility(previewRequest(s,input.value("depth","auto"),true));
             peer.route = resolve(host,mcp,revision);
             auto more = discover(peer);
             catalog.insert(catalog.end(),more.begin(),more.end());
         }
-        auto exa = field(input,"searchId",64,true);
         Route search;
         if (!exa.empty()) {
             search = resolve(host,exa,revision);
@@ -750,18 +997,24 @@ struct Task {
         if (!catalog.empty()) selected = tool({{"op","select"},{"query",messages.back().at("content")},
                                               {"tools",catalog},{"fill",!mcp.empty()},{"limit",8}});
         auto schemas = selected.at("tools");
+        const bool temporary=input.value("temporary",false);
+        const bool isolated=temporary||worker;
+        Versions versions;
         auto requested = Json{{"op","prepare"},{"messages",messages},{"depth",input.value("depth","auto")},
             {"description",input.value("description","native")},{"instructions",input.value("instructions","")},
             {"budget",input.value("budget",16384)},{"tools",!schemas.empty()},
-            {"research",input.value("research",false)},{"memories",input.value("memories",Json::array())}};
+            {"research",input.value("research",false)}};
+        requested["memories"]=isolated?Json::array():eligibleNotes(input,versions);
         if (input.value("research",false) && !input.value("retrievalQuery","").empty())
             requested["retrieval_query"]=input.at("retrievalQuery");
-        auto plan = prepareConversation(std::move(requested),input);
-        Json info{{"depth",plan.at("depth")},{"memories",plan.at("used_memories")},
+        auto plan = isolated?agent(requested):prepareConversation(std::move(requested),input);
+        auto references=isolated?Json::array():initialNotes(plan,versions);
+        Json info{{"depth",plan.at("depth")},
             {"omitted",plan.at("omitted_messages")},{"estimated",plan.at("estimated_tokens")},
             {"recovered",plan.value("recovered_turns",Json::array()).size()},
             {"toolCount",schemas.size()}};
-        progress("prepared", info);
+        if(!isolated)info["memoryCount"]=references.size();
+        progress("prepared",info);
         messages = plan.at("messages");
         if (!picture.empty()) {
             // Rank and compact text first. Image bytes never enter memory
@@ -793,6 +1046,11 @@ struct Task {
                 {"baseURL",s.at("baseURL")},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
                 {"messages",messages},{"system",plan.at("system")},{"tools",schemas},
                 {"effort",plan.at("depth")},{"stream",stream}});
+            checkCompatibility(request);
+            if(round==0) {
+                auto effort=effortMetadata(request,input.value("depth","auto"));
+                if(!effort.empty())info["effort"]=std::move(effort);
+            }
             progress("step", round == 0 ? "request" : "continue");
             Request req{"","POST",request.at("url"),request.at("headers"),request.at("body").dump(),{}};
             std::string text, pending;
@@ -801,7 +1059,7 @@ struct Task {
                 if (!pending.empty()) { progress("delta",pending); pending.clear(); last = Clock::now(); }
             };
             bool done = false;
-            Json calls = Json::array();
+            Json calls = Json::array(),roundUsage=Json::object();
             std::map<std::string,Json> results;
             auto execute = [&](const Json& call, bool early) {
                 const auto key = field(call,"id",256);
@@ -828,22 +1086,33 @@ struct Task {
                 } else if (name == "web_search") {
                     auto query = field(args,"query",512);
                     if (!permit(search.service.at("name"),name,args)) {
+                        if(research)progress("searchDeclined",true);
                         results[key] = {{"error","user_declined"}};
                     } else {
                         auto q = search.service;
                         q["op"] = "request";
                         q["query"] = query;
-                        q["numResults"] = 5;
+                        q["limit"] = 5;
+                        if(q.value("model","").empty())q.erase("model");
                         auto spec = provider(q);
                         auto raw = buffer(search,{"","POST",spec.at("url"),spec.at("headers"),
                                                     spec.at("body").dump(),{}},4*1024*1024);
                         auto data = decode(raw,"provider");
-                        Json hits = Json::array();
+                        Json hits=Json::array(),sources=Json::array();
+                        size_t returned=0;
+                        check(data.contains("results") && data.at("results").is_array(),"provider");
                         for (const auto& hit : data.at("results")) {
+                            if(!hit.is_object())continue;
+                            if(returned>=5)break;
+                            ++returned;
                             Json clean = Json::object();
                             for (auto k : {"title","url","publishedDate","text"}) {
                                 if (hit.contains(k) && hit[k].is_string()) {
                                     auto str = hit[k].get<std::string>();
+                                    if(research && k==std::string_view("url")) {
+                                        if(!displaySource(str))continue;
+                                        if(!temporary)sources.push_back(str);
+                                    }
                                     if (str.size() > 3000) {
                                         size_t end = 3000;
                                         while (end && (static_cast<unsigned char>(str[end]) & 0xC0) == 0x80) --end;
@@ -852,9 +1121,10 @@ struct Task {
                                     clean[k] = str;
                                 }
                             }
-                            hits.push_back(std::move(clean));
-                            if (hits.size() == 5) break;
+                            if(worker&&!temporary)materials.include(hit,clean);
+                            if(!clean.empty())hits.push_back(std::move(clean));
                         }
+                        if(research)progress("searchResults",{{"count",returned},{"sources",std::move(sources)}});
                         results[key] = std::move(hits);
                     }
                 } else {
@@ -868,7 +1138,7 @@ struct Task {
                 pending += chunk;
                 if (Clock::now() - last > 40ms || pending.size() > 8192) flush();
                 if (fragment.contains("usage") && fragment["usage"].is_object())
-                    usage.update(fragment["usage"]);
+                    roundUsage.update(fragment["usage"]);
                 if (fragment.contains("calls")) for (const auto& call : fragment.at("calls")) {
                     check(calls.size() < 16,"loop");
                     for (const auto& previous : calls) check(previous.at("id") != call.at("id"),"loop");
@@ -896,12 +1166,37 @@ struct Task {
             }
             flush();
             check(done,"truncated");
+            // Streaming frames can repeat a cumulative reading. Add it only
+            // once per complete model response and omit unreported fields.
+            Json reported=Json::object();
+            for(const auto name:{"inputTokens","outputTokens","totalTokens","cachedTokens",
+                                 "cacheWriteTokens","reasoningTokens"}) {
+                if(!roundUsage.contains(name))continue;
+                const auto& amount=roundUsage.at(name);
+                if(!amount.is_number_integer() || amount<0 || amount>9007199254740991LL)continue;
+                const auto delta=amount.get<int64_t>();
+                auto previous=usage.value(name,int64_t(0));
+                if(previous>9007199254740991LL-delta)continue;
+                usage[name]=previous+delta;
+                reported[name]=delta;
+            }
+            if(research && !reported.empty())progress("modelUsage",std::move(reported));
             if (calls.empty()) {
                 check(!text.empty(),"empty");
                 info["usage"] = usage;
                 info["rounds"] = round+1;
                 info["calls"] = callsMade;
-                return {{"text",text},{"info",info}};
+                Json reply{{"text",std::move(text)},{"info",std::move(info)}};
+                // Only a completed follow-up round can deliver a material
+                // receipt. No excerpts are placed in progress or diagnostics.
+                if(worker&&!temporary&&!exa.empty()) {
+                    reply["researchMaterials"]=std::move(materials.rows);
+                    reply["materialsReduced"]=materials.reduced;
+                }
+                if(!references.empty()) {
+                    reply["initialContext"]={{"version",1},{"notes",std::move(references)}};
+                }
+                return reply;
             }
             Json normalized = Json::array();
             for (const auto& call : calls) normalized.push_back({{"id",call.at("id")},{"type","function"},
@@ -939,6 +1234,7 @@ struct Task {
             return true;
         }
         if (op=="image.clear") {photo::discard(id(input,"token"));return true;}
+        if (op=="effort.preview") return previewEffort(input);
         if (op=="chat") return chat(input);
         if (op=="catalog") return plugins(input);
         if (op=="registry.check") return privateCatalog(input);
@@ -950,7 +1246,8 @@ struct Task {
             for (const auto& item : discover(peer)) names.push_back(item["name"]);
             return {{"tools",names}};
         }
-        if (op=="research" || op=="merge" || op=="retrieve" || op=="topic") return agent(input);
+        if (op=="research") return planResearch(input);
+        if (op=="merge" || op=="retrieve" || op=="topic") return agent(input);
         fail("invalid");
     }
 };

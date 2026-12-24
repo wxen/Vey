@@ -350,3 +350,34 @@ dialog header .ico+h2 { padding-left:0; }
 .transfer .primary,.transfer .secondary {min-height:44px;}
 .transfer .toggle input:disabled {opacity:.4;cursor:default;}
 .transfer .panel-body>.primary.stretch {position:sticky;bottom:0;z-index:1;box-shadow:var(--floater);}
+
+/* Reply context lives alongside the model label, outside exported message text. */
+.turn-label { flex-wrap:wrap;max-width:100%; }
+.turn-label>.ellipsis { max-width:min(100%,340px); }
+.context-button { min-height:34px;max-width:100%;gap:6px;padding:4px 11px;color:var(--accent);background:var(--accent-wash);border:1px solid transparent;border-radius:20px;text-align:start;font-size:12px; }
+.turn-label .context-button span {color:inherit;font-weight:560;overflow-wrap:anywhere;}
+.context-button:hover {border-color:var(--accent);}
+.note-context .context-note summary {min-height:40px;padding:8px 0;cursor:pointer;font-weight:600;line-height:1.5;overflow-wrap:anywhere;}
+.note-context .context-note summary:focus-visible {outline:2px solid var(--accent);outline-offset:4px;border-radius:7px;}
+.note-context .context-text .note {font-size:var(--text-size);color:var(--ink);line-height:1.65;max-height:min(35vh,340px);padding:8px 0;overflow-wrap:anywhere;}
+.note-context .note-actions button {min-height:40px;}
+.note-context .note-unavailable {color:var(--dim);}
+@media(pointer:coarse) {
+  .context-button,.note-context .context-note summary,.note-context .note-actions button {min-height:44px;}
+}
+@media(forced-colors:active) {.context-button {border-color:ButtonText;}}
+.research-plan {display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;}
+.research-context .research-stats {display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums;}
+.research-context .source-link {display:flex;width:100%;padding:10px 0;min-height:44px;align-items:center;gap:8px;color:var(--accent);text-align:start;}
+.research-context .source-link svg {flex:none;}
+.research-context .source-link span {overflow-wrap:anywhere;white-space:normal;}
+.research-context .source-link:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+
+.effort-summary pre {max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font-size:13px;}
+.effort-summary p {margin-top:5px;}
+.research-editor {display:grid;gap:12px;}
+.research-editor textarea {resize:vertical;min-height:60px;}
+.research-editor .field[hidden] {display:none;}
+.research-context .material-preview summary {cursor:pointer;overflow-wrap:anywhere;min-height:40px;}
+.research-context .material-preview summary:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+.research-context .material-preview .note {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;max-height:32vh;}

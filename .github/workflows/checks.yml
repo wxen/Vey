@@ -18,7 +18,8 @@ jobs:
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
       - run: node platforms/shared/tests/controls.cjs
-      - run: node platforms/shared/tests/history.cjs
+      - run: node platforms/shared/tests/context.cjs
+      - run: node platforms/shared/tests/history.cjs --large
       # Match the Android build toolchain and keep Java 8 compatibility warnings strict.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:

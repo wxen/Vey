@@ -343,7 +343,393 @@ void privateRegistries() {
     invalid["serviceId"]="catalog";
     m.call(invalid,"provider");
 }
+void memoryContext() {
+    Mock m;
+    auto profile=demoService();
+    profile["stream"]=false;
+    m.call({{"op","service.save"},{"value",profile}});
+    auto payload=chat();
+    Json included{{"id","local-only-id"},{"text","NoteBodyMarker"},{"updated",123},{"pinned",true}};
+    Json blocked{{"id","blocked_record"},{"text","DoNotSend"},{"pinned",true}};
+    auto& memory=payload["memories"]=Json::array({included});
+    for(const auto flag:{"private","privateMode","temporary","restricted","disabled","expired","deleted"}) {
+        auto entry=blocked;
+        entry["id"]=std::string("blocked-")+flag;
+        entry[flag]=true;
+        memory.push_back(entry);
+    }
+    for(const auto& kv:Json::array({Json{{"enabled",false}},Json{{"scope","another"}},
+             Json{{"expiresAt",1}},Json{{"expiresAt","invalid"}}})) {
+        auto entry=blocked;
+        entry["id"]="filtered-"+std::to_string(memory.size());
+        entry.update(kv);
+        memory.push_back(entry);
+    }
+    memory.push_back(blocked);
+    memory.push_back(blocked);
+    memory.push_back({{"id","unrelated"},{"text","DoNotSend"}}); // passed to ranker, not selected
+    memory.push_back({{"id","oversize"},{"text",std::string(8193,'x')+"DoNotSend"},{"pinned",true}});
+    bool present=true;
+    int turns=0;
+    m.transport=[&](const Request& req,const Sink& sink) {
+        assert(req.body.find("DoNotSend")==std::string::npos);
+        assert(req.body.find("local-only-id")==std::string::npos);
+        assert((req.body.find("NoteBodyMarker")!=std::string::npos)==present);
+        if(turns++==0)return callTool(sink,"calculate",{{"a",6},{"b",7},{"operation","multiply"}});
+        return plain(sink,"42");
+    };
+    auto response=m.call(payload);
+    assert(turns==2 && response.at("text")=="42");
+    const Json expected={{"version",1},{"notes",Json::array({{{"id","local-only-id"},{"updated",123}}})}};
+    assert(response.at("initialContext")==expected);
+    assert(response["info"].at("memoryCount")==1 && !response["info"].contains("memories"));
+    assert(response["info"].dump().find("local-only-id")==std::string::npos);
+    assert(response.dump().find("NoteBodyMarker")==std::string::npos);
+    for(const auto& event:m.events) {
+        assert(event.dump().find("local-only-id")==std::string::npos);
+        assert(event.dump().find("NoteBodyMarker")==std::string::npos);
+        if(event["event"]=="prepared")assert(event["value"]["memoryCount"]==1);
+    }
+    present=false;
+    for(const auto mode:{"temporary","researchWorker"}) {
+        auto isolated=payload;
+        isolated[mode]=true;
+        if(mode==std::string("researchWorker"))isolated["research"]=true;
+        isolated["historyOffset"]=2;
+        isolated["recoverHistory"]=true;
+        isolated["historyEvidence"]=Json::array({{{"index",0},{"user","DoNotSend"}}});
+        auto value=m.call(isolated);
+        assert(!value.contains("initialContext") && !value["info"].contains("memoryCount"));
+        assert(value["info"]["recovered"]==0);
+    }
+    memory.erase(memory.begin());
+    response=m.call(payload);
+    assert(!response.contains("initialContext") && response.at("info").at("memoryCount")==0);
+    auto expired=payload;
+    included["expiresAt"]=1;
+    expired["memories"]=Json::array({included});
+    assert(!m.call(expired).contains("initialContext"));
+    auto legacy=payload;
+    included.erase("updated");
+    included.erase("expiresAt");
+    legacy["memories"]=Json::array({included});
+    present=true;
+    auto legacyResult=m.call(legacy);
+    auto ref=legacyResult.at("initialContext").at("notes").at(0);
+    assert(ref.size()==1 && ref.at("id")=="local-only-id");
+    m.transport=[](const Request&,const Sink&){return Response{0,0,"network",{}};};
+    assert(m.call(legacy,"network").is_null());
+}
+
+void researchContext() {
+    Mock m;
+    auto model=demoService();
+    model["stream"]=false;
+    m.call({{"op","service.save"},{"value",model}});
+    m.call({{"op","service.save"},{"value",{{"id","search"},{"name","Lookup"},{"provider","exa"},
+        {"baseURL","https://lookup.example"},{"apiKey","syntheticSecret"}}}});
+    auto ask=chat();
+    ask["tools"]=false;
+    ask["research"]=true;
+    ask["searchId"]="search";
+    ask["approvedResearchSearch"]="search";
+    m.call(ask,"consent"); // synthesis never contacts search
+    ask["researchWorker"]=true;
+    ask["reviewPosition"]=2;
+    ask["reviewCount"]=3;
+    ask["research"]=false;
+    m.call(ask,"consent");
+    ask["research"]=true;
+    ask["approvedResearchSearch"]="other";
+    m.call(ask,"consent");
+    ask.erase("approvedResearchSearch");
+    m.call(ask,"consent");
+    ask["approvedResearchSearch"]="search";
+    ask["mcpId"]="extra";
+    m.call(ask,"consent");
+    ask["mcpId"]="";
+    assert(m.requests.empty());
+    auto disabled=ask;
+    disabled["searchId"]="";
+    disabled["approvedResearchSearch"]="";
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.body.find("web_search")==std::string::npos);
+        return plain(sink,"OK");
+    };
+    m.call(disabled);
+    assert(m.requests.size()==1);
+    const std::string address="https://research.example/guide";
+    for(int scenario=0;scenario<4;scenario++) {
+        const bool allow=scenario!=0,temporary=scenario==2,broken=scenario==3;
+        ask["temporary"]=temporary;
+        m.events.clear();
+        m.requests.clear();
+        m.grant=allow;
+        int rounds=0;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            auto body=Json::parse(req.body);
+            if(req.url=="https://lookup.example/search") {
+                assert(allow && req.headers.at("x-api-key")=="syntheticSecret");
+                assert(body.at("type")=="auto"&&body.at("query")=="harbor"&&body.at("numResults")==5);
+                if(broken)return Response{503,0,{},{}};
+                sink(R"({"results":[{"url":"https://research.example/guide","title":"Official","highlights":["Exact excerpt"]},
+                    {"url":"https://members.example/entry?token=DoNotSend"},
+                    {"url":"https://qa:DoNotSend@research.example"},
+                    {"url":"https://127.0.0.1/DoNotSend"},
+                    {"url":"https://research.example/session/DoNotSend"}]})");
+                return Response{200,0,{},{}};
+            }
+            assert(req.url=="https://gateway.example/v1/chat/completions");
+            assert(req.body.find("DoNotSend")==std::string::npos);
+            if(rounds++==0) {
+                assert(req.body.find("web_search")!=std::string::npos);
+                sink(R"({"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"abc","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"harbor\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":2,"completion_tokens":4,"total_tokens":6}})");
+            } else {
+                assert(req.body.find(allow?address:"user_declined")!=std::string::npos);
+                if(allow&&!temporary)assert(req.body.find("[S2]")!=std::string::npos&&
+                    req.body.find("Exact excerpt")!=std::string::npos);
+                sink(R"({"choices":[{"message":{"role":"assistant","content":"done"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":7,"total_tokens":16}})");
+            }
+            return Response{200,0,{},{}};
+        };
+        auto reply=m.call(ask,broken?"http":"");
+        if(!broken) {
+            auto usage=reply.at("info").at("usage");
+            assert(usage.at("inputTokens")==11&&usage.at("outputTokens")==11&&usage.at("totalTokens")==22);
+            assert(reply.at("info").dump().find(address)==std::string::npos);
+            if(temporary)assert(!reply.contains("researchMaterials"));
+            else if(!allow)assert(reply.at("researchMaterials").empty());
+            else {
+                auto material=reply.at("researchMaterials").at(0);
+                assert(material.at("id")=="S2"&&material.at("address")==address&&
+                    material.at("text")=="Official\nExact excerpt"&&reply.at("materialsReduced"));
+            }
+        }
+        int modelCalls=0,searchCalls=0,denied=0,results=0,reported=0,permissions=0;
+        for(const auto& event:m.events) {
+            const auto& name=event.at("event");
+            const auto& value=event.at("value");
+            assert(event.dump().find("DoNotSend")==std::string::npos);
+            if(name=="requestAttempt") {
+                if(value=="model")++modelCalls;
+                if(value=="search")++searchCalls;
+            }
+            if(name=="permission")++permissions;
+            if(name=="searchDeclined")++denied;
+            if(name=="modelUsage")++reported;
+            if(name=="searchResults") {
+                ++results;
+                assert(value.at("count")==5);
+                if(temporary)assert(value.at("sources").empty());
+                else assert(value.at("sources")==Json::array({address}));
+            }
+            if(name!="searchResults")assert(event.dump().find(address)==std::string::npos);
+            assert(event.dump().find("Exact excerpt")==std::string::npos);
+        }
+        assert(permissions==1&&denied==(!allow?1:0)&&results==(allow&&!broken?1:0));
+        assert(modelCalls==(broken?1:2)&&searchCalls==(allow?1:0)&&reported==modelCalls);
+        assert(m.requests.size()==static_cast<size_t>(modelCalls+searchCalls));
+    }
+    // Five multi-byte passages for the second of three reviewers. Only four
+    // fit the per-reviewer quota. The display must match the wire verbatim.
+    ask["temporary"]=false;
+    m.grant=true;
+    Json wire;
+    std::string extended;
+    for(int n=0;n<1200;n++)extended+="舷🧭";
+    m.transport=[&](const Request& req,const Sink& sink) {
+        if(req.url=="https://lookup.example/search") {
+            auto rows=Json::array();
+            for(int i=0;i<5;i++)rows.push_back({{"url",address+std::to_string(i)},{"text",extended+"End"}});
+            sink(Json{{"results",rows}}.dump());
+            return Response{200,0,{},{}};
+        }
+        auto last=Json::parse(req.body).at("messages").back();
+        if(last.at("role")=="user")return callTool(sink,"web_search",{{"query","harbor"}});
+        wire=Json::parse(last.at("content").get<std::string>());
+        return plain(sink,"done");
+    };
+    auto excerpts=m.call(ask);
+    const auto& rows=excerpts.at("researchMaterials");
+    assert(excerpts.at("materialsReduced")&&rows.size()==4&&wire.size()==4);
+    for(size_t n=0;n<rows.size();n++) {
+        auto label=std::string("S")+std::to_string(2+3*n);
+        auto text=rows[n].at("text").get<std::string>();
+        assert(rows[n].at("id")==label&&wire[n].at("source")=="["+label+"]");
+        assert(rows[n].at("shortened")&&text.size()<=1320&&text.find("End")!=std::string::npos);
+        assert(text.find("�")==std::string::npos&&wire[n].at("excerpt")==text&&wire[n].at("url")==rows[n].at("address"));
+    }
+    ask["reviewPosition"]=4;
+    m.call(ask,"research_plan");
+    // Two attempts for a single model round. The provider repeats cumulative
+    // usage across SSE frames. Count fallback twice and tokens only once.
+    m.call({{"op","proxy.save"},{"value",{{"id","relay"},{"name","Proxy"},
+        {"url","https://userX:onlyForMock@proxy.example:443"}}}});
+    model["proxyId"]="relay";
+    model["fallback"]=true;
+    model["stream"]=true;
+    m.call({{"op","service.save"},{"value",model}});
+    m.events.clear();
+    m.requests.clear();
+    m.transport=[](const Request& req,const Sink& sink) {
+        if(!req.proxy.empty())return Response{0,407,{},{}};
+        sink("data: {\"choices\":[{\"delta\":{\"content\":\"yes\"}}],\"usage\":{\"total_tokens\":5}}\n\n");
+        sink("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"total_tokens\":5}}\n\n");
+        sink("data: [DONE]\n\n");
+        return Response{200,0,{},{}};
+    };
+    auto result=m.call(disabled);
+    assert(result["info"]["usage"]["totalTokens"]==5&&m.requests.size()==2);
+    int attempts=0,readings=0;
+    for(const auto& event:m.events) {
+        if(event.at("event")=="requestAttempt"&&event.at("value")=="model")++attempts;
+        if(event.at("event")=="modelUsage")++readings;
+    }
+    assert(attempts==2&&readings==1);
+}
+
+void effortContext() {
+    Mock m;
+    auto profile=demoService();
+    profile["stream"]=false;
+    auto ask=chat();
+    ask["depth"]="max";
+    ask["tools"]=false;
+    auto choose=[&](std::string type,std::string base,std::string name,bool tools=false) {
+        profile["provider"]=type;
+        profile["baseURL"]=base;
+        profile["model"]=name;
+        auto state=m.call({{"op","service.save"},{"value",profile}});
+        auto before=m.requests.size();
+        auto preview=m.call({{"op","effort.preview"},{"serviceId","model"},{"tools",tools},
+            {"revision",state.at("revision")}});
+        assert(before==m.requests.size()&&preview.dump().find("https://")==std::string::npos);
+        return preview;
+    };
+    const std::string direct="https://api.openai.com/v1";
+    auto preview=choose("openai",direct,"gpt-5-pro");
+    // The earlier SDK lacks finished-request metadata. In that case it must
+    // not produce a preview from its preliminary appliedEffort field.
+    if(preview.empty()) {
+        m.transport=[](const Request&,const Sink& sink){return plain(sink,"legacy");};
+        assert(!m.call(ask).at("info").contains("effort"));
+        std::cout<<"Legacy provider SDK has no verified effort metadata.\n";
+        return;
+    }
+    assert(preview.at("high").at("compatibilityIssue")=="responses_required");
+    const auto original=m.data.at("services");
+    m.call(ask,"responses_required");
+    ask["mcpId"]="not-discovered";
+    m.call(ask,"responses_required");
+    ask.erase("mcpId");
+    assert(m.requests.empty()&&m.data.at("services")==original);
+    preview=choose("openai",direct,"gpt-6.3-astra",true);
+    assert(preview.at("max").at("compatibilityIssue")=="responses_tools");
+    ask["tools"]=true;
+    m.call(ask,"responses_tools");
+    ask["mcpId"]="not-discovered";
+    m.call(ask,"responses_tools");
+    ask.erase("mcpId");
+    ask["tools"]=false;
+    assert(m.requests.empty());
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.url=="https://api.openai.com/v1/chat/completions");
+        assert(Json::parse(req.body).at("reasoning_effort")=="xhigh");
+        return plain(sink,"yes");
+    };
+    auto result=m.call(ask);
+    auto effort=result.at("info").at("effort");
+    assert(effort.at("selected")=="max"&&effort.at("effortSource")=="mapped"&&
+        effort.at("appliedEffort")=="xhigh"&&effort.at("effortField")=="reasoning_effort"&&
+        effort.at("effortValue")=="xhigh");
+    auto current=m.call({{"op","config"}}).at("services").at(0);
+    assert(current.at("baseURL")==direct&&current.at("provider")=="openai");
+    // A private gateway must keep its route even for a model ID that would
+    // require a different API at the first-party origin.
+    preview=choose("openai","https://gateway.example/v1","gpt-5-pro");
+    assert(!preview.at("low").contains("compatibilityIssue"));
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.url=="https://gateway.example/v1/chat/completions");
+        return plain(sink,"yes");
+    };
+    ask["depth"]="low";
+    assert(m.call(ask)["info"]["effort"]["appliedEffort"]=="high");
+    choose("openai","https://gateway.example/v1","unknown-model");
+    ask["depth"]="auto";
+    result=m.call(ask);
+    effort=result.at("info").at("effort");
+    assert(effort.at("selected")=="auto"&&result.at("info").at("depth")!="auto"&&
+           effort.at("effortSource")=="unmapped"&&effort.at("appliedEffort")=="auto"&&
+           !effort.contains("effortField"));
+    choose("openai-responses",direct,"gpt-5-pro");
+    ask["depth"]="max";
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.url=="https://api.openai.com/v1/responses");
+        assert(Json::parse(req.body)["reasoning"]["effort"]=="high");
+        sink(R"({"status":"completed","output_text":"yes"})");
+        return Response{200,0,{},{}};
+    };
+    effort=m.call(ask)["info"]["effort"];
+    assert(effort.at("effortField")=="reasoning.effort"&&effort.at("effortValue")=="high");
+    choose("google","https://generativelanguage.googleapis.com/v1beta","gemini-2.5-flash-lite");
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.url.find("https://generativelanguage.googleapis.com/v1beta/")==0);
+        assert(Json::parse(req.body)["generationConfig"]["thinkingConfig"]["thinkingBudget"]==3072);
+        sink(R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"yes"}]}}]})");
+        return Response{200,0,{},{}};
+    };
+    effort=m.call(ask)["info"]["effort"];
+    assert(effort.at("appliedEffort")=="budget"&&effort.at("effortValue")=="3072");
+    choose("anthropic","https://api.anthropic.com/v1","claude-opus-4-6");
+    m.transport=[](const Request& req,const Sink& sink) {
+        auto body=Json::parse(req.body);
+        assert(req.url=="https://api.anthropic.com/v1/messages");
+        assert(body["output_config"]["effort"]=="max"&&body["thinking"]["type"]=="adaptive");
+        sink(R"({"type":"message","content":[{"type":"text","text":"yes"}],"stop_reason":"end_turn"})");
+        return Response{200,0,{},{}};
+    };
+    effort=m.call(ask)["info"]["effort"];
+    assert(effort.at("effortSource")=="native"&&effort.at("thinkingType")=="adaptive"&&
+        effort.at("effortField")=="output_config.effort"&&effort.at("outputLimit")==8192);
+    choose("deepseek","https://api.deepseek.com","deepseek-v4-pro");
+    ask["depth"]="medium";
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.url.find("https://api.deepseek.com/")==0);
+        auto body=Json::parse(req.body);
+        assert(body.at("reasoning_effort")=="high"&&body.at("thinking").at("type")=="enabled");
+        return plain(sink,"yes");
+    };
+    effort=m.call(ask)["info"]["effort"];
+    assert(effort.at("selected")=="medium"&&effort.at("appliedEffort")=="high"&&
+        effort.at("effortSource")=="mapped"&&effort.at("thinkingType")=="enabled");
+    m.call({{"op","effort.preview"},{"serviceId","model"},{"revision",0}},"consent");
+    std::cout<<"Effort metadata and compatibility checks passed for five API formats.\n";
+}
+
+void researchPlanChecks() {
+    Mock m;
+    Json q={{"op","research"},{"query","Compare ports"},{"parallelism",2},{"topics",{"Scope","Details"}}};
+    auto jobs=m.call(q).at("jobs");
+    assert(jobs.size()==2);
+    assert(jobs[0]["messages"].dump().find("Details")==std::string::npos);
+    assert(jobs[1]["messages"].dump().find("Scope")==std::string::npos);
+    for(const auto& bad:std::vector<Json>{Json::array(),{"One","Two","Three","Four"},
+        {"Scope","sCOPE"},{std::string(513,'a')},{"   "},{std::string("a\0b",3)}}) {
+        q["topics"]=bad;
+        m.call(q,"research_plan");
+    }
+    q["topics"]=Json::array({std::string(512,'a')});
+    assert(m.call(q).at("jobs").size()==1);
+    q["budget"]=1024;
+    q["query"]=std::string(8192,'x');
+    m.call(q,"context");
+    assert(m.requests.empty());
+}
 int main() {
+    researchPlanChecks();
+    effortContext();
+    researchContext();
+    memoryContext();
     privateRegistries();
     media();
     policies();
