@@ -239,6 +239,11 @@ struct VoiceSettings: View {
                     ))
             }
             Section(L("Shortcuts")) {
+                NavigationLink {
+                    IncomingDraftGuide()
+                } label: {
+                    Label(L("Receive shared items"), systemImage: "square.and.arrow.down")
+                }
                 Label(L("Draft a message"), systemImage: "square.and.pencil")
                 Label(L("Search chats"), systemImage: "magnifyingglass")
                 Label(L("Open voice conversation"), systemImage: "waveform")

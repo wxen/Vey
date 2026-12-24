@@ -248,6 +248,10 @@ extension Session {
         } catch { fail(error) }
     }
     func attach(_ url: URL) async {
+        guard !SharedDraft.isDeviceTransfer(url.lastPathComponent) else {
+            error = IntakeIssue.deviceTransfer.errorDescription
+            return
+        }
         let allowed = url.startAccessingSecurityScopedResource()
         defer { if allowed { url.stopAccessingSecurityScopedResource() } }
         let thread = current.id, ticket = uuid()

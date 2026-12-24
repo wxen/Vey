@@ -96,9 +96,7 @@ struct Workspace: View {
             #endif
         }
         .navigationSplitViewStyle(.balanced)
-        .task {
-            await app.start(); app.handleShortcut()
-        }
+        .modifier(ShareDraftReceiver(session: app) { preferred = .detail })
         .alert(L("Start a new chat?"), isPresented: $app.confirmNew) {
             Button(L("New chat")) {
                 app.panel = nil; app.fresh()

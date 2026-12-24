@@ -12,6 +12,17 @@ import UniformTypeIdentifiers
 /// Extracts bounded, local text. Pass only a user-selected file URL.
 /// Keep the original document separately. This is a preview, not a lossless import.
 enum DocumentReader {
+    /// Project selected bytes without creating a second on-disk copy.
+    static func preview(_ bytes: Data, fileExtension: String) async throws -> String {
+        do {
+            return try await DocumentPipeline.shared.preview(bytes, fileExtension: fileExtension)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw VeyFault.invalidFile
+        }
+    }
+
     static func read(_ url: URL) async throws -> String {
         do {
             return try await DocumentPipeline.shared.read(url)
@@ -89,7 +100,19 @@ private actor DocumentPipeline {
         guard info.isRegularFile == true, info.isSymbolicLink != true,
             let size = info.fileSize, size > 0, size <= Self.fileLimit
         else { throw VeyFault.invalidFile }
-        let ext = url.pathExtension.lowercased()
+        return try extract(size: size, ext: url.pathExtension.lowercased()) { count in
+            try load(url, size: count)
+        }
+    }
+
+    func preview(_ bytes: Data, fileExtension: String) throws -> String {
+        try Task.checkCancellation()
+        guard !bytes.isEmpty, bytes.count <= Self.fileLimit else { throw VeyFault.invalidFile }
+        return try extract(size: bytes.count, ext: fileExtension.lowercased()) { bytes.prefix($0) }
+    }
+
+    private func extract(size: Int, ext: String, read: (Int) throws -> Data) throws -> String {
+        guard ext != "veytransfer" else { throw VeyFault.invalidFile }
         let isHTML = ["htm", "html", "xhtml"].contains(ext)
         let isText =
             Self.textExtensions.contains(ext)
@@ -101,7 +124,7 @@ private actor DocumentPipeline {
         else { throw VeyFault.invalidFile }
         if ext == "rtf" && size > 2 * 1024 * 1024 { throw VeyFault.invalidFile }
         let maximum = isText || isHTML ? Self.textReadLimit : Self.fileLimit
-        let data = try load(url, size: min(size, maximum))
+        let data = try read(min(size, maximum))
         try Task.checkCancellation()
         let output = DocumentText()
         if ext == "pdf" {

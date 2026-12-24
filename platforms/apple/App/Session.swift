@@ -138,9 +138,6 @@ final class Session {
         {
             await choose(saved)
         }
-        if let queued = UserDefaults.standard.string(forKey: "vey.compose"), !queued.isEmpty {
-            draft = queued; UserDefaults.standard.removeObject(forKey: "vey.compose")
-        }
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview-appearance") { panel = .theme }
         #endif

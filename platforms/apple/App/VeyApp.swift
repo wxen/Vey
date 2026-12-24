@@ -2,6 +2,9 @@ import SwiftUI
 import AppIntents
 
 @main struct VeyApp: App {
+    #if os(macOS)
+        @NSApplicationDelegateAdaptor(VeySelectionService.self) private var selectionService
+    #endif
     @State private var session = Session()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
@@ -47,6 +50,10 @@ import AppIntents
                 if value == .active { session.handleShortcut() }
             }
             .onOpenURL { url in
+                if url.isFileURL {
+                    DraftInbox.shared.openFile(url)
+                    return
+                }
                 guard let action = VeyWidgetAction(url: url) else { return }
                 switch action {
                 case .open: break
@@ -70,25 +77,48 @@ import AppIntents
 extension Notification.Name { static let veyAction = Notification.Name("VeyAction") }
 extension Session {
     func handleShortcut() {
+        let inbox = DraftInbox.shared
+        guard inbox.owner == nil else { return }
         let defaults = UserDefaults.standard
+        // One-time recovery for the previous app-local handoff. No new shortcut
+        // writes shared content to preferences. Keep a legacy value if the queue is full.
+        if let old = defaults.string(forKey: "vey.compose"), !old.isEmpty {
+            do {
+                try inbox.receiveText(old)
+                defaults.removeObject(forKey: "vey.compose")
+                if defaults.string(forKey: "vey.action") == "draft" {
+                    defaults.removeObject(forKey: "vey.action")
+                }
+            } catch { return }
+        }
         guard let action = defaults.string(forKey: "vey.action") else { return }
         defaults.removeObject(forKey: "vey.action")
         if action == "search" { panel = .library; return }
         if action == "voice" { panel = .live; return }
-        let text = defaults.string(forKey: "vey.compose") ?? ""
-        defaults.removeObject(forKey: "vey.compose")
-        fresh()
-        draft = text
+        guard action == "draft" else { return }
+        if running || preparing || attachment != nil || !draft.isEmpty {
+            confirmNew = true
+        } else {
+            fresh(privateMode: current.privateMode)
+        }
     }
 }
 struct DraftIntent: AppIntent {
     static let title: LocalizedStringResource = "Draft a message"
     static let openAppWhenRun = true
-    @Parameter(title: "Message") var message: String?
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+    @available(iOS 26, macOS 26, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+    @Parameter(title: "Message", inputConnectionBehavior: .connectToPreviousIntentResult) var message: String?
+
     @MainActor func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set(String((message ?? "").prefix(30000)), forKey: "vey.compose")
-        UserDefaults.standard.set("draft", forKey: "vey.action")
-        NotificationCenter.default.post(name: .veyAction, object: nil)
+        try Task.checkCancellation()
+        if let message, !message.isEmpty {
+            try DraftInbox.shared.receiveText(message)
+        } else {
+            UserDefaults.standard.set("draft", forKey: "vey.action")
+            NotificationCenter.default.post(name: .veyAction, object: nil)
+        }
         return .result()
     }
 }

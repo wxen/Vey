@@ -1,0 +1,35 @@
+A shared item is waiting for review.	有一项共享内容等待核对。	確認待ちの共有項目があります。
+Add to draft	添加到草稿	下書きに追加
+Append as text instead of attaching	作为文字追加到草稿	添付せずテキストとして追加
+Check the destination and the preview, then choose Add to draft. You decide when to send.	核对目标会话和预览内容后，选择“添加到草稿”。由你决定何时发送。	会話とプレビューを確認し、「下書きに追加」を選択します。送信するタイミングは自分で決められます。
+Choose Vey in Open With for a supported file, or pass a file to Review a shared file in Shortcuts.	为支持的文件选用 Vey 作为打开方式，或在“快捷指令”中将文件传给“核对共享文件”。	対応するファイルの「このアプリケーションで開く」で Vey を選ぶか、「ショートカット」の「共有ファイルを確認」にファイルを渡します。
+Choose a supported document or image stored on this device.	请选择本机上受支持的文档或图片。	この端末に保存されている対応書類または画像を選択してください。
+Choose an HTTP or HTTPS link without a username or password.	请选择不含用户名或密码的 HTTP 或 HTTPS 链接。	ユーザー名やパスワードを含まない HTTP または HTTPS リンクを選択してください。
+Choose whether to replace the current attachment.	请选择是否替换现有附件。	現在の添付ファイルを置き換えるか選択してください。
+Conversation	目标会话	追加先の会話
+Download the file to this device, then open it in Vey again.	请先将文件下载到本机，再用 Vey 打开。	ファイルを端末にダウンロードし、もう一度 Vey で開いてください。
+Drop to review in Vey	松开以在 Vey 中核对	ドロップして Vey で確認
+Files and images	文件与图片	ファイルと画像
+For text, pass Shortcut Input to Draft a message. For URLs, use Review a shared link.	将“快捷指令输入”传给“起草消息”。分享网址时，使用“核对共享链接”。	テキストは「ショートカットの入力」を「メッセージの下書きを作成」に渡します。URL には「共有リンクを確認」を使います。
+In Shortcuts, create a shortcut and enable Show in Share Sheet in its details.	在“快捷指令”中新建快捷指令，打开“详细信息”并启用“在共享表单中显示”。	「ショートカット」で新しいショートカットを作成し、「詳細」で「共有シートに表示」をオンにします。
+New text will be appended to your current draft.	新文字会追加到现有草稿末尾。	新しいテキストは現在の下書きの末尾に追加されます。
+Only the extracted text is included. Check for missing pages or formatting.	只包含提取出的文字。请检查是否缺页或丢失格式。	抽出したテキストだけを使います。ページや書式が欠けていないか確認してください。
+Reading the shared file…	正在读取共享文件…	共有ファイルを読み込んでいます…
+Receive shared items	接收共享内容	共有項目を受け取る
+Replace the current attachment	替换现有附件	現在の添付ファイルを置き換える
+Review or discard a waiting item before adding more.	请先核对或丢弃待处理内容，再添加其他项目。	先に待機中の項目を確認または破棄してください。
+Review shared content	核对共享内容	共有内容を確認
+Select text in an app, open its Services menu and choose Review Selection in Vey.	在其他应用中选中文字，打开“服务”菜单，选择“在 Vey 中核对所选内容”。	ほかのアプリでテキストを選択し、「サービス」メニューから「選択内容を Vey で確認」を選びます。
+Shared text	共享文字	共有テキスト
+Text and links	文字与链接	テキストとリンク
+The draft changed. Close this preview and review the item again.	目标草稿已变化。请关闭预览并重新核对内容。	下書きが変わりました。プレビューを閉じて、もう一度内容を確認してください。
+The link is treated as text. Vey does not open the page.	链接只作为文字处理，Vey 不会打开网页。	リンクはテキストとして扱い、ページは開きません。
+The selection could not be opened.	无法打开所选内容。	選択した内容を開けませんでした。
+There is no text to add.	没有可添加的文字。	追加できるテキストがありません。
+This item is too large. Use a shorter selection or a file up to 32 MB.	内容过大。请缩短选中的文字，或使用不超过 32 MB 的文件。	項目が大きすぎます。選択範囲を短くするか、32 MB 以下のファイルを選んでください。
+This preview stays on this device. Adding it does not send a message.	预览只保留在本机。添加到草稿时不会发送消息。	プレビューはこの端末内だけに保持されます。下書きに追加してもメッセージは送信されません。
+Unable to open the shared item	无法打开共享内容	共有項目を開けません
+Use one local file up to 32 MB. Vey can preview text, PDF, Office documents and still images.	每次选择一个不超过 32 MB 的本地文件。支持预览文本、PDF、Office 文档和静态图片。	32 MB 以下のローカルファイルを1つ選択します。テキスト、PDF、Office 書類、静止画に対応しています。
+Use the transfer option in Settings to import this file.	请从“设置”中的迁移功能导入该文件。	このファイルは「設定」の移行機能から読み込んでください。
+Vey prepares one still image without the original location metadata.	Vey 会准备一张静态图片，并移除原始定位信息。	位置情報を取り除いた静止画を1枚用意します。
+You can also drag one selection or web link into Vey.	也可以将一段选中文字或一个网页链接拖入 Vey。	選択したテキストや Web リンクを1つ Vey にドラッグすることもできます。
