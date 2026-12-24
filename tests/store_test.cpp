@@ -54,11 +54,50 @@ void verify_recall(vey_store *s) {
     req["kind"]="memory"; req["reference_seconds"]=0; call(s,req,false);
 }
 
+void verify_keyed_recall(vey_store *s) {
+    J rows=J::array();
+    for(int i=0;i<115;++i){
+        const auto id="card"+std::to_string(i);
+        const auto text=i ? "Shelf KELP-42"+std::to_string(i) : "Shelf KELP-42 label ivory";
+        for(const auto *kind:{"memory","document"})
+            rows.push_back({{"id",id},{"kind",kind},{"origin","sample"},{"stamp",5000+i},
+                            {"data",{{"id",id},{"text",text}}}});
+    }
+    auto append=[&](std::string id,std::string text){
+        auto m=row(id,42,"sample",text);
+        m["parent"]="deep";
+        m["data"]["role"]="user";
+        rows.push_back(m);
+    };
+    std::string padding;
+    for(int i=0;i<1800;++i)padding+="藤";
+    append("visible",padding+" 混合KELP-42 的书架标记为云杉。");
+    append("clipped",std::string(16376,'x')+" KELP-420 suffix");
+    append("prefix","X-KELP-42 shelf");
+    append("wrong","KELP-42_v shelf");
+    append("inactive","KELP-42 hidden");
+    rows.back()["data"]["complete"]=false;
+    call(s,{{"op","write"},{"records",rows}});
+    const auto terms=J::array({"KELP-42","shelf","42"});
+    for(const auto *kind:{"memory","document"}){
+        auto matches=call(s,{{"op","recall"},{"kind",kind},{"parent","deep"},
+                             {"terms",terms},{"reference_seconds",1000.0}});
+        assert(matches["records"].size()==1 && matches["records"][0]["id"]=="card0");
+    }
+    auto earlier=call(s,{{"op","earlier"},{"parent","deep"},{"before",100},{"terms",terms}});
+    assert(earlier["records"].size()==1 && earlier["records"][0]["id"]=="visible");
+    const auto excerpt=earlier["records"][0]["text"].get<std::string>();
+    assert(excerpt.find("云杉")<180 && excerpt.find("�")==std::string::npos);
+    assert(earlier["limited"] && earlier["clamped"]==1 && earlier["extended"]==2);
+    assert(earlier["read_bytes"].get<int>()<=4*1024*1024);
+}
+
 int main(int argc,char **argv){
     assert(argc==2);
     vey_store *s=vey_store_open(argv[1]);
     assert(s);
     verify_recall(s);
+    verify_keyed_recall(s);
     auto a=row("a",1,"A","fine 日本語");
     auto b=row("b",2,"B","😀");
     auto c=row("c",3,"C","说明 abc");

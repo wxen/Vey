@@ -1,0 +1,32 @@
+--- second/vendor/agents-sdk/src/agents.cpp
++++ first/vendor/agents-sdk/src/agents.cpp
+@@ -377 +376,0 @@
+-    size_t evidence;
+@@ -493,2 +492 @@
+-    for (size_t i = 0; i < rows.size(); ++i) {
+-        const auto &row = rows[i];
++    for (const auto &row : rows) {
+@@ -513 +511 @@
+-        ranked.push_back({row.record, score, row.record->value("updated", 0.0), pinned, i});
++        ranked.push_back({row.record, score, row.record->value("updated", 0.0), pinned});
+@@ -525,16 +523,4 @@
+-        // A shorter field can score below a longer one in a compound request.
+-        // Preserve complementary evidence only after an exact identifier match.
+-        const bool grouped = policy == "precise" && !keys.empty() &&
+-            (keys.size() > 1 || contains_any(lower(clipped), {" and ", " & ", " plus ", " both ",
+-                                                             "和", "与", "及", "、", "と", "および"}));
+-        Terms covered;
+-        size_t kept = 0;
+-        for (const auto &row : ranked) {
+-            bool keep = row.pinned || row.score >= cutoff;
+-            if (grouped && !row.pinned) {
+-                for (const auto &term : rows[row.evidence].hits)
+-                    if (covered.insert(term).second) keep = true;
+-            }
+-            if (keep) ranked[kept++] = row;
+-        }
+-        ranked.resize(kept);
++        ranked.erase(
++            std::remove_if(ranked.begin(), ranked.end(),
++                           [&](const Ranked &row) { return !row.pinned && row.score < cutoff; }),
++            ranked.end());

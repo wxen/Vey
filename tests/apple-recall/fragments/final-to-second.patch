@@ -1,0 +1,31 @@
+--- final/vendor/agents-sdk/src/agents.cpp
++++ second/vendor/agents-sdk/src/agents.cpp
+@@ -380,23 +379,0 @@
+-// Keep list cues local to the sentence that names the requested identifier.
+-bool grouped_query(const S &query, const vey::record_keys::Keys &keys) {
+-    if (keys.empty()) return false;
+-    if (keys.size() > 1) return true;
+-    auto text = lower(query);
+-    for (const auto *separator : {"。", "？", "！", "；"}) {
+-        size_t at = 0;
+-        while ((at = text.find(separator, at)) != text.npos)
+-            std::fill_n(text.begin() + at, 3, '.');
+-    }
+-    size_t first = 0;
+-    while (first < text.size()) {
+-        const auto end = text.find_first_of(".!?;\n", first);
+-        const auto clause = text.substr(first, end - first);
+-        if (vey::record_keys::locate(clause, keys) != clause.npos &&
+-            contains_any(clause, {" and ", " & ", " plus ", " both ", "和", "与", "及", "、", "と", "および"}))
+-            return true;
+-        if (end == text.npos) break;
+-        first = end + 1;
+-    }
+-    return false;
+-}
+-
+@@ -550 +527,3 @@
+-        const bool grouped = grouped_query(clipped, keys);
++        const bool grouped = policy == "precise" && !keys.empty() &&
++            (keys.size() > 1 || contains_any(lower(clipped), {" and ", " & ", " plus ", " both ",
++                                                             "和", "与", "及", "、", "と", "および"}));

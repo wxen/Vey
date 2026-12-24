@@ -1,0 +1,9 @@
+# Final symmetry check
+
+The first conditional replication recovered the original precise-mode loss and exposed a distinct loss in the unchanged balanced cutoff. This final follow-up fixes the rule before any new outcomes. All preceding results and gate decisions remain part of the record.
+
+Use one rule in both precise and balanced ranking. An exact identifier remains necessary for unpinned keyed matches. Keep a lower-ranked record when it covers a previously uncovered query term and the request names multiple keys or expresses a conjunction in the same sentence as the key. A conjunction in an unrelated sentence should not enable the exception. Keep the existing order, count and input-budget caps. Do not force the latest record to override every other fact.
+
+The new synthetic domain uses production artwork for 16 different situations, rendered in three languages and two budgets. Its 48-case JSON stream has SHA-256 `202b1b2653f10fa190bb784f68e1d141afa41688bd87b44a617964a00da9474c`. Cases include opposite insertion orders, title and tag placement, single-property and excluded-property requests, a conjunction in background context, multiple IDs, unrelated names, superseded information, permissions, missing subjects, old messages and stored files. The same author knows these cases. No output was inspected before recording this plan.
+
+Use the unchanged host, native scan and scoring probes. Compare the release baseline, second candidate and final candidate on the new set first. Then run the previous sets as regression checks. Require all original gates, no newly lost exact cases relative to the second candidate, and restoration of the earlier losses. This is the last planned ranking variant. Report every failure even if aggregate metrics improve. Never pool independent and previously seen sets into a single headline number.

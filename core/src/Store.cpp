@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "vey_store.h"
+#include <agents-sdk/include/vey/record_keys.hpp>
 #include <nlohmann/json.hpp>
 #include <sqlite3.h>
 #include <algorithm>
@@ -30,6 +31,10 @@ public:
     }
     Query(const Query&)=delete;
     ~Query(){ sqlite3_finalize(stmt); }
+    std::string_view view(int i) {
+        auto p=static_cast<const char *>(sqlite3_column_blob(stmt,i));
+        return p ? std::string_view(p,size(i)) : std::string_view();
+    }
     Query &bind(int at,const std::string &s) {
         require(sqlite3_bind_text(stmt,at,s.c_str(),int(s.size()),SQLITE_TRANSIENT)==SQLITE_OK,"bind");
         return *this;
@@ -142,6 +147,30 @@ std::string fold(std::string x) {
     for(char &c:x) if(c>='A'&&c<='Z') c=char(c+('a'-'A'));
     return x;
 }
+vey::record_keys::Keys required_keys(const std::vector<std::string> &terms) {
+    vey::record_keys::Keys keys;
+    for(const auto &t:terms) if(vey::record_keys::identifier(t)) keys.insert(t);
+    return keys;
+}
+size_t first_chars(std::string_view text, size_t count) {
+    size_t end=0;
+    while(end<text.size()){
+        if((static_cast<unsigned char>(text[end])&0xc0)!=0x80){
+            if(!count)break;
+            --count;
+        }
+        ++end;
+    }
+    return end;
+}
+// The host budgets excerpts in bytes. Preserve enough lead-in for context
+// and put the matching fragment near the front without splitting a scalar.
+std::string around_match(std::string_view text, size_t offset) {
+    auto start = text.size() > 224 && offset > 96 ? offset - 96 : 0;
+    while(start && (static_cast<unsigned char>(text[start]) & 0xc0) == 0x80) --start;
+    auto end=start+first_chars(text.substr(start),1400);
+    return (start ? "…" : "") + std::string(text.substr(start,end-start)) + (end < text.size() ? "…" : "");
+}
 // Only earlier, non-deleted user text in one conversation is eligible. The
 // SDK ranks this shortlist in the host. No generated answer, attachment or
 // cross-chat note is selected here. Avoid materializing the whole transcript.
@@ -160,33 +189,69 @@ J shortlist(sqlite3 *db,const J &r){
         if(seen.insert(token).second)terms.push_back(std::move(token));
     }
     struct Hit{int score;i64 date;std::string id,text;};
+    const auto keys = required_keys(terms);
     std::vector<Hit> best;
-    int rows=0,bytes=0;
+    int rows=0,bytes=0,total=0,extended=0,clamped=0;
     bool limited=false;
+    constexpr int budget=4*1024*1024;
     if(!terms.empty()){
-        Query q(db,"SELECT id,sort_key,substr(body,1,1400),payload FROM records "
+        Query q(db,"SELECT id,sort_key,substr(CAST(body AS BLOB),1,16385),payload FROM records "
                    "WHERE kind='message' AND parent=? AND deleted=0 AND sort_key<? ORDER BY sort_key DESC,id DESC LIMIT 8193");
         q.bind(1,parent).number(2,before);
         while(q.next()){
-            if(rows>=8192 || bytes>4*1024*1024){limited=true;break;}
+            if(rows>=8192 || bytes>=budget){limited=true;break;}
             ++rows;
-            const auto raw=q.string(2);
-            bytes+=int(raw.size());
+            const auto raw=q.view(2);
             if(raw.empty())continue;
-            auto text=fold(raw);
+            size_t end=raw.size();
+            if(end>1400){
+                const size_t prefix=first_chars(raw,1400);
+                if(prefix<end){
+                    // Only count on demand. Reserve room for all remaining
+                    // legacy prefixes before looking deeper into any record.
+                    if(total==0){
+                        // Use the covering timeline index. Counting tombstones
+                        // as well makes this a conservative upper bound.
+                        Query count(db,"SELECT COUNT(*) FROM (SELECT 1 FROM records WHERE kind='message' "
+                                       "AND parent=? AND sort_key<? LIMIT 8192)");
+                        count.bind(1,parent).number(2,before);
+                        require(count.next(),"row_count");
+                        total=int(count.integer(0));
+                    }
+                    const int share=(budget-bytes)/std::max(1,total-rows+1);
+                    end=share>=1400*4 ? std::min(end,size_t(std::min(16384,share))) : prefix;
+                    if(end<raw.size()){
+                        ++clamped;
+                        while(end && (static_cast<unsigned char>(raw[end])&0xc0)==0x80)--end;
+                    }
+                    if(end>prefix)++extended;
+                }
+            }
+            if(int(end)>budget-bytes){limited=true;break;}
+            bytes+=int(end);
+            auto text=fold(std::string(raw.substr(0,end)));
+            auto offset=vey::record_keys::locate(text,keys,end<raw.size());
+            if(!keys.empty() && offset==text.npos)continue;
             int n=0;
-            for(const auto &t:terms) if(text.find(t)!=text.npos)++n;
+            size_t longest=0;
+            for(const auto &t:terms){
+                auto pos=text.find(t);
+                if(pos==text.npos)continue;
+                ++n;
+                if(keys.empty() && t.size()>longest){offset=pos;longest=t.size();}
+            }
             if(n==0 || (best.size()==32 && n<=best.back().score))continue;
             const auto body=J::parse(q.string(3));
             if(body.value("role","")!="user" ||!body.value("complete",true))continue;
             const auto pos=std::find_if(best.begin(),best.end(),[&](const Hit& h){return n>h.score;});
-            best.insert(pos,{n,q.integer(1),q.string(0),raw});
+            best.insert(pos,{n,q.integer(1),q.string(0),around_match(raw.substr(0,end),offset)});
             if(best.size()>32)best.pop_back();
         }
     }
     J result=J::array();
     for (const auto &h:best) result.push_back({{"id",h.id},{"text",h.text},{"updated",h.date}});
-    return {{"ok",true},{"records",std::move(result)},{"scanned",rows},{"limited",limited}};
+    return {{"ok",true},{"records",std::move(result)},{"scanned",rows},{"limited",limited||clamped>0},
+            {"read_bytes",bytes},{"extended",extended},{"clamped",clamped}};
 }
 // Select candidates before the Swift bridge builds a model request. Keep a
 // bounded, best-first list of IDs. The UI page and the model input are separate.
@@ -207,6 +272,7 @@ J recall_candidates(sqlite3 *db, const J &r) {
         if (std::find(terms.begin(), terms.end(), term) == terms.end()) terms.push_back(std::move(term));
     }
     const size_t cap = type == "memory" ? 96 : 16;
+    const auto keys = required_keys(terms);
     constexpr int max_read = 16 * 1024 * 1024;
     constexpr int max_output = 1536 * 1024;
     struct Hit { int score; std::string id; };
@@ -243,6 +309,8 @@ J recall_candidates(sqlite3 *db, const J &r) {
         // The agent SDK applies its own scope, term frequency and precision
         // policy next. A pin applies to memories only, never to unrelated files.
         int score = type == "memory" && row.value("pinned", false) ? 128 : 0;
+        if(!score && !keys.empty() && vey::record_keys::locate(text,keys)==text.npos
+            && vey::record_keys::locate(labels,keys)==labels.npos) continue;
         for (const auto &term : terms) {
             if (text.find(term) != text.npos) score += 2;
             if (labels.find(term) != labels.npos) ++score;
