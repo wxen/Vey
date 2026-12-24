@@ -21,13 +21,19 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var originalSelection: String?
     var lastPlan: ResearchPlan?
     init() { prefs = Preferences() }
-    func resetTurn() { token = uuid() }
+    func resetTurn() { token = uuid(); pendingPrompt = nil }
     func stopVoice() {}
-    func stop() {}
+    var decision: Decision?
+    var pendingPrompt: PendingPrompt?
+    var conversations = [Conversation]()
+    var phase = ""
+    var response = ""
+    var run: Task<Void, Never>?
+    private var resume: CheckedContinuation<Bool, Never>?
     func scheduleSave() {}
     func fail(_ error: Error) { self.error = describe(error) }
     func persist(_ entry: Conversation) async {}
-'''+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    let voiceBoundary')+section('    var maySend: Bool','    init()')+section('    func chooseModel(','    func accept(')+section('    func send(approved:','        let visible = messages')+'''
+'''+section('    func stop() {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    let voiceBoundary')+section('    var maySend: Bool','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
         _ = (runID, thread, snapshot)
         lastPlan = selectedPlan
     }

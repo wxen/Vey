@@ -50,6 +50,16 @@ struct Attachment: Identifiable, Sendable {
     var mime: String?
 }
 
+/// Ephemeral UI state only. A denied preflight must not create a durable user row.
+struct PendingPrompt {
+    let id: String
+    let thread: Conversation
+    let user: Message
+    let draft: String
+    let attachmentID: String?
+    let mode: Composition
+}
+
 @Observable @MainActor
 final class Session {
     var prefs: Preferences {
@@ -58,6 +68,9 @@ final class Session {
                 UserDefaults.standard.set(prefs.language, forKey: "vey.locale")
             }
             let routesChanged = prefs.services != oldValue.services || prefs.proxies != oldValue.proxies
+                || prefs.contextBudget != oldValue.contextBudget || prefs.routeLonger != oldValue.routeLonger
+                || prefs.webChoices != oldValue.webChoices || prefs.webRouting != oldValue.webRouting
+                || prefs.builtInSearch != oldValue.builtInSearch || prefs.alwaysAllowReadTools != oldValue.alwaysAllowReadTools
             if running && (routesChanged || (oldValue.useMemory && !prefs.useMemory)
                 || (oldValue.useDocuments && !prefs.useDocuments) || (oldValue.enabledTools && !prefs.enabledTools))
             {
@@ -120,6 +133,7 @@ final class Session {
     var delivery: DeliveryReview?
     var fileTicket = uuid()
     var decision: Decision?
+    @ObservationIgnored private var pendingPrompt: PendingPrompt?
     var hasOlder = false
     var canvasText = ""
     var inspector = [String]()
@@ -245,7 +259,7 @@ final class Session {
     }
     func stop() {
         run?.cancel()
-        resolve(false)
+        if let decision { resolve(decision.id, allowed: false) }
     }
     func ask(_ approval: Decision) async -> Bool {
         guard running, !Task.isCancelled, decision == nil else { return false }
@@ -255,16 +269,19 @@ final class Session {
                 resume = pending; decision = approval
             }
         } onCancel: { [weak self] in
-            Task { @MainActor in self?.resolve(false) }
+            Task { @MainActor in self?.resolve(approval.id, allowed: false) }
         }
     }
-    func resolve(_ allowed: Bool) {
-        let pending = resume
-        decision = nil; resume = nil
-        pending?.resume(returning: allowed)
+    /// A late cancellation or a dismissed sheet can never resolve the next request.
+    func resolve(_ id: String, allowed: Bool) {
+        guard decision?.id == id, let pending = resume else { return }
+        decision = nil
+        resume = nil
+        pending.resume(returning: allowed)
     }
     private func resetTurn() {
         reviewingLibrary = nil
+        pendingPrompt = nil
         #if os(iOS)
             LiveStatus.shared.finish(id: token, phase: .stopped)
         #endif
@@ -464,6 +481,41 @@ final class Session {
         case .researchReview(let review): pendingReview = review
         }
     }
+    private func appendPrompt(_ prompt: PendingPrompt) {
+        current = prompt.thread
+        if prefs.singleTimeline && prefs.longID == nil && !current.privateMode { prefs.longID = current.id }
+        messages.append(prompt.user)
+        pendingPrompt = nil
+        draft = ""
+        attachment = nil
+    }
+
+    func commitPrompt(_ id: String) async throws {
+        try Task.checkCancellation()
+        guard let prompt = pendingPrompt, prompt.id == id, token == id, running,
+            current.id == prompt.thread.id, current.privateMode == prompt.thread.privateMode,
+            draft == prompt.draft, attachment?.id == prompt.attachmentID, mode == prompt.mode
+        else { throw CancellationError() }
+        appendPrompt(prompt)
+        if !prompt.thread.privateMode {
+            try await store.persist(prompt.thread, messages: [prompt.user])
+            guard token == id else { throw CancellationError() }
+            conversations = try await store.threads()
+        }
+    }
+
+    /// No assistant placeholder or user entry is created if capacity approval was cancelled.
+    @discardableResult
+    func discardPending(_ id: String) -> Bool {
+        guard let prompt = pendingPrompt, prompt.id == id, token == id else { return false }
+        pendingPrompt = nil
+        response = ""
+        phase = ""
+        running = false
+        run = nil
+        return true
+    }
+
     func send(approved: String? = nil) {
         guard maySend else { return }
         var text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -509,29 +561,35 @@ final class Session {
         }
         resetTurn()
         let runID = token
+        // Research can contact separate workers before the final reply. Keep
+        // it on the reviewed service and validate its budgets before this point.
+        let staged = action == .chat || action == .canvas
+        var proposed = current
         if localChatOnly {
-            current.deviceOnly = true
-            if let selected { current.modelID = selected.id }
+            proposed.deviceOnly = true
+            if let selected { proposed.modelID = selected.id }
         }
         if action.kind == .chat {
             originalSelection = selected?.id
-            current.reviewNextModel = nil
+            proposed.reviewNextModel = nil
         }
         let time = max(ClockStamp.now, (messages.last?.time ?? 0) + 1)
-        if current.title.isEmpty {
-            current.title = String(text.prefix(52)).replacingOccurrences(of: "\n", with: " ")
+        if proposed.title.isEmpty {
+            proposed.title = String(text.prefix(52)).replacingOccurrences(of: "\n", with: " ")
         }
-        current.updated = time
-        if prefs.singleTimeline && prefs.longID == nil && !current.privateMode { prefs.longID = current.id }
+        proposed.updated = time
         let user = Message(
             role: "user", text: text, time: time, filename: attach?.name, attachmentExcerpt: attach?.text)
-        messages.append(user)
-        let thread = current
+        let thread = proposed
+        let prompt = PendingPrompt(id: runID, thread: thread, user: user, draft: draft, attachmentID: attach?.id, mode: mode)
         let selectedPlan = activeResearchPlan
         let snapshot = settings(for: action)
+        if staged { pendingPrompt = prompt }
+        else { appendPrompt(prompt) }
         if action == .research { researchPlan.worker = .standard }
-        let visible = messages
-        running = true; draft = ""; attachment = nil; phase = L("Preparing your request")
+        let visible = messages + (staged ? [user] : [])
+        running = true
+        phase = L("Preparing your request")
         #if os(iOS)
             if snapshot.liveProgress && action != .calculate && !thread.privateMode {
                 let state: VeyLivePhase =
@@ -544,9 +602,9 @@ final class Session {
         run = Task { [weak self] in
             guard let self else { return }
             do {
-                if !thread.privateMode { try await store.persist(thread, messages: [user]) }
+                if !staged && !thread.privateMode { try await store.persist(thread, messages: [user]) }
                 guard runID == self.token else { return }
-                if !thread.privateMode { self.conversations = try await store.threads() }
+                if !staged && !thread.privateMode { self.conversations = try await store.threads() }
                 try Task.checkCancellation()
                 let events: EventSink = { [weak self] event in await self?.accept(event, for: runID) }
                 let allow: Permission = { [weak self] decision in await self?.ask(decision) ?? false }
@@ -560,8 +618,11 @@ final class Session {
                     let agent = Agent(prefs: snapshot, store: store, events: events, allow: allow)
                     let turn = UserTurn(
                         conversation: context, history: visible, research: action == .research,
-                        image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan)
-                    try await agent.run(turn)
+                        image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan, staged: staged)
+                    try await agent.run(turn) { [weak self] in
+                        guard let self else { throw CancellationError() }
+                        try await self.commitPrompt(runID)
+                    }
                 case .calculate:
                     let expression = text.replacingOccurrences(of: "×", with: "*").replacingOccurrences(
                         of: "÷", with: "/"
@@ -588,7 +649,7 @@ final class Session {
     }
     private func finish(id: String, action: Composition, approved: Preferences, failure: Error?) async {
         guard token == id else { return }
-        resolve(false)
+        if let decision { resolve(decision.id, allowed: false) }
         let wasCancelled = Task.isCancelled || failure is CancellationError
         #if os(iOS)
             LiveStatus.shared.finish(
@@ -596,6 +657,12 @@ final class Session {
         #endif
         if wasCancelled { notices.append(L("Stopped")) }
         if let failure, !wasCancelled { fail(failure) }
+        if discardPending(id) {
+            activity.clear()
+            initialNotes = nil
+            pendingReview = nil
+            return
+        }
         let counts = metrics
         let summary =
             counts.input + counts.output > 0

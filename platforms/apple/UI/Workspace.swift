@@ -122,9 +122,11 @@ struct Workspace: View {
         } message: {
             Text(app.error ?? "")
         }
-        .sheet(item: Binding(get: { app.decision }, set: { if $0 == nil { app.resolve(false) } })) { v in
+        .sheet(item: Binding(get: { app.decision }, set: { [id = app.decision?.id] presented in
+            if presented == nil, let id { app.resolve(id, allowed: false) }
+        })) { v in
             VStack(alignment: .leading, spacing: 16) {
-                Label(L("Allow this tool call?"), systemImage: "hand.raised").font(.title2.bold())
+                Label(v.capacityChange ? L("Use a longer context for this turn?") : L("Allow this tool call?"), systemImage: v.capacityChange ? "arrow.triangle.branch" : "hand.raised").font(.title2.bold())
                 Text(v.name).font(.headline)
                 Text(v.destination).foregroundStyle(.secondary)
                 ScrollView {
@@ -135,8 +137,8 @@ struct Workspace: View {
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
                 HStack {
                     Spacer()
-                    Button(L("Decline")) { app.resolve(false) }.keyboardShortcut(.cancelAction)
-                    Button(L("Allow once")) { app.resolve(true) }.buttonStyle(.borderedProminent)
+                    Button(v.capacityChange ? L("Cancel send") : L("Decline")) { app.resolve(v.id, allowed: false) }.keyboardShortcut(.cancelAction)
+                    Button(v.capacityChange ? L("Use once") : L("Allow once")) { app.resolve(v.id, allowed: true) }.buttonStyle(.borderedProminent)
                 }.controlSize(.large)
             }.padding(24).frame(minWidth: 300, idealWidth: 500, minHeight: 330, idealHeight: 400)
                 .interactiveDismissDisabled()

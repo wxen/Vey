@@ -12,7 +12,15 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
 
 Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
 
-## 1.3.1 開発版
+## 1.4 開発版
+
+[モデルごとのコンテキスト上限](docs/context-windows.md)と最大 1,048,576 トークンの入力予算を設定できます。切り替えを有効にすると、履歴が収まらない場合に優先順で候補を提示します。確認した場合に限り、今回の応答で使用します。
+
+[検索とページ取得に別々のサービスを選択](docs/web-routing.md)できます。Exa と Tavily は検索とリンクの読み込みに対応し、一時チャットでは Brave Search も利用できます。調査の検索は個別に許可します。公開版に有料 API キーは含まれません。
+
+[履歴を残すと正答は増えるか](tests/context-benefit/README.md)を架空の会話 18 件で比較しました。DeepSeek Flash は短い履歴で 6 件、長い履歴への切り替え後は 18 件正解しました。手動で全履歴を渡した場合も 18 件でした。Qwen3 0.6B はどの条件でも正解が 2 件でした。
+
+## 1.3.1 の新機能
 
 調査を始める前に、分析ごとの出力上限、推論設定、予定リクエスト数を確認できます。Apple デバイスでは、ライブラリの文書を最大 8 件まで選択し、その後のライブラリ検索も選んだ文書だけに限定できます。[調査計画の使い方](docs/research-plans.md) · [統合指示の比較](tests/research-attribution/README.md)
 

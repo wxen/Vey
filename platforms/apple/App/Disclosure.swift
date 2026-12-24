@@ -24,6 +24,7 @@ struct DeliveryReview: Identifiable {
     let local: Bool
     let research: ResearchPlan?
     let worker: ResearchWorkerReceipt?
+    let contextInfo: String?
 }
 
 /// Informed permission is tied to the actual destinations, including optional routes.
@@ -43,12 +44,13 @@ extension Session {
             }
             let address = host + (url.port.map { ":" + String($0) } ?? "")
             let profile = prefs.proxies.first(where: { $0.id == item.proxyID })
-            let name = item.title
+            let name = item.kind == .search ? prefs.webTitle(item) : item.title
             let key: [String] = [
                 item.id, item.provider, item.baseURL, item.model, item.proxyID ?? "-",
                 item.keyID ?? "-", item.alternateKeyID ?? "-", profile?.secretID ?? "-",
                 item.directOnProxyAuth ? "1" : "0", reason,
             ]
+            if item.webTrial == true { keys.append("web-trial") }
             keys.append(key.joined(separator: "\u{1e}"))
             services.append(
                 Recipient(
@@ -95,10 +97,14 @@ extension Session {
                     include(s, "Tool discovery")
                 }
             }
-            if action == .research || prefs.alwaysAllowReadTools {
-                if let service = prefs.ordered(.search).first {
-                    include(service, "Web search")
-                } else if prefs.enabledTools && prefs.builtInSearch && prefs.alwaysAllowReadTools {
+            let mayUseTools = prefs.enabledTools
+                && (first.useTools || (prefs.autoFallback && candidates.contains(where: { $0.useTools })))
+            let searchUse = action == .research ? WebUse.research : WebUse.search
+            let target = prefs.endpoint(searchUse, privateMode: current.privateMode)
+            if mayUseTools || (action == .research && plan?.search == true) {
+                if let service = target.service {
+                    include(service, searchUse.label)
+                } else if mayUseTools && target == .builtin {
                     let id = WebTool.search.rawValue
                     let binding = prefs.webRouting[id] ?? WebRouting()
                     var search = Service(
@@ -107,6 +113,17 @@ extension Session {
                     search.proxyID = binding.proxyID
                     search.directOnProxyAuth = binding.directOnProxyAuth
                     include(search, "Web search")
+                } else if target == .unavailable {
+                    data.append(L("The selected web service is unavailable. No alternative will receive the request."))
+                }
+            }
+            if mayUseTools {
+                let reader = prefs.endpoint(.read, privateMode: current.privateMode)
+                if let service = reader.service {
+                    include(service, "Read a link")
+                    data.append(L("The page service can receive a full URL after your confirmation."))
+                } else if reader == .unavailable {
+                    data.append(L("The selected page reader is unavailable. Vey will not open the link directly."))
                 }
             }
         }
@@ -116,8 +133,33 @@ extension Session {
         }
         if services.isEmpty { return nil }
         keys.insert(action.rawValue, at: 0)
+        var contextInfo: String?
+        if kind == .chat {
+            keys.append("input-\(prefs.boundedInput)")
+            keys.append("window-\(first.totalWindow)")
+            keys.append(prefs.canRouteLonger ? "long-review" : "no-longer-route")
+            if first.totalWindow > 0 || prefs.contextBudget > 262_144 || prefs.canRouteLonger {
+                var lines = [L("Developer input budget") + " · " + prefs.boundedInput.formatted()]
+                if first.totalWindow > 0 {
+                    lines.append(L("Current window") + " · " + first.totalWindow.formatted())
+                }
+                if prefs.canRouteLonger && first.totalWindow > 0 && action != .research && attachment?.image == nil {
+                    lines.append(L("You will be asked before using a different model for a longer context."))
+                }
+                if prefs.contextBudget > 262_144 {
+                    lines.append(L("Long inputs can increase cost and latency."))
+                }
+                contextInfo = lines.joined(separator: "\n")
+            }
+        }
         let worker = try plan.map { try ResearchWorkerReceipt($0.worker, for: first) }
         if let plan, let worker {
+            let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cap = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort)
+            try plan.preflight(
+                question: prompt.isEmpty ? L("Describe the attached file.") : prompt,
+                instructions: [prefs.instructions, current.instructions].filter { !$0.isEmpty }.joined(separator: "\n"),
+                budget: cap.available(prefs.boundedInput), workerBudget: worker.inputBudget(prefs.boundedInput))
             keys.append(worker.fingerprint)
             keys.append("passes-\(plan.count)")
             keys.append(plan.search ? "search-enabled" : "no-search")
@@ -130,7 +172,7 @@ extension Session {
         return DeliveryReview(
             turnID: current.id, draft: draft, attachmentID: attachment?.id, action: action, recipients: services,
             data: data, fingerprint: keys.joined(separator: "\u{1f}"), privateMode: current.privateMode,
-            local: first.isLocalChat, research: plan, worker: worker)
+            local: first.isLocalChat, research: plan, worker: worker, contextInfo: contextInfo)
     }
     private func stillMatches(_ review: DeliveryReview) -> Bool {
         !running && !preparing && current.id == review.turnID && current.privateMode == review.privateMode
@@ -147,7 +189,7 @@ extension Session {
             let ticket = uuid()
             reviewingLibrary = ticket
             let activeStore = store
-            let budget = prefs.contextBudget
+            let budget = prefs.boundedInput
             let attachmentText = attachment?.text
             Task { @MainActor [weak self] in
                 do {
@@ -162,7 +204,7 @@ extension Session {
                 }
                 guard let self, self.reviewingLibrary == ticket else { return }
                 self.reviewingLibrary = nil
-                guard self.stillMatches(review), self.prefs.contextBudget == budget else { return }
+                guard self.stillMatches(review), self.prefs.boundedInput == budget else { return }
                 self.send(approved: review.fingerprint)
             }
             return
@@ -207,6 +249,11 @@ struct ApprovalSheet: View {
                         Text(L("Vey connects to this device. A local server can still make its own network requests."))
                     } else {
                         Text(L("The services listed here may process and retain what you send. Their own privacy policies and fees apply."))
+                    }
+                }
+                if let info = review.contextInfo {
+                    Section(L("Context window")) {
+                        Text(verbatim: info).font(.callout).accessibilityIdentifier("context-review")
                     }
                 }
                 if let plan = review.research, let worker = review.worker {

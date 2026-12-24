@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: MIT
+// The production renderer runs against local DOM and native bridge doubles.
+"use strict";
+const {setup}=require("./context.cjs");
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+let checks=0;
+const check=(ok,why)=>{++checks;if(!ok)throw Error("Web tools: "+why);};
+const model={id:"local",provider:"openai",name:"Assistant",model:"demo",baseURL:"https://model.example/v1"};
+const exa={id:"exa",provider:"exa",name:"Lookup",baseURL:"https://api.exa.ai",hasKey:true};
+const trial={id:"trial",provider:"tavily",name:"Extract",baseURL:"https://api.tavily.com",keyless:true,hasKey:false};
+const paid={...trial,id:"paid",name:"Paid",hasKey:true,keyless:false};
+const brave={id:"brave",provider:"brave",name:"Temporary",baseURL:"https://api.search.brave.com",hasKey:true};
+const services=[model,exa,paid,trial,brave,{...exa,id:"custom",baseURL:"https://lookup.example"},
+  {...paid,id:"no-key",hasKey:false},{...trial,id:"untrusted",baseURL:"https://mirror.example"},
+  {...trial,id:"ambiguous",hasKey:true}];
+const profile={revision:4,services,proxies:[]};
+function start(platform,lang,prefs={},temporary=false) {
+  const app=setup(platform,lang,{thread:{temporary},prefs:{tools:false,confirmEvery:false,...prefs}});
+  app.api.setConfig(profile);
+  return app;
+}
+function field(app,key) {
+  const input=app.panel.walk().find(e=>e.attrs["aria-label"]===app.t(key));
+  check(input,"localized "+key+" control");
+  return input;
+}
+async function change(box,value) {
+  box[typeof value==="boolean"?"checked":"value"]=value;
+  await box.events.change({});
+}
+const toggle=(app,key)=>app.panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(app.t(key))).querySelector("input");
+async function settings(platform,lang) {
+  const app=start(platform,lang);
+  const {api,t,ids,bridge,panel}=app;
+  check(api.reason({error:"http",status:429})===t("errorRate")+" 429","HTTP rate limit explanation");
+  check(api.reason({error:"http",status:404})===t("errorHttp")+" 404","separate HTTP errors");
+  const prefs=()=>api.scope().preferences;
+  check(!prefs().searchId&&!prefs().readId&&api.service().id==="local","both web bindings initially off");
+  api.selectModel();
+  check(!panel.textContent.includes("api.tavily.com")&&!panel.textContent.includes("Lookup"),"web services excluded from model list");
+  api.tools();
+  const search=field(app,"webSearch"),reader=field(app,"pageRead");
+  const values=box=>box.children.map(c=>c.value).join(",");
+  check(values(search)===",exa,paid,trial,brave,custom"&&values(reader)===",exa,paid,trial","each supported service once");
+  check(search.textContent.includes(t("webTemporary"))&&reader.textContent.includes(t("webTrial"))&&
+    panel.textContent.includes(t("webBraveNote"))&&panel.textContent.includes(t("webOptions")),"sensitive route labels");
+  const first=api.permissionKey(api.service());
+  await change(search,"exa");
+  const second=api.permissionKey(api.service());
+  await change(reader,"trial");
+  check(first!==second&&second!==api.permissionKey(api.service()),"separate text approval scopes");
+  check(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),"separate active chips");
+  await app.button("pageRead",ids.modes).click();
+  check(!prefs().readId&&prefs().searchId==="exa","disabling reads preserves search");
+  await change(reader,"trial");
+  await change(search,"brave");
+  check(!ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),
+    "Brave inactive in a saved conversation");
+  api.setConfig({...profile,services:[model,{...trial,keyless:false}]});
+  check(!prefs().readId&&!prefs().searchId,"removed or dormant selections cleared");
+
+  api.setConfig(profile);
+  api.serviceEditor({provider:"mcp"},api.closePanel);
+  const format=field(app,"format"),key=field(app,"api"),url=field(app,"url");
+  check(values(format)==="mcp,exa,tavily,brave","connector formats");
+  await change(format,"tavily");
+  const trialBox=toggle(app,"webTrial");
+  check(!trialBox.checked&&!trialBox.disabled&&url.readOnly&&url.value===trial.baseURL&&key.required,
+    "official origin and paid mode by default");
+  key.value="ONLY_IN_EDITOR";
+  await change(trialBox,true);
+  check(key.disabled&&!key.value&&!key.required,"opt-in clears typed secret");
+  await change(format,"brave");
+  check(url.value===brave.baseURL&&!trialBox.checked&&key.required&&!key.disabled,"no trial inheritance");
+  await change(format,"tavily");
+  check(!trialBox.checked,"returning to Tavily does not enable trial");
+  await change(trialBox,true);
+  bridge["service.save"]=(q,reply)=>{
+    check(q.value.keyless&&!q.value.apiKey&&q.value.baseURL===trial.baseURL,"no secret on trial save");
+    reply({...profile,revision:5,services:[model,{...trial,id:q.value.id}]});
+  };
+  await panel.querySelector("form").events.submit({preventDefault(){}});
+  check(!prefs().searchId&&!prefs().readId&&api.scope().config.revision===5,"saving never selects a service");
+  api.setConfig(profile);
+  api.serviceEditor(paid,api.closePanel);
+  const switchTrial=toggle(app,"webTrial");
+  check(switchTrial.disabled&&!switchTrial.checked,"saved paid key prevents an accidental trial");
+  await change(toggle(app,"clearKey"),true);
+  await change(switchTrial,true);
+  check(switchTrial.checked&&field(app,"api").disabled,"explicit key removal permits trial");
+}
+async function approval(platform,lang,temporary) {
+  const app=start(platform,lang,{searchId:"brave",readId:"trial"},temporary);
+  const {api,t,ids,bridge,decide,store,confirm,requests}=app;
+  let pending;
+  const reader={...trial,proxyName:"Relay",proxyHost:"proxy.example:443",fallback:true};
+  const link="https://example.com/PrivateMarker";
+  const query="PrivateMarker \u202e <img>";
+  bridge.chat=(q,done,emit)=>{
+    check(q.readId==="trial"&&q.searchId===(temporary?"brave":""),"ordinary route eligibility");
+    pending={done,emit,id:q.id};
+    emit("permission",{challenge:"one",service:"Extract",tool:"page_read",arguments:{url:link},
+      web:{service:reader,model}});
+  };
+  bridge.answer=(q,reply)=>{
+    reply(true);
+    check(q.target===pending.id,"approval bound to pending call");
+    if(q.challenge==="one") {
+      check(q.allow,"reader granted once");
+      pending.emit("webPartial",true);
+      if(temporary)return pending.emit("permission",{challenge:"two",service:"Temporary",tool:"web_search",
+        arguments:{query},web:{service:brave,model}});
+    } else check(q.challenge==="two"&&!q.allow,"second lookup independently declined");
+    pending.done({text:"Completed.",info:{}});
+  };
+  ids.draft.value="Look this up.";
+  const turn=api.sendMessage();
+  await decide("send",dialog=>{
+    check(dialog.textContent.includes("api.tavily.com")&&dialog.textContent.includes("model.example")&&
+      dialog.textContent.includes("api.search.brave.com")===temporary,"actual recipients at send time");
+    check(dialog.textContent.includes(t("webPrivacy"))&&dialog.textContent.includes(t("webTrial")),
+      "privacy and trial disclosure");
+  });
+  await decide("allow",dialog=>{
+    for(const marker of [link,"api.tavily.com","proxy.example:443","model.example",t("webTrial"),
+      t("fallbackNote"),t("webReturn"),t("webReadNote"),t("webPrivacy")])
+      check(dialog.textContent.includes(marker),"reader approval includes "+marker);
+  });
+  if(temporary)await decide("deny",dialog=>{
+    check(dialog.textContent.includes("api.search.brave.com")&&dialog.textContent.includes(t("webBraveNote")),
+      "GET query disclosure");
+    check(!dialog.textContent.includes("\u202e")&&dialog.textContent.includes("\\u202e")&&
+      !dialog.querySelector("img"),"untrusted characters stay visible text");
+  });
+  await turn;
+  const state=api.scope().state;
+  check(!confirm.open&&!confirm.oncancel&&!confirm.textContent&&requests.filter(q=>q.op==="answer").length===(temporary?2:1),
+    "one challenge per tool, prompt cleared");
+  check(api.turn(state.messages.at(-1),1).textContent.includes(t("webPartial")),"persistent partial-result notice");
+  check(!JSON.stringify(store).includes("PrivateMarker")&&!api.markdown(state).includes("PrivateMarker")&&
+    !JSON.stringify(state).includes("PrivateMarker")&&!JSON.stringify(requests).includes("PrivateMarker"),
+    "approval payload not repeated in records, exports or bridge commands");
+  if(temporary)check(!store["thread-current"]&&!store.index,"temporary thread not persisted");
+}
+async function interrupted(platform,lang,mode) {
+  const {api,bridge,ids,requests,confirm,decide}=start(platform,lang,{readId:"trial"});
+  let finish;
+  bridge.chat=(q,done,emit)=>{
+    finish=done;
+    emit("permission",{challenge:"one",service:"Extract",tool:"page_read",
+      arguments:{url:"https://example.com/PrivateMarker"},web:{service:trial,model}});
+  };
+  bridge.cancel=(_,reply)=>{reply(true);finish(null,"cancelled");};
+  ids.draft.value="Review";
+  const turn=api.sendMessage();await decide("send");await tick();
+  check(confirm.open&&confirm.textContent.includes("PrivateMarker"),"pending permission");
+  if(mode==="cancel")await api.stopRunning();
+  else if(mode==="timeout")finish(null,"timeout");
+  else {
+    api.setConfig({...profile,revision:5});
+    await decide("allow");
+  }
+  await turn;await tick();
+  check(!confirm.open&&!confirm.oncancel&&!confirm.textContent&&!requests.some(q=>q.op==="answer"),"no stale approval after "+mode);
+  check(api.scope().state.messages.at(-1).failure?.error===(mode==="timeout"?"timeout":"cancelled"),"stale operation stopped");
+}
+async function research(platform,lang,mode) {
+  const {api,bridge,ids,t,decide,requests,confirm,panel,store}=start(platform,lang,{readId:"exa",searchId:"trial"});
+  const source=mode==="trial"?trial:mode==="paid"?paid:null;
+  const query="港".repeat(510)+"🧭末";
+  const opening=api.chooseResearch();await decide("yes");await opening;
+  check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("pageRead")),
+    "ordinary connectors hidden");
+  bridge.research=(q,reply)=>{
+    check(!q.tools,"ordinary web configuration does not activate research tools");
+    reply({jobs:q.topics.map((name,i)=>({id:"w"+i,system:"review",messages:[{role:"user",content:name}]})),parallelism:3});
+  };
+  bridge.merge=(_,reply)=>reply({system:"merge",failed:[],messages:[{role:"user",content:"question"}]});
+  const completed={text:"Completed.",info:{}};
+  bridge.chat=(q,reply,emit)=>{
+    if(!source||q.reviewPosition!==1)return reply(completed);
+    bridge.answer=(answer,done)=>{
+      check(answer.target===q.id&&answer.allow&&answer.challenge==="query","query approved separately");
+      done(true);reply(completed);
+    };
+    emit("permission",{tool:"web_search",challenge:"query",arguments:{query},web:{service:source,model}});
+  };
+  ids.draft.value="Research";
+  const turn=api.sendMessage();
+  await tick();
+  const picker=confirm.querySelector("select");
+  check(picker?.attrs["aria-label"]===t("researchSource")&&!picker.value&&
+    picker.children.map(o=>o.value).join(",")===",exa,paid,trial,custom","eligible research choices, off by default");
+  check(!confirm.querySelector("input")&&confirm.textContent.includes(t("researchNoSearch")),"no inherited approval");
+  if(mode!=="off") {
+    await change(picker,"exa");await change(confirm.querySelector("input"),true);
+    await change(picker,source?.id||"trial");
+    const box=confirm.querySelector("input"),card=box.parentNode.parentNode;
+    check(!box.checked&&card.textContent.includes("https://api.tavily.com")&&
+      card.textContent.includes(t(mode==="paid"?"api":"webTrial")),"changed service requires fresh plan approval");
+    if(mode!=="unchecked")await change(box,true);
+    if(mode==="removed")api.setConfig({...profile,revision:5,services:[model,paid]});
+  }
+  await decide("send");
+  if(mode==="removed") {
+    let failure;
+    try {await turn;} catch(e){failure=e.error;}
+    check(failure==="consent"&&!requests.some(q=>q.op==="chat"),"removed service never substitutes a paid one");
+    return;
+  }
+  if(source)await decide("allow",dialog=>{
+    const preview=dialog.querySelector(".web-arguments");
+    check(JSON.parse(preview.textContent).query===query&&dialog.textContent.includes(source.baseURL)&&
+      dialog.textContent.includes(t(source.keyless?"webTrial":"api")),"complete 512-scalar query and actual recipient");
+  });
+  await turn;
+  const calls=requests.filter(q=>q.op==="chat");
+  check(calls.length===4&&calls.every(q=>!q.readId&&!q.mcpId&&
+    (q.researchWorker&&source?q.approvedResearchSearch===source.id&&q.searchId===source.id:
+      !q.searchId&&!q.approvedResearchSearch)),"only authorized reviewers receive a search service");
+  const state=api.scope().state;
+  await api.turn(state.messages.at(-1),1).querySelector(".research-button").click();
+  check(panel.textContent.includes("api.tavily.com")===!!source&&!JSON.stringify(store).includes(query)&&
+    !JSON.stringify(store).includes("api.tavily.com")&&api.scope().preferences.searchId==="trial"&&
+    api.scope().preferences.readId==="exa","session-only indicator and ordinary choices preserved");
+}
+async function main() {
+  for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await settings(platform,lang);
+    for(const temporary of [true,false])await approval(platform,lang,temporary);
+    for(const mode of ["cancel","timeout","revision"])await interrupted(platform,lang,mode);
+    for(const mode of ["off","unchecked","paid","trial","removed"])await research(platform,lang,mode);
+  }
+  console.log(checks+" offline web UI checks passed in both host profiles and all three languages.");
+}
+const watchdog=setTimeout(()=>{throw Error("Pending simulated permission");},15000);
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));

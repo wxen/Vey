@@ -89,6 +89,7 @@ extension Session {
         removeAlternate: Bool = false
     ) throws {
         var service = try input.validated(), next = prefs
+        if service.webTrial == true && (!key.isEmpty || !alternate.isEmpty) { throw VeyFault.config }
         let original = next.services.first(where: { $0.id == service.id })
         try next.checkBinding(service)
         if let original, original.isLocalChat && !service.isLocalChat { throw NetworkFault.originMismatch }

@@ -10,7 +10,7 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Credentials | Device Keychain, excluded from ordinary exports | Windows DPAPI or Android Keystore protected records |
 | Formats | Responses, Chat Completions, Messages, Gemini and DeepSeek | Same five families |
 | Research | One to three editable angles, optional configured search, local documents, synthesis and source review | One to three editable analyses, optional approved search and synthesis with excerpt review |
-| Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa |
+| Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa or Tavily search and reading, with Brave Search for temporary chats |
 | Service controls | Per-service HTTPS CONNECT, explicit authentication fallback, optional backup key and service routing, counters | Per-service proxy, authenticated CONNECT, explicit authentication fallback, counters and manual model selection |
 | Connectors | Multiple static catalogs, local text, Sub2API, Telegram, Slack and unencrypted Matrix | Multiple public or private catalogs, scoped installations, local text and Sub2API |
 | [Same-device chat](local-chat.md) | Dedicated loopback connector, local tools, on-device dictation when installed, no external fallback | Direct numeric loopback, local tools and no external fallback. Android requires trusted HTTPS |
@@ -22,6 +22,8 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Automation | App Intents, Shortcuts, Open With, macOS Services, iOS widgets, phase-only Live Activities, local reminders and foreground tools | Android share targets, file and clipboard actions |
 | Appearance | Native glass on 26+, older material or solid fallback, custom themes, type and wallpaper | Local adaptive glass styling, accent, type and spacing |
 | Launcher icons | iPhone and iPad use the system alternate-icon API when available. Mac retains the primary icon | Android 13+ uses guarded atomic launcher updates where supported. Windows and older Android retain the primary icon |
+
+[Web tool selection](web-routing.md) describes the 1.4 development options. Store submissions and earlier downloads keep their original features.
 
 ## Intentional boundaries
 

@@ -14,6 +14,7 @@ struct ResearchPlan: Equatable, Sendable {
     var angles = ["", "", ""]
     var search = true
     var followUpTools = true
+    var readLinks = false
     var knowledge = true
     /// nil retains the ordinary automatic lookup. A selection is local to this research plan.
     var documents: [ResearchDocument]?
@@ -22,7 +23,7 @@ struct ResearchPlan: Equatable, Sendable {
     var hasCustomAngle: Bool {
         angles.prefix(max(0, count)).contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
-    var requiresReview: Bool { hasCustomAngle || worker != .standard || (knowledge && documents != nil) }
+    var requiresReview: Bool { hasCustomAngle || worker != .standard || (knowledge && documents != nil) || (search && followUpTools && readLinks) }
 
     /// Changing the model must leave the user's angles and source restrictions intact.
     mutating func changeModel(from previous: Service?, to next: Service?) {
@@ -57,14 +58,15 @@ struct ResearchPlan: Equatable, Sendable {
 
     /// Reject clearly impossible requests before any billable worker or search starts.
     /// Actual reports are separately fitted to the full context by ResearchDraft.
-    func preflight(question: String, instructions: String, budget: Int) throws {
+    func preflight(question: String, instructions: String, budget: Int, workerBudget: Int? = nil) throws {
+        guard budget >= 128, (workerBudget ?? budget) >= 128 else { throw VeyFault.native("context_reserve") }
         let workers = try jobs(question: question)
         let input: Object = [
             "op": "prepare", "messages": [["role": "user", "content": question]],
             "instructions": instructions, "depth": "high", "research": true, "budget": budget,
         ]
         _ = try Native.agent(input)
-        for job in workers { try Self.check(job, evidence: "", budget: budget) }
+        for job in workers { try Self.check(job, evidence: "", budget: workerBudget ?? budget) }
     }
     static func workerText(_ job: Object, evidence: String) -> String {
         let message = job.objects("messages").first?.string("content") ?? ""
@@ -89,6 +91,7 @@ struct ResearchPlan: Equatable, Sendable {
         result.autoRemember = base.autoRemember && result.useMemory
         result.useDocuments = base.useDocuments && knowledge && !privateMode
         result.enabledTools = base.enabledTools && followUpTools && search
+        if !readLinks || !result.enabledTools { result.choose(.disabled, for: .read) }
         if !search {
             result.services.removeAll { $0.kind == .search || $0.kind == .mcp }
             result.builtInSearch = false
@@ -128,6 +131,13 @@ struct ResearchWorkerReceipt: Sendable {
     let restriction: String?
     let limit: Int?
     let effort: String?
+    let requestedOutput: Int
+    private let availableInput: Int?
+    func inputBudget(_ requested: Int) throws -> Int {
+        let room = min(requested, availableInput ?? requested)
+        guard room >= 128 else { throw VeyFault.native("context_reserve") }
+        return room
+    }
     private let thinkingType: String?
     private let limits: [String]
     private let custom: Bool
@@ -137,11 +147,13 @@ struct ResearchWorkerReceipt: Sendable {
         guard service.kind == .chat, service.enabled else { throw VeyFault.disabled }
         let extra = service.extra.isEmpty ? [:] : try Native.object(Data(service.extra.utf8))
         let hasCustomLimit = extra["max_tokens"] != nil || extra["max_completion_tokens"] != nil
+        let total = service.totalWindow
+        requestedOutput = total > 0 && mode != .extended && !hasCustomLimit ? min(mode.limit, total / 4) : mode.limit
         let packet = try Native.provider([
             "op": "request", "provider": service.provider, "model": service.model,
             "apiKey": "", "baseURL": service.baseURL, "allowLocalHTTP": true, "stream": false,
             "messages": [["role": "user", "content": "Preview"]], "params": extra,
-            "effort": mode.effort, "maxTokens": mode.limit,
+            "effort": mode.effort, "maxTokens": requestedOutput,
         ])
         if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
         let settings = EffortReceipt(packet)
@@ -155,7 +167,7 @@ struct ResearchWorkerReceipt: Sendable {
         } else if settings.field == nil {
             restriction = L("Vey has no reasoning setting for this model.")
         } else {
-            available.append(.extended)
+            if total == 0 || total >= ResearchWorkerMode.extended.limit + 128 { available.append(.extended) }
             if service.provider == "deepseek", ["deepseek-flash", "deepseek-v4-flash"].contains(service.model) {
                 available.append(.fast)
                 restriction = nil
@@ -183,6 +195,9 @@ struct ResearchWorkerReceipt: Sendable {
         if let n = body.object("generationConfig")["maxOutputTokens"] as? NSNumber {
             fields.append("maxOutputTokens = " + n.stringValue)
         }
+        let maximum = [body.integer("max_tokens"), body.integer("max_completion_tokens"),
+                       body.integer("max_output_tokens"), body.object("generationConfig").integer("maxOutputTokens")].max() ?? 0
+        availableInput = total > 0 ? max(0, total - (maximum > 0 ? maximum : requestedOutput)) : nil
         limits = fields
         limit = fields.count == 1 ? settings.outputLimit : nil
     }

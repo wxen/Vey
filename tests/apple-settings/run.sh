@@ -10,6 +10,6 @@ for source in vendor/agents-sdk/src/agents.cpp vendor/ai-providers-sdk/src/ai_pr
 done
 xcrun swiftc -parse-as-library -D VEY_INTERNAL -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -import-objc-header platforms/apple/VeyBridge.h "${flags[@]}" \
-    vendor/app-ui-sdk/Sources/AppUI/Theme.swift platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift \
+    vendor/app-ui-sdk/Sources/AppUI/Theme.swift platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift platforms/apple/Localization/Language.swift \
     platforms/apple/Settings/{Services,InternalImport}.swift tests/apple-settings/*.swift "$tmp"/*.o -lc++ -o "$tmp/test"
 "$tmp/test" "$tmp"

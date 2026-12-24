@@ -605,3 +605,59 @@ The selected documents do not fit. Choose fewer documents or increase the contex
 Search results were omitted to keep the selected documents.	为保留全部选定文档，本次未加入网络搜索结果。	選択した文書を優先するため、検索結果を省きました。
 Some search excerpts were shortened.	部分搜索摘录已缩短。	検索結果の一部を短縮しました。
 The page was shortened. Its ending may be missing.	网页内容已截短，可能缺少末尾部分。	ページが短縮され、末尾が含まれていない可能性があります。
+Chat search	对话搜索	チャット検索
+Research search	研究搜索	調査用の検索
+Read a link	读取指定链接	リンクを読み込む
+Keyless trial	免密钥试用	キーなしの試用
+Some web results were unavailable.	部分网络结果不可用。	一部のウェブ検索結果は利用できませんでした。
+The selected web service is unavailable. No alternative will receive the request.	所选网络服务不可用。请求不会转发到其他服务。	選択したウェブサービスは使えません。ほかのサービスへの転送は行いません。
+Web tools	联网工具	ウェブツール
+Tavily receives your queries or links. The trial has limits and never switches to a paid key.	查询或链接会发送给 Tavily。试用有额度限制，用尽后不会改用付费密钥。	検索語やリンクは Tavily に送られます。試用には上限があり、有料キーに切り替わることはありません。
+Remove the saved key and save before switching to a trial.	要切换到试用，请先移除已存密钥并保存。	試用に切り替えるには、保存済みのキーを削除して設定を保存してください。
+Brave Search is available in temporary chats. It cannot read a link you provide.	Brave Search 仅用于临时对话中的搜索，不支持读取指定链接。	Brave Search は一時チャットの検索で利用できます。指定したリンクの読み込みには対応していません。
+Read directly on this device	由本机读取网页	この端末から直接取得
+Automatic · Exa first	自动 · 优先使用 Exa	自動 · Exa を優先
+Automatic search keeps Exa priority. Without Exa, an enabled built-in search can contact DuckDuckGo.	自动模式优先使用 Exa。没有 Exa 时，启用的内置搜索可向 DuckDuckGo 发送查询。	自動検索は Exa を優先します。Exa がない場合、有効な内蔵検索が DuckDuckGo に問い合わせることがあります。
+Direct reading contacts the website. A reading service receives the full link. Confirm each use of a selected provider.	本机读取会访问目标网站。选择读取服务后，该服务会收到完整链接。每次使用指定服务前均需确认。	直接取得では端末がサイトに接続します。読み込みサービスにはリンク全体が渡ります。指定したサービスは使用のたびに確認が必要です。
+Save a web service before choosing it. Adding Tavily or Brave does not change existing routes.	请先添加并保存网络服务，再在这里选择。添加 Tavily 或 Brave 不会自动更改现有设置。	ウェブサービスを保存してからここで選択します。Tavily や Brave の追加だけで既存の経路は変わりません。
+The page service can receive a full URL after your confirmation.	确认后，网页读取服务可以收到完整网址。	確認すると読み込みサービスに URL 全体が渡ります。
+Tavily’s trial is rate limited. No paid key or different provider was used.	Tavily 免密钥试用已限流。本次未使用付费密钥，也没有改走其他服务。	Tavily の試用は利用制限に達しました。有料キーや代替サービスは使っていません。
+The web service is rate limited. Try again later.	网络服务已限流，请稍后再试。	ウェブサービスの利用制限に達しました。しばらくしてからお試しください。
+Use a short public HTTPS link without private tokens, a query or a fragment.	请使用不含私密令牌、查询参数或片段的简短公开 HTTPS 链接。	秘密トークン、クエリ、フラグメントを含まない短い公開 HTTPS リンクを使ってください。
+Allow reading links during synthesis	允许汇总时读取链接	統合時のリンク読み込みを許可
+Skip repeat prompts for automatic chat search	普通对话自动搜索时免逐次确认	通常チャットの自動検索では毎回の確認を省略
+The description model receives public outcomes and counts. Selected web services use their own proxy settings. Research searches and link reads require approval.	描述模型只收到公开结果摘要和次数。选定的网络服务使用各自的代理设置。研究搜索和链接读取均需逐次确认。	進捗モデルには公開用の結果と件数だけを渡します。ウェブサービスごとにプロキシが適用されます。調査の検索とリンクの読み込みには毎回確認が必要です。
+Web tools are off in this local chat.	本机对话已停用联网工具。	この端末内のチャットではウェブツールは無効です。
+The selected page reader is unavailable. Vey will not open the link directly.	所选网页读取服务不可用，Vey 不会改为直接访问链接。	選択したページ取得サービスを利用できません。Vey が直接リンクを開くことはありません。
+Temporary chat	临时对话	一時チャット
+Allow as a longer-context alternative	允许作为长上下文备选模型	長いコンテキスト用の候補にする
+Cancel send	取消发送	送信をキャンセル
+Context window	上下文窗口	コンテキストウィンドウ
+Current window	当前模型窗口	現在のモデルの上限
+Developer input budget	开发者输入预算	開発者設定の入力予算
+Estimated input	预计输入令牌	推定入力トークン数
+Exact token count…	填写精确令牌数…	トークン数を指定…
+If the current model cannot fit a text chat, Vey checks longer windows in priority order. Review the new service before sending.	当前模型放不下文字会话时，按优先级查找窗口更大的模型。发送前需确认接收方。	テキスト会話が収まらない場合は優先順により大きなモデルを探します。送信前に接続先を確認してください。
+Increase the input budget in Developer to use more history. Long prompts can cost more.	如需使用更多历史消息，请在开发者工具中提高输入预算。长输入可能增加费用。	長い履歴を使うには開発者設定で入力予算を増やしてください。料金が上がる場合があります。
+Input budget for this turn	本轮可用输入预算	今回の入力予算
+Long context	长上下文	長いコンテキスト
+Long inputs can increase cost and latency.	长输入可能增加费用和等待时间。	長い入力では料金や待ち時間が増える場合があります。
+Maximum estimated input per chat request. The model window and reply reserve can reduce it. More history may increase cost, wait time and memory use.	每次对话请求的预计输入上限，还会受模型窗口和回复预留量限制。更多历史可能增加费用、等待时间和内存占用。	会話ごとの推定入力上限です。モデルの上限と返信の予約分によっては小さくなります。長い履歴は料金、待ち時間、メモリ使用量を増やす場合があります。
+New window	备选模型窗口	候補モデルの上限
+Offer a longer-context model	上下文不足时切换到更长模型	上限を超えるときに長いコンテキストのモデルを提案
+Reserved output	为回复预留	返信の予約分
+Set a limit supplied by your provider to enable context-aware routing.	填入服务商提供的窗口大小，才能按上下文容量路由。	コンテキストに応じた切り替えには、サービスの上限を設定してください。
+The current provider rejected the input length. No output or tool call has started.	当前服务明确返回输入超限，尚未开始输出或执行工具。	現在のサービスから入力超過が返されました。出力やツールの実行は始まっていません。
+The model window includes input and output. Vey reserves space for the reply.	窗口包含输入和输出。Vey 会为回复预留空间。	入力と出力を合わせた上限です。返信用の容量を確保します。
+The provider reported an input context limit. Check the model window and budget, or choose a longer model.	服务商返回输入超限。请核对模型窗口和输入预算，或选择窗口更大的模型。	入力が上限を超えました。モデルの上限と入力予算を確認するか、より長いコンテキストのモデルを選んでください。
+The tool results reached the context limit. This turn stopped without switching models.	工具结果使上下文达到上限，本轮已停止，未切换模型。	ツールの結果でコンテキスト上限に達しました。モデルを切り替えずに停止しました。
+The window has too little room after the output reserve and tools. Check the model limit and custom output settings.	扣除回复预留和工具定义后，窗口不足。请核对模型上限与自定义输出设置。	出力の予約分とツール定義を除くと容量が足りません。モデルの上限と出力設定を確認してください。
+This history would be shortened on the selected model.	当前模型需要裁切部分历史。	現在のモデルでは履歴の一部が省かれます。
+This service can receive your message, conversation history, enabled notes and tool results. A longer request may cost more. The default model stays the same.	该服务可收到本轮消息、对话历史、已启用的笔记和工具结果。长请求可能增加费用。默认模型保持不变。	このサービスに今回のメッセージ、履歴、有効なメモ、ツール結果が渡ることがあります。料金が増える場合があります。既定のモデルは変わりません。
+Tokens	令牌	トークン
+Unknown	未知	不明
+Unspecified	未指定	指定なし
+Use a longer context for this turn?	本轮使用更长的上下文？	今回はより長いコンテキストを使いますか？
+Use once	仅本次切换	今回のみ切り替える
+Using a longer context for this reply	本轮已选用更大窗口	今回のみ上限の大きいモデルを使用中
+You will be asked before using a different model for a longer context.	若需更换模型以保留更多上下文，发送前会另行确认。	長い履歴のためにモデルを変更する場合、送信前に改めて確認します。

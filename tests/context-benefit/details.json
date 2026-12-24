@@ -1,0 +1,620 @@
+[
+  {
+    "id": "H01",
+    "arm": "S",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H01",
+    "arm": "R",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      2
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H01",
+    "arm": "W",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      2
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H02",
+    "arm": "S",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H02",
+    "arm": "R",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      6
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H02",
+    "arm": "W",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      6
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H03",
+    "arm": "S",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H03",
+    "arm": "R",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      2
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H03",
+    "arm": "W",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      2
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H04",
+    "arm": "S",
+    "language": "ja",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H04",
+    "arm": "R",
+    "language": "ja",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H04",
+    "arm": "W",
+    "language": "ja",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H05",
+    "arm": "S",
+    "language": "en",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [
+      14
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H05",
+    "arm": "R",
+    "language": "en",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      14
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H05",
+    "arm": "W",
+    "language": "en",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      14
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H06",
+    "arm": "S",
+    "language": "zh",
+    "condition": "unknown",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H06",
+    "arm": "R",
+    "language": "zh",
+    "condition": "unknown",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H06",
+    "arm": "W",
+    "language": "zh",
+    "condition": "unknown",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H07",
+    "arm": "S",
+    "language": "ja",
+    "condition": "unknown",
+    "pass_exact": true,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H07",
+    "arm": "R",
+    "language": "ja",
+    "condition": "unknown",
+    "pass_exact": true,
+    "sent_rows": 18,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H07",
+    "arm": "W",
+    "language": "ja",
+    "condition": "unknown",
+    "pass_exact": true,
+    "sent_rows": 18,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H08",
+    "arm": "S",
+    "language": "zh",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [
+      12
+    ],
+    "all_witnesses": false
+  },
+  {
+    "id": "H08",
+    "arm": "R",
+    "language": "zh",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      2,
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H08",
+    "arm": "W",
+    "language": "zh",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      2,
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H09",
+    "arm": "S",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 10,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H09",
+    "arm": "R",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": true,
+    "sent_rows": 20,
+    "witnesses": [
+      4
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H09",
+    "arm": "W",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": true,
+    "sent_rows": 20,
+    "witnesses": [
+      4
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H10",
+    "arm": "S",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 6,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H10",
+    "arm": "R",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      6
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H10",
+    "arm": "W",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      6
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H11",
+    "arm": "S",
+    "language": "en",
+    "condition": "unknown",
+    "pass_exact": true,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H11",
+    "arm": "R",
+    "language": "en",
+    "condition": "unknown",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H11",
+    "arm": "W",
+    "language": "en",
+    "condition": "unknown",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [],
+    "all_witnesses": null
+  },
+  {
+    "id": "H12",
+    "arm": "S",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H12",
+    "arm": "R",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      4
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H12",
+    "arm": "W",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      4
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H13",
+    "arm": "S",
+    "language": "ja",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [
+      12
+    ],
+    "all_witnesses": false
+  },
+  {
+    "id": "H13",
+    "arm": "R",
+    "language": "ja",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      4,
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H13",
+    "arm": "W",
+    "language": "ja",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      4,
+      12
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H14",
+    "arm": "S",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 10,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H14",
+    "arm": "R",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      2
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H14",
+    "arm": "W",
+    "language": "en",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      2
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H15",
+    "arm": "S",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H15",
+    "arm": "R",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      4
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H15",
+    "arm": "W",
+    "language": "ja",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 18,
+    "witnesses": [
+      4
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H16",
+    "arm": "S",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [],
+    "all_witnesses": false
+  },
+  {
+    "id": "H16",
+    "arm": "R",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      6
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H16",
+    "arm": "W",
+    "language": "zh",
+    "condition": "early",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      6
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H17",
+    "arm": "S",
+    "language": "zh",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 10,
+    "witnesses": [
+      16
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H17",
+    "arm": "R",
+    "language": "zh",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 22,
+    "witnesses": [
+      16
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H17",
+    "arm": "W",
+    "language": "zh",
+    "condition": "recent",
+    "pass_exact": false,
+    "sent_rows": 22,
+    "witnesses": [
+      16
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H18",
+    "arm": "S",
+    "language": "en",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 8,
+    "witnesses": [
+      14
+    ],
+    "all_witnesses": false
+  },
+  {
+    "id": "H18",
+    "arm": "R",
+    "language": "en",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      4,
+      14
+    ],
+    "all_witnesses": true
+  },
+  {
+    "id": "H18",
+    "arm": "W",
+    "language": "en",
+    "condition": "combined",
+    "pass_exact": false,
+    "sent_rows": 20,
+    "witnesses": [
+      4,
+      14
+    ],
+    "all_witnesses": true
+  }
+]

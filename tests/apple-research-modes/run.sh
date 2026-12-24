@@ -21,6 +21,6 @@ xcrun swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos
     platforms/apple/Storage/{Store,Models}.swift platforms/apple/Integrations/Connectors.swift platforms/apple/Settings/Services.swift \
     platforms/apple/Media/{MediaEngine,MediaBytes}.swift platforms/apple/Files/TransferMarker.swift \
     platforms/apple/App/Disclosure.swift platforms/apple/UI/ResearchView.swift \
-    "$work"/*.o -lc++ -lsqlite3 "$fixture/Integration.swift" "$fixture/Library.swift" "$fixture/Review.swift" "$work/SessionFixture.swift" -o "$work/integration"
+    "$work"/*.o -lc++ -lsqlite3 "$fixture/Integration.swift" "$fixture/Library.swift" "$fixture/Review.swift" "$fixture/WebChecks.swift" "$fixture/ContextChecks.swift" "$work/SessionFixture.swift" -o "$work/integration"
 cp platforms/apple/Localization/Language.tsv "$work/"
 "$work/integration" "$work/synthetic.sqlite"

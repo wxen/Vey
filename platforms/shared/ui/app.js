@@ -74,8 +74,8 @@ const night = matchMedia("(prefers-color-scheme:dark)");
 const defaults = {
   language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
-  notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",hold:false,
-  confirmEvery:true,registryProxy:""
+  notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
+  confirmEvery:true,registryProxy:"",routeLonger:false
 };
 let preferences={...defaults}, config={services:[],proxies:[]}, notes=[], index={items:[],last:""};
 let selectedImage=null, picking=false, confirming=false;
@@ -91,6 +91,9 @@ const compatibilityErrors={
 };
 const errorMap = {
   ...compatibilityErrors,
+  context_bytes:"contextBytes",context_message:"contextMessage",context_record:"contextRecord",
+  context_bridge:"contextBridge",provider_context:"providerContext",output_limit:"replyLimit",model_refused:"replyRefused",
+  web_key:"webKey",web_url:"webURL",web_failed:"webFailed",web_query:"webQueryLong",
   memory_revoked:"memoryRevoked",local_route:"localRoute",local_key:"localKey",local_conversation:"localConversation",
   catalog_changed:"catalogChanged",adapter_changed:"adapterChanged",local_unavailable:"localUnavailable",
   worker_refused:"workerRefused",worker_length:"workerLength",research_output_limit:"researchOutputLimit",
@@ -107,7 +110,8 @@ const errorMap = {
   permission:"errorPermission",dictation:"errorDictation",speech:"errorSpeech",tool:"errorTool",catalog:"errorCatalog",
   cancelled:"stopped"
 };
-const reason = e => t(known(errorMap,e?.error)?errorMap[e.error]:"errorOther") +
+const reason = e => t(e?.error==="http" && e.status===429 ? "errorRate" :
+  (known(errorMap,e?.error) ? errorMap[e.error] : "errorOther")) +
   (Number.isInteger(e?.status)&&e.status>=100&&e.status<600?" "+e.status:"");
 function notify(message) {
   const el=$("toast");
@@ -131,16 +135,25 @@ const muted=key=>dom("p",{class:"muted"},t(key));
 const group=(...children)=>dom("div",{class:"rows"},...children);
 const heading=key=>dom("div",{class:"section-title"},t(key));
 const brand=()=>dom("img",{src:"mark.png",class:"brand",alt:""});
-const models=()=>config.services.filter(s=>!["mcp","exa","registry"].includes(s.provider));
+const webProviders=["exa","tavily","brave"];
+const connectors=["mcp",...webProviders];
+const models=()=>config.services.filter(s=>s.provider!=="registry"&&!connectors.includes(s.provider));
 const service=()=>models().find(s=>s.id===preferences.model) || models()[0];
 const proxyName=key=>config.proxies.find(p=>p.id===key)?.name || t("direct");
 const validConnector=(key,provider)=>config.services.some(s=>s.id===key&&s.provider===provider);
 
+// The native limit is in UTF-8 bytes. A JavaScript string's length can
+// undercount a multilingual command by a factor of three. Reject locally
+// before either host's size guard can drop it without a matching reply.
+const bridgeLimit=12*1024*1024,recordLimit=10*1024*1024;
+function exceedsBytes(text,limit) {
+  return text.length>limit || (text.length>Math.floor(limit/3)&&new TextEncoder().encode(text).length>limit);
+}
 function rpc(op,data={},events=null,tracker=null) {
   const id = "c"+(++sequence)+"-"+uuid();
   const message=JSON.stringify({...data,op,id});
   return new Promise((resolve,reject)=>{
-    if (!channel || message.length>11900000) {reject({error:channel?"large":"platform"});return;}
+    if (!channel || exceedsBytes(message,bridgeLimit)) {reject({error:channel?"context_bridge":"platform"});return;}
     inbox.set(id,{resolve,reject,events,tracker});
     if (tracker) tracker.add(id);
     try {channel(message);}
@@ -239,8 +252,12 @@ function normalize() {
   // The native store has already committed any 1.2 migration atomically.
   if(Array.isArray(config.installations)){delete preferences.plugin;delete preferences.repositories;}
   preferences.model=service()?.id||"";
+  if(!Number.isInteger(preferences.budget)||preferences.budget<1024||preferences.budget>1048576)
+    preferences.budget=defaults.budget;
+  preferences.routeLonger=preferences.routeLonger===true;
   if (!validConnector(preferences.mcpId,"mcp")) preferences.mcpId="";
-  if (!validConnector(preferences.searchId,"exa")) preferences.searchId="";
+  if(!webChoice("searchId"))preferences.searchId="";
+  if(!webChoice("readId"))preferences.readId="";
 }
 function newState(transient=false) {
   return {id:uuid(),title:"",messages:[],created:Date.now(),temporary:transient};
@@ -314,6 +331,7 @@ function ask(title,body,yes=t("yes"),no=t("cancel"),danger=false,prompt=null) {
     const finish=value=>{
       if(prompt)prompt.cancel=null;
       if ($("toast").parentNode===confirmation) document.body.append($("toast"));
+      confirmation.oncancel=null;
       confirmation.close();
       replace(confirmation);
       resolve(value);
@@ -398,8 +416,37 @@ const formats={
   google:["Google Gemini","https://generativelanguage.googleapis.com/v1beta",""],
   deepseek:["DeepSeek","https://api.deepseek.com",""],
   mcp:["MCP · HTTPS","",""],
-  exa:["Exa Search","https://api.exa.ai",""]
+  exa:["Exa","https://api.exa.ai",""],
+  tavily:["Tavily","https://api.tavily.com",""],
+  brave:["Brave Search","https://api.search.brave.com",""]
 };
+function eligibleWeb(s,pref) {
+  if(!webProviders.includes(s.provider))return false;
+  if(s.baseURL!==formats[s.provider][1])return s.provider==="exa"&&pref==="searchId"&&!s.keyless;
+  if(s.provider==="brave"&&pref==="readId")return false;
+  return s.keyless===true?s.provider==="tavily"&&!s.hasKey:s.hasKey===true;
+}
+function webChoice(pref) {
+  return config.services.find(s=>s.id===preferences[pref]&&eligibleWeb(s,pref));
+}
+function activeSearch() {
+  const selected=webChoice("searchId");
+  return selected?.provider==="brave"&&!state.temporary?null:selected;
+}
+const displayWeb=text=>text.replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
+  c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+function researchSources() {
+  return localChat()?[]:config.services.filter(s=>
+    (s.provider==="exa"||s.provider==="tavily")&&eligibleWeb(s,"searchId"));
+}
+function webAccess(s) {
+  return s.keyless?t("webTrial"):s.hasKey?t("api"):"";
+}
+function webLabel(s) {
+  const type=formats[s.provider][0];
+  return [displayWeb(s.name),s.name!==type?type:"",recipient(s),webAccess(s),
+    s.provider==="brave"?t("webTemporary"):""].filter(Boolean).join(" · ");
+}
 // Transfer imports serialize with normal chat writes. Never select or send the new copy.
 async function importTransfer(value) {
   const transaction=pendingWrites.then(async()=>{
@@ -449,7 +496,7 @@ function settings() {
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.3.0 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.4.0 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -457,23 +504,53 @@ function services(up=settings) {
   const children=[muted("serviceNote")];
   const addGroup=(key,items)=>{
     if (!items.length) return;
-    children.push(heading(key),group(...items.map(s=>item(s.provider==="mcp"?"plug":s.provider==="exa"?"network":"model",
-      s.name,()=>serviceEditor(s,here),[s.model||formats[s.provider][0],proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),false))));
+    children.push(heading(key),group(...items.map(s=>item(s.provider==="mcp"?"plug":webProviders.includes(s.provider)?"network":"model",
+      s.name,()=>serviceEditor(s,here),[s.model||formats[s.provider][0],windowLabel(s),proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),false))));
   };
   addGroup("models",models());
-  addGroup("connectors",config.services.filter(s=>["mcp","exa"].includes(s.provider)));
+  addGroup("connectors",config.services.filter(s=>connectors.includes(s.provider)));
   children.push(action(t("addModel"),()=>serviceEditor({},here),"primary stretch","plus"));
   children.push(action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plug"));
   if(installedPlugins().length)children.push(item("plus",t("installed"),()=>plugins(here),String(installedPlugins().length)));
   page(t("services"),children,up);
 }
 function proxyOptions() {return [["",t("direct")],...config.proxies.map(p=>[p.id,p.name])];}
+const tokenCount=n=>n.toLocaleString(locales[locale]);
+const windowLabel=s=>s.contextWindow?t("windowShort")+" "+tokenCount(s.contextWindow):"";
+function contextFields(previous) {
+  const sizes=[4096,8192,16384,32768,65536,128000,131072,200000,256000,262144,
+    400000,512000,524288,1000000,1048576,1050000,2000000,2097152,4000000];
+  const saved=previous.contextWindow||0;
+  const picker=select([["0",t("contextUnknown")],...sizes.map(n=>[String(n),tokenCount(n)]),
+      ["custom",t("contextCustom")]],!saved||sizes.includes(saved)?String(saved):"custom");
+  const precise=input(saved||"","",{type:"number",min:1024,max:4000000,step:1,required:true,inputMode:"numeric"});
+  const row=field(t("contextPrecise"),precise);
+  let eligible=previous.routeEligible!==false;
+  const toggleRoute=toggle("routeEligible",eligible,v=>eligible=v);
+  const sync=()=>{
+    row.hidden=precise.disabled=picker.value!=="custom";
+    toggleRoute.hidden=picker.value==="0";
+  };
+  picker.addEventListener("change",sync);
+  sync();
+  return {
+    rows:[field(t("contextWindow"),picker,t("contextWindowHint")),row,toggleRoute],
+    reset(){picker.value="0";precise.value="";sync();},
+    value(){
+      const value=picker.value==="custom"?precise.value:picker.value;
+      const n=Number(value);
+      validation(/^\d+$/.test(value)&&Number.isInteger(n)&&
+        (picker.value==="0"||(n>=1024&&n<=4000000)));
+      return {contextWindow:n,routeEligible:eligible};
+    }
+  };
+}
 function serviceEditor(previous={},up=()=>services(settings)) {
   const plugin=previous.binding?installedPlugins().find(p=>sameBinding(previous.binding,p)):null;
   if(previous.binding&&!plugin)throw {error:"catalog_changed"};
   if(plugin&&!supportedInstall(plugin))throw {error:"local_unavailable"};
-  const connector=["mcp","exa"].includes(previous.provider);
-  const supported=connector?["mcp","exa"]:plugin?plugin.entry.adapter==="sub2api"?
+  const connector=connectors.includes(previous.provider);
+  const supported=connector?connectors:plugin?plugin.entry.adapter==="sub2api"?
     ["openai","openai-responses","anthropic"]:[plugin.entry.adapter]:
     ["openai","openai-responses","anthropic","google","deepseek"];
   const type=previous.provider||supported[0];
@@ -488,9 +565,20 @@ function serviceEditor(previous={},up=()=>services(settings)) {
       {type:"url",required:true,maxLength:1024,autocapitalize:"off"});
   const key=input("",previous.hasKey?t("keySaved"):t("optional"),{type:"password",autocomplete:"new-password",maxLength:4096});
   const model=input(previous.model||(officialLocal?"vey-local":""),t("modelId"),{required:!connector,maxLength:180,autocapitalize:"off"});
+  const context=connector?null:contextFields(previous);
+  // A different model ID may have a different total window.
+  model.addEventListener("input",()=>{if(previous.model)context?.reset();});
   const route=select(proxyOptions(),previous.proxyId||"");
   let stream=previous.stream!==false, legacy=previous.legacy===true, fallback=previous.fallback===true, clearKey=false;
-  const clear=previous.hasKey?toggle("clearKey",false,v=>{clearKey=v;key.disabled=v;if(v)key.value="";}):null;
+  const clear=previous.hasKey?toggle("clearKey",false,v=>{
+    clearKey=v;
+    if(v)key.value="";
+    syncRoute();
+  }):null;
+  const trial=toggle("webTrial",previous.keyless===true,()=>syncRoute(),"webTrialNote");
+  const trialBox=trial.querySelector("input");
+  const webNote=muted("webSetup");
+  const braveNote=muted("webBraveNote");
   const fallbackField=toggle("fallback",fallback,v=>fallback=v,"fallbackNote");
   fallbackField.hidden=!route.value;
   route.addEventListener("change",()=>{fallbackField.hidden=!route.value;});
@@ -507,11 +595,14 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     name.placeholder=plugin?plugin.entry.name:formats[next][0];
     url.value=plugin?url.value:formats[next][1];
     model.value="";
+    context?.reset();
     key.value="";
+    trialBox.checked=false;
     legacyField.hidden=next!=="mcp";
     photoFlag.hidden=connector||!visionProvider(next);
     images=false;
     photoFlag.querySelector("input").checked=false;
+    syncRoute();
   });
   const nearby=()=>!!(officialLocal||previous.localOnly||/^https?:\/\/127\.0\.0\.1(?::|\/|$)/.test(url.value.trim()));
   const localNote=dom("div",{class:"local-note"},muted(localHostNote()),muted("localBoundary"),muted("localKey"));
@@ -524,11 +615,21 @@ function serviceEditor(previous={},up=()=>services(settings)) {
       fallback=false;fallbackField.querySelector("input").checked=false;fallbackField.hidden=true;
       images=false;photoFlag.querySelector("input").checked=false;
     }
-    key.required=local&&!previous.hasKey;
+    const kind=choices.value,web=webProviders.includes(kind);
+    url.readOnly=kind==="brave"||kind==="tavily";
+    trial.hidden=kind!=="tavily";
+    if(kind!=="tavily"||(previous.hasKey&&!clearKey))trialBox.checked=false;
+    trialBox.disabled=!!previous.hasKey&&!clearKey;
+    key.disabled=clearKey||trialBox.checked;
+    if(trialBox.checked)key.value="";
+    const requiresKey=web&&url.value.trim().replace(/\/+$/,"")===formats[kind][1]&&!trialBox.checked;
+    key.required=(local||requiresKey)&&!previous.hasKey&&!clearKey;
+    key.placeholder=key.required||key.disabled?"":previous.hasKey?t("keySaved"):t("optional");
+    webNote.hidden=!web;
+    braveNote.hidden=kind!=="brave";
     photoFlag.hidden=local||connector||!visionProvider(choices.value);
   };
   url.addEventListener("input",syncRoute);
-  choices.addEventListener("change",syncRoute);
   syncRoute();
   const buttons=[];
   if(previous.id) buttons.push(action(t("delete"),async()=>{
@@ -541,19 +642,26 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     up();
   },"danger"));
   const fields=[formatNote,localNote,field(t("format"),choices),field(t("name"),name),field(t("url"),url),
-    field(t("api"),key),clear,connector?null:field(t("modelId"),model),field(t("proxy"),route),fallbackField,
+    field(t("api"),key),clear,connector?trial:null,connector?webNote:null,connector?braveNote:null,
+    connector?null:field(t("modelId"),model),...(context?.rows||[]),field(t("proxy"),route),fallbackField,
     connector?legacyField:toggle("stream",stream,v=>stream=v),photoFlag];
   const editor=form(fields,async()=>{
     syncRoute();
     const provider=choices.value,id=previous.id||uuid();
     const value={id,provider,name:name.value.trim()||name.placeholder,baseURL:url.value.trim(),
-      apiKey:key.value.trim(),clearKey,model:connector?"":model.value.trim(),proxyId:route.value,
+      apiKey:key.value.trim(),clearKey,keyless:provider==="tavily"?trialBox.checked:undefined,
+      model:connector?"":model.value.trim(),...context?.value(),proxyId:route.value,
       stream,legacy,fallback,images:visionProvider(provider)&&images,binding:plugin?bindingFor(plugin):undefined};
     validation(value.name&&value.baseURL&&(connector||value.model));
     config=await rpc("service.save",{value});
     invalidateApprovals();
     key.value="";
     if (!connector) preferences.model=id;
+    // Editing a selected connector must not silently select a different
+    // service or change a paid binding to a keyless one.
+    if(previous.id&&(provider!==previous.provider||value.baseURL!==previous.baseURL||
+        !!value.keyless!==!!previous.keyless))
+      for(const pref of ["searchId","readId"])if(preferences[pref]===id)preferences[pref]="";
     normalize();
     await savePrefs();
     renderControls();
@@ -561,7 +669,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     notify(t("saved"));
   },buttons);
   const elements=[editor];
-  if (previous.id && previous.provider!=="exa"&&!previous.localOnly&&!officialLocal) {
+  if (previous.id && !webProviders.includes(previous.provider)&&!previous.localOnly&&!officialLocal) {
     const results=dom("div",{class:"rows"});
     const check=action(t("verify"),async()=>{
       check.disabled=true;
@@ -575,7 +683,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
         if (data.tools) results.append(dom("p",{},list.join(" · ")));
         else if(list.length) {
           const choose=select([["",t("choose")],...list.map(m=>[m,m])],"",value=>{
-            if(value) {model.value=value;model.scrollIntoView({block:"nearest"});}
+            if(value) {if(value!==model.value)context?.reset();model.value=value;model.scrollIntoView({block:"nearest"});}
           });
           results.append(field(t("modelId"),choose));
         }
@@ -597,7 +705,7 @@ function selectModel() {
       await savePrefs();
       closePanel();
       renderControls();
-    },[s.model,proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),current===s.id))),
+    },[s.model,windowLabel(s),proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),current===s.id))),
     action(t("addModel"),()=>serviceEditor({},selectModel),"secondary stretch","plus"),
     action(t("services"),()=>services(selectModel),"secondary stretch","settings")
   ]);
@@ -742,14 +850,16 @@ function depth(up=null) {
     action(t("done"),commit,"primary stretch")],up);
   const chosen=service(),revision=panelRevision;
   if(chosen)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
-    tools:!chosen.localOnly&&!research&&!!(preferences.searchId||preferences.mcpId)}).then(data=>{
+    tools:!chosen.localOnly&&!research&&!!(activeSearch()||webChoice("readId")||preferences.mcpId)}).then(data=>{
     if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
   }).catch(()=>{});
 }
 function tools(up=settings) {
   const here=()=>tools(up);
-  const selector=(name,type,pref)=>{
-    const entries=[["",t("offline")],...config.services.filter(s=>s.provider===type).map(s=>[s.id,s.name])];
+  const selector=(name,pref)=>{
+    const mcp=pref==="mcpId";
+    const entries=[["",t("offline")],...config.services.filter(s=>mcp?s.provider==="mcp":eligibleWeb(s,pref))
+      .map(s=>[s.id,mcp?s.name:webLabel(s)])];
     return field(t(name),select(entries,preferences[pref],async value=>{
       preferences[pref]=value;
       renderControls();
@@ -758,7 +868,9 @@ function tools(up=settings) {
   };
   page(t("tools"),[
     switchPref("localTools","localToolsNote","tools"),switchPref("incremental","incrementalNote"),
-    heading("connectors"),selector("mcp","mcp","mcpId"),selector("webSearch","exa","searchId"),
+    heading("connectors"),selector("mcp","mcpId"),selector("webSearch","searchId"),
+    config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
+    selector("pageRead","readId"),muted("webOptions"),
     action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plus")
   ],up);
 }
@@ -786,9 +898,15 @@ function behavior(up) {
   })],up);
 }
 function advanced(up) {
-  const budget=input(preferences.budget,"",{type:"number",min:1024,max:1000000,step:1,required:true});
-  page(t("developer"),[form([field(t("inputBudget"),budget),switchPref("metrics")],async()=>{
-    preferences.budget=Number(budget.value);
+  const budget=input(preferences.budget,"",{type:"number",min:1024,max:1048576,step:1,required:true,inputMode:"numeric"});
+  let routeLonger=preferences.routeLonger;
+  page(t("developer"),[form([field(t("inputBudget"),budget,t("inputBudgetHint")),
+    toggle("routeLonger",routeLonger,v=>routeLonger=v,"routeLongerHint"),switchPref("metrics")],async()=>{
+    const value=Number(budget.value);
+    validation(Number.isInteger(value)&&value>=1024&&value<=1048576);
+    if(value!==preferences.budget||routeLonger!==preferences.routeLonger)invalidateApprovals();
+    preferences.budget=value;
+    preferences.routeLonger=routeLonger;
     await savePrefs();
     renderMessages();
     up();
@@ -993,11 +1111,12 @@ function publicUsage(usage) {
 function publicInfo(raw,ms,direct) {
   const info={depth:depthSteps.includes(raw?.depth)?raw.depth:"auto",usage:publicUsage(raw?.usage),
       ms:Math.max(0,Math.round(ms)),directFallback:!!direct};
-  for(const name of ["estimated","omitted","calls","rounds","toolCount","recovered"])
+  for(const name of ["estimated","omitted","calls","rounds","toolCount","recovered","window","inputBudget","reserve"])
     if(Number.isSafeInteger(raw?.[name])&&raw[name]>=0)info[name]=raw[name];
   const effort=publicEffort(raw?.effort);
   if(effort)info.effort=effort;
   if(raw?.image===true)info.image=true;
+  if(raw?.switched===true)info.switched=true;
   return info;
 }
 function attachReceipt(reply,result,request) {
@@ -1331,14 +1450,19 @@ function renderHistory() {
   }
   replace(list,...rows,rows.length?null:dom("p",{class:"empty"},t(query?"none":"empty")));
 }
+// Slice at most two UTF-16 units per scalar first, then crop by scalar.
+// A cut through a supplementary character cannot reach the saved preview.
+function textPrefix(value,limit) {
+  return [...value.slice(0,2*limit)].slice(0,limit).join("");
+}
 function readableTitle(value) {
-  return [...value.replace(/\s+/g," ").trim()].slice(0,55).join("")||t("newChat");
+  return textPrefix(textPrefix(value,512).replace(/\s+/g," ").trim(),55)||t("newChat");
 }
 async function persist(thread=state) {
   if (thread.temporary||!thread.messages.length) return;
   const previous=index.items.find(x=>x.id===thread.id);
   const item={id:thread.id,title:thread.title,updated:Date.now(),pinned:previous?.pinned||false,
-    preview:[...thread.messages.slice(-4).map(m=>m.text.slice(0,250)).join(" ")].slice(0,800).join("")};
+    preview:textPrefix(thread.messages.slice(-4).map(m=>textPrefix(m.text,250)).join(" "),800)};
   await writeRecord("thread-"+thread.id,thread);
   index.items=[item,...index.items.filter(x=>x.id!==thread.id)];
   index.last=thread.id;
@@ -1448,7 +1572,7 @@ function chatMenu(entry) {
 function renderControls() {
   if(!initialized)return;
   const blank=!state.messages.length;
-  const active=service();
+  const active=running?.destination||service();
   const selected=index.items.find(x=>x.id===state.id)||state;
   document.querySelector("main").classList.toggle("blank",blank);
   const menu=ico(media.matches?"menu":"panel",t("sidebar"),()=>sidebar(true),"expand");
@@ -1477,8 +1601,12 @@ function renderControls() {
   if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t("local")));
   if(!localChat()&&!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
-  if(!localChat()&&!research&&!running?.review&&preferences.searchId)modes.push(chip(t("webSearch"),"network",
+  if(!localChat()&&!research&&!running?.review) {
+    if(activeSearch())modes.push(chip(t("webSearch"),"network",
       async()=>{preferences.searchId="";await savePrefs();renderControls();}));
+    if(webChoice("readId"))modes.push(chip(t("pageRead"),"network",
+      async()=>{preferences.readId="";await savePrefs();renderControls();}));
+  }
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
   replace($("modes"),...modes);
@@ -1590,6 +1718,9 @@ function details(message) {
     t("effortResolved")+" · "+t(info.depth);
   const values=[depth,(info.estimated||0)+" "+t("tokens"),(info.omitted||0)+" "+t("omitted"),
     (info.calls||0)+" "+t("toolCalls"),(info.ms/1000).toFixed(1)+" "+t("seconds")];
+  if(info.window)values.push(windowLabel({contextWindow:info.window}),t("inputBudget")+" "+tokenCount(info.inputBudget||0),
+    t("contextReserve")+" "+tokenCount(info.reserve||0));
+  if(info.switched)values.push(t("contextOnce"));
   if(!state.temporary)values.push(refs?t("notesSupplied")+" · "+refs.length:t("noNoteRecord"));
   if(info.recovered&&!state.temporary)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
   return dom("div",{class:"stats"},...values.map(x=>dom("span",{},x)));
@@ -1603,9 +1734,16 @@ function turn(message,position) {
     message.photo.width+" × "+message.photo.height+" · "+t("imageOnce")));
   if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
   if(message.failure) content.append(dom("div",{class:"failure"},reason(message.failure)));
+  if(message.unsaved===true)content.append(muted("contextUnsaved"));
+  if(message.info?.switched===true)content.append(muted("contextOnce"));
+  if(Number.isSafeInteger(message.info?.omitted)&&message.info.omitted>0&&!preferences.metrics)
+    content.append(dom("p",{class:"muted"},tokenCount(message.info.omitted)+" "+t("omitted")));
   if(known(compatibilityErrors,message.failure?.error))
     content.append(action(t("services"),()=>services(null),"secondary","sliders"));
+  if(["provider_context","context"].includes(message.failure?.error))
+    content.append(action(t("model"),selectModel,"secondary","model"));
   if(message.partial)content.append(muted("partial"));
+  if(message.webPartial===true)content.append(muted("webPartial"));
   const controls=dom("div",{class:"turn-actions"});
   if(message.text) controls.append(ico("copy",t("copy"),()=>copy(message.text)));
   if(user)controls.append(ico("new",t("edit"),()=>branch(position,true)));
@@ -1654,8 +1792,9 @@ function invalidateApprovals() {
   approvalEpoch++;
 }
 function permissionKey(model) {
-  return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId,
-    preferences.notes&&!state.temporary,preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools]);
+  return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
+    preferences.notes&&!state.temporary,preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
+    preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description]);
 }
 function recipient(model) {
   return new URL(model.baseURL).host;
@@ -1669,11 +1808,35 @@ function photoPreview(value,remove=false) {
     dom("div",{},dom("strong",{},describeImage(value)),dom("p",{},t("cleanImage"))),spacer(),
     remove?ico("close",t("discardImage"),discardImage):null);
 }
-function disclosure(model,plan=null) {
-  const routes=research||model.localOnly?[model]:[model,...config.services.filter(s=>s.id===preferences.mcpId||s.id===preferences.searchId)];
+function contextReview(model,context) {
+  if(!context)return [];
+  const rows=[];
+  if(context.switched) {
+    const current=service();
+    const previous=Number.isInteger(context.current_input_budget)?
+      t("inputBudget")+" "+tokenCount(context.current_input_budget):windowLabel(current);
+    rows.push(dom("strong",{},t("contextOnce")),
+      dom("p",{},[displayWeb(current.name),previous].join(" · ")+" → "+displayWeb(model.name)));
+  }
+  rows.push(dom("p",{},[t("contextEstimate"),tokenCount(context.estimated)+" / "+tokenCount(context.input_budget)].join(" · ")));
+  if(context.window)rows.push(dom("p",{},[windowLabel(model),
+    t("contextReserve")+" "+tokenCount(context.reserve)].join(" · ")));
+  if(context.offset)rows.push(dom("p",{class:"error"},tokenCount(context.offset)+" "+t("contextSkipped")));
+  if(context.needs_compaction)rows.push(muted("contextCompact"));
+  if(context.switched||context.estimated>256000)rows.push(muted("contextCost"));
+  rows.push(muted("contextEstimateHint"));
+  return [dom("section",{class:"card context-review"},...rows)];
+}
+function disclosure(model,plan=null,context=null) {
+  const online=!research&&!model.localOnly;
+  const search=online&&activeSearch(),reader=online&&webChoice("readId");
+  const routes=online?[model,...config.services.filter(s=>s.id===preferences.mcpId||s===search||s===reader)]:[model];
   const details=routes.map(s=>dom("div",{class:"recipient"},
-    dom("strong",{},s.localOnly?s.baseURL:recipient(s)),
-    dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · ")),
+    dom("strong",{dir:"ltr"},s.localOnly||(s===model&&context?.switched)?s.baseURL:recipient(s)),
+    s===search||s===reader?dom("p",{},[s===search?t("webSearch"):"",s===reader?t("pageRead"):"",
+      s.keyless?t("webTrial"):""].filter(Boolean).join(" · ")):null,
+    dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).map(displayWeb).join(" · ")),
+    s===model&&context?.proxyHost?dom("p",{dir:"ltr"},context.proxyHost):null,
     s.fallback?dom("p",{class:"error"},t("fallbackNote")):null));
   const scope=[t("sendQuestion")];
   if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
@@ -1681,13 +1844,14 @@ function disclosure(model,plan=null) {
   if(!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
   if(!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
-  if(preferences.tools||(!model.localOnly&&!research&&(preferences.mcpId||preferences.searchId)))scope.push(t("toolData"));
-  return [muted(model.localOnly?"localRisk":"sendNotice"),...details,
+  if(preferences.tools||routes.length>1)scope.push(t("toolData"));
+  return [muted(model.localOnly?"localRisk":"sendNotice"),...details,...contextReview(model,context),
     model.localOnly?muted("localBoundary"):null,
     model.localOnly&&model.baseURL.startsWith("http://")?muted("localPlain"):null,
     dom("p",{class:"scope"},scope.join(" · ")),
     selectedImage?photoPreview(selectedImage):null,selectedImage?muted("imageNotice"):null,
-    ...(research?researchDisclosure(plan):[]),routes.length>1?muted("connectorConsent"):null];
+    ...(research?researchDisclosure(plan):[]),online&&preferences.mcpId?muted("connectorConsent"):null,
+    search||reader?muted("webPrivacy"):null];
 }
 function privacy(up=null) {
   const chosen=service();
@@ -1699,14 +1863,15 @@ function privacy(up=null) {
     action(t("forgetApprovals"),()=>{permissions.clear();notify(t("clearedApprovals"));},"secondary stretch","shield")
   ],up);
 }
-async function approveSend(model,plan=null) {
+async function approveSend(model,plan,context) {
   const key=permissionKey(model);
-  const oneTime=!!(model.localOnly||selectedImage||selectedFile||research);
+  const oneTime=!!(model.localOnly||selectedImage||selectedFile||research||context.switched||
+    context.needs_compaction||context.offset||context.estimated>256000);
   if(!oneTime&&!preferences.confirmEvery&&permissions.has(key))return true;
-  const decision=await ask(t("sendToModel"),[...disclosure(model,plan),
+  const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context),
     !oneTime&&!preferences.confirmEvery?muted("rememberApproval"):null],t("send"));
   if(!decision)return false;
-  if(service()?.id!==model.id||permissionKey(model)!==key)throw {error:"consent"};
+  if(service()?.id!==context.source||permissionKey(model)!==key)throw {error:"consent"};
   if(!oneTime&&!preferences.confirmEvery) {
     if(permissions.size>=64)permissions.delete(permissions.values().next().value);
     permissions.add(key);
@@ -1809,7 +1974,8 @@ function workerCard({mode,settings}) {
     mode==="extended"?muted("workerExtendedNote"):mode==="fast"?muted("workerFastNote"):null);
 }
 function currentResearchPlan(plan) {
-  return !plan||(plan.scope===workerScope()&&plan.topics===researchTopics&&plan.worker.mode===currentWorkerMode());
+  return !plan||(plan.scope===workerScope()&&plan.topics===researchTopics&&plan.worker.mode===currentWorkerMode()&&
+    (!plan.search||researchSources().includes(plan.search)));
 }
 function validTopics(topics) {
   const encoder=new TextEncoder();
@@ -1878,11 +2044,12 @@ async function researchPlan(text) {
   const worker=(await workerOptions())?.choices[mode];
   if(!worker||scope!==workerScope())throw {error:"consent"};
   const {jobs,parallelism}=await rpc("research",{query:text,topics,parallelism:topics.length,
+    serviceId:service().id,revision:config.revision||0,workerMode:mode,
     instructions:preferences.instructions,depth:preferences.depth,description:preferences.description,
-    budget:preferences.budget,tools:preferences.tools||(!localChat()&&!!preferences.searchId)});
+    budget:preferences.budget,tools:preferences.tools});
   if(!Array.isArray(jobs)||jobs.length!==topics.length||!Number.isInteger(parallelism)||
      parallelism<1||parallelism>jobs.length)throw {error:"research_plan"};
-  return {jobs,parallelism,topics,query:text,searchId:"",scope,worker:{...worker,count:jobs.length}};
+  return {jobs,parallelism,topics,query:text,search:null,scope,worker:{...worker,count:jobs.length}};
 }
 function researchDisclosure(plan) {
   const rows=[muted("researchNote")];
@@ -1895,13 +2062,27 @@ function researchDisclosure(plan) {
     ...plan.topics.map((name,index)=>dom("p",{dir:"auto"},(index+1)+" · "+topicLabel(name,index))),
     muted("researchTerms"),muted("workerMergeLimit"),muted("researchBoundary"));
   if(localChat())return rows;
-  const search=config.services.find(s=>s.id===preferences.searchId&&s.provider==="exa");
-  if(!search)return [...rows,muted("researchNoSearch")];
-  rows.push(dom("div",{class:"card"},
-    dom("strong",{},recipient(search)),
-    dom("p",{},search.name+" · "+proxyName(search.proxyId)),
-    search.fallback?dom("p",{class:"error"},t("fallbackNote")):null,
-    toggle("researchSearch",false,on=>{plan.searchId=on?search.id:"";},"researchSearchNote")));
+  const sources=researchSources();
+  if(!sources.length)return [...rows,muted("researchNoSearch")];
+  // A new dialog always starts off. Changing service discards the consent
+  // for the previous destination, even when both use the same provider.
+  const details=dom("div",{"aria-live":"polite"},muted("researchNoSearch"));
+  const selectSource=select([["",t("offline")],...sources.map(s=>[s.id,webLabel(s)])],"",id=>{
+    plan.search=null;
+    const s=sources.find(item=>item.id===id);
+    if(!s)return replace(details,muted("researchNoSearch"));
+    const off=muted("researchNoSearch");
+    const allow=toggle("researchSearch",false,on=>{
+      if(selectSource.value!==s.id)return;
+      plan.search=on?s:null;
+      off.hidden=on;
+    },"researchSearchNote");
+    replace(details,dom("div",{class:"recipient"},
+      dom("strong",{},webLabel(s)),dom("p",{dir:"ltr"},s.baseURL),
+      dom("p",{},displayWeb(proxyName(s.proxyId))),
+      s.fallback?dom("p",{class:"error"},t("fallbackNote")):null,allow,off));
+  });
+  rows.push(field(t("researchSource"),selectSource),details);
   return rows;
 }
 
@@ -1914,7 +2095,8 @@ function researchStage() {
 }
 function researchRun(plan,temporary) {
   return {workers:plan.jobs.map(researchStage),parallelism:plan.parallelism,worker:plan.worker,
-    merge:researchStage(),final:researchStage(),temporary,allowed:!!plan.searchId,
+    merge:researchStage(),final:researchStage(),temporary,allowed:!!plan.search,
+    source:plan.search?webLabel(plan.search):"",
     topics:temporary?[]:plan.topics,materials:new Map(),unmatched:new Set()};
 }
 function safeSource(value) {
@@ -2032,6 +2214,7 @@ function showResearch(message) {
   const summary=[t("researchAttempts")+" · "+count("model"),t("researchQueries")+" · "+count("search")];
   page(t("researchDetails"),[dom("strong",{},summary.join("  /  ")),muted("researchQuota"),
     workerCard(run.worker),
+    run.source?dom("p",{},t("researchSource")+" · "+run.source):null,
     muted("researchSession"),run.temporary?muted("researchPrivate"):run.allowed?muted("researchSourceNote"):null,
     ...run.workers.map((stage,i)=>row(t("researchReview")+" "+(i+1),stage,i)),
     row(t("researchMerge"),run.merge),row(t("researchSynthesis"),run.final),
@@ -2075,7 +2258,7 @@ async function paste(text) {
   if(transferText(text)){notify(t("transferWrongPicker"));return;}
   const existing=$("draft").value;
   const next=existing?existing+"\n"+text:text;
-  if(next.length>300000){notify(t("errorLarge"));return;}
+  if(exceedsBytes(JSON.stringify(next),contextByteLimit)){notify(t("contextMessage"));return;}
   $("draft").value=next;
   autoSize();
   $("draft").focus();
@@ -2167,24 +2350,46 @@ async function stopRunning() {
   if(!running)return;
   running.cancelled=true;
   $("progress").textContent=t("stopped");
-  for(const target of [...running.requests]) rpc("cancel",{target}).catch(report);
+  for(const target of [...running.requests]) {
+    inbox.get(target)?.prompt?.cancel?.();
+    rpc("cancel",{target}).catch(report);
+  }
+}
+// The native host names both recipients, including their separate routes.
+// Escape directional formatting controls so the review cannot hide a suffix.
+function webPermission(value) {
+  const {service,model}=value.web,read=value.tool==="page_read";
+  const card=(s,label)=>dom("div",{class:"recipient"},
+    dom("strong",{},t(label)),dom("p",{dir:"ltr"},s.baseURL),
+    dom("p",{},[displayWeb(s.name),displayWeb(s.model||formats[s.provider]?.[0]||""),s===service?webAccess(s):""]
+      .filter(Boolean).join(" · ")),
+    dom("p",{},s.proxyHost?[t("proxy"),displayWeb(s.proxyName),s.proxyHost].join(" · "):t("direct")),
+    s.fallback?dom("p",{class:"error"},t("fallbackNote")):null);
+  return [card(service,read?"pageRead":"webSearch"),
+    dom("pre",{dir:"ltr",class:"web-arguments"},displayWeb(JSON.stringify(value.arguments,null,2))),
+    read?muted("webReadNote"):null,service.provider==="brave"?muted("webBraveNote"):null,
+    card(model,"webReturn"),muted("webPrivacy")];
 }
 function streamEvent(task,worker=false,stage=null) {
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
     if(stage)researchEvent(task.review,stage,event,value);
     if(event==="prepared"&&!worker&&value?.memoryCount===0)task.usesNotes=false;
+    if(event==="webPartial"&&value===true)task.webPartial=true;
     if(event==="permission") {
-      const details=dom("pre",{},JSON.stringify(value.arguments,null,2));
+      const current=()=>!value.web||(service()&&task.authorized===permissionKey(task.destination));
+      if(!current()){void stopRunning();return;}
+      const review=value.web?webPermission(value):[muted("confirmNote"),
+        dom("strong",{},value.service+" · "+value.tool),dom("pre",{},JSON.stringify(value.arguments,null,2))];
       const slot=inbox.get(id);
       const prompt={live:()=>inbox.get(id)?.prompt===prompt&&task===running&&!task.cancelled};
       slot.prompt=prompt;
-      void ask(t("confirmation"),[muted("confirmNote"),dom("strong",{},value.service+" · "+value.tool),details],
-        t("allow"),t("deny"),false,prompt).then(allow=>{
-          if(!prompt.live())return;
-          slot.prompt=null;
-          return rpc("answer",{target:id,challenge:value.challenge,allow});
-        }).catch(report);
+      void ask(t("confirmation"),review,t("allow"),t("deny"),false,prompt).then(allow=>{
+        if(!prompt.live())return;
+        slot.prompt=null;
+        if(!current())return stopRunning();
+        return rpc("answer",{target:id,challenge:value.challenge,allow});
+      }).catch(report);
       return;
     }
     if(event==="fallback") {
@@ -2216,14 +2421,22 @@ function streamEvent(task,worker=false,stage=null) {
 // does not authorize replay of the abandoned question on a later turn.
 function visibleTurns(items) {
   const visible=[];
+  const eligible=m=>typeof m?.text==="string"&&m.text.trim()&&!transferText(m.text)&&
+    !m.failure&&!m.partial&&!m.incomplete&&!m.pending&&!m.streaming&&!m.cancelled&&!m.declined&&
+    !m.refused&&!m.truncated&&!m.exclude_from_recall&&m.complete!==false&&
+    !m.calls&&!m.tool_calls&&!m.tool_call_id;
+  // The final item is the active draft. Older questions require a completed
+  // adjacent answer, including on legacy threads without a pending flag.
   for(let i=0;i<items.length;i++) {
-    const m=items[i];
-    if(!m || typeof m.text!=="string" || (m.role!=="user"&&m.role!=="assistant"))continue;
-    const failed=m.failure || m.partial || m.exclude_from_recall || m.tool_calls || m.calls ||
-      transferText(m.text) || (m.role==="assistant" && transferText(items[i-1]?.text));
-    const next=items[i+1];
-    if(failed || (m.role==="user" && next?.role==="assistant" && (next.failure||next.partial)))continue;
-    visible.push({role:m.role,content:m.text});
+    const user=items[i];
+    if(user?.role!=="user"||!eligible(user))continue;
+    const answer=items[i+1];
+    if(i!==items.length-1&&(answer?.role!=="assistant"||!eligible(answer)))continue;
+    visible.push({role:"user",content:user.text});
+    if(answer) {
+      visible.push({role:"assistant",content:answer.text});
+      i++;
+    }
   }
   return visible;
 }
@@ -2341,18 +2554,24 @@ function historyMatches(messages,raw,budget) {
   return [...unique.values()].map(({index,user,assistant})=>({index,user,assistant}));
 }
 
+const contextByteLimit=4*1024*1024;
 function boundedHistory(items,query,budget,recover) {
   const messages=visibleTurns(items);
   if(!messages.length||messages[messages.length-1].role!=="user")throw {error:"invalid"};
   // Measure a recent suffix only. Never stringify the discarded transcript.
   // Reserve room for the notes envelope, SDK fields and UTF-8 expansion.
-  const limit=Math.min(1536*1024,Math.max(48*1024,budget*6));
+  // Leave a full MiB for envelopes and instructions alongside at most
+  // 3 MiB of ranked records in the agents SDK's 8 MiB command.
+  const limit=Math.min(contextByteLimit,Math.max(48*1024,budget*6));
   const encoder=new TextEncoder();
   let bytes=0,start=messages.length-1;
-  for(let i=messages.length-1;i>=0 && messages.length-i<=2048;i--) {
+  // Reserve room for tool continuations below the 16,384-message codec ceiling.
+  for(let i=messages.length-1;i>=0 && messages.length-i<=16320;i--) {
     const text=messages[i].content;
+    if(i===messages.length-1&&text.length>contextByteLimit)throw {error:"context_message"};
     if(i<messages.length-1 && text.length>limit-bytes)break;
     const encoded=encoder.encode(JSON.stringify(text)).length+48;
+    if(i===messages.length-1&&encoded>contextByteLimit)throw {error:"context_message"};
     if(i<messages.length-1&&bytes+encoded>limit)break;
     bytes+=encoded;
     if(messages[i].role==="user")start=i;
@@ -2367,8 +2586,6 @@ function boundedHistory(items,query,budget,recover) {
 async function boundedNotes(records,query) {
   if(!records.length)return [];
   const cap=3*1024*1024;
-  const upper=records.reduce((sum,n)=>sum+256+6*(n.text?.length||0),0);
-  if(upper<=cap)return records;
   const encoder=new TextEncoder(),groups=[];
   let batch=[],size=0;
   for(const note of records) {
@@ -2384,11 +2601,12 @@ async function boundedNotes(records,query) {
     const result=await rpc("retrieve",{query:historyQuery(query),memories,memory_limit:16});
     shortlist.push(...result.records);
   }
+  if(exceedsBytes(JSON.stringify(shortlist),cap))throw {error:"context_bytes"};
   return shortlist;
 }
 
 async function runResearch(task,request,plan) {
-  const {jobs,parallelism,query,searchId}=plan,run=task.review;
+  const {jobs,parallelism,query}=plan,searchId=plan.search?.id||"",run=task.review;
   const reports=new Array(jobs.length);
   let cursor=0,done=0;
   const update=()=>{if(!task.cancelled)$("progress").textContent=t("worker")+" · "+done+" / "+jobs.length;};
@@ -2424,7 +2642,8 @@ async function runResearch(task,request,plan) {
     if(run.workers.some(r=>r.error==="worker_refused"))throw {error:"worker_refused"};
     if(run.workers.every(r=>r.error==="worker_length"))throw {error:"research_output_limit"};
     const first=run.workers[0].error;
-    const same=known(compatibilityErrors,first)&&run.workers.every(r=>r.error===first);
+    const same=(known(compatibilityErrors,first)||["provider_context","context","context_bytes"].includes(first))&&
+      run.workers.every(r=>r.error===first);
     throw {error:same?first:"provider"};
   }
   $("progress").textContent=t("merging");
@@ -2446,49 +2665,80 @@ async function sendMessage() {
   if(transferText(question)||transferText(selectedFile)||transferText(preferences.instructions)) {
     notify(t("transferWrongPicker"));return;
   }
-  const model=service();
-  if(!model){selectModel();return;}
-  if(state.localOnly&&!model.localOnly)throw {error:"local_conversation"};
-  if(model.localOnly&&selectedImage)throw {error:"unsupported_image"};
-  if(selectedImage&&(!model.images||!visionProvider(model.provider)))throw {error:"unsupported_image"};
+  const primary=service();
+  if(!primary){selectModel();return;}
+  if(state.localOnly&&!primary.localOnly)throw {error:"local_conversation"};
+  if(selectedImage&&(primary.localOnly||!primary.images||!visionProvider(primary.provider)))throw {error:"unsupported_image"};
   if(selectedImage&&research){notify(t("imageResearch"));return;}
   const content=$("draft").value,file=selectedFile,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
-  const mode=research;
-  let plan=null;
+  const mode=research,scope=permissionKey(primary);
+  const message={role:"user",text};
+  if(file)message.hasAttachment=true;
+  if(image)message.photo={width:image.width,height:image.height,bytes:image.bytes};
+  const revision=config.revision||0;
+  const current=()=>research===mode&&service()?.id===primary.id&&permissionKey(primary)===scope&&
+    $("draft").value===content&&selectedFile===file&&selectedImage===image;
+  const title=state.title||readableTitle(question||t("attachment"));
+  let model=primary,plan=null,request;
   confirming=true;
   autoSize();
   try {
     await pendingWrites;
     if(mode)plan=await researchPlan(text);
-    if(research!==mode||service()?.id!==model.id||!currentResearchPlan(plan))throw {error:"consent"};
-    if(!await approveSend(model,plan))return;
-    if(research!==mode||!currentResearchPlan(plan)||$("draft").value!==content||selectedFile!==file||selectedImage!==image)
-      throw {error:"consent"};
+    if(!current()||!currentResearchPlan(plan))throw {error:"consent"};
+    const items=[...state.messages,message];
+    // Keep the full globally eligible suffix for routing. Excerpts use
+    // the selected route's smaller input allowance after local preflight.
+    const history=boundedHistory(items,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary);
+    // Persist an explicit in-flight marker until the final pair is stored.
+    // If a crash or a full record interrupts that second write, this question
+    // remains visible but cannot become input to a later model request.
+    if(!state.temporary&&exceedsBytes(JSON.stringify({...state,title,
+      messages:[...state.messages,{...message,pending:true}],...(primary.localOnly?{localOnly:true}:{})}),recordLimit))
+      throw {error:"context_record"};
+    const online=!mode&&!primary.localOnly;
+    const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,
+      instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
+      imageToken:image?.token||"",mcpId:online?preferences.mcpId:"",
+      searchId:online?activeSearch()?.id||"":"",readId:online?webChoice("readId")?.id||"":"",
+      temporary:!!state.temporary,research:mode,routeLonger:!mode&&preferences.routeLonger===true,
+      messages:history.messages,historyOffset:history.historyOffset};
+    const context=await rpc("context.preview",preview);
+    model=models().find(s=>s.id===context?.id);
+    if(!current()||!currentResearchPlan(plan)||!model||context.source!==primary.id||
+      !!model.localOnly!==!!primary.localOnly||context.switched!==(primary.id!==model.id)||
+      (context.switched&&(!preview.routeLonger||model.routeEligible===false||!primary.contextWindow||
+        !(model.contextWindow>primary.contextWindow)))||
+      (model.proxyId&&!config.proxies.some(p=>p.id===model.proxyId)))throw {error:"consent"};
+    if(!await approveSend(model,plan,context))return;
+    if(!current()||!currentResearchPlan(plan))throw {error:"consent"};
+    // Reports, selected notes and later MCP discovery can also displace
+    // history. Native preparation checks the actual cutoff before reuse.
+    if(history.recoverHistory&&(context.needs_compaction||context.offset||plan||preview.mcpId||
+        (preferences.notes&&context.estimated*5>=context.input_budget*4))&&
+        (context.input_budget!==preferences.budget||!history.historyEvidence.length)) {
+      const visible=history.historyOffset?visibleTurns(items):history.messages;
+      history.historyEvidence=historyMatches(visible,question||text,context.input_budget);
+    }
+    request={...preview,...history,sourceService:primary.id,serviceId:model.id,approvedService:model.id,
+      approvedRevision:revision,approvedLocal:!!model.localOnly,approvedImage:image?.token||"",
+      approvedContext:mode?undefined:context,incremental:preferences.incremental,memories:[]};
   }
   finally {confirming=false;autoSize();}
   const authorized=permissionKey(model);
   const photo=selectedImage;
   selectedImage=null;
-  const task={requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
+  const task={authorized,destination:model,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
     review:plan?researchRun(plan,!!state.temporary):null};
   running=task;
   const started=performance.now();
   if(model.localOnly)state.localOnly=true;
-  const message={role:"user",text};
-  if(selectedFile)message.hasAttachment=true;
-  if(photo)message.photo={width:photo.width,height:photo.height,bytes:photo.bytes};
+  message.pending=true;
   state.messages.push(message);
-  if(!state.title)state.title=readableTitle(question||t("attachment"));
+  state.title=title;
   $("draft").value="";
   selectedFile="";
-  const request={serviceId:model.id,approvedService:model.id,approvedRevision:config.revision||0,
-    imageToken:photo?.token||"",approvedImage:photo?.token||"",depth:preferences.depth,description:preferences.description,
-    instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
-    approvedLocal:!!model.localOnly,mcpId:plan||model.localOnly?"":preferences.mcpId,
-    searchId:plan||model.localOnly?"":preferences.searchId,incremental:preferences.incremental,
-    memories:[],temporary:!!state.temporary,research,
-    ...boundedHistory(state.messages,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary)};
   const allowedNotes=preferences.notes&&!state.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
@@ -2528,6 +2778,7 @@ async function sendMessage() {
     }
     reply.text=result.text;
     reply.partial=task.partial;
+    if(task.webPartial)reply.webPartial=true;
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
   } catch(e) {
@@ -2536,17 +2787,25 @@ async function sendMessage() {
     const failure=known(errorMap,e?.error)?e.error:"internal";
     reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
+    if(["output_limit","truncated"].includes(reply.failure.error))reply.incomplete=true;
   } finally {
     if (task.frame)cancelAnimationFrame(task.frame);
     if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
     if(task.review)keepResearch(reply,task.review);
+    delete message.pending;
     state.messages.push(reply);
     running=null;
     $("output").textContent="";
     $("progress").textContent="";
     renderControls();
     renderMessages();
-    try {await persist();} catch(e) {notify(reason(e));}
+    try {await persist();} catch(e) {
+      if(["large","context_bridge"].includes(e?.error)) {
+        reply.unsaved=true;
+        renderMessages();
+        notify(t("contextUnsaved"));
+      } else notify(reason(e));
+    }
   }
 }
 })();

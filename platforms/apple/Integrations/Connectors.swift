@@ -67,16 +67,23 @@ enum Connectors {
         }
         return ModelListing(models: Array(Set(names)).sorted())
     }
+    /// The legacy Exa route remains available for custom gateways that implement only search.
     static func search(_ query: String, route: ServiceRoute, limit: Int = 5) async throws -> [Object] {
-        let req = try Native.request(
-            Native.provider([
-                "op": "request", "provider": route.provider,
-                "model": route.model, "query": query, "limit": limit, "highlights": true,
-                "baseURL": route.baseURL, "apiKey": route.apiKey,
-            ]), for: route)
-        let data = try await fetch(req, route: route, limit: 3 * 1024 * 1024)
-        return try Native.provider(["op": "parse", "provider": route.provider, "data": Native.object(data)])
-            .objects("results")
+        try await web(.search, value: query, route: route, limit: limit).items
+    }
+
+    static func web(_ operation: WebOperation, value: String, route: ServiceRoute, limit: Int = 5)
+        async throws -> ProviderPages
+    {
+        let call = try WebRequest(operation: operation, value: value, route: route, limit: limit)
+        let data: Data
+        do {
+            data = try await fetch(call.request, route: route, limit: call.byteLimit)
+        } catch NetworkFault.http(429) {
+            throw VeyFault.native(route.webTrial ? "trial_limited" : "web_limited")
+        }
+        try Task.checkCancellation()
+        return try call.decode(data)
     }
     static func catalog(_ s: Service, prefs: Preferences) async throws -> [Plugin] {
         try await catalog(s, route: prefs.route(s))
@@ -337,5 +344,105 @@ struct CatalogShelf: Sendable {
 
     func canApply(snapshot: Preferences, current: Preferences) -> Bool {
         snapshot.repositories == current.repositories && snapshot.proxies == current.proxies
+    }
+}
+
+/// Request and response projections share the original URL and the same hit budget.
+/// Neither a route credential nor a search payload may enter a progress description.
+enum WebOperation: String, Sendable { case search, read }
+
+struct ProviderPages {
+    let items: [Object]
+    let shortened: Bool
+    let failedCount: Int
+}
+
+struct WebRequest {
+    let request: URLRequest
+    let byteLimit: Int
+    private let parse: Object
+    private let operation: WebOperation
+    private let credential: String
+
+    // The selected provider sees the full URL. Keep credential-bearing links and
+    // opaque download paths out of remote readers. The SDK separately checks hosts.
+    static func shareable(_ value: String) -> Bool {
+        guard value.utf8.count <= 512, let parts = URLComponents(string: value),
+            parts.scheme == "https", parts.host != nil, parts.user == nil, parts.password == nil,
+            parts.port == nil, parts.query == nil, parts.fragment == nil,
+            !parts.percentEncodedPath.contains("%") else { return false }
+        let path = parts.path.lowercased()
+        guard !["token", "password", "secret", "api_key", "apikey", "signature", "credential", "session", "oauth"]
+            .contains(where: { path.contains($0) }) else { return false }
+        return path.range(of: "[a-z0-9]{32}", options: .regularExpression) == nil
+    }
+
+    init(operation: WebOperation, value: String, route: ServiceRoute, limit: Int = 5) throws {
+        guard ["exa", "tavily", "brave"].contains(route.provider), (1...20).contains(limit) else {
+            throw VeyFault.config
+        }
+        let root = Service.preset(.search, route.provider).baseURL
+        let legacy = route.provider == "exa" && operation == .search && route.baseURL != root
+        if !legacy { guard root == route.baseURL else { throw NetworkFault.originMismatch } }
+        if route.webTrial {
+            guard route.provider == "tavily", route.apiKey.isEmpty else { throw VeyFault.config }
+        } else if !legacy && route.apiKey.isEmpty { throw NetworkFault.missingKey }
+        var post: Object = [
+            "op": "request", "provider": route.provider, "baseURL": route.baseURL, "apiKey": route.apiKey,
+        ]
+        var response: Object = ["op": "parse", "provider": route.provider]
+        if !legacy {
+            post["webAction"] = operation.rawValue
+            response["webAction"] = operation.rawValue
+            if route.webTrial { post["keyless"] = true }
+        }
+        switch operation {
+        case .search:
+            post["query"] = value
+            post["limit"] = limit
+            if route.provider == "exa", !route.model.isEmpty { post["model"] = route.model }
+            if legacy { post["highlights"] = true }
+            else { response["limit"] = limit }
+        case .read:
+            guard route.provider != "brave" else { throw VeyFault.config }
+            guard Self.shareable(value) else { throw VeyFault.native("public_web_link") }
+            post["url"] = value
+            response["url"] = value
+        }
+        let packet = try Native.provider(post)
+        request = try Native.request(packet, for: route)
+        self.operation = operation
+        credential = route.apiKey
+        parse = response
+        byteLimit = (legacy ? 3 : 2) * 1024 * 1024
+    }
+
+    func decode(_ data: Data) throws -> ProviderPages {
+        guard data.count <= byteLimit else { throw NetworkFault.tooLarge }
+        var input = parse
+        if parse["webAction"] != nil {
+            // Preserve duplicate keys for the strict SDK parser. Decoding via
+            // JSONSerialization first would collapse them into a single value.
+            guard let raw = String(data: data, encoding: .utf8) else { throw NetworkFault.response }
+            input["data"] = raw
+        } else {
+            input["data"] = try Native.object(data)
+        }
+        let packet = try Native.provider(input)
+        let rows = packet.objects("results")
+        if !credential.isEmpty {
+            for row in rows {
+                let fields = ["title", "url", "text", "publishedDate"].map { row.string($0) }
+                    + ((row["highlights"] as? [Any] ?? []).compactMap { $0 as? String })
+                guard !fields.contains(where: {
+                    $0 == credential || (credential.utf8.count >= 6 && $0.contains(credential))
+                }) else { throw NetworkFault.response }
+            }
+        }
+        let failures = packet.integer("failedCount")
+        if operation == .read {
+            guard failures == 0, rows.count == 1, !rows[0].string("text").isEmpty else { throw VeyFault.unavailable }
+        } else if failures > 0 && rows.isEmpty { throw VeyFault.unavailable }
+        return ProviderPages(items: rows, shortened: packet.flag("truncated"), failedCount: failures)
     }
 }

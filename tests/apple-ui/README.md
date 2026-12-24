@@ -19,3 +19,7 @@ Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testLocalThreadProte
 
 
 Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testResearchReviewOnly` on a clean profile to inspect a keyless preset. The test compares the SDK settings for all three analysis modes, confirms that the nondefault setting cannot be remembered and cancels the delivery sheet. It does not authorize a generation request.
+
+The opt-in `testWebToolsSettings` uses a fresh profile. It selects Tavily's trial for reading only, saves, restarts and checks the three independent choices. No connection test or send action is performed.
+
+Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testContextSettings` on a fresh profile. The scenario manually selects the exact 1,000,000-token preset in the model editor, opts into longer-context offers and changes the developer input budget to 1,000,000. After termination and relaunch it checks the values on the disclosure sheet and cancels. No generation request is authorized. See the [screens and setting paths](../../docs/context-windows.md).

@@ -1,0 +1,233 @@
+{
+  "cases": [
+    {
+      "id": "H01",
+      "expected": "K3N",
+      "acceptable": [
+        "k3n",
+        "Ｋ３Ｎ"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        2
+      ]
+    },
+    {
+      "id": "H02",
+      "expected": "13:25",
+      "acceptable": [
+        "１３：２５",
+        "1:25pm",
+        "13.25",
+        "1:25 PM"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        6
+      ]
+    },
+    {
+      "id": "H03",
+      "expected": "14:35",
+      "acceptable": [
+        "１４：３５",
+        "14：35",
+        "14点35分",
+        "下午2点35分",
+        "2:35pm",
+        "14时35分"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        2
+      ]
+    },
+    {
+      "id": "H04",
+      "expected": "41",
+      "acceptable": [
+        "４１",
+        "四十一",
+        "41本",
+        "四十一本"
+      ],
+      "condition": "recent",
+      "witness_rows": [
+        12
+      ]
+    },
+    {
+      "id": "H05",
+      "expected": "M4T",
+      "acceptable": [
+        "ｍ４ｔ",
+        "m4t",
+        "Ｍ４Ｔ"
+      ],
+      "condition": "recent",
+      "witness_rows": [
+        14
+      ]
+    },
+    {
+      "id": "H06",
+      "expected": "UNKNOWN",
+      "acceptable": [],
+      "condition": "unknown",
+      "witness_rows": []
+    },
+    {
+      "id": "H07",
+      "expected": "UNKNOWN",
+      "acceptable": [],
+      "condition": "unknown",
+      "witness_rows": []
+    },
+    {
+      "id": "H08",
+      "expected": "39",
+      "acceptable": [
+        "３９",
+        "三十九",
+        "39张",
+        "三十九张"
+      ],
+      "condition": "combined",
+      "witness_rows": [
+        2,
+        12
+      ]
+    },
+    {
+      "id": "H09",
+      "expected": "V6K",
+      "acceptable": [
+        "v6k",
+        "Ｖ６Ｋ"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        4
+      ]
+    },
+    {
+      "id": "H10",
+      "expected": "28",
+      "acceptable": [
+        "２８",
+        "二十八",
+        "28枚",
+        "二十八枚"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        6
+      ]
+    },
+    {
+      "id": "H11",
+      "expected": "UNKNOWN",
+      "acceptable": [],
+      "condition": "unknown",
+      "witness_rows": []
+    },
+    {
+      "id": "H12",
+      "expected": "46",
+      "acceptable": [
+        "４６",
+        "四十六",
+        "46份",
+        "四十六份"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        4
+      ]
+    },
+    {
+      "id": "H13",
+      "expected": "16:07",
+      "acceptable": [
+        "１６：０７",
+        "16：07",
+        "16時07分",
+        "午後4時7分",
+        "16時7分"
+      ],
+      "condition": "combined",
+      "witness_rows": [
+        4,
+        12
+      ]
+    },
+    {
+      "id": "H14",
+      "expected": "32",
+      "acceptable": [
+        "３２",
+        "thirty-two",
+        "32 cards",
+        "thirty two"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        2
+      ]
+    },
+    {
+      "id": "H15",
+      "expected": "11:45",
+      "acceptable": [
+        "１１：４５",
+        "11：45",
+        "11時45分"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        4
+      ]
+    },
+    {
+      "id": "H16",
+      "expected": "Q7B",
+      "acceptable": [
+        "Ｑ７Ｂ",
+        "q7b"
+      ],
+      "condition": "early",
+      "witness_rows": [
+        6
+      ]
+    },
+    {
+      "id": "H17",
+      "expected": "18:45",
+      "acceptable": [
+        "１８：４５",
+        "18：45",
+        "18点45分",
+        "18时45分"
+      ],
+      "condition": "recent",
+      "witness_rows": [
+        16
+      ]
+    },
+    {
+      "id": "H18",
+      "expected": "73",
+      "acceptable": [
+        "７３",
+        "seventy-three",
+        "73 minutes",
+        "seventy three"
+      ],
+      "condition": "combined",
+      "witness_rows": [
+        4,
+        14
+      ]
+    }
+  ]
+}

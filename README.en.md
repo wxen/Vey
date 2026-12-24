@@ -12,7 +12,15 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
 
 These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
 
-## In development · 1.3.1
+## In development · 1.4
+
+[Set a window for each model](docs/context-windows.md) and a separate input ceiling of up to 1,048,576 tokens. Optional routing offers a compatible larger model before history would be shortened. Review the new destination for this turn.
+
+[Choose search and page reading separately](docs/web-routing.md). Use Exa or Tavily to search or read a link, or use Brave Search in a temporary chat. Research search has its own authorization. The public application does not include paid credentials.
+
+[Does preserving history help?](tests/context-benefit/README.md) On 18 fictional conversations, DeepSeek Flash answered six correctly under a simulated short window and 18 with the longer route. Supplying the full history manually also scored 18. Qwen3 0.6B answered two correctly in each condition.
+
+## New in 1.3.1
 
 Review the analysis settings and request count before starting research. Apple users can choose up to eight saved documents for a plan and keep follow-up library lookups inside that selection. [Plan a turn](docs/research-plans.md) · [See what was measured](tests/research-attribution/README.md)
 

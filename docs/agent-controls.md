@@ -41,11 +41,13 @@ Model preparation does a separate bounded local lookup. It scans recent eligible
 
 ## Limit tool discovery and network paths
 
+Use [web tools](web-routing.md) to control search and reading independently. Research needs separate authorization. In 1.4, enabling additional tools for synthesis leaves page reading off until it is explicitly selected.
+
 Enter comma-separated **Discovery keywords** in an MCP service. A match anywhere in the first 6,000 characters of the current request makes that server eligible. The check is local and case-insensitive. A blank field keeps the server eligible whenever tools are enabled. At most eight eligible servers are queried in preference order, with three simultaneous discoveries and an eight-second deadline for the group. The local tool selector ranks the resulting schemas and offers at most ten. Inspect a server separately with **Check connection** when it needs a longer startup time.
 
 A validated, complete modern catalog can stay in process memory while every page remains fresh according to its [MCP caching hints](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching). The earliest page expiry wins and no list lives longer than five minutes. All lists are treated as private and separated by thread, endpoint and credential revisions. The host skips this reuse for private chats, legacy sessions, missing or malformed hints, partial traversals and servers that require list-change notifications. A call failure invalidates the cached definitions for the next turn. The host never replays the failed call. Empty caches refresh only on demand.
 
-Open **Settings → Proxies** to route built-in web search and page reading separately, including through the bulk editor. DuckDuckGo receives the query when built-in search is used. A reader contacts the approved site. Neither request carries a model key. An explicitly configured search provider uses its own profile. If the assigned proxy is missing, the request stops. A direct retry after rejected proxy authentication requires an explicit choice for that route. Direct requests follow the device network.
+Open **Settings → Proxies** to route built-in web search and page reading separately, including through the bulk editor. DuckDuckGo receives the query when built-in search is used. The built-in reader contacts the approved site. A hosted reader receives the approved full URL. Neither request carries a model key. An explicitly configured search provider uses its own profile. If the assigned proxy is missing, the request stops. A direct retry after rejected proxy authentication requires an explicit choice for that route. Direct requests follow the device network.
 
 ## Offline regression checks
 

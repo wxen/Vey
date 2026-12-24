@@ -60,12 +60,13 @@ function setup(platform,lang,seed={}) {
   for(const name of ["words","transfer","transfer-ui"])vm.runInContext(read(name),ctx);
   const src=read("app"),tail=src.lastIndexOf("})();");
   const hooks=[
-    "globalThis.hooks={t,lexicon,receive,turn,details,closePanel,back,initialNotes,contextButton,memories,",
-    "plugins,services,serviceEditor,registryEditor,repositories,selectModel,startListening,attachImage,",
+    "globalThis.hooks={t,lexicon,reason,receive,turn,details,closePanel,back,initialNotes,contextButton,memories,",
+    "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,attachImage,",
     "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
-    "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,permissions,service,depth,editResearch,validTopics,",
+    "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,permissions,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
     "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,visibleTurns,",
     "importTransfer:value=>importTransfer(JSON.parse(JSON.stringify(value))),",
+    "reopen:()=>initialize(channel),",
     "syncNotes:async()=>{notes=await readRecord('memory')||[];},",
     "scope:()=>({state,preferences,config,index,notes,research,running,researchTopics,platform}),",
     "init:(json,send)=>{const data=JSON.parse(json);locale=data.lang;",
@@ -90,6 +91,7 @@ function setup(platform,lang,seed={}) {
       case "read":reply(store[q.record]??null);break;
       case "write":store[q.record]=q.value;reply(true);break;
       case "effort.preview":reply({standard:{}});break;
+      case "context.preview":reply(outbound({...q,revision:3}).reply.value);break;
       case "chat":{
         const r=outbound(q);transport.push(r);
         for(const event of r.events)api.receive({data:event});
@@ -315,12 +317,17 @@ async function decision(app,{search=false,approve=true,count=3,limit=3,configure
     "provider plan and pricing disclosure");
   check(confirm.textContent.includes("demo.invalid")&&!confirm.textContent.includes("mcp.invalid")&&
     !confirm.textContent.includes("Private instruction")&&!hidden.test(confirm.textContent),"destination privacy");
-  const checkbox=confirm.walk().find(e=>e.type==="checkbox");
+  const picker=confirm.walk().find(e=>e.attrs["aria-label"]===t("researchSource"));
+  check(!confirm.querySelector("input")&&confirm.textContent.includes(t("researchNoSearch")),"research starts off");
   if(configured) {
-    check(checkbox&&!checkbox.checked&&confirm.textContent.includes("lookup.invalid")&&
-      confirm.textContent.includes(t("researchSearch")),"unchecked single-query permission");
-    if(search) {checkbox.checked=true;await checkbox.events.change({});}
-  } else check(!checkbox&&confirm.textContent.includes(t("researchNoSearch")),"no connector, no toggle");
+    check(picker&&picker.value===""&&picker.textContent.includes("lookup.invalid"),"independent search choices");
+    if(search) {
+      picker.value="search";await picker.events.change({});
+      const checkbox=confirm.querySelector("input");
+      check(checkbox&&!checkbox.checked&&confirm.textContent.includes(t("researchSearch")),"unchecked plan permission");
+      checkbox.checked=true;await checkbox.events.change({});
+    }
+  } else check(!picker,"no configured source");
   check(!!ids.draft.value,"draft retained before approval");
   await button(approve?"send":"cancel",confirm).click();
 }
@@ -462,6 +469,7 @@ async function grantedResearch(platform,lang,temporary=false) {
 }
 async function dynamicResearch() {
   const app=setup("windows",0);
+  app.api.setConfig({...app.api.scope().config,services:[app.api.service()]});
   const {api,ids,requests,bridge,t,panel}=app;
   wirePlanner(app,{parallelism:2});
   await choose(app);ids.draft.value="Schedule test";
@@ -792,6 +800,7 @@ async function metadataErrors() {
 }
 async function evidenceLimits() {
   const app=setup("windows",0);
+  app.api.setConfig({...app.api.scope().config,services:[app.api.service()]});
   const {api,ids,bridge,panel,t}=app;
   wirePlanner(app);
   check(!api.validTopics(["", "b"])&&!api.validTopics(["A", "A"]),"invalid explicit input");

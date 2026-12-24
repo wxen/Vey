@@ -171,6 +171,23 @@ final class Transport implements AutoCloseable {
         }
     }
 
+    // Error bodies never enter the success stream. Only a complete, bounded
+    // model response may be classified in the shared native coordinator.
+    static String modelProblem(InputStream input, Map<String,String> fields, Stream stream) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        Stream capture = new Stream() {
+            boolean overflow;
+            public boolean cancelled() {return overflow || stream.cancelled();}
+            public boolean receive(byte[] bytes, int count) {
+                if (count > 8192 - body.size()) overflow = true;
+                else body.write(bytes, 0, count);
+                return !overflow;
+            }
+        };
+        body(input, fields, capture);
+        return capture.cancelled() ? "" : new String(body.toByteArray(), StandardCharsets.UTF_8);
+    }
+
     private static int tunnel(Socket socket, URI proxy, URI origin) throws IOException {
         String destination = origin.getHost() + ":" + port(origin);
         String login = proxy.getRawUserInfo();
@@ -262,6 +279,8 @@ final class Transport implements AutoCloseable {
                     if (code >= 200 && code < 300) {
                         result.put("session",fields.get("mcp-session-id"));
                         if (code != 204) body(input, fields, stream);
+                    } else if ((code == 400 || code == 422) && spec.optBoolean("modelRequest", false)) {
+                        result.put("modelError", modelProblem(input, fields, stream));
                     }
                 }
             }

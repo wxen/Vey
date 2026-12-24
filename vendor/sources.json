@@ -1,26 +1,28 @@
 {
   "agents-sdk": {
-    "commit": "4e16953383600524d0a020ef5ac9dad57dcda82f",
+    "commit": "9b7dcc55abb644ee70f1d04d0f07b7ba2ba162e7",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/agents.h": "9ec062dfb19d55138d1bf70f00b59cbb45839e0680d4a3f1705a96f653df4747",
       "include/vey/record_keys.hpp": "be7216cd1b92297be7f07c3adb288d898494c98123d69df7082d15ac5b89086a",
-      "src/agents.cpp": "7fc8871471a6eea166661d33acad516476c8fed526be5d6c006a942c2008d451"
+      "src/agents.cpp": "b70ad099d2e1fe2ad65a085f01496e9218bad5313b123767a83b90f2b8c58947"
     },
     "url": "https://github.com/wxen/agents-sdk"
   },
   "ai-providers-sdk": {
-    "commit": "1faae625ec316012888937959e001c861c475b5d",
+    "commit": "6365d62e964fb8b352c186641269537d462167db",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/ai_providers.h": "efb99ae70c59bcfda649737f95c718c2ab6079bcaf61d7cd8d373e2a88f1eb7c",
-      "src/ai_providers.cpp": "abd96eaa250d98dcf21c4dd0c3885fd407e74ae685a848acd98f56671f3c3327",
+      "src/ai_providers.cpp": "9fcbc308ee42bed87e38f2b7053544d63dcddac8724c64919a261abf6540eb6d",
       "src/common.hpp": "ed245663417d363fcf76ffd8712e5df37b83dd8339dbcb8081ac96a2c54e745b",
       "src/decoder.hpp": "7f0a58ee3eb2d4b4cf5573c64b99126b5d6938f02bc949998fdc3eebdac4c189",
       "src/request.hpp": "7dcd549c8ace50d53e5a9a2628af3c587830d83fbe46bbcd386b95dd7f751ac9",
       "src/routing.hpp": "e84ac56547fb76e1a552e39b8053d8383134cfd7026fc6cc380f4eac47810693",
       "src/services.hpp": "3d1f4821a486446a5bbe2535a88f65aa6c1b81819f446bb14f7991c91693636a",
-      "src/stream.hpp": "6c028844191b448da18db653bcc1efc3b826d14485d9f39075c44aa579585de4"
+      "src/stream.hpp": "6c028844191b448da18db653bcc1efc3b826d14485d9f39075c44aa579585de4",
+      "src/web.hpp": "678ce5fff35a6a65f82d0c0a9582156e0b24f687d946f9e0681ba8a895077c85",
+      "src/web_url.hpp": "4f182b63ed6ba8b8e2b0d0bcab1123ec8d13787af33d6b0cb6f9098d289f3f19"
     },
     "url": "https://github.com/wxen/ai-providers-sdk"
   },

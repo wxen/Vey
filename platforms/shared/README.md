@@ -20,7 +20,34 @@ The operating system and the user's network can still impose their own routing. 
 
 ## Sending data to a model
 
-Before sending, Vey shows the destination host, model, route, active data categories and any selected connector. Confirm every message is on by default. Turning it off allows the first text approval to apply to the same conversation and service until Vey closes. A service, credential or route change invalidates prior approvals. Attachments and research always need fresh confirmation. Cancelling leaves the draft and any staged attachment in place. The provider handles submitted data under its own privacy and retention policy.
+Before sending, Vey shows the destination host, model, route, active data categories and any selected connector. Confirm every message is on by default. Turning it off allows the first text approval to apply to the same conversation and service until Vey closes. A service, credential or route change invalidates prior approvals. Attachments, research, a proposed model switch, estimated inputs above 256,000 tokens and requests where the preview identifies omitted history always need fresh confirmation. Cancelling leaves the draft and any staged attachment in place. The provider handles submitted data under its own privacy and retention policy.
+
+## Web search and page reading
+
+In **Settings → Tools**, choose **Add a connector** and save a dedicated web service. Select it separately under **Web search** or **Read a web page**. Both start off for new profiles. Saving a service leaves the choices unchanged. Changing the selected endpoint, provider or keyless mode clears its web selections. A conversation chip can turn either tool off.
+
+| Connector | Web search | Read a web page | Research |
+| --- | --- | --- | --- |
+| Exa at `https://api.exa.ai` with a key | Up to five hits | One URL via Contents | Search only, with separate approval |
+| Custom HTTPS Exa connector | Existing search contract | Unavailable | Search only, with separate approval |
+| Tavily at `https://api.tavily.com` | Up to five hits | One URL via Extract | Search only, with separate approval |
+| Brave Search at `https://api.search.brave.com` with a key | Temporary chats only | Unavailable | Unavailable |
+
+Tavily normally requires a key. **Use Tavily without a key** explicitly selects its limited trial at the official origin. Remove any saved key before enabling it. Trial requests carry no API key. Vey never retries with a different credential, tool or provider. A missing key leaves an official connector unavailable unless the Tavily trial was selected. Existing custom Exa gateways keep their previous authentication behavior.
+
+A selected search source exposes `web_search(query)`. A selected reader exposes `page_read(url)`. When both use the same service, each operation still needs separate approval. Vey reserves both tool names even when the corresponding source is off or unavailable. Other MCP tools retain their independent permissions. Local-only conversations exclude online tools.
+
+Each research confirmation starts with **Search service for this plan** set to **Off**. Select an eligible Exa or Tavily connector, check its endpoint, access mode and route, then enable reviewer requests for that plan. Changing the selection removes the check. Ordinary search settings never grant research access. Each query requires its own approval. A service or credential change invalidates the reviewed configuration. Research excludes Brave, page reading and MCP. Synthesis has no web tools.
+
+### What leaves the device
+
+The lookup dialog shows the full proposed query or link, the web service, the model that will receive results and both routes. Search accepts up to 512 Unicode scalar values (2,048 UTF-8 bytes). Provider-specific limits also apply. The complete encoded Brave URL must fit in 4,096 bytes. Oversized queries are rejected before approval. Check for personal or confidential details derived from messages, files or notes. Services can charge for a request and retain data. Brave sends the query in its GET request URL. Temporary chats avoid saving replies and raw Brave results locally. Manual copy, sharing, export and provider retention are separate.
+
+For page reading, use a public HTTPS address up to 512 bytes with a DNS name and a simple ASCII path. Omit ports, query strings, fragments, credentials, percent escapes and opaque tokens. These conservative checks can reject legitimate links. The reader receives the full approved URL and may return cached content. The device contacts the configured reader. It cannot verify the reader’s DNS resolution, redirects or page freshness. There is no direct device-side page fetch.
+
+The model gets bounded text, titles, source links and available dates as untrusted evidence. A page can supply up to 12,000 UTF-8 bytes. Ordinary search excerpts are limited to 3,000 bytes per hit. Official responses are capped at 2 MiB and custom Exa responses at 4 MiB. A shortened or incomplete official result adds a notice. An unreadable, mismatched or failed page stops the lookup. Only a separately approved pre-dispatch proxy 407 retry can switch the selected route to direct.
+
+The shared client keeps ordinary tool inputs and raw results out of saved transcripts, diagnostics and exports. A user’s own message and the model’s visible reply can contain the same links or quotes. Non-temporary Exa and Tavily research can retain bounded evidence in memory for the last three reports in the open thread. Temporary research omits these receipts.
 
 ## Image input
 
@@ -32,7 +59,7 @@ The WebView gets a small preview and a single-use reference. The full image stay
 
 - The coordinator builds a model request from visible text and explicit preferences. It keeps provider-specific continuity data in a task-scoped SDK context. That state is discarded after the turn. No hidden model state is written into progress updates or exports.
 - Notes are optional and relevance-ranked. They can leave the device as part of the selected request when enabled. Temporary chats bypass both notes and transcript persistence. System-level clipboard, file export, sharing, speech engines and configured network services have their own data handling.
-- Switching models is manual. Research runs one to three independent analyses, with three selected initially. Without an authorized search connector, the analyses use the model's own available context. The UI marks partial reviews and excludes failed reports from synthesis.
+- Ordinary chat uses the selected model unless you approve a longer-context alternative for one turn. Research keeps the model in its approved plan and runs one to three independent analyses, with three selected initially. Without an authorized search connector, the analyses use the model's own available context. The UI marks partial reviews and excludes failed reports from synthesis.
 - The host exposes time and a four-operation calculator only when relevant. Early dispatch is opt-in for completed, validated local calls. Remote tools always require explicit per-call approval. The model cannot add a connector or choose a proxy.
 - HTTPS MCP supports the modern discovery flow and an explicit legacy initialization option. Limits are eight catalog pages, 256 candidates, eight exposed tools, six model rounds and sixteen executed calls per task. Large responses fail closed. Connector schemas remain untrusted input, even after validation.
 - The common UI displays the latest 60 messages initially. Earlier display pages are loaded on demand. An individual encrypted transcript record is limited to 10 MiB. Very long chats should be exported and branched before this limit.
@@ -43,8 +70,8 @@ Open **Research → Research plan** to choose the angles and analysis mode. Befo
 
 | Mode | Settings for independent analyses |
 |---|---|
-| Compatibility | Uses the conversation's reasoning preference and the existing SDK defaults. On Windows and Android, the provider normally determines the output limit. The Anthropic adapter sends 8192. Apple uses a separate default of 2048. |
-| Fixed limit · 8192 | Requests up to 8192 output tokens and the model's mapping of medium effort. Time and cost may change. The option is hidden if the resulting request already matches Compatibility. |
+| Compatibility | Uses the conversation's reasoning preference and the existing SDK defaults. With an unknown model window, the provider normally determines the output limit. The Anthropic adapter sends 8192. A configured window applies the standard cap below. Apple uses a separate default of 2048. |
+| Fixed limit · 8192 | Requests up to 8192 output tokens and the model's mapping of medium effort. Time and cost may change. The option is hidden if the resulting request already matches Compatibility or the configured window has insufficient room. |
 | Fast · thinking off | Requests up to 2048 output tokens with thinking disabled. Available only for `deepseek-flash` and `deepseek-v4-flash` at the official DeepSeek endpoint. |
 
 Presets require the matching official API root and a supported reasoning setting. On-device services, gateways and custom output limits keep Compatibility. The native coordinator checks the approved settings on each model round. Changing models clears the preset and keeps the selected angles. Leaving research or switching chats discards the plan. Research always requires fresh confirmation. Search starts off and each query still needs permission. The selected mode does not change ordinary replies or synthesis.
@@ -53,11 +80,23 @@ Refused and incomplete analyses are excluded without automatic retries. The loca
 
 If no report completes, Vey skips synthesis. It reports an output-limit failure only when every analysis has an explicit limit signal. The current SDK can report incomplete Responses streams without a specific cause. Vey leaves those failures unclassified.
 
+## Model windows and input budgets
+
+In **Settings → Services**, edit each model separately. Set **Total context window** to the provider’s combined input and output limit. The list distinguishes 1,000,000, 1,048,576 and 1,050,000. Custom totals accept integer token counts from 1,024 to 4,000,000. Existing profiles start at **Unknown**. An unknown window keeps the normal provider output settings and uses the global input budget. It cannot trigger a change or serve as a longer-context alternative.
+
+In **Settings → Advanced**, the input budget still defaults to 16,384 tokens. It accepts 1,024 through 1,048,576. With a known window, Vey limits the input to the smaller of this budget and the window minus the output cap. Vey requests up to 8,192 output tokens, or 16,384 for high and maximum reasoning. Anthropic keeps its 8,192 ceiling. These ordinary caps are also limited to one quarter of the window. Reviewed research presets retain their own output limits. For a 1,000,000-token window with standard reasoning, up to 991,808 estimated tokens are available for input when the global budget allows.
+
+**Offer a longer-context model** starts off. In ordinary chat the shared coordinator measures the current request and recent history before sending anything to a provider. When the selected model would lose input that the global budget permits, the agents SDK picks the first compatible model in saved list order with a strictly longer window and enough room after its own output cap. You can exclude a destination in its model editor. A global budget alone never triggers a switch. If there is no suitable alternative, the current model keeps the most recent whole exchanges that fit. An oversized current request stays in the editor.
+
+A proposed change always needs a fresh decision. Check the proposed model, address, proxy and possible direct fallback. More history can reach a different provider and cost more. Cancel to keep the unsent draft and attachment. An approval applies to that turn and its tool continuations. The selected model stays unchanged. Local-only and hosted services never substitute for one another. Temporary chat still excludes notes and optional history recovery. Research retains its reviewed destination and worker settings.
+
+Estimates include text, the generated system prompt and the available tool schemas, including when only the global budget is known. Provider tokenization, vision inputs, later-discovered tools, notes, research reports and tool results can change the space needed. The coordinator checks the selected route again at dispatch. It checks the assistant’s proposed calls before allowing tools and each result before continuing. An oversized result stops the turn before another model request. Even with early local execution on, calls wait for the provider’s completion signal so a truncated response cannot trigger a queued call. It never automatically replays a provider rejection, refusal, partial response or tool call. For a recognized input-limit rejection, shorten the request or choose another model before retrying. Only a bounded 8 KiB model error is inspected locally. Unrecognized errors keep their original category.
+
 ## Long conversations and older evidence
 
 **Find earlier exchanges in this chat** is off by default. Turn it on in Settings → Conversation for long-running chats. This option can recover up to two short excerpts from older visible questions and answers in the current thread. Temporary chats skip this optional search and never use saved notes. The regular context window and the SDK's own compaction remain active. Saved notes are a separate opt-in feature for carrying information between chats. A research worker receives its assigned question without the parent's selected history, notes or MCP connection.
 
-The shared client forwards a recent suffix bounded by 2048 messages and a target byte budget of six times the configured token budget, clamped to 48 KiB through 1.5 MiB. It keeps the active question intact and never starts the suffix with a detached assistant answer. Interrupted requests and their incomplete replies are left out. If recovery is enabled and history would be omitted, selection uses lexical matches, identifiers, short names and relative-day hints. The host checks the actual SDK cutoff, reserves up to a fifth of the input budget and inserts selected text only in the current user message. It does not promote old text to a system instruction. Request details show how many exchanges were restored. Large collections of notes are shortlisted locally in bounded batches before final ranking. Granting text-only approval again is required after editing notes or instructions.
+The shared client forwards up to 16,320 recent messages. The target is six times the configured token budget in bytes, clamped to 48 KiB through 4 MiB. The active question and any attached text must fit in 4 MiB with JSON framing. Text file imports retain their 256 KiB limit and the research question retains its 64 KiB limit. Note selection uses up to 3 MiB per batch. The local agents SDK accepts 8 MiB commands and the Windows and Android bridge accepts 12 MiB commands, measured in UTF-8 bytes. The protected transcript limit remains 10 MiB. If a reply would no longer fit, copy it before leaving the chat. It keeps the active question intact and never starts the suffix with a detached assistant answer. A cut-off chat or synthesis reply remains visible with an incomplete warning. Only completed earlier question and answer pairs can enter later requests. This also excludes a lone question left by an interrupted write in an older chat. If recovery is enabled, selection uses the chosen model’s input allowance and looks for lexical matches, identifiers, short names and relative-day hints. The host checks the actual SDK cutoff, reserves up to a fifth of the input budget and inserts selected text only in the current user message. It does not promote old text to a system instruction. Request details show how many exchanges were restored. Large collections of notes are shortlisted locally in bounded batches before final ranking. Granting text-only approval again is required after editing notes or instructions.
 
 Matching is heuristic. A similar project name, an ambiguous date, a very long passage or an indirect reference can cause a miss or pick the wrong excerpt. A short recovered excerpt can omit qualifications or references outside the excerpt. Review important figures in the original transcript. This feature does not search every stored chat, reconstruct discarded image bytes, or expand the 10 MiB per-record storage limit. The history sidebar searches titles and short previews. The SDK input limit and public ABI remain unchanged.
 
@@ -97,13 +136,15 @@ Run the dependency-free UI and history checks with Node after building the nativ
 sh platforms/shared/tests/transfer.sh
 node platforms/shared/tests/controls.cjs
 node platforms/shared/tests/context.cjs
+node platforms/shared/tests/context-window.cjs
+node platforms/shared/tests/web.cjs
 node platforms/shared/tests/catalog.cjs
 node platforms/shared/tests/revocation.cjs
 node platforms/shared/tests/history.cjs --large
 python3 platforms/android/tests/launcher.py
 ~~~
 
-The UI double checks the language tables, launcher controls, approval invalidation and interrupted turns. It cannot measure native rendering. The history runner uses the production selection helpers and an in-memory transport to inspect the generated model payload. The optional large cases generate more than 8 MiB of synthetic history. The Java launcher runner uses temporary framework doubles on the JDK.
+The UI double checks the language tables, launcher controls, approval invalidation and interrupted turns. It cannot measure native rendering. The history runner uses the production selection helpers and an in-memory transport to inspect the generated model payload. The optional large cases generate more than 8 MiB of synthetic history. The context-window checks exercise the production renderer, native planner and provider encoder with near-million-token ASCII and multilingual inputs. No request leaves the in-memory test transport. The Java launcher runner uses temporary framework doubles on the JDK.
 
 The checks exercise actual provider, agent and MCP codecs with a deterministic in-memory transport, including split UTF-8, incomplete responses, cancellation, endpoint binding, local tools, external approval and refusal, proxy 407 handling, records and catalog filtering.
 

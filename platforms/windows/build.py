@@ -17,7 +17,7 @@ sys.path.insert(0,str(HERE.parent/"shared"))
 from build_support import BRAND, ROOT, compile_core, notices, resize_png, stage_web
 
 MACHINES = {"x64":"x86_64","arm64":"aarch64"}
-VERSION = "1.3.1.0"
+VERSION = "1.4.0.0"
 
 
 def icon(folder: Path) -> None:

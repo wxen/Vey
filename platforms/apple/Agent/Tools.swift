@@ -6,6 +6,7 @@ struct Decision: Identifiable, Sendable {
     let name: String
     let destination: String
     let preview: String
+    var capacityChange = false
 }
 enum TurnEvent: Sendable {
     case phase(String), delta(String), notice(String), route(String), detail(String), usage(Int, Int, Int)
@@ -30,18 +31,35 @@ struct ToolBench {
     var hasNotes = false
     var hasFiles = false
     var restrictedDocuments = false
+    var researchTurn = false
+    var researchCanReadLinks = false
+    var contextPlan: ContextPlan?
+
+    var searchUse: WebUse { researchTurn ? .research : .search }
+    var searchSource: WebEndpoint { prefs.endpoint(searchUse, privateMode: privateMode) }
+    var pageSource: WebEndpoint {
+        if researchTurn && !researchCanReadLinks { return .disabled }
+        return prefs.endpoint(.read, privateMode: privateMode)
+    }
     var attachmentCount = 0
     var peers = [String: MCPPeer]()
     var selected = [Object]()
     var bindings = Object()
     var evidence = RequestEvidence()
     static let earlyNames: Set<String> = ["calculate", "document_find", "memory_search"]
+
+    /// Reserve canonical names even when a selected route is disabled or unavailable.
+    /// Other user-approved MCP tools keep their own names and per-operation permissions.
+    static func additionalTools(_ remote: [Object]) -> [Object] {
+        remote.filter { !["web_search", "page_read"].contains($0.string("name")) }
+    }
     mutating func setup(_ query: String, research: Bool) async throws {
-        var enabled: Set<String> =
-            prefs.isLocalTurn ? ["calculate"] : ["calculate", "calendar_list", "page_read"]
+        researchTurn = research
+        var enabled: Set<String> = prefs.isLocalTurn ? ["calculate"] : ["calculate", "calendar_list"]
+        if pageSource.offered { enabled.insert("page_read") }
         if hasNotes || !memories.isEmpty { enabled.insert("memory_search") }
         if hasFiles || !documents.isEmpty { enabled.insert("document_find") }
-        if !prefs.ordered(.search).isEmpty || prefs.builtInSearch { enabled.insert("web_search") }
+        if searchSource.offered { enabled.insert("web_search") }
         if !prefs.ordered(.image).isEmpty { enabled.insert("image_generate") }
         if !prefs.ordered(.video).isEmpty { enabled.insert("video_generate") }
         if !prefs.ordered(.speech).isEmpty { enabled.insert("speech_synthesize") }
@@ -65,7 +83,7 @@ struct ToolBench {
         try Task.checkCancellation()
         for service in services {
             if let item = discovery[service.id], let packet = try? Native.object(item.data) {
-                entries += packet.objects("tools")
+                entries += Self.additionalTools(packet.objects("tools"))
                 peers[service.id] = item.peer
             } else {
                 await events(.notice(service.title + " · " + L("Tool list unavailable")))
@@ -87,7 +105,7 @@ struct ToolBench {
         let binding = bindings.object(name)
         let source = binding.string("source")
         let origin = binding.string("name")
-        let args = call.object("arguments")
+        var args = call.object("arguments")
         var localSources = RequestEvidence()
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
@@ -102,6 +120,17 @@ struct ToolBench {
             if prefs.isLocalTurn && (!source.isEmpty || !Self.earlyNames.contains(origin)) {
                 throw VeyFault.toolDenied
             }
+            if source.isEmpty && origin == "web_search" {
+                let query = WebEvidence.query(args.string("query"), characters: 4096)
+                guard !query.isEmpty else { throw VeyFault.config }
+                args["query"] = query
+            }
+            if source.isEmpty && origin == "page_read" {
+                let address = args.string("url")
+                guard address.utf8.count <= 2048, let url = URL(string: address), url.scheme == "https", Wire.accepts(url),
+                    pageSource.service == nil || WebRequest.shareable(address)
+                else { throw VeyFault.native("public_web_link") }
+            }
             let valid = try Native.tools(["op": "validate", "name": name, "arguments": args, "tools": [format]])
             if !privateMode {
                 guard try await store.claim(exchangeID + "/" + id) else {
@@ -111,11 +140,14 @@ struct ToolBench {
             let remote = prefs.services.first(where: { $0.id == source })
             let trusted =
                 source.isEmpty
-                && (Self.earlyNames.contains(origin) || (origin == "web_search" && prefs.alwaysAllowReadTools))
+                && (Self.earlyNames.contains(origin) || (origin == "web_search" && !researchTurn && prefs.alwaysAllowReadTools
+                    && prefs.choice(searchUse) == .automatic))
             if !trusted || valid.flag("partial") {
                 let destination = remote?.title ?? target(for: origin, args: args)
+                let payload = try Native.json(args)
+                let web = source.isEmpty && ["web_search", "page_read"].contains(origin)
                 let request = Decision(
-                    name: origin, destination: destination, preview: String(try Native.json(args).prefix(2500)))
+                    name: origin, destination: destination, preview: web ? payload : String(payload.prefix(2500)))
                 guard await allow(request) else { throw VeyFault.toolDenied }
             }
             try Task.checkCancellation()
@@ -142,9 +174,11 @@ struct ToolBench {
     private func target(for name: String, args: Object) -> String {
         switch name {
         case "web_search":
-            if let service = prefs.ordered(.search).first { return service.title }
+            if let service = searchSource.service { return prefs.webRecipient(service) }
             return webDestination(.search, host: "html.duckduckgo.com")
-        case "page_read": return webDestination(.page, host: URL(string: args.string("url"))?.host ?? L("Web page"))
+        case "page_read":
+            if let service = pageSource.service { return prefs.webRecipient(service) }
+            return webDestination(.page, host: URL(string: args.string("url"))?.host ?? L("Web page"))
         case "calendar_list": return L("Calendar")
         case "image_generate": return prefs.ordered(.image).first?.title ?? L("Image generation")
         case "video_generate": return prefs.ordered(.video).first?.title ?? L("Video generation")
@@ -207,17 +241,28 @@ struct ToolBench {
             return (hits.isEmpty ? "No matching passages." : hits.joined(separator: "\n"), .found(hits.count))
         case "calendar_list": return try await calendar(args)
         case "web_search":
-            if let s = prefs.ordered(.search).first {
-                let hits = try await Connectors.search(args.string("query"), route: prefs.route(s))
-                let result = try WebEvidence.search(hits)
-                if result.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
+            if let s = searchSource.service {
+                let pages = try await Connectors.web(.search, value: args.string("query"), route: prefs.route(s))
+                let result = try WebEvidence.search(pages.items)
+                if result.shortened || pages.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
+                if pages.failedCount > 0 { await events(.notice(L("Some web results were unavailable."))) }
                 return (result.body, .found(result.count))
             }
-            guard prefs.builtInSearch else { throw VeyFault.noProvider }
+            guard searchSource == .builtin else { throw VeyFault.noProvider }
             var link = URLComponents(string: "https://html.duckduckgo.com/html/")!
             link.queryItems = [URLQueryItem(name: "q", value: args.string("query"))]
             return (try await read(link.url, search: true), .completed)
-        case "page_read": return (try await read(URL(string: args.string("url")), search: false), .completed)
+        case "page_read":
+            let url = args.string("url")
+            if let service = pageSource.service {
+                let pages = try await Connectors.web(.read, value: url, route: prefs.route(service), limit: 1)
+                guard let row = pages.items.first, !row.string("text").isEmpty else { throw VeyFault.unavailable }
+                if pages.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
+                let marker = pages.shortened ? "[Page excerpt shortened]\n" : ""
+                return (marker + row.string("text"), .completed)
+            }
+            guard pageSource == .builtin else { throw VeyFault.noProvider }
+            return (try await read(URL(string: url), search: false), .completed)
         case "image_generate", "video_generate", "speech_synthesize":
             let kind: ServiceKind = name == "image_generate" ? .image : name == "video_generate" ? .video : .speech
             guard let s = prefs.ordered(kind).first else { throw VeyFault.noProvider }
@@ -297,6 +342,11 @@ extension String { func prefixString(_ n: Int) -> String { String(prefix(n)) } }
 
 /// Normalize supported web fields locally. Never cut a JSON string or a source URL in half.
 enum WebEvidence {
+    static func query(_ text: String, characters: Int) -> String {
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return HistoryNotes.clipped(line.prefixString(characters), bytes: 4096)
+    }
+
     static func excerpt(_ result: Object) -> String {
         let values = (result["highlights"] as? [Any] ?? []).compactMap { $0 as? String }.filter {
             !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -348,6 +398,7 @@ enum WebEvidence {
             "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": 12000,
         ])
         let text = result.string("text")
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VeyFault.unavailable }
         guard result.flag("truncated") else { return (text, false) }
         return ("[Only a partial page was read. The ending may be missing.]\n" + text, true)
     }

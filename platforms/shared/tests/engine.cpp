@@ -14,6 +14,7 @@ struct Mock final : Host {
     std::vector<Request> requests;
     using Callback = std::function<Response(const Request&, const Sink&)>;
     Callback transport;
+    std::function<void(const Json&)> pendingApproval;
     bool grant = false;
     int sequence = 0;
     Bytes read(const std::string& name) override {return data[name];}
@@ -25,6 +26,7 @@ struct Mock final : Host {
             assert(!answer(e["id"],"stale",true));
             assert(answer(e["id"],e["value"]["challenge"],grant));
             assert(!answer(e["id"],e["value"]["challenge"],true));
+            if(pendingApproval)pendingApproval(e);
         }
     }
     Response request(const Request& req,const Sink& sink,const std::atomic_bool& stopped) override {
@@ -1067,8 +1069,804 @@ void sourceIsolation() {
     assert(m.requests.size()==3);
 }
 
+// Only an in-memory transport is used, even for official service URLs.
+static void webFixtures(Mock& m) {
+    auto model=demoService();
+    model["stream"]=false;
+    auto save=[&](Json service){return m.call({{"op","service.save"},{"value",service}});};
+    save(model);
+    save({{"id","exa"},{"provider","exa"},{"baseURL","https://api.exa.ai"},
+        {"name","Official"},{"apiKey","syntheticSecretExa"}});
+    save({{"id","tavily"},{"provider","tavily"},{"baseURL","https://api.tavily.com"},
+        {"name","Paid"},{"apiKey","syntheticSecretTavily"}});
+    save({{"id","brave"},{"provider","brave"},{"baseURL","https://api.search.brave.com"},
+        {"name","Temporary"},{"apiKey","syntheticSecretBrave"}});
+    auto cfg=save({{"id","trial"},{"provider","tavily"},{"baseURL","https://api.tavily.com"},
+        {"name","No key"},{"keyless",true}});
+    assert(cfg.at("services").back().at("keyless")&&!cfg.at("services").back().at("hasKey"));
+}
+void webRoutes() {
+    const std::string url="https://example.com/a",query="harbor? & C++";
+    for(bool read:{false,true})for(const std::string id:{"exa","tavily","trial","brave"}) {
+        const bool brave=id=="brave",exa=id=="exa",trial=id=="trial";
+        if(brave&&read)continue;
+        Mock m;
+        webFixtures(m);
+        m.grant=true;
+        auto q=chat();
+        q["tools"]=false;q["temporary"]=brave;q["incremental"]=true;
+        q[read?"readId":"searchId"]=id;
+        const std::string name=read?"page_read":"web_search";
+        const Json args{{read?"url":"query",read?url:query}};
+        const std::string service=exa?"https://api.exa.ai":brave?"https://api.search.brave.com":"https://api.tavily.com";
+        int turns=0,contacts=0;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(req.url=="https://gateway.example/v1/chat/completions") {
+                auto body=Json::parse(req.body);
+                auto tools=body.at("tools");
+                assert(tools.size()==1&&tools[0].at("function").at("name")==name);
+                assert(req.body.find("syntheticSecret")==std::string::npos);
+                if(++turns==1)return callTool(sink,name,args);
+                assert(turns==2&&req.body.find("OMIT")==std::string::npos);
+                auto result=Json::parse(body.at("messages").back().at("content").get<std::string>());
+                auto rows=result.at("results");
+                assert(rows.size()==1&&rows[0].at("url")==url&&rows[0].at("publishedDate")=="2026-01-01");
+                auto text=rows[0].at("text").get<std::string>();
+                assert(text.find("Excerpt")==0&&text.find("�")==std::string::npos);
+                if(read)assert(result.at("truncated")&&text.size()<=12000&&text.size()>11995);
+                else assert(result.at("failedCount")==1);
+                return plain(sink,"Complete.");
+            }
+            assert(++contacts==1&&turns==1&&req.proxy.empty());
+            assert(req.url.find(service)==0&&req.body.find("syntheticSecret")==std::string::npos);
+            auto headers=req.headers;
+            if(brave) {
+                assert(req.method=="GET"&&req.body.empty()&&headers.at("X-Subscription-Token")=="syntheticSecretBrave");
+                assert(req.url.find("/res/v1/web/search?q=harbor%3F%20%26%20C%2B%2B&count=5&")!=std::string::npos);
+            } else {
+                assert(req.method=="POST"&&req.url==service+(read?(exa?"/contents":"/extract"):"/search"));
+                auto body=Json::parse(req.body);
+                if(read)assert(body.at("urls")==Json::array({url})&&!body.contains("query"));
+                else assert(body.at("query")==query&&body.at(exa?"numResults":"max_results")==5);
+                if(exa)assert(headers.at("x-api-key")=="syntheticSecretExa");
+                else if(trial) {
+                    assert(headers.at("X-Tavily-Access-Mode")=="keyless"&&!headers.contains("Authorization"));
+                    assert(headers.dump().find("syntheticSecret")==std::string::npos);
+                } else assert(headers.at("Authorization")=="Bearer syntheticSecretTavily"&&
+                              !headers.contains("X-Tavily-Access-Mode"));
+            }
+            std::string text="Excerpt";
+            if(read)for(int i=0;i<5000;i++)text+="海";
+            Json hit{{"url",url},{"title","Guide"},{"metadata","OMIT"},
+                {brave?"page_age":exa?"publishedDate":"published_date","2026-01-01"}};
+            if(exa&&!read)hit["highlights"]=Json::array({text});
+            else hit[exa?"text":brave?"description":read?"raw_content":"content"]=text;
+            Json data{{"results",Json::array({hit})}};
+            if(!read) {
+                data["results"].push_back(hit); // Duplicate and malformed results are not evidence.
+                data["results"].push_back({{"url","http://127.0.0.1/OMIT"},{"text","OMIT"}});
+            } else if(exa)data["statuses"]=Json::array({{{"id",url},{"status","success"}}});
+            else data["failed_results"]=Json::array();
+            sink((brave?Json{{"web",data}}:data).dump());
+            return Response{200,0,{},{}};
+        };
+        auto result=m.call(q);
+        assert(contacts==1&&turns==2&&result.at("text")=="Complete.");
+        int approvals=0,partial=0;
+        for(const auto& e:m.events) {
+            assert(e.dump().find("Excerpt")==std::string::npos&&e.dump().find("?q=")==std::string::npos);
+            if(e.at("event")=="permission") {
+                ++approvals;
+                const auto& event=e.at("value");
+                assert(event.at("tool")==name&&event.at("arguments")==args);
+                const auto& review=event.at("web");
+                assert(review.at("service").at("baseURL")==service&&review.at("service").at("keyless")==trial);
+                assert(review.at("model").at("baseURL")=="https://gateway.example/v1");
+            } else {
+                if(e.at("event")=="webPartial")++partial;
+                assert(e.dump().find(query)==std::string::npos&&e.dump().find(url)==std::string::npos);
+            }
+        }
+        assert(approvals==1&&partial==1);
+        for(const auto& s:{result.dump(),m.data.at("services")})
+            for(const auto& marker:{url,query,std::string("Excerpt")})assert(s.find(marker)==std::string::npos);
+    }
+    std::cout<<"Seven approved web routes passed request, response and disclosure checks.\n";
+}
+
+void webBoundaries() {
+    Mock m;
+    webFixtures(m);
+    const auto save=[&](Json item,std::string error="") {
+        return m.call({{"op","service.save"},{"value",item}},error);
+    };
+    Json draft{{"id","tavily"},{"provider","tavily"},{"name","Draft"},
+               {"baseURL","https://api.tavily.com"},{"keyless",true}};
+    save(draft,"web_key"); // Never inherit a paid credential when switching modes.
+    draft["clearKey"]=true;
+    draft["apiKey"]="syntheticSecretOther";
+    save(draft,"web_key");
+    draft["apiKey"]="";
+    for(const auto host:{"https://api.tavily.com.example","https://api.tavily.com:443",
+                         "https://api.tavily.com/other","http://api.tavily.com"}) {
+        draft["baseURL"]=host;save(draft,"endpoint");
+    }
+    draft["baseURL"]="https://api.search.brave.com";draft["provider"]="brave";
+    save(draft,"web_key");
+    draft["baseURL"]="https://api.exa.ai";draft["provider"]="exa";
+    save(draft,"web_key");
+    draft["baseURL"]="https://api.tavily.com";draft["provider"]="tavily";
+    assert(!save(draft).at("services").at(2).at("hasKey"));
+    draft.erase("keyless");
+    draft["apiKey"]="bad key";save(draft,"web_key");
+    draft["apiKey"]="";
+    save(draft);
+    auto q=chat();
+    q["searchId"]="tavily";m.call(q,"web_key"); // No implicit trial.
+    q["searchId"]="brave";m.call(q,"tool");
+    q["searchId"]="";q["readId"]="brave";q["temporary"]=true;m.call(q,"tool");
+    q["readId"]="missing";m.call(q,"missing");
+    q["readId"]="model";m.call(q,"tool");
+    q["readId"]="trial";q["research"]=true;m.call(q,"consent");
+    q["researchWorker"]=true;m.call(q,"consent");
+    q["readId"]="";q["searchId"]=q["approvedResearchSearch"]="brave";m.call(q,"consent");
+    q["searchId"]="trial";m.call(q,"consent");
+    q["searchId"]="";m.call(q,"consent");
+    for(const auto id:{"exa","tavily","brave"}) {
+        auto bad=chat();bad["serviceId"]=id;m.call(bad,"provider");
+        for(const auto op:{"probe","effort.preview"})m.call({{"op",op},{"serviceId",id}},"provider");
+    }
+    auto device=demoService();
+    device["id"]="nearby";device["baseURL"]="https://127.0.0.1:19648/v1";device["apiKey"]="syntheticSecretLocal";
+    save(device);
+    q=chat();q["serviceId"]="nearby";q["approvedLocal"]=true;q["readId"]="trial";
+    m.call(q,"local_route");
+    assert(m.requests.empty());
+
+    q=chat();q["tools"]=false;
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(!Json::parse(req.body).contains("tools"));
+        return callTool(sink,"page_read",{{"url","https://example.com/a"}});
+    };
+    m.call(q,"tool");
+    q["readId"]="trial";
+    for(const auto link:{"http://example.com/a","https://127.0.0.1/a","https://u:p@example.com",
+                        "https://private.home/a","https://example.com/hidden?token=masked","https://example.com/a#x",
+                        "https://example.com/secret","https://example.com/0123456789abcdef0123456789abcdef",
+                        "https://private.invalid/a","https://localhost/a","https://[::1]/","https://example.com/%2e%2e"}) {
+        m.transport=[&](const Request& r,const Sink& sink) {
+            assert(r.url=="https://gateway.example/v1/chat/completions");
+            return callTool(sink,"page_read",{{"url",link}});
+        };
+        m.call(q,"web_url");
+    }
+    m.transport=[](const Request&,const Sink& sink) {
+        return callTool(sink,"page_read",{{"url","https://example.com/a"},{"provider","other"}});
+    };
+    m.call(q,"tool");
+    for(const auto& e:m.events)assert(e.at("event")!="permission");
+    save({{"id","bridge"},{"provider","mcp"},{"name","Tools"},{"baseURL","https://tools.example/bridge"}});
+    q["searchId"]="exa";q["mcpId"]="bridge";
+    m.transport=[&](const Request& r,const Sink& sink) {
+        auto body=Json::parse(r.body);
+        if(r.url=="https://tools.example/bridge") {
+            Json result=Json::object();
+            if(body.at("method")=="tools/list") {
+                result["tools"]=Json::array();
+                for(auto name:{"web_search","page_read","other"})
+                    result["tools"].push_back({{"name",name},{"inputSchema",{{"type","object"}}}});
+            }
+            sink(Json{{"jsonrpc","2.0"},{"id",body.at("id")},{"result",result}}.dump());
+            return Response{200,0,{},{}};
+        }
+        const auto count=1u+!q.value("searchId","").empty()+!q.value("readId","").empty();
+        assert(body.at("tools").size()==count&&r.body.find("remote__other")!=std::string::npos);
+        for(const auto blocked:{"remote__web_search","remote__page_read"})
+            assert(r.body.find(blocked)==std::string::npos);
+        return plain(sink,"OK");
+    };
+    m.call(q);
+    q["readId"]="";m.call(q);
+    q["searchId"]="";m.call(q);
+    q["readId"]="trial";m.call(q);
+    std::cout<<"Web availability, URL privacy, local chat, research and duplicate bindings verified.\n";
+}
+
+void researchWebChoices() {
+    std::string full;
+    for(int i=0;i<512;++i)full+="🧭";
+    assert(full.size()==2048);
+    for(const std::string mode:{"paid","trial","deny","rotate","large"}) {
+        Mock m;
+        webFixtures(m);
+        const bool trial=mode=="trial",deny=mode=="deny",rotate=mode=="rotate",large=mode=="large";
+        m.grant=!deny;
+        auto q=chat();
+        q.update({{"research",true},{"researchWorker",true},{"tools",false},{"temporary",trial},
+                  {"searchId",trial?"trial":"tavily"},{"approvedResearchSearch",trial?"trial":"tavily"}});
+        int approvals=0,queries=0,rounds=0;
+        m.pendingApproval=[&](const Json& e) {
+            ++approvals;
+            const auto& value=e.at("value");
+            assert(value.at("arguments").at("query")==full);
+            const auto& recipient=value.at("web").at("service");
+            assert(recipient.at("keyless")==trial&&recipient.at("hasKey")==!trial);
+            if(rotate)m.call({{"op","service.save"},{"value",{{"id","tavily"},{"provider","tavily"},
+                {"name","Changed"},{"baseURL","https://api.tavily.com"},{"apiKey","syntheticSecretReplacement"}}}});
+        };
+        m.transport=[&](const Request& r,const Sink& sink) {
+            if(r.url=="https://api.tavily.com/search") {
+                assert(++queries==1&&approvals==1&&Json::parse(r.body).at("query")==full);
+                assert(r.headers.contains("X-Tavily-Access-Mode")==trial&&r.headers.contains("Authorization")==!trial);
+                sink(R"({"results":[{"url":"https://example.com/a","content":"Approved source"}]})");
+                return Response{200,0,{},{}};
+            }
+            assert(r.url=="https://gateway.example/v1/chat/completions");
+            if(++rounds==1) {
+                const auto tools=Json::parse(r.body).at("tools");
+                assert(tools.size()==1&&tools.at(0).at("function").at("name")=="web_search");
+                return callTool(sink,"web_search",{{"query",large?std::string(513,'x'):full}});
+            }
+            assert(r.body.find(deny?"user_declined":"Approved source")!=std::string::npos);
+            return plain(sink,"Done");
+        };
+        auto result=m.call(q,rotate?"consent":large?"tool":"");
+        assert(approvals==!large&&queries==(!large&&!deny&&!rotate)&&rounds==1+(!large&&!rotate));
+        if(trial)assert(!result.contains("researchMaterials"));
+        if(mode=="paid")assert(result.at("researchMaterials").at(0).at("address")=="https://example.com/a");
+        for(const auto& e:m.events)if(e.at("event")!="permission")
+            assert(e.dump().find(full)==std::string::npos&&e.dump().find("Approved source")==std::string::npos);
+    }
+    Mock brave;
+    webFixtures(brave);
+    auto q=chat();
+    q["searchId"]="brave";q["temporary"]=true;
+    brave.transport=[&](const Request& r,const Sink& sink) {
+        assert(r.url=="https://gateway.example/v1/chat/completions");
+        return callTool(sink,"web_search",{{"query",full}});
+    };
+    brave.call(q,"web_query");
+    brave.transport=[](const Request&,const Sink& sink) {
+        sink(std::string(R"({"choices":[{"message":{"content":")")+char(0x80)+R"("}}]})");
+        return Response{200,0,{},{}};
+    };
+    brave.call(q,"provider");
+    for(const auto& e:brave.events)assert(e.at("event")!="permission");
+    std::cout<<"Tavily reviewer opt-in, complete UTF-8 queries and key rotation checked.\n";
+}
+
+void separateLookups() {
+    Mock m;
+    webFixtures(m);
+    auto q=chat();
+    q["searchId"]="exa";q["readId"]="trial";q["incremental"]=true;q["tools"]=false;
+    m.grant=true;
+    int prompts=0,turns=0;
+    m.pendingApproval=[&](const Json& e) {
+        const auto& value=e.at("value");
+        assert(value.at("challenge")==std::to_string(++prompts));
+        assert(value.at("tool")==(prompts==1?"web_search":"page_read"));
+        assert(value.at("web").at("service").at("provider")==(prompts==1?"exa":"tavily"));
+        m.grant=false; // Only the first approval has been granted.
+    };
+    m.transport=[&](const Request& r,const Sink& sink) {
+        if(r.url=="https://api.exa.ai/search") {
+            assert(prompts==1);
+            sink(R"({"results":[{"url":"https://example.com/a","text":"First excerpt"}]})");
+            return Response{200,0,{},{}};
+        }
+        assert(r.url=="https://gateway.example/v1/chat/completions");
+        if(++turns==1) {
+            sink(R"({"choices":[{"message":{"role":"assistant","content":"","tool_calls":[
+                {"id":"first","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"harbor\"}"}},
+                {"id":"second","type":"function","function":{"name":"page_read","arguments":"{\"url\":\"https://example.com/a\"}"}}
+            ]},"finish_reason":"tool_calls"}]})");
+            assert(!prompts);
+            return Response{200,0,{},{}};
+        }
+        assert(turns==2&&prompts==2&&r.body.find("First excerpt")!=std::string::npos&&
+            r.body.find("user_declined")!=std::string::npos);
+        return plain(sink,"OK");
+    };
+    assert(m.call(q).at("info").at("calls")==2&&m.requests.size()==3);
+}
+
+void webInterruptions() {
+    for(const std::string mode:{"deny","cancel","revision","notes","429","redirect","failed","different","duplicate","nul",
+                              "reflection","large","407","opted-in","tls","transport-cancel"}) {
+        Mock m;
+        webFixtures(m);
+        const bool retry=mode=="opted-in";
+        m.call({{"op","proxy.save"},{"value",{{"id","relay"},{"name","Relay"},
+            {"url","https://userX:onlyForMock@proxy.example:443"}}}});
+        m.call({{"op","routes"},{"value",{{"id","batch"},{"ids",{"trial"}},{"proxyId","relay"},
+            {"fallback",mode!="407"}}}});
+        auto q=chat();
+        q["readId"]="trial";q["searchId"]="exa";
+        if(mode=="notes") {
+            const auto notes=Json::array({{{"id","note"},{"text","Only the model receives this note."},{"pinned",true}}});
+            auto saved=m.call({{"op","write"},{"record","memory"},{"value",notes},{"withRevision",true}});
+            q["memories"]=notes;q["memoryRevision"]=saved.at("revision");
+        }
+        int prompts=0,contacts=0,turns=0;
+        m.grant=mode!="deny";
+        m.pendingApproval=[&](const Json& e) {
+            ++prompts;
+            const auto& route=e.at("value").at("web").at("service");
+            assert(route.at("proxyHost")=="proxy.example:443"&&route.at("proxyName")=="Relay");
+            assert(route.at("fallback")==(mode!="407"));
+            if(mode=="cancel")cancel(e.at("id"));
+            if(mode=="revision")m.call({{"op","service.delete"},{"value",{{"id","trial"}}}});
+            if(mode=="notes")m.call({{"op","erase"},{"record","memory"}});
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(req.url=="https://gateway.example/v1/chat/completions") {
+                if(++turns==1)return callTool(sink,"page_read",{{"url","https://example.com/a"}});
+                assert(turns==2&&(retry||mode=="deny"));
+                assert(req.body.find(retry?"Exact excerpt":"user_declined")!=std::string::npos);
+                return plain(sink,"Done");
+            }
+            assert(req.url=="https://api.tavily.com/extract"&&prompts==1);
+            assert(!req.headers.contains("Authorization")&&req.headers.at("X-Tavily-Access-Mode")=="keyless");
+            assert(req.body.find("note")==std::string::npos);
+            assert((++contacts==1&&!req.proxy.empty())||(retry&&contacts==2&&req.proxy.empty()));
+            if(mode=="429")return Response{429,0,{},{}};
+            if(mode=="redirect")return Response{302,0,{},{}};
+            if(mode=="tls")return Response{0,0,"tls",{}};
+            if((mode=="407"||retry)&&contacts==1)return Response{0,407,{},{}};
+            if(mode=="transport-cancel")cancel(req.id);
+            if(mode=="large")sink(std::string(2*1024*1024+1,'x'));
+            else if(mode=="duplicate")sink(R"({"results":[],"results":[{"url":"https://example.com/a","raw_content":"OMIT"}]})");
+            else if(mode=="nul")sink(std::string(R"({"results":[{"url":"https://example.com/a","raw_content":"OMIT"}]})")+'\0'+"extra");
+            else if(mode=="failed")sink(R"({"results":[{"url":"https://example.com/a","raw_content":"OMIT"}],"failed_results":[{"url":"https://example.com/a"}]})");
+            else if(mode=="different")sink(R"({"results":[{"url":"https://example.com/b","raw_content":"OMIT"}]})");
+            else sink(R"({"results":[{"url":"https://example.com/a","raw_content":"Exact excerpt"}]})");
+            return Response{200,0,{},{}};
+        };
+        if(mode=="reflection") {
+            q["readId"]="exa";
+            m.pendingApproval={};
+            m.transport=[](const Request& req,const Sink& sink) {
+                if(req.url=="https://gateway.example/v1/chat/completions")
+                    return callTool(sink,"page_read",{{"url","https://example.com/a"}});
+                sink(R"({"results":[{"url":"https://example.com/a","text":"Reflected syntheticSecretExa"}]})");
+                return Response{200,0,{},{}};
+            };
+            m.call(q,"provider");assert(m.requests.size()==2);
+            continue;
+        }
+        const std::map<std::string,std::string> errors{
+            {"cancel","cancelled"},{"revision","consent"},{"notes","memory_revoked"},{"429","http"},
+            {"redirect","http"},{"duplicate","web_failed"},{"nul","web_failed"},{"failed","web_failed"},{"different","web_failed"},{"large","large"},
+            {"407","proxy_auth"},{"tls","tls"},{"transport-cancel","cancelled"}};
+        m.call(q,errors.count(mode)?errors.at(mode):"");
+        const bool stop=mode=="deny"||mode=="cancel"||mode=="revision"||mode=="notes";
+        assert(prompts==1&&contacts==(stop?0:retry?2:1)&&turns==(retry||mode=="deny"?2:1));
+        for(const auto& e:m.events)assert(e.dump().find("OMIT")==std::string::npos);
+    }
+    std::cout<<"Web denial, revocation, cancellation, response limits and scoped 407 handling passed.\n";
+}
+
+// Exercise the real SDK planner, final provider request and the protected
+// research / tool paths without changing the current conversation model.
+void longWindows() {
+    Mock m;
+    auto service=demoService();
+    service["stream"]=false;
+    auto save=[&](Json value,const std::string& error="") {
+        return m.call({{"op","service.save"},{"value",std::move(value)}},error);
+    };
+    for(auto invalid:std::vector<Json>{true,1.5,"1000000",nullptr,-1,1023,4000001,4294967296LL}) {
+        auto bad=service;bad["contextWindow"]=invalid;save(bad,"invalid");
+    }
+    for(int value:{0,1024,1000000,1048576,1050000,4000000}) {
+        service["contextWindow"]=value;
+        assert(save(service).at("services").front().at("contextWindow")==value);
+    }
+    auto config=Json::parse(m.data.at("services"));
+    config["services"][0].erase("contextWindow");
+    config["services"][0].erase("routeEligible");
+    m.data["services"]=config.dump();
+    auto history=chat();
+    history["budget"]=1048576;
+    history["routeLonger"]=true;
+    history["messages"]=Json::array({{{"role","user"},{"content","Opening marker"}},
+        {{"role","assistant"},{"content",std::string(25000,'x')}},{{"role","user"},{"content","Explain."}}});
+    auto preview=[&](Json q,std::string error="") {
+        q["op"]="context.preview";
+        q["revision"]=Json::parse(m.data.at("services")).value("revision",0);
+        return m.call(std::move(q),error);
+    };
+    auto approve=[&](Json q,const Json& selected) {
+        q["sourceService"]=q.at("serviceId");
+        q["serviceId"]=q["approvedService"]=selected.at("id");
+        q["approvedRevision"]=Json::parse(m.data.at("services")).value("revision",0);
+        q["approvedContext"]=selected;
+        return q;
+    };
+    auto legacy=preview(history);
+    assert(!legacy.at("switched")&&legacy.at("window")==0&&legacy.at("input_budget")==1048576);
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(!Json::parse(req.body).contains("max_completion_tokens"));
+        return plain(sink,"Original provider defaults");
+    };
+    m.call(approve(history,legacy));
+    m.requests.clear();
+    service["contextWindow"]=4096;
+    save(service);
+    auto alternate=service;
+    auto add=[&](std::string name,int window) {
+        auto s=alternate;s["id"]=name;s["model"]=name;s["contextWindow"]=window;
+        s["baseURL"]="https://"+name+".example/v1";s["apiKey"]="";
+        return s;
+    };
+    save(add("unknown",0));
+    save(add("short",8192));
+    auto remoteDisabled=add("disabled",16384);remoteDisabled["routeEligible"]=false;save(remoteDisabled);
+    auto invalid=add("incompatible",32768);invalid["model"]="gpt-5-pro";
+    invalid["baseURL"]="https://api.openai.com/v1";invalid["apiKey"]="fixture-incompatible";save(invalid);
+    auto noKey=add("missingkey",32768);noKey["baseURL"]="https://api.openai.com/v1";save(noKey);
+    auto nearby=add("nearby",32768);nearby["baseURL"]="https://127.0.0.1:50505/v1";
+    nearby["apiKey"]="fixture-local-only";save(nearby);
+    m.call({{"op","service.save"},{"value",{{"id","lookup"},{"name","Reader"},
+        {"provider","exa"},{"baseURL","https://api.exa.ai"},{"contextWindow",3000000}}}});
+    m.call({{"op","proxy.save"},{"value",{{"id","relay"},{"name","Relay"},
+        {"url","https://userX:onlyForMock@proxy.example:443"}}}});
+    auto fit=add("fit",16384);
+    fit["proxyId"]="relay";fit["fallback"]=true;
+    save(fit);
+    auto later=add("later",1000000);later["images"]=true;save(later);
+    auto missing=history;missing["serviceId"]="absent";preview(missing,"missing");
+    auto tooMuch=history;tooMuch["budget"]=1048577;preview(tooMuch,"invalid");
+    auto primary=history;primary["messages"]=chat().at("messages");
+    auto small=preview(primary);
+    assert(!small.at("switched")&&small.at("input_budget")==3072&&small.at("reserve")==1024);
+    auto cap=history;cap["budget"]=2048;
+    auto global=preview(cap);
+    assert(!global.at("switched")&&global.at("reason")=="budget_limit"&&global.at("needs_compaction"));
+    auto off=history;off["routeLonger"]=false;
+    auto retained=preview(off);
+    assert(retained.at("reason")=="routing_disabled"&&retained.at("needs_compaction"));
+    auto none=history;
+    none["messages"][1]["content"]=std::string(3010000,'x');
+    auto noFit=preview(none);
+    assert(!noFit.at("switched")&&noFit.at("reason")=="no_longer_fit");
+    auto oversized=off;oversized["messages"].back()["content"]=std::string(20000,'z');
+    preview(oversized,"context");
+    auto plan=history;plan["research"]=true;
+    assert(!preview(plan).at("switched"));
+    auto closed=history;closed["serviceId"]="nearby";
+    closed["messages"][1]["content"]=std::string(100000,'x');
+    assert(!preview(closed).at("switched"));
+    auto selected=preview(history);
+    assert(selected.at("switched")&&selected.at("id")=="fit"&&selected.at("input_budget")==12288&&
+        selected.at("current_input_budget")==3072&&selected.at("proxyHost")=="proxy.example:443"&&
+        selected.at("reserve")==4096&&selected.at("estimated")>8000&&!selected.at("needs_compaction"));
+    auto approved=approve(history,selected);
+    auto wrong=approved;wrong.erase("approvedContext");m.call(wrong,"consent");
+    wrong=approved;wrong["approvedContext"]["input_budget"]=1;m.call(wrong,"consent");
+    wrong=approved;wrong["serviceId"]="later";wrong["approvedService"]="later";m.call(wrong,"consent");
+    wrong=approved;wrong["approvedRevision"]=1;m.call(wrong,"consent");
+    wrong=approved;wrong["routeLonger"]=false;m.call(wrong,"consent");
+    wrong=approved;wrong["research"]=true;m.call(wrong,"consent");
+    wrong=approved;wrong["messages"][1]["content"]="small";m.call(wrong,"consent");
+    assert(m.requests.empty());
+    int contacts=0;
+    m.transport=[&](const Request& req,const Sink& sink) {
+        assert(req.modelRequest&&req.url=="https://fit.example/v1/chat/completions"&&!req.localChat);
+        const auto body=Json::parse(req.body);
+        assert(body.at("max_completion_tokens")==4096&&body.at("model")=="fit"&&
+            req.body.find("Opening marker")!=std::string::npos);
+        if(++contacts==1) {assert(!req.proxy.empty());return Response{0,407,{},{}};}
+        assert(req.proxy.empty());return plain(sink,"OK");
+    };
+    const auto done=m.call(approved);
+    assert(contacts==2&&done.at("info").at("switched")&&done.at("info").at("omitted")==0);
+    m.transport=[](const Request& req,const Sink& sink) {
+        const auto body=Json::parse(req.body);
+        assert(body.at("max_completion_tokens")==1024&&body.at("messages").size()==2&&
+            body.at("messages").back().at("role")=="user");
+        return plain(sink,"Shortened");
+    };
+    const auto shortened=m.call(approve(off,retained));
+    assert(shortened.at("info").at("omitted")==2&&shortened.at("info").at("estimated")<=3072);
+    // Image capabilities are checked before consuming the single-use token.
+    service["images"]=true;save(service);
+    auto image=history;image["imageToken"]="local-image";
+    assert(preview(image).at("id")=="later");
+    auto temp=off;temp["temporary"]=true;temp["historyOffset"]=10;
+    auto temporary=m.call(approve(temp,preview(temp)));
+    assert(temporary.at("info").at("omitted")==12&&!temporary.at("info").contains("memoryCount"));
+    auto cfg=Json::parse(m.data.at("services"));
+    cfg["proxies"].clear();m.data["services"]=cfg.dump();
+    assert(preview(history).at("id")=="later");
+    auto preferred=history;preferred["serviceId"]="later";
+    preferred["depth"]="max";
+    assert(preview(preferred).at("reserve")==16384);
+    preferred["depth"]="medium";
+    assert(preview(preferred).at("reserve")==8192);
+    cfg["services"].back()["enabled"]=false;m.data["services"]=cfg.dump();
+    assert(!preview(history).at("switched"));
+    auto research=Json{{"op","research"},{"serviceId","model"},{"revision",cfg.at("revision")},
+        {"workerMode","standard"},{"budget",1048576},{"query",std::string(18000,'z')}};
+    m.call(research,"context");
+    std::cout<<"Known and legacy windows, candidate order, opt-in, approval, local boundary, images, proxy, research and compaction passed.\n";
+}
+
+void contextFailures() {
+    Mock m;
+    auto model=demoService();model["stream"]=false;
+    m.call({{"op","service.save"},{"value",model}});
+    const std::string problem=R"({"error":{"code":"context_length_exceeded","message":"syntheticSecret"}})";
+    auto failure=[&](int status,std::string raw,std::string expected) {
+        auto before=m.requests.size();
+        m.transport=[&](const Request& req,const Sink&) {
+            assert(req.modelRequest);
+            return Response{status,0,{},{},raw};
+        };
+        m.call(chat(),expected);
+        assert(m.requests.size()==before+1);
+    };
+    for(int status:{400,422}) {
+        failure(status,problem,"provider_context");
+        failure(status,R"({"error":{"type":"invalid_request_error","message":"prompt is too long: 31000 tokens > 12345 maximum"}})","provider_context");
+        failure(status,R"({"error":{"code":400,"status":"INVALID_ARGUMENT","message":"The input token count (20000) exceeds the maximum number of tokens allowed (4096)."}})","provider_context");
+        failure(status,R"({"error":{"type":"refusal","code":"context_length_exceeded"}})","http");
+        failure(status,R"({"error":{"message":"context_length_exceeded"}})","http");
+        failure(status,R"({"error":{"code":"max_output_tokens"}})","http");
+        failure(status,R"({"error":{"code":"rate_limit_exceeded"}})","http");
+        failure(status,problem+std::string(8192,' '),"http");
+        failure(status,"malformed","http");
+    }
+    for(int status:{401,403,407,413,429,500})failure(status,problem,"http");
+    int rounds=0;
+    m.transport=[&](const Request&,const Sink& sink) {
+        if(++rounds==1)return callTool(sink,"calculate",{{"a",3},{"b",5},{"operation","multiply"}});
+        return Response{400,0,{},{},problem};
+    };
+    m.call(chat(),"provider_context");
+    assert(rounds==2);
+    model["stream"]=true;
+    m.call({{"op","service.save"},{"value",model}});
+    rounds=0;
+    m.transport=[&](const Request&,const Sink& sink) {
+        ++rounds;
+        sink("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n");
+        sink("data: "+problem+"\n\n");
+        return Response{200,0,{},{}};
+    };
+    m.call(chat(),"truncated");
+    assert(rounds==1);
+    m.transport=[&](const Request&,const Sink& sink) {
+        ++rounds;
+        for(char c:"event: error\ndata: "+problem+"\n\n")
+            if(!sink(std::string_view(&c,1)))break;
+        return Response{200,0,{},{}};
+    };
+    m.call(chat(),"provider_context");
+    assert(rounds==2);
+    std::cout<<"Context errors are separated from refusals, generic HTTP and 429, with no replay after tools or output.\n";
+}
+
+void outputCaps() {
+    for(const std::string type:{"openai","openai-responses","anthropic","google","deepseek"}) {
+        Mock m;
+        auto service=demoService();
+        service["provider"]=type;
+        service["contextWindow"]=1000000;
+        service["stream"]=false;
+        auto revision=m.call({{"op","service.save"},{"value",service}}).at("revision");
+        auto q=chat();
+        q["tools"]=false;q["budget"]=1048576;
+        const int cap=type=="anthropic"?8192:16384;
+        auto preview=q;
+        preview["op"]="context.preview";preview["revision"]=revision;
+        const auto decision=m.call(preview);
+        assert(decision.at("reserve")==cap&&decision.at("input_budget")==1000000-cap);
+        q["approvedContext"]=decision;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            auto body=Json::parse(req.body);
+            if(type=="google")assert(body.at("generationConfig").at("maxOutputTokens")==cap);
+            else assert(body.at(type=="openai"?"max_completion_tokens":type=="openai-responses"?
+                "max_output_tokens":"max_tokens")==cap);
+            sink(type=="google"?R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"OK"}]}}]})":
+                type=="openai-responses"?R"({"status":"completed","output_text":"OK"})":
+                type=="anthropic"?R"({"type":"message","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn"})":
+                R"({"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]})");
+            return Response{200,0,{},{}};
+        };
+        const auto result=m.call(q);
+        assert(result.at("text")=="OK"&&result.at("info").at("reserve")==cap);
+        const auto worker=m.call({{"op","effort.preview"},{"serviceId","model"},
+            {"revision",revision},{"researchWorker",true},{"depth","high"}}).at("standard");
+        assert(worker.at("outputLimit")==cap);
+        q.erase("approvedContext");q["research"]=true;q["researchWorker"]=true;
+        q["workerMode"]="standard";
+        q["approvedWorker"]={{"mode","standard"},{"count",1},{"settings",worker}};
+        assert(m.call(q).at("text")=="OK");
+        assert(m.requests.size()==2);
+    }
+    std::cout<<"Ordinary and reviewed worker output caps matched all five wire formats.\n";
+}
+
+// Explicit provider terminal signals must end an ordinary chat or a final
+// synthesis too. No worker text escapes and no partial pair becomes reusable.
+void visibleOutcomes() {
+    for(bool research:{false,true}) {
+        Mock m;
+        auto model=demoService(),q=chat();
+        model["contextWindow"]=4096;
+        q.update({{"research",research},{"incremental",true},{"budget",1048576}});
+        auto scenario=[&](const std::string& provider,bool streaming,const std::string& bytes,
+                          const std::string& expected) {
+            model["provider"]=provider;model["stream"]=streaming;
+            m.call({{"op","service.save"},{"value",model}});
+            m.events.clear();m.requests.clear();
+            m.transport=[&](const Request&,const Sink& sink) {
+                for(char c:bytes)if(!sink(std::string_view(&c,1)))break;
+                return Response{200,0,{},{}};
+            };
+            m.call(q,expected);
+            assert(m.requests.size()==1);
+            std::string visible;
+            for(const auto& event:m.events) {
+                assert(event.at("event")!="tool"&&event.at("event")!="permission"&&event.at("event")!="reset");
+                if(event.at("event")=="delta")visible+=event.at("value").get<std::string>();
+            }
+            assert(visible=="visible part");
+        };
+        scenario("openai",false,R"({"choices":[{"message":{"content":"visible part"},"finish_reason":"length"}]})","output_limit");
+        scenario("openai",true,"data: {\"choices\":[{\"delta\":{\"content\":\"visible part\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n","output_limit");
+        scenario("openai",false,R"({"choices":[{"message":{"refusal":"visible part"},"finish_reason":"content_filter"}]})","model_refused");
+        scenario("anthropic",false,R"({"type":"message","content":[{"type":"text","text":"visible part"}],"stop_reason":"max_tokens"})","output_limit");
+        scenario("google",false,R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"visible part"}]}}]})","output_limit");
+        scenario("openai-responses",false,R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output_text":"visible part"})","output_limit");
+        scenario("openai-responses",false,R"({"status":"incomplete","output_text":"visible part"})","truncated");
+        // A completed local tool block can precede an incomplete terminal
+        // response. Do not dispatch it, even with early execution enabled.
+        scenario("openai-responses",true,
+            R"(data: {"type":"response.output_text.delta","delta":"visible part"}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","call_id":"c","name":"calculate","arguments":"{\"a\":2,\"b\":3,\"operation\":\"multiply\"}"}}
+
+data: {"type":"response.incomplete","response":{"status":"incomplete"}}
+
+)","truncated");
+    }
+    std::cout<<"Visible chat and synthesis JSON/SSE truncation, refusal and incomplete tool blocks passed.\n";
+}
+
+void continuationLimits() {
+    for(bool known:{false,true})for(const std::string test:{"tiny","large","calls"}) {
+        Mock m;
+        webFixtures(m);
+        if(known) {
+            auto model=demoService();model["stream"]=false;model["contextWindow"]=4096;
+            m.call({{"op","service.save"},{"value",model}});
+        }
+        auto q=chat();
+        q.update({{"tools",false},{"readId","trial"},{"budget",1024},{"incremental",true}});
+        auto preview=q;
+        preview["op"]="context.preview";
+        preview["revision"]=Json::parse(m.data.at("services")).at("revision");
+        auto decision=m.call(preview);
+        assert(decision.at("input_budget")==1024&&decision.at("estimated")<1024);
+        q["approvedContext"]=decision;
+        m.grant=true;
+        int prompts=0,turns=0,reads=0;
+        m.pendingApproval=[&](const Json&){++prompts;};
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(req.url=="https://api.tavily.com/extract") {
+                ++reads;
+                const size_t n=test=="large"?12000:18;
+                auto hit=Json{{"url","https://example.com/a"},{"raw_content",std::string(n,'e')}};
+                sink(Json{{"results",Json::array({hit})},{"failed_results",Json::array()}}.dump());
+                return Response{200,0,{},{}};
+            }
+            assert(req.modelRequest);
+            if(++turns>1)return plain(sink,"Short continuation");
+            Json calls=Json::array();
+            for(int i=0;i<(test=="tiny"?1:2);++i)calls.push_back({{"id","call"+std::to_string(i)},
+                {"type","function"},{"function",{{"name","page_read"},{"arguments",R"({"url":"https://example.com/a"})"}}}});
+            Json assistant{{"role","assistant"},{"content",test=="calls"?std::string(3600,'p'):""},{"tool_calls",calls}};
+            sink(Json{{"choices",Json::array({{{"message",assistant},{"finish_reason","tool_calls"}}})}}.dump());
+            return Response{200,0,{},{}};
+        };
+        auto result=m.call(q,test=="tiny"?"":"context");
+        assert(turns==(test=="tiny"?2:1)&&reads==(test=="calls"?0:1)&&prompts==reads);
+        if(test=="tiny")assert(result.at("text")=="Short continuation"&&result.at("info").at("estimated")==decision.at("estimated"));
+        else if(test=="calls")for(const auto& e:m.events)assert(e.at("event")!="tool");
+    }
+    std::cout<<"Known and unknown 1,024-token caps blocked oversized calls before approval and 12,000-byte page continuations before a second send.\n";
+}
+
+void researchWindows() {
+    Mock m;
+    webFixtures(m);
+    auto model=demoService();model["stream"]=false;model["contextWindow"]=4096;
+    auto save=[&](Json s){return m.call({{"op","service.save"},{"value",s}}).at("revision");};
+    save(model);
+    auto incompatible=model;
+    incompatible.update({{"id","incompatible"},{"model","gpt-6-astra"},{"baseURL","https://api.openai.com/v1"},
+        {"contextWindow",1000000}});
+    save(incompatible);
+    auto compatible=model;
+    compatible.update({{"id","compatible"},{"model","other"},{"contextWindow",1050000}});
+    auto revision=save(compatible);
+    auto preview=chat();
+    preview.update({{"op","context.preview"},{"revision",revision},{"routeLonger",true},{"tools",false},{"budget",1048576}});
+    preview["messages"]=Json::array({{{"role","user"},{"content","Opening"}},
+        {{"role","assistant"},{"content",std::string(24000,'a')}},{{"role","user"},{"content","List results"}}});
+    assert(m.call(preview).at("id")=="incompatible"); // Accepts text.
+    preview["searchId"]="exa";
+    assert(m.call(preview).at("id")=="compatible");   // Needs a tool schema.
+    preview["searchId"]="";preview["research"]=true;
+    const auto fixed=m.call(preview);
+    assert(!fixed.at("switched")&&fixed.at("needs_compaction")&&fixed.at("input_budget")==3072);
+    auto worker=m.call({{"op","effort.preview"},{"revision",revision},{"serviceId","model"},
+        {"depth","high"},{"researchWorker",true}}).at("standard");
+    assert(worker.at("outputLimit")==1024);
+    auto planned=m.call({{"op","research"},{"revision",revision},{"serviceId","model"},{"query","List results"},
+        {"depth","high"},{"topics",Json::array({"Check"})},{"budget",1048576}});
+    auto job=planned.at("jobs").front();
+    auto review=chat();
+    review.update({{"research",true},{"researchWorker",true},{"workerMode","standard"},{"tools",false},{"budget",1048576},
+        {"approvedWorker",{{"mode","standard"},{"settings",worker},{"count",1}}},
+        {"messages",job.at("messages")},{"instructions",job.at("system")}});
+    m.transport=[](const Request& req,const Sink& sink) {
+        auto body=Json::parse(req.body);
+        assert(body.at("model")=="chat-demo"&&body.at("max_completion_tokens")==1024&&!body.contains("tools"));
+        return plain(sink,"Review result");
+    };
+    assert(m.call(review).at("info").at("inputBudget")==3072);
+    auto synthesis=[&](size_t size) {
+        Json reports=Json::array();
+        for(int i=0;i<3;++i)reports.push_back({{"id","w"+std::to_string(i)},{"text",std::string(size,'e')}});
+        auto merged=m.call({{"op","merge"},{"query","List results"},{"reports",reports}});
+        auto send=chat();
+        send.update({{"research",true},{"tools",false},{"budget",1048576},{"messages",preview.at("messages")},
+            {"instructions",merged.at("system")},{"retrievalQuery","List results"}});
+        send["messages"].back()=merged.at("messages").front();
+        return send;
+    };
+    auto shortResult=m.call(synthesis(20));
+    assert(shortResult.at("info").at("omitted")==2&&shortResult.at("info").at("estimated")<=3072);
+    m.call(synthesis(4096),"context");
+    assert(m.requests.size()==2);
+    std::cout<<"Tool-sensitive candidate eligibility, reviewed worker and synthesis window limits passed.\n";
+}
+
+void recordBoundaries() {
+    Mock host;
+    constexpr size_t record=10*1024*1024,command=12*1024*1024;
+    Json read{{"op","read"},{"id","frame"},{"record","thread-large"}};
+    auto raw=read.dump();
+    raw.resize(command,' ');
+    assert(Json::parse(run(host,raw)).at("ok")==true);
+    raw.push_back(' ');
+    assert(Json::parse(run(host,raw)).at("error")=="large");
+    raw.clear();
+    auto write=read;
+    write["op"]="write";
+    write["value"]=std::string(record-5,'x')+"界"; // Three bytes plus the JSON quotes.
+    host.call(write);
+    assert(host.data.at("data-thread-large").size()==record);
+    write["value"].get_ref<std::string&>()+="!";
+    host.call(write,"large");
+    assert(host.data.at("data-thread-large").size()==record&&host.requests.empty());
+    std::cout<<"10 MiB record and 12 MiB bridge boundaries passed.\n";
+}
+
 int main() {
+    visibleOutcomes();
+    continuationLimits();
+    researchWindows();
+    recordBoundaries();
+    outputCaps();
+    longWindows();
+    contextFailures();
     sourceIsolation();
+    webRoutes();
     workerModes();
     workerOutcomes();
     researchMergeChecks();
@@ -1078,6 +1876,10 @@ int main() {
     researchContext();
     memoryContext();
     privateRegistries();
+    webBoundaries();
+    separateLookups();
+    researchWebChoices();
+    webInterruptions();
     media();
     policies();
     localLoop();

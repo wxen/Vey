@@ -1,0 +1,82 @@
+{
+  "S": {
+    "n": 18,
+    "completed": 18,
+    "correct": 2,
+    "by_condition": {
+      "early": 0,
+      "combined": 0,
+      "recent": 0,
+      "unknown": 2
+    },
+    "by_language": {
+      "zh": 0,
+      "en": 1,
+      "ja": 1
+    },
+    "prompt_tokens": 7655,
+    "response_tokens": 304,
+    "median_ms_all_attempts": 1556.0,
+    "approvals": 0
+  },
+  "R": {
+    "n": 18,
+    "completed": 18,
+    "correct": 2,
+    "by_condition": {
+      "early": 1,
+      "combined": 0,
+      "recent": 0,
+      "unknown": 1
+    },
+    "by_language": {
+      "zh": 0,
+      "en": 1,
+      "ja": 1
+    },
+    "prompt_tokens": 18386,
+    "response_tokens": 317,
+    "median_ms_all_attempts": 3871.5,
+    "approvals": 18
+  },
+  "W": {
+    "n": 18,
+    "completed": 18,
+    "correct": 2,
+    "by_condition": {
+      "early": 1,
+      "combined": 0,
+      "recent": 0,
+      "unknown": 1
+    },
+    "by_language": {
+      "zh": 0,
+      "en": 1,
+      "ja": 1
+    },
+    "prompt_tokens": 18386,
+    "response_tokens": 317,
+    "median_ms_all_attempts": 3884.5,
+    "approvals": 0
+  },
+  "R-S": {
+    "higher": [
+      "H09"
+    ],
+    "lower": [
+      "H11"
+    ],
+    "equal": 16,
+    "identical_bodies": 0
+  },
+  "R-W": {
+    "higher": [],
+    "lower": [],
+    "equal": 18,
+    "identical_bodies": 18
+  },
+  "improvements_with_extra_witness": [
+    "H09"
+  ],
+  "target_met": false
+}

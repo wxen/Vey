@@ -12,7 +12,15 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
 
 以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
 
-## 1.3.1 开发版
+## 1.4 开发版
+
+[为每个模型单独设置上下文窗口](docs/context-windows.md)，全局输入预算最高 1,048,576 个令牌。开启长上下文路由后，当前模型放不下时，Vey 会按优先级提出能容纳本轮内容的备选模型，确认后仅本轮生效。
+
+[分别选择搜索引擎和网页读取服务](docs/web-routing.md)。Exa 和 Tavily 都支持搜索与读取指定链接，临时对话还可选 Brave Search。研究搜索需单独授权。公开版不附带付费密钥。
+
+[多保留历史能改善回答吗？](tests/context-benefit/README.md) 在 18 道模拟对话题中，DeepSeek Flash 在短窗口下答对 6 道，经确认切换到长窗口后答对 18 道，与手动提供完整历史相同。Qwen3 0.6B 在三个条件下都只答对 2 道。
+
+## 1.3.1 新功能
 
 研究前可以核对每项分析的输出上限、思考参数和计划请求数。在 Apple 设备上，还可以为研究计划选择最多 8 份知识库文档，后续查库也只使用这些文档。[研究计划说明](docs/research-plans.md) · [汇总措辞测试](tests/research-attribution/README.md)
 

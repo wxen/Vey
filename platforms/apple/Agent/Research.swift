@@ -142,23 +142,29 @@ struct Research {
         -> ResearchDraft
     {
         let worker = try ResearchWorkerReceipt(plan.worker, for: service)
+        let workerBudget = try worker.inputBudget(prefs.contextBudget)
         let jobs = try plan.jobs(question: question)
         let local = try Self.localInputs(
             documents: documents, question: question, attachedID: attachedID, scope: scope,
             attachmentCount: attachmentCount, selected: prefs.useDocuments ? plan.documents : nil,
-            jobs: jobs, budget: prefs.contextBudget)
+            jobs: jobs, budget: workerBudget)
+        for job in jobs { try ResearchPlan.check(job, evidence: "", budget: workerBudget) }
         var candidates = local.candidates
         let origins = local.origins
         var web = [Object]()
-        if plan.search, let search = prefs.ordered(.search).first {
-            let request = Decision(
-                name: "web_search", destination: search.title, preview: String(question.prefix(1200)))
-            let granted = prefs.alwaysAllowReadTools ? true : await authorize(request)
+        if plan.search, let search = prefs.endpoint(.research, privateMode: false).service {
+            let query = WebEvidence.query(question, characters: 1000)
+            guard !query.isEmpty else { throw VeyFault.config }
+            let request = Decision(name: "web_search", destination: prefs.webRecipient(search), preview: query)
+            let granted = await authorize(request)
             if granted {
                 await events(.phase(L("Checking sources")))
                 do {
-                    web = try await Connectors.search(
-                        question.prefixString(1000), route: prefs.route(search), limit: 9)
+                    let batch = try await Connectors.web(
+                        .search, value: query, route: prefs.route(search), limit: 9)
+                    web = batch.items
+                    if batch.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
+                    if batch.failedCount > 0 { await events(.notice(L("Some web results were unavailable."))) }
                 } catch is CancellationError { throw CancellationError() } catch {
                     await events(.notice(describe(error)))
                 }
@@ -185,9 +191,9 @@ struct Research {
                 candidates.append((host + " · " + String(index + 1), body))
             }
         }
-        var data = try Self.fit(candidates, jobs: jobs, budget: prefs.contextBudget, web: webKeys)
+        var data = try Self.fit(candidates, jobs: jobs, budget: workerBudget, web: webKeys)
         if !local.required.isSubset(of: Set(data.labels.compactMap { origins[$0] })) {
-            data = try Self.fit(local.candidates, jobs: jobs, budget: prefs.contextBudget, web: [])
+            data = try Self.fit(local.candidates, jobs: jobs, budget: workerBudget, web: [])
             await events(.notice(L("Search results were omitted to keep the selected documents.")))
         }
         let sources = data.materials.map { "[" + $0.id + "]" }, evidence = data.text
@@ -213,7 +219,7 @@ struct Research {
                         let text = try await ChatTransport.short(
                             service, prefs: prefs, system: system,
                             messages: [["role": "user", "content": body]],
-                            effort: worker.mode.effort, limit: worker.mode.limit, researchWorker: true,
+                            effort: worker.mode.effort, limit: worker.requestedOutput, researchWorker: true,
                             validate: validate,
                             onUsage: { input, output, cached in await events(.usage(input, output, cached)) })
                         return ["id": id, "text": text]

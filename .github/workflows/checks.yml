@@ -10,6 +10,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/vendor_sdks.py --check
+      - run: python3 -IB scripts/check_versions.py
       - run: python3 -IB scripts/check_catalog.py
       - run: python3 -IB scripts/apple_notices.py --check
       - run: python3 -B tests/apple-recall/localized/verify.py
@@ -22,6 +23,9 @@ jobs:
       - run: python3 -IB tests/client-blind/design/verify.py
       - run: python3 -IB tests/client-blind/score.py
       - run: python3 -IB tests/decision-study/score.py
+      - run: python3 -IB tests/context-benefit/design/verify.py
+      - run: python3 -IB tests/context-benefit/score.py | cmp - tests/context-benefit/summary.json
+      - run: python3 -IB tests/context-benefit/verify.py | cmp - tests/context-benefit/hosted-summary.json
       - run: python3 -IB tests/research-schedules/verify.py
       - run: python3 -IB tests/research-attribution/verify.py
       - run: bash tests/research-excerpts/run.sh
@@ -33,6 +37,8 @@ jobs:
       - run: node platforms/shared/tests/revocation.cjs
       - run: node platforms/shared/tests/controls.cjs
       - run: node platforms/shared/tests/context.cjs
+      - run: node platforms/shared/tests/context-window.cjs
+      - run: node platforms/shared/tests/web.cjs
       - run: node platforms/shared/tests/history.cjs --large
       # Match the Android build toolchain and keep Java 8 compatibility warnings strict.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

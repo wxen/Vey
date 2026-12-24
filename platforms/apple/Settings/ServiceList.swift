@@ -8,6 +8,7 @@ struct ServiceList: View {
     @State private var query = ""
     @State private var kind: ServiceKind?
     @State private var pickingKind = false
+    @State private var showingWebChoices = false
     private var visible: [Service] {
         app.prefs.services.filter { service in
             (kind == nil || service.kind == kind)
@@ -53,6 +54,14 @@ struct ServiceList: View {
                         set: { app.prefs.selectNextOnRefusal = $0 })
                 )
                 .accessibilityIdentifier("select-next-after-refusal")
+                Toggle(L("Offer a longer-context model"), isOn: Binding(
+                    get: { app.prefs.routeLonger == true },
+                    set: { app.prefs.routeLonger = $0 ? true : nil }))
+                    .accessibilityIdentifier("long-context-routing")
+                if app.prefs.routeLonger == true {
+                    Text(L("If the current model cannot fit a text chat, Vey checks longer windows in priority order. Review the new service before sending."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Destination(.proxies)
                 Destination(.plugins)
             } footer: {
@@ -64,6 +73,11 @@ struct ServiceList: View {
                     L(
                         "An explicit refusal ends this request. You can select the next model for this chat automatically and review the destination before your next message."
                     ))
+            }
+            Section {
+                DisclosureGroup(L("Web tools"), isExpanded: $showingWebChoices) {
+                    WebChoices()
+                }
             }
             if app.prefs.services.count > 5 {
                 Section {
@@ -159,6 +173,56 @@ struct ServiceList: View {
     }
 }
 
+private struct WebChoices: View {
+    @Environment(Session.self) private var app
+
+    var body: some View {
+        ForEach(WebUse.allCases, id: \.rawValue) { use in
+            let current = app.prefs.choice(use)
+            let services = app.prefs.ordered(.search).filter { $0.supports(use) }
+            let actual = app.chatPreferences.endpoint(use, privateMode: app.current.privateMode)
+            Picker(L(use.label), selection: Binding(
+                get: { app.prefs.choice(use) },
+                set: { app.prefs.choose($0, for: use) }
+            )) {
+                Text(L("Disabled")).tag(WebChoice.disabled)
+                if use == .read {
+                    Text(L("Read directly on this device")).tag(WebChoice.automatic)
+                } else {
+                    Text(L("Automatic · Exa first")).tag(WebChoice.automatic)
+                    if use == .search, app.prefs.builtInSearch {
+                        Text(L("Built-in web search")).tag(WebChoice.builtin)
+                    }
+                }
+                ForEach(services) { service in
+                    Text(verbatim: app.prefs.webTitle(service)).tag(WebChoice.binding(service))
+                }
+                if case .configured = current, !services.contains(where: { WebChoice.binding($0) == current }) {
+                    Text(L("Unavailable")).tag(current)
+                } else if current == .builtin && (use != .search || !app.prefs.builtInSearch) {
+                    Text(L("Unavailable")).tag(current)
+                }
+            }.accessibilityIdentifier("choose-web-" + use.rawValue)
+            if app.localChatOnly {
+                Text(L("Web tools are off in this local chat.")).font(.footnote).foregroundStyle(.secondary)
+            } else if let service = actual.service {
+                Text(verbatim: app.prefs.webRecipient(service)).font(.caption).foregroundStyle(.secondary)
+            } else if actual == .unavailable {
+                let brave = app.prefs.endpoint(use, privateMode: true).service?.provider == "brave"
+                Text(brave ? L("Brave Search is available in temporary chats. It cannot read a link you provide.")
+                    : L("The selected web service is unavailable. No alternative will receive the request."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        Text(L("Automatic search keeps Exa priority. Without Exa, an enabled built-in search can contact DuckDuckGo."))
+            .font(.footnote).foregroundStyle(.secondary)
+        Text(L("Direct reading contacts the website. A reading service receives the full link. Confirm each use of a selected provider."))
+            .font(.footnote).foregroundStyle(.secondary)
+        Text(L("Save a web service before choosing it. Adding Tavily or Brave does not change existing routes."))
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
 struct ServiceEditor: View {
     @Environment(Session.self) var app
     @Environment(\.dismiss) var dismiss
@@ -191,12 +255,17 @@ struct ServiceEditor: View {
                     TextField(L("Display name"), text: $value.name)
                     if formats.count > 1 {
                         Picker(L("API format"), selection: $value.provider) {
-                            ForEach(formats, id: \.self) { Text($0).tag($0) }
-                        }.onChange(of: value.provider) { _, p in
+                            ForEach(formats, id: \.self) { p in
+                                Text(value.kind == .search ? Service.preset(.search, p).title : p).tag(p)
+                            }
+                        }
+                        .accessibilityIdentifier("service-api-format")
+                        .onChange(of: value.provider) { _, p in
                             if value.pluginID == nil {
                                 let preset = Service.preset(value.kind, p)
                                 value.model = preset.model
-                                if original == nil || value.baseURL.isEmpty {
+                                if value.kind == .search { value.webTrial = nil }
+                                if original == nil || value.baseURL.isEmpty || value.kind == .search {
                                     value.baseURL = preset.baseURL; value.name = preset.name
                                 }
                             }
@@ -208,6 +277,7 @@ struct ServiceEditor: View {
                         text: $value.baseURL
                     )
                     .textContentType(.URL).autocorrectionDisabled().accessibilityIdentifier("endpoint")
+                    .disabled(value.kind == .search && value.provider != "exa")
                     #if os(iOS)
                         .textInputAutocapitalization(.never).keyboardType(.URL)
                     #endif
@@ -218,6 +288,9 @@ struct ServiceEditor: View {
                             #if os(iOS)
                                 .textInputAutocapitalization(.never)
                             #endif
+                    }
+                    if value.kind == .chat && !value.isLocalConnector {
+                        ModelWindowControl(service: $value)
                     }
                     if value.kind == .speech || value.kind == .duplex {
                         TextField(L("Voice ID"), text: $value.voice)
@@ -235,7 +308,25 @@ struct ServiceEditor: View {
                     }
                 }
                 Section {
-                    keyInput
+                    if value.provider == "tavily" {
+                        Toggle(L("Keyless trial"), isOn: Binding(
+                            get: { value.webTrial == true }, set: { value.webTrial = $0 ? true : nil }
+                        ))
+                        .disabled(value.keyID != nil || !key.isEmpty)
+                        .accessibilityIdentifier("web-trial")
+                        if value.webTrial == true {
+                            Text(L("Tavily receives your queries or links. The trial has limits and never switches to a paid key."))
+                                .font(.callout).foregroundStyle(.secondary)
+                        } else if value.keyID != nil {
+                            Text(L("Remove the saved key and save before switching to a trial."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    if value.webTrial != true { keyInput }
+                    if value.provider == "brave" {
+                        Text(L("Brave Search is available in temporary chats. It cannot read a link you provide."))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                     if !local && (value.kind == .chat || value.kind == .image) {
                         SecureField(
                             value.alternateKeyID == nil
@@ -250,7 +341,7 @@ struct ServiceEditor: View {
                         Text(L("The destination or API format changed. Replace or remove the saved keys before continuing."))
                     } else if value.isLocalConnector {
                         Text(L("Use the dedicated local text key. Keep your internal activation code separate."))
-                    } else {
+                    } else if value.webTrial != true {
                         Text(L("Keys stay in this device’s keychain. Re-enter a key when you change the destination. Local services can use a blank key."))
                     }
                 }
@@ -336,6 +427,10 @@ struct ServiceEditor: View {
             .formStyle(.grouped)
             .navigationTitle(L(value.kind.title))
             .onChange(of: value) { previous, current in
+                if current.kind == .chat && (current.model != previous.model || current.provider != previous.provider
+                    || current.baseURL != previous.baseURL) {
+                    value.contextWindow = nil
+                }
                 if !current.sharesCredentialScope(with: previous) {
                     key = ""; alternate = ""; keyImported = false
                 }
@@ -488,5 +583,82 @@ struct ServiceEditor: View {
                 if ticket == revision && !Task.isCancelled { result = describe(error) }
             }
         }
+    }
+}
+
+/// Presets carry exact token counts. "1M" is decimal. Binary and provider-specific
+/// windows are separate choices so no endpoint is rounded up without permission.
+struct ContextCountPicker: View {
+    let label: String
+    let presets: [Int]
+    let hint: Int?
+    let input: Bool
+    @Binding var count: Int?
+    @State private var editing = false
+    @State private var custom = ""
+
+    private var values: [Int] {
+        guard let count, count > 0, !presets.contains(count) else { return presets }
+        return (presets + [count]).sorted(by: >)
+    }
+    private var limit: Int { input ? ContextSize.maximumInput : 4_000_000 }
+    private var parsed: Int? {
+        let trimmed = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 12, trimmed.utf8.allSatisfy({ (48...57).contains($0) }),
+            let value = Int(trimmed), (1024...limit).contains(value)
+        else { return nil }
+        return value
+    }
+    var body: some View {
+        Picker(L(label), selection: Binding(
+            get: { count ?? -1 },
+            set: { n in
+                if n == -2 {
+                    custom = String(count ?? hint ?? (input ? 24576 : 1_000_000))
+                    editing = true
+                } else { count = n == -1 ? nil : n }
+            })
+        ) {
+            if !input {
+                Text(verbatim: L("Auto") + " · " + (hint?.formatted() ?? L("Unknown"))).tag(-1)
+                if hint != nil || count == 0 { Text(L("Unspecified")).tag(0) }
+            }
+            ForEach(values, id: \.self) { value in Text(verbatim: ContextSize.title(value)).tag(value) }
+            Text(L("Exact token count…")).tag(-2)
+        }
+        .accessibilityIdentifier(input ? "context-input-budget" : "model-context-window")
+        .alert(L(label), isPresented: $editing) {
+            TextField(L("Tokens"), text: $custom)
+                #if os(iOS)
+                    .keyboardType(.numberPad)
+                #endif
+            Button(L("Cancel"), role: .cancel) {}
+            Button(L("Apply")) { if let parsed { count = parsed } }.disabled(parsed == nil)
+        } message: {
+            Text(verbatim: "1,024 – " + limit.formatted() + " " + L("Tokens"))
+        }
+    }
+}
+
+private struct ModelWindowControl: View {
+    @Environment(Session.self) private var app
+    @Binding var service: Service
+    var body: some View {
+        ContextCountPicker(label: "Context window", presets: ContextSize.models, hint: service.contextHint,
+                           input: false, count: $service.contextWindow)
+        if !service.isLocalChat && service.totalWindow > 0 {
+            Toggle(L("Allow as a longer-context alternative"), isOn: Binding(
+                get: { service.longerCandidate != false }, set: { service.longerCandidate = $0 ? nil : false }))
+                .accessibilityIdentifier("model-context-candidate")
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("The model window includes input and output. Vey reserves space for the reply."))
+            Text(verbatim: L("Developer input budget") + " · " + app.prefs.boundedInput.formatted())
+            if service.totalWindow > app.prefs.boundedInput {
+                Text(L("Increase the input budget in Developer to use more history. Long prompts can cost more."))
+            } else if service.totalWindow == 0 {
+                Text(L("Set a limit supplied by your provider to enable context-aware routing."))
+            }
+        }.font(.footnote).foregroundStyle(.secondary)
     }
 }

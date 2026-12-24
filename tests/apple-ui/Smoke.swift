@@ -354,6 +354,154 @@ final class Smoke: XCTestCase {
         shot("Reference after deletion")
         press("close-included-notes")
     }
+    /// A service can be created without a credential, and no connection test
+    /// or send operation is authorized by these controls.
+    func testContextSettings() throws {
+        func show(_ key: String) {
+            let control = find(key)
+            for _ in 0..<4 where !control.isHittable { app.swipeUp() }
+            XCTAssertTrue(control.waitForExistence(timeout: 6),key)
+        }
+        func inspect(_ key: String, _ text: String) {
+            let item = find(key)
+            let matches = NSPredicate(format:"label CONTAINS %@ OR value CONTAINS %@", text, text)
+            let reading = expectation(for:matches, evaluatedWith:item)
+            wait(for:[reading], timeout:5)
+        }
+        func chooseMillion(_ key: String) {
+            show(key)
+            press(key)
+            let option = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "1M")).firstMatch
+            for _ in 0..<3 where option.exists && !option.isHittable {
+                app.swipeUp()
+            }
+            if !option.waitForExistence(timeout: 3) { shot("Available limits") }
+            XCTAssertTrue(option.exists)
+            XCTAssertTrue(option.isHittable)
+            shot("Token count menu " + key)
+            option.tap()
+            inspect(key,"1M · 1,000,000")
+        }
+        func budget() {
+            press("chat-actions")
+            let settings = app.buttons["Settings"].firstMatch
+            XCTAssertTrue(settings.waitForExistence(timeout: 6))
+            settings.tap()
+            XCTAssertTrue(find("destination-theme").waitForExistence(timeout: 6))
+            show("destination-advanced")
+            press("destination-advanced")
+            show("context-input-budget")
+        }
+        app.launch()
+        guard find("connect-model").waitForExistence(timeout: 12) else {
+            throw XCTSkip("An empty test profile is required.")
+        }
+        press("connect-model")
+        let provider = app.buttons["DeepSeek"].firstMatch
+        XCTAssertTrue(provider.waitForExistence(timeout: 6))
+        provider.tap()
+        XCTAssertTrue(find("model-context-window").waitForExistence(timeout: 6))
+        chooseMillion("model-context-window")
+        shot("One million total tokens on the model")
+        app.buttons["save-service"].firstMatch.tap()
+        XCTAssertTrue(find("model-id").waitForNonExistence(timeout:5))
+        let control = app.switches["long-context-routing"].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 6))
+        XCTAssertEqual(control.value as? String,"0")
+        control.coordinate(withNormalizedOffset: CGVector(dx:0.94,dy:0.5)).tap()
+        let enabled = expectation(for: NSPredicate(format:"value == '1'"), evaluatedWith: control)
+        wait(for:[enabled],timeout:5)
+        XCTAssertEqual(control.value as? String,"1")
+        shot("Opt-in longer context")
+        press("done-panel")
+        budget()
+        chooseMillion("context-input-budget")
+        shot("One million input tokens")
+        press("done-panel")
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        budget()
+        inspect("context-input-budget","1,000,000")
+        press("done-panel")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Check this draft.")
+        press("send-Send")
+        let review = find("context-review")
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+        XCTAssertGreaterThanOrEqual(review.label.components(separatedBy:"1,000,000").count,3)
+        XCTAssertTrue(review.label.contains("asked"))
+        shot("Context settings after restart")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue((field.value as? String ?? "").contains("Check this draft"))
+    }
+
+    /// No network operation. Configure one trial for reading only and verify persistence.
+    func testWebToolsSettings() throws {
+        app.launch()
+        guard find("connect-model").waitForExistence(timeout: 12) else {
+            throw XCTSkip("An empty test profile is required.")
+        }
+        let choice = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "add-search", "Web search")
+        ).firstMatch
+        func expandChoices() {
+            let control = app.buttons["Web tools"].firstMatch
+            for _ in 0..<2 where !control.isHittable { app.swipeUp() }
+            XCTAssertTrue(control.waitForExistence(timeout: 6))
+            control.tap()
+            shot("Web services by operation")
+        }
+        func inspectChoices() {
+            let reader = find("choose-web-read")
+            XCTAssertTrue(reader.waitForExistence(timeout: 6))
+            let display = reader.label + " " + ((reader.value as? String) ?? "")
+            XCTAssertTrue(display.contains("Tavily"))
+            for key in ["choose-web-search", "choose-web-research"] {
+                let current = find(key)
+                XCTAssertTrue(current.waitForExistence(timeout: 5))
+                let displayed = current.label + " " + ((current.value as? String) ?? "")
+                XCTAssertFalse(displayed.contains("Tavily"))
+            }
+        }
+        press("connect-model")
+        press("add-service")
+        XCTAssertTrue(choice.waitForExistence(timeout: 6))
+        choice.tap()
+        press("service-api-format")
+        let tavily = app.buttons["Tavily"].firstMatch
+        XCTAssertTrue(tavily.waitForExistence(timeout: 7))
+        tavily.tap()
+        let button = find("web-trial")
+        XCTAssertTrue(button.waitForExistence(timeout: 6))
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50)).tap()
+        XCTAssertTrue(find("service-key").waitForNonExistence(timeout: 4))
+        XCTAssertTrue((find("endpoint").value as? String ?? "").contains("api.tavily.com"))
+        shot("Tavily trial with no key")
+        press("save-service")
+        XCTAssertTrue(find("add-service").waitForExistence(timeout: 7))
+        expandChoices()
+        let reader = find("choose-web-read")
+        for _ in 0..<2 where !reader.isHittable { app.swipeUp() }
+        press("choose-web-read")
+        let endpoint = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tavily")).firstMatch
+        XCTAssertTrue(endpoint.waitForExistence(timeout: 6))
+        endpoint.tap()
+        inspectChoices()
+        shot("One reader, separate chat and research sources")
+        press("done-panel")
+        XCTAssertTrue(find("connect-model").waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        press("connect-model")
+        expandChoices()
+        inspectChoices()
+        shot("Source settings after restart")
+    }
+
     /// Save an uncredentialed built-in preset in an isolated test profile.
     /// Stop at review. This case never approves a model request.
     func testResearchReviewOnly() throws {

@@ -36,6 +36,8 @@ func describe(_ error: Error) -> String {
         case .http(401), .http(403): return L("The service rejected this key. Check the key and its permissions.")
         case .http(402): return L("The service requires payment. Check billing or select another account.")
         case .http(407), .invalidProxy: return L("The proxy could not authenticate. Check the proxy settings.")
+        case .contextLimit:
+            return L("The provider reported an input context limit. Check the model window and budget, or choose a longer model.")
         case .http(429): return L("The service is rate limited. Try again later or select another model.")
         case .http(let n): return L("The service returned HTTP") + " \(n)."
         case .missingKey: return L("Add a key for this device in Services.")
@@ -58,10 +60,20 @@ func describe(_ error: Error) -> String {
         return L("This build lacks Keychain access. Install a signed copy of Vey.")
     case .native("memory_changed"):
         return L("A note or document changed while preparing this request. Review your sources before sending again.")
+    case .native("context_reserve"):
+        return L("The window has too little room after the output reserve and tools. Check the model limit and custom output settings.")
+    case .native("context_followup"):
+        return L("The tool results reached the context limit. This turn stopped without switching models.")
     case .native("context_overflow"):
         return L("This turn exceeds the context budget. Shorten it or increase the limit.")
     case .native(let key) where ["invalid_url", "unsupported_provider", "invalid_model"].contains(key):
         return L("Check the service format, model and API root.")
+    case .native("trial_limited"):
+        return L("Tavily’s trial is rate limited. No paid key or different provider was used.")
+    case .native("web_limited"):
+        return L("The web service is rate limited. Try again later.")
+    case .native("public_web_link"):
+        return L("Use a short public HTTPS link without private tokens, a query or a fragment.")
     case .native("research_selection_limit"):
         return L("The selected documents do not fit. Choose fewer documents or increase the context budget.")
     case .native("research_output_limit"):

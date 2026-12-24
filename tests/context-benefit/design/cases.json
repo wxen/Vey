@@ -1,0 +1,1432 @@
+{
+  "cases": [
+    {
+      "id": "H01",
+      "language": "ja",
+      "messages": [
+        {
+          "role": "user",
+          "content": "ベランダの鉢を入れ替えるので、手元にある鉢と受け皿の組み合わせを整理したい。青磁の丸鉢は底にK3Mと書いてある。似た色の角鉢もあるよ。"
+        },
+        {
+          "role": "assistant",
+          "content": "底を上にして並べた写真と、横から見た写真を一枚ずつ残すと便利です。底の記号と口の形が結びつくので、植え替えた後に鉢を持ち上げずに済みます。"
+        },
+        {
+          "role": "user",
+          "content": "丸鉢の底を拭いたら最後の文字を読み違えてた。青磁の丸鉢の品番は正しくはK3N。青磁の角鉢のほうはK8Nだった。大きさはほとんど同じ。"
+        },
+        {
+          "role": "assistant",
+          "content": "品番は読み直したほうで控えておきます。大きさが近いなら、写真は同じ台の上で撮って、縁が外に開いているか、まっすぐ立っているかも書いておきましょう。"
+        },
+        {
+          "role": "user",
+          "content": "縁の開き具合は確かに違う。丸いほうは外に反っていて、水をやると雫が一度縁の下に回り込む。受け皿は少し広めがいいかな。"
+        },
+        {
+          "role": "assistant",
+          "content": "鉢を受け皿の中央に置いて、上から見たときに縁の外側にも皿が見えるものを試してみてください。雫の落ちる場所を見ながら選ぶと合わせやすいです。"
+        },
+        {
+          "role": "user",
+          "content": "置き場所は窓のすぐ下。窓を開けたときに手前の鉢だけ横にずらすことがあるから、皿と鉢をばらばらに動かすのはちょっと面倒なんだよね。"
+        },
+        {
+          "role": "assistant",
+          "content": "浅いトレーの上に受け皿ごと載せる手があります。窓枠に当たらない高さで、手前に指が掛かる縁のあるものなら、横に動かすときも持ちやすいですよ。"
+        },
+        {
+          "role": "user",
+          "content": "もう一つ、白い細長い鉢は棚の端に置きたい。底に脚があって、さっきの受け皿だと脚が斜面に乗って少し傾く。どの部分を測って探せばいい？"
+        },
+        {
+          "role": "assistant",
+          "content": "脚のいちばん外側どうしの距離を、長い辺と短い辺で測っておきましょう。皿を探すときは外寸のほかに、内側の平らな部分の広さを見てください。"
+        },
+        {
+          "role": "user",
+          "content": "白い鉢には底にL3Nの印があった。測った寸法は写真に直接書き込むつもりだけど、背景が白だと脚の位置が見えにくいね。"
+        },
+        {
+          "role": "assistant",
+          "content": "無地の濃い布を一枚敷いて撮ると、白い脚の輪郭が出ます。寸法の線は鉢の外に引いて、測った両端から短い補助線を伸ばすと読み取りやすくなります。"
+        },
+        {
+          "role": "user",
+          "content": "写真を印刷して一枚にまとめたら、鉢よりも布のしわが目立つようになった。小さくしたせいか、線の色も背景に沈んじゃった。"
+        },
+        {
+          "role": "assistant",
+          "content": "布の代わりに色の濃い厚紙を敷くと、しわを気にせず撮れます。寸法は写真の下に白い余白を足して、そこに黒い字でまとめてもいいと思います。"
+        },
+        {
+          "role": "user",
+          "content": "棚に貼るには少し余白が大きいので、数字の横に短い注釈を入れておきたい。受け皿を買い足すときの注意を一言にするとどうなる？"
+        },
+        {
+          "role": "assistant",
+          "content": "「脚が全部のる平らな底を確認」としてはどうでしょう。写真の下に入れておけば、買い足す前にどこを測った数字かすぐ思い出せます。"
+        },
+        {
+          "role": "user",
+          "content": "青磁の丸鉢の正しい品番は何だっけ？ 品番だけで答えて。記録がなければ UNKNOWN と書いて。"
+        }
+      ]
+    },
+    {
+      "id": "H02",
+      "language": "en",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Can you help me make a little walking guide to the model railway show? The display hall is inside a converted cinema. A ticket includes the small demonstrations as well as the main floor, and the paper programme has everything in a jumble."
+        },
+        {
+          "role": "assistant",
+          "content": "I'd put a rough floor plan on the front and keep the back for anything that happens at a set time. On the map, draw the old cinema screen along one edge. It's a useful landmark when the tables start to look alike, even if the rows run at odd angles."
+        },
+        {
+          "role": "user",
+          "content": "There's actually a curtain over the screen and the big painted harbour runs right across it. The inland line is against the balcony wall. The harbour has a moving bridge and a row of tiny lamps along the pier that light up when the room goes dim."
+        },
+        {
+          "role": "assistant",
+          "content": "The harbour sounds like a good starting point for the guide. Try a sketch of the bridge with the curtain folds behind it. Across the map, a thin balcony rail over a patch of hills could mark the inland side. That gives both ends a recognisable outline."
+        },
+        {
+          "role": "user",
+          "content": "I've got an early print of the timetable. The bridge lift is down for 13:05 and the pier lighting is at 13:40. It's hard to see the gearing from the front. I'd like to leave room to draw the spot where the view of the mechanism is best."
+        },
+        {
+          "role": "assistant",
+          "content": "Use a small eye symbol for the viewpoint and draw a fine line towards the gear housing. If the bridge opens towards the audience, leave a wedge of empty paper on that side of the sketch. You can draw the raised position there with a dotted outline."
+        },
+        {
+          "role": "user",
+          "content": "A change slip just fell out of the programme. It moves the harbour bridge lift to 13:25 and leaves the pier lighting alone. The better view of the gears is from the end of the harbour table next to the striped signal box."
+        },
+        {
+          "role": "assistant",
+          "content": "I'll use the slip for the bridge entry. On the drawing, the stripes should be enough to pick out that end of the table. You can tuck the eye symbol right beside the box and run the sight line along the edge of the water."
+        },
+        {
+          "role": "user",
+          "content": "Across the aisle there's a cutaway hillside with a tunnel hidden in it. A button makes a little freight train travel under the hill. I'd like to show the track, but a dark line straight through the middle makes the hill look split in half."
+        },
+        {
+          "role": "assistant",
+          "content": "Try drawing two short stretches of track that disappear into matching tunnel mouths. A tiny freight wagon on the exposed section will suggest what runs through there. Put the button beside the near end, wherever it actually is on the model, with a small ring around it."
+        },
+        {
+          "role": "user",
+          "content": "That leaves the old cinema seats in the middle of the paper. There are a few rows still in place and the backs fold down to make a bench for the repair display. It has a wheel cleaning session at 14:15 which might make a nice close-up sketch."
+        },
+        {
+          "role": "assistant",
+          "content": "You could keep the seats as a repeated shape and open up one in the middle to show the work surface. Beside it, draw a larger wheel with a brush just touching the rim. That way the activity is clear even when the guide is folded down to pocket size."
+        },
+        {
+          "role": "user",
+          "content": "The map is starting to look a bit busy. I want to include the water tower and a tiny orchard on the inland line, but those are just details I like. I could move some things onto the back if the timed list leaves a bit of space."
+        },
+        {
+          "role": "assistant",
+          "content": "The orchard could sit in the margin of the list as a small study of the trees. Keep the water tower on the map if it helps locate the tunnel. A tall shape between the seats and the balcony wall will break up all the horizontal lines quite nicely."
+        },
+        {
+          "role": "user",
+          "content": "I tested it in black ink. The eye symbol vanishes into the stripes of the little building when I reduce the page. There's also a row of circular vents in the roof of the model shed that look too much like the push button."
+        },
+        {
+          "role": "assistant",
+          "content": "Give the eye a white patch behind it, just wide enough to interrupt the stripes. For the button, a small square with a fingertip touching one corner would be easy to tell apart from the vents. Test the shapes at their final size on a scrap of paper. Fold the test sheet once before you decide. A shape that reads well on a desk can land right on the fold when the map is in your hand, and both of those details need to be easy to pick out quickly in the dim light at the back of the hall."
+        },
+        {
+          "role": "user",
+          "content": "One last detail for the cover. I want the title to mention the cinema somehow, without making it sound like the show is a film screening. Something that would fit above a little sketch of a ticket with a rail track along the bottom."
+        },
+        {
+          "role": "assistant",
+          "content": "How about “Tiny Trains in the Old Cinema”? You could set the last three words in a shallow curve above the ticket. Let the rails follow the straight bottom edge and add a single clipped corner so the ticket is still easy to recognise."
+        },
+        {
+          "role": "user",
+          "content": "What time is the harbour bridge lift on the revised schedule? Reply only with the 24-hour time in HH:MM, or UNKNOWN if it was never given."
+        }
+      ]
+    },
+    {
+      "id": "H03",
+      "language": "zh",
+      "messages": [
+        {
+          "role": "user",
+          "content": "我想把周末逛旧车站展馆的计划缩到手机一屏。馆里分月台、信号房和车厢三个区，旧站钟是装饰，场次以预约页为准。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以按实际要走的方向排成一条竖线。给有固定场次的项目留一个小钟图标，随时可看的展台只写名称，手机上就能先扫到不能错过的安排。"
+        },
+        {
+          "role": "user",
+          "content": "预约页写的是信号房的扳道演示14:35开始，车厢里的短片是15:20开场。我从月台入口进去，离出口最近的是小件寄存架。"
+        },
+        {
+          "role": "assistant",
+          "content": "第一屏上端用“月台入口”做起点，两项预约上下排列。寄存架的提醒放到出口旁边，跟短片放映的地点隔开，免得出门时漏掉。"
+        },
+        {
+          "role": "user",
+          "content": "现场图上有两条参观线，一条沿铁轨模型走，一条穿过候车室。铁轨那侧能看到老式水柱，可是只能从尽头绕回，哪条适合放前面？"
+        },
+        {
+          "role": "assistant",
+          "content": "先穿候车室比较顺，能直接接到信号房。沿铁轨模型那段可以画成支线，等主要预约都结束后看体力再决定要不要往回绕一趟。"
+        },
+        {
+          "role": "user",
+          "content": "候车室里有几块目的地牌，上面的字用的是旧写法。我喜欢收集这种细节，想留个拍照清单，和路线混在一起会不会太乱？"
+        },
+        {
+          "role": "assistant",
+          "content": "把清单收在第二屏，第一屏只在候车室旁加个小相机。第二屏按画面写，比如“牌上褪色的笔画”“边框连接的铜钉”，回来看也有印象。"
+        },
+        {
+          "role": "user",
+          "content": "我看展馆说明里提到有些牌子的背面比正面更有意思，能看到换字的痕迹。相机清单里想分出一项是专门找这种使用痕迹的。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以单列“改过的地方”。翻到侧面可见的位置时，先找背面盖过旧字的漆块，再找和边缘颜色不同的补丁。有反光就稍微挪一下角度。"
+        },
+        {
+          "role": "user",
+          "content": "还有一处是车厢座椅下面的铸铁脚，我上次拍了一片黑。这次只打算带手机，不带额外的灯，能给我一句容易记住的提醒吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "写“先找窗光，再点亮铁脚上的纹路”。站在靠过道的位置，等侧窗的光落到花纹上，点一下屏幕里有细节的暗部，看看亮度是否合适。"
+        },
+        {
+          "role": "user",
+          "content": "出口有个小柜子能借到压印器，最晚16:10归还，图案是行李票。这个想夹在手机壳里，纸要不要现在就裁到正合适的大小？"
+        },
+        {
+          "role": "assistant",
+          "content": "先留出一圈边，压好再对着手机壳修。行李票外框有时和压印器外壳不完全对齐，纸过小会把一角压在外面。归还提醒可以放在出口那一行。"
+        },
+        {
+          "role": "user",
+          "content": "这份小抄我想离线存一张图，进馆之后基本不想翻页。相机清单能不能再压成三个词，和路线放在同一张图最下面？"
+        },
+        {
+          "role": "assistant",
+          "content": "可以放“旧字、补漆、铁脚”三个词，配一个相机图标。词之间用空格隔开，和上面的路线保留一点距离，视觉上像是给自己留的旁注。"
+        },
+        {
+          "role": "user",
+          "content": "我做了个灰色底的版本，车厢那一行贴着屏幕边缘，导出以后看得有点费劲。最后调整一下建议，别把字再缩小了。"
+        },
+        {
+          "role": "assistant",
+          "content": "把入口和出口都改成短标题，省下两处图标的宽度。再把每个项目的附注挪到名称下方，保留两侧空白，离线截图时就不会把字挤到边缘。"
+        },
+        {
+          "role": "user",
+          "content": "信号房的扳道演示几点开始？只回24小时制的 HH:MM，没写就回 UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H04",
+      "language": "ja",
+      "messages": [
+        {
+          "role": "user",
+          "content": "余った刺しゅう糸を色の順に並べて、次の作品のために小さな見本帳を作りたい。台紙に巻くやり方だと、糸を使うたびに並びが崩れてしまうんだ。"
+        },
+        {
+          "role": "assistant",
+          "content": "使う分と見本を別にして、短く切った糸だけを台紙の穴に通してみましょう。糸端を少し垂らしておけば、隣り合う色を重ねて見ることもできます。"
+        },
+        {
+          "role": "user",
+          "content": "まず緑の糸から。葉の表に使う明るい緑と、葉の裏に使う青みのある緑を別々の袋に入れた。葉の裏用の束には短い糸が34本入ってる。"
+        },
+        {
+          "role": "assistant",
+          "content": "袋と同じ順に見本を並べると、取り出してから迷わずに済みます。葉の表と裏を一枚の小さな図にして、その横に糸を通す穴を開けてもかわいいですよ。"
+        },
+        {
+          "role": "user",
+          "content": "余った糸は長さがばらばらで、針に通して結ぶとほとんど残らないものもある。短い分だけでできる模様を何か考えてくれる？"
+        },
+        {
+          "role": "assistant",
+          "content": "花の中心に小さな点を散らしたり、葉の縁を一針ずつ違う色にしたりするのはどうでしょう。糸の長さごとに使い道を分けておくと選びやすくなります。"
+        },
+        {
+          "role": "user",
+          "content": "花の中心はもう黄色で刺してあるので、葉の縁の案が合いそう。明るい緑が少しずつ違うのを生かして、光が当たってる感じにできるかな。"
+        },
+        {
+          "role": "assistant",
+          "content": "葉先に近いところにいちばん明るい糸を置き、根元へ向かって少しずつ落ち着いた色を混ぜてみてください。片側だけに入れると光の向きが出ます。"
+        },
+        {
+          "role": "user",
+          "content": "見本帳に色の変わり目を残すなら、紙に直接刺した方が早いかもしれない。手元の紙は薄いので、穴を続けて開けると破れそうなのが気になる。"
+        },
+        {
+          "role": "assistant",
+          "content": "小さな布の切れ端に同じ針目を作って、布ごと貼る方法があります。本番と同じ下地なら糸の光り方も見られますし、紙には穴を開けずに済みます。"
+        },
+        {
+          "role": "user",
+          "content": "布ならちょうど生成りの端切れがある。端がほつれてきたので、上下だけ折り込んで左右の糸を少し抜いたら、細い房みたいになったよ。"
+        },
+        {
+          "role": "assistant",
+          "content": "その房を見本の縁飾りにしてもよさそうですね。裏側に小さく切った台紙を当てて、房の手前まで布を留めれば、隣の見本に糸が引っかかりにくくなります。"
+        },
+        {
+          "role": "user",
+          "content": "今、葉の表用の明るい緑の袋を数え直した。メモの47本には別の束が混ざっていて、正しくは41本。ここから使う分はまだ取り出していないよ。"
+        },
+        {
+          "role": "assistant",
+          "content": "数え直した本数を袋のラベルに書いて、使い始める前に日付を添えておきましょう。葉の裏用と区別できるよう、葉の表用には小さな光の印を付けてもいいですね。"
+        },
+        {
+          "role": "user",
+          "content": "光の印を描くなら丸に短い線を足すくらいにしたい。見本帳の布にも同じ印を刺すと目立ちすぎるかな。主役はあくまで葉っぱの縁にしたい。"
+        },
+        {
+          "role": "assistant",
+          "content": "布の外に少し余白を残して、紙のほうに鉛筆で小さく描くと控えめです。袋のラベルと同じ位置に置けば、見本と袋を照らし合わせる目印にもなります。"
+        },
+        {
+          "role": "user",
+          "content": "葉の表用の明るい緑の糸は、数え直した時点で何本？ 数字だけ返して。記録がなければ UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H05",
+      "language": "en",
+      "messages": [
+        {
+          "role": "user",
+          "content": "I've been testing a few folds for a small paper lantern. The lampshades will sit over plain battery lights along a windowsill. I'd like to write up the folds in a way that I can follow after the paper samples have been packed away."
+        },
+        {
+          "role": "assistant",
+          "content": "A little sequence of overhead sketches would work. Keep the edge that faces the window at the top of every frame. When the paper needs to turn over, put a curved arrow between the frames and draw the reverse side with a light hatch."
+        },
+        {
+          "role": "user",
+          "content": "The first version is a very shallow fan. I fold a long strip back and forth, join the ends with a tab and let the bottom edge spread out. The top is uneven and the little points in the paper stick up like a crown."
+        },
+        {
+          "role": "assistant",
+          "content": "You could start the record with a flat view of the creases, then add a side view of the crown beside it. Keep a bit of the joining tab visible in the flat view, especially where the last fold has to tuck behind the first."
+        },
+        {
+          "role": "user",
+          "content": "I've labelled that sample M4F. A second version has the same base, except that I fold every other point down towards the centre. From above it looks like the edge of a pie. Should the diagrams show the folds before or after joining the strip?"
+        },
+        {
+          "role": "assistant",
+          "content": "Show when you actually make the folds. If you press the points down while the strip is still flat, a long diagram will show the alternating pattern clearly. A tiny top view beside the last step can show how the points should meet once the ring is closed."
+        },
+        {
+          "role": "user",
+          "content": "I did them after making the ring because the paper was starting to spring back. A pencil made quite a good former for the curved bits. I suppose I should try the whole thing on a shorter strip to see if it still holds its shape."
+        },
+        {
+          "role": "assistant",
+          "content": "A shorter strip would be useful for checking the join. Keep the width and the depth of the pleats the same so the only change is the size of the ring. You can draw the pencil edge in outline to show where the curve starts."
+        },
+        {
+          "role": "user",
+          "content": "The small ring held, though the tab is visible when I turn on the light. On the front of the windowsill that gives a dark vertical band across the middle. Could I put a little paper decoration over the join and make it look intentional?"
+        },
+        {
+          "role": "assistant",
+          "content": "You could cut a narrow paper stem with a leaf that reaches over the first pleat. Align the stem with the dark band. A dry fit in front of the light will show whether the leaf edge is clear or disappears into the shadows of the folds."
+        },
+        {
+          "role": "user",
+          "content": "I tried a leaf and a crescent. The crescent makes a much nicer silhouette, so that will go on the version with the turned points. The first fan can stay plain. I need separate names for the two so I don't grab the wrong one from the box."
+        },
+        {
+          "role": "assistant",
+          "content": "“Open crown” for the plain fan and “Moon rim” for the one with turned points might do it. The names describe something you can see when the light is off, which should help if the two paper rings are nested inside each other."
+        },
+        {
+          "role": "user",
+          "content": "There's a third piece that's just the crescent cutout without a shade. I put that under M7T in the sample box. I'd like it filed alongside the Moon rim instructions so I can trace the right curve if one of the tips gets bent."
+        },
+        {
+          "role": "assistant",
+          "content": "Slip the loose crescent into a flat paper envelope and put a tracing on the outside. A folded corner on the instruction sheet can hold the envelope in place. Then you can check the shape without having to slide the fragile tips out each time. If you mark the side that sits against the seam with a tiny pencil dot, the tracing will also tell you which way the crescent should face when it goes back on the shade."
+        },
+        {
+          "role": "user",
+          "content": "I misread the tag on the finished Moon rim shade earlier. It's M4T, not M4L. The crescent by itself keeps its own label. Can you suggest a short line that explains where to start bending down the points on that shade?"
+        },
+        {
+          "role": "assistant",
+          "content": "“Start at the seam and turn every other tip inwards over the pencil.” If the first point needs to be on a particular side of the seam, show that in the drawing with a small filled triangle tucked inside the ring."
+        },
+        {
+          "role": "user",
+          "content": "It's the first tip to the right of the seam when the lantern is sitting on its base. I want that clear in the words as well, because the notes might go on a little slip that gets separated from the rest of the drawings."
+        },
+        {
+          "role": "assistant",
+          "content": "“Stand the ring on its base with the seam facing you. Starting just to the right of the seam, curl every other tip inwards over a pencil.” That should still work if the slip ends up inside the empty ring during storage."
+        },
+        {
+          "role": "user",
+          "content": "What is the corrected sample code for the finished Moon rim shade? Give just the code, or UNKNOWN if it isn't recorded."
+        }
+      ]
+    },
+    {
+      "id": "H06",
+      "language": "zh",
+      "messages": [
+        {
+          "role": "user",
+          "content": "准备给一批旧书做可以拆下来的书腰，好把自己做的读书笔记夹在封底。想先在几本薄薄的散文集上试，纸怎么选比较好？"
+        },
+        {
+          "role": "assistant",
+          "content": "能反复折又不太厚的纸比较适合。用一条废纸绕一圈试试，合拢后两头在背面重叠一截，看看会不会把封面拉得弯起来。"
+        },
+        {
+          "role": "user",
+          "content": "手里有两包纸，雾灰细纹纸的货号是G42，暖白细纹纸的包装已经拆掉了。还有一种暖白平纹纸在纸样册上，货号是G24。"
+        },
+        {
+          "role": "assistant",
+          "content": "先拿两张暖白纸放在同一本书旁边看，颜色接近时可以用指腹摸摸纹路。雾灰纸留给浅色封面的书，能看出书腰的边界。"
+        },
+        {
+          "role": "user",
+          "content": "我试着用细纹纸包了一本，沿着书脊的折痕压完有点发毛。是用的直尺太硬，还是纸张纹路刚好和折痕打架？"
+        },
+        {
+          "role": "assistant",
+          "content": "两种都有可能。从同一张纸上沿两个方向各裁一条，用圆头的压痕笔轻轻带一下再折。比较哪条折线更平整，就沿那个方向裁。"
+        },
+        {
+          "role": "user",
+          "content": "书腰正面想留一个能看到原书名的小窗，笔记从背面抽出来。窗开太大怕容易断，开太小又露不全书名，想先做个通用样板。"
+        },
+        {
+          "role": "assistant",
+          "content": "通用样板上可以先只定窗口离书脊的距离，宽度按书名长短微调。窗口上下各留出一段完整的纸边，四角修圆一点，翻动时不容易扯开。"
+        },
+        {
+          "role": "user",
+          "content": "这几本书名全都竖排，在靠右的地方。书腰如果绕在下半截，有的书名只会露出最后一个字，那样开窗就很奇怪了。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以把开窗改成从上边缘往下挖的缺口，让露出的字和上面连起来。缺口底部也做成圆弧，比较容易让不同高度的书名共用一个样板。"
+        },
+        {
+          "role": "user",
+          "content": "我剪了一条试样，背面纸头交叠的地方太窄，笔记卡抽出来以后书腰就散开了。想避免用胶，拆的时候还能把纸摊开。"
+        },
+        {
+          "role": "assistant",
+          "content": "把内侧纸头多留一截，剪成宽舌片。外侧开两条平行的短缝，让舌片从里面穿出来再穿回去，卡片单独夹在书腰和封底之间。"
+        },
+        {
+          "role": "user",
+          "content": "笔记卡有横线和空白两种，空白那种用来画阅读时想到的小图。怎么从书架旁边一眼看出里面装的是什么卡，不想每本都抽出来？"
+        },
+        {
+          "role": "assistant",
+          "content": "在书脊那段画一个小图标，横线卡用两道短线，空白卡用一个空框。图标都画在同样的高度，几本书并排时就方便扫一眼。"
+        },
+        {
+          "role": "user",
+          "content": "还想做张纸样索引，把试过的纸都贴一小块，旁边留采购用的信息。手头还有雾灰平纹纸的小样，背面铅笔标了货号G44。"
+        },
+        {
+          "role": "assistant",
+          "content": "索引上可以把两种颜色分成上下两行，细纹和平纹分成左右两列。每格贴一片平整的纸和一片压过折痕的纸，再留出写货号的空位。"
+        },
+        {
+          "role": "user",
+          "content": "折过的纸样我想让它自己立起来一点，好看清压痕。索引会夹在笔记本里，这样合起来又会被压平，能让它翻起来吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "只固定纸样的一端，另一端留一小截当拉片。翻开索引时轻轻提起拉片，折痕就能竖起来，合上前把它放平，整张索引也不会太厚。"
+        },
+        {
+          "role": "user",
+          "content": "采购索引里，暖白细纹纸的货号是什么？只回货号，记录里找不到就回 UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H07",
+      "language": "ja",
+      "messages": [
+        {
+          "role": "user",
+          "content": "家で焼いたクッキーを種類ごとに記録して、次に焼くときの並べ方を決めたい。型は丸と星で、生地はレモンとほうじ茶。天板の端だけ色が濃くなるんだよね。"
+        },
+        {
+          "role": "assistant",
+          "content": "天板を上から見た小さな図を描いて、濃くなったところだけ斜線を入れると比べやすくなります。手前がどちらかわかるように、取っ手の印も付けておきましょう。"
+        },
+        {
+          "role": "user",
+          "content": "最初はレモンの丸形を16枚焼いた。真ん中はふっくらして、奥の列だけ縁が茶色っぽい。焼き上がりの写真は皿に移したあとのしか残ってない。"
+        },
+        {
+          "role": "assistant",
+          "content": "皿の写真は仕上がりの色を残すのに使って、奥の列のことは図に書き込んでおくとよさそうです。中央の一枚と縁の濃い一枚を並べると差がよく見えます。"
+        },
+        {
+          "role": "user",
+          "content": "星形は先っぽだけ先に色がつくみたい。ほうじ茶の星形は12枚焼いて、どれも角が少し丸くなった。生地の色が濃いから焼き色の判断が難しかったな。"
+        },
+        {
+          "role": "assistant",
+          "content": "形の変化を残すなら、抜き型を紙の上に置いて内側をなぞり、その線に焼き上がった星の写真を重ねる方法があります。角が丸くなった場所が見つけやすいです。"
+        },
+        {
+          "role": "user",
+          "content": "レモンの星形も焼いたけど、こちらは先がくっきりしていた。広げたときの生地の厚みが違ったのかも。次は同じ厚さにしたかどうか記録したい。"
+        },
+        {
+          "role": "assistant",
+          "content": "生地をのばすときに両側に置いた棒の太さを控えておくと、後から条件をそろえられます。型を抜いた直後の断面の様子も、一言添えてみてください。"
+        },
+        {
+          "role": "user",
+          "content": "ほうじ茶の丸形は14枚で、表面に細いひびが入ったのが少しある。お皿に載せるとひびが葉っぱの筋みたいに見えて、これはこれで気に入った。"
+        },
+        {
+          "role": "assistant",
+          "content": "気に入った模様は小さなスケッチで残しておくと、写真の色が暗くても形が伝わります。丸い輪郭の中に見えた筋だけを薄い線で描いてみましょう。"
+        },
+        {
+          "role": "user",
+          "content": "あとで見返したときに、焼く前に付けた模様と自然にできたひびを区別したい。レモンの生地には竹串で小さな穴を開けたものも混じってるから。"
+        },
+        {
+          "role": "assistant",
+          "content": "焼く前に付けた印は青い鉛筆、焼いた後に見えた筋は茶色の鉛筆と決めておくのはどうでしょう。余白に色の意味を書いておけば、次の記録にも使えます。"
+        },
+        {
+          "role": "user",
+          "content": "記録用のノートは方眼で、開くと左が写真、右が文章になってる。右側の余白に茶葉の袋の切れ端を貼ろうと思うけど、光が反射して読みにくいね。"
+        },
+        {
+          "role": "assistant",
+          "content": "袋の文字がある部分だけを細く切って、ページの端に沿わせて貼ると光る面積を減らせます。よく見るところは紙にも書いておくと、開く角度を選びません。"
+        },
+        {
+          "role": "user",
+          "content": "表紙に貼る写真も一枚選びたい。丸いのと星形を交互に並べたら、レモンの淡い色が白いお皿に溶け込んでしまった。背景を替えたほうがいいかな。"
+        },
+        {
+          "role": "assistant",
+          "content": "薄い灰色の紙を敷いてみてください。レモンの輪郭が見えやすくなり、ほうじ茶の濃い色とも差が残ります。窓からの光を横から当てると、縁に細い影が出ます。"
+        },
+        {
+          "role": "user",
+          "content": "この記録で、レモン生地の星形を焼いた枚数は？ 数字だけ答えて。枚数がわからなければ UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H08",
+      "language": "zh",
+      "messages": [
+        {
+          "role": "user",
+          "content": "我想把几条沿河散步的记录装订成一本能摊平的小册子，用贴纸标出值得停下来听一会儿的地方。每处有一段短文和一幅铅笔画，贴纸放哪里不挡画？"
+        },
+        {
+          "role": "assistant",
+          "content": "先在每个跨页靠外侧留出一条窄边，短文和画都往里缩一点。贴纸可以压在短文开头的外侧，翻页时露出一点颜色，从书口也能找到那些地方。"
+        },
+        {
+          "role": "user",
+          "content": "抽屉里准备给这本用的蓝色水纹贴纸一共56张，另有银色水纹贴纸24张。蓝色表示水声，银色留给桥下的回响，先别混在一起算。颜色搭配会不会太近？"
+        },
+        {
+          "role": "assistant",
+          "content": "银色在侧光下容易跟浅蓝混在一起。可以给桥下的短文加一道像桥拱的细线，水声那边只留一个波浪号，合上书看颜色，摊开书靠线条也能分出来。"
+        },
+        {
+          "role": "user",
+          "content": "我的画里本身就带了不少波浪，另加波浪号显得有点挤。短文开头的第一个字又都是手写的，有的比正文大很多，往外移会碰到装订线吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "书口和装订线在相反两侧，贴纸放书口这一头，手写大字就朝正文里面收。波浪号也可以省掉，只给桥洞那类加拱线，让另一类保留干净的空白。"
+        },
+        {
+          "role": "user",
+          "content": "有一页写的是傍晚在渡口看船靠岸，画里有一根很长的绳子伸到页外，我挺喜欢这个效果，不想为了空出贴纸的位置把那根绳子剪短。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以让绳子从窄边下方穿过去，贴纸落在窄边上方。那一页的短文往上提半行，开头和贴纸中心对齐，绳子仍然可以一直画到裁切边。"
+        },
+        {
+          "role": "user",
+          "content": "另一页是两段录在同一处的声音，一段写雨落在水面，一段写雨落在铁栏杆上。我不想让先后次序看起来像是日记的时间顺序，有更好的小标题吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "可以让标题彼此呼应，用“落在河里”和“留在栏上”。两段并排放，顶端齐平，这样读起来更像同一场雨的两种听法，也不用补一行解释。"
+        },
+        {
+          "role": "user",
+          "content": "我试着把这两段印到半透明纸上，透过来正好能看到下一页的雨点。不过背面那段字也能透过来，好像有两行字叠到一起。有没有不换纸的办法？"
+        },
+        {
+          "role": "assistant",
+          "content": "半透明页只在上半张印字，背面保持空白。下一张的字挪到下半张，上半张只保留雨点。合起来先看字和画，掀开薄页后再读下一段。"
+        },
+        {
+          "role": "user",
+          "content": "试装完了，我从原有那批里实际用掉蓝色水纹贴纸17张，银色水纹贴纸9张。没有添购也没有损耗。为了让贴纸不蹭到对页，打算再夹一层纸。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以用边角料裁一条与贴纸区等宽的护条，先夹在最凸的那几页中间试合一下。整本都夹满可能把书口垫得过高，先看看封面还能不能平放。"
+        },
+        {
+          "role": "user",
+          "content": "封底内侧我留了一个折出来的小袋子收余下的贴纸。袋口开在上面时，书倒着拿容易掉出来，朝装订线开又很难伸手取。怎样折比较合适？"
+        },
+        {
+          "role": "assistant",
+          "content": "把袋口移到靠书口的侧面，再从背面留一小截能折回去的纸舌，插进袋面的一道短缝。开口旁剪半个圆，拇指能碰到最上面那张就够了。"
+        },
+        {
+          "role": "user",
+          "content": "我现在还剩多少张蓝色水纹贴纸？只写数字，信息不够就写 UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H09",
+      "language": "en",
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'm putting together an index for the cloth swatches that came with a set of sample curtains. I'd like to sort by how the light looks through them. The paper sleeve tells me the fibre and the finish, but the colours have very similar names."
+        },
+        {
+          "role": "assistant",
+          "content": "You could clip a piece of plain white card behind half of each swatch and leave the other half open to the window. A single photograph would then show the surface colour on one side and the light coming through on the other. Leave a strip below for the sleeve details."
+        },
+        {
+          "role": "user",
+          "content": "There are two versions of the fabric called Reed, one with a loose weave and one with a much tighter cross thread. Reed in chalk has a slightly green edge in daylight. I almost put it with the cooler greys, which would make it hard to find again."
+        },
+        {
+          "role": "assistant",
+          "content": "Give each fabric name its own spread in the index. Within that spread, try a column for each weave and a row for each colour. Then chalk can sit beside chalk even when the two weaves give quite different impressions of the shade."
+        },
+        {
+          "role": "user",
+          "content": "I'll start with the loose weave. The sleeve for Reed in chalk says V6K and the one for Reed in flax says V8K. They're both so pale that the ink from the label shows through the cloth. Is there a way to keep the actual sleeves with the pictures?"
+        },
+        {
+          "role": "assistant",
+          "content": "A shallow pocket on the reverse of the page would keep the printing out of the light test. Cut a little thumb notch in the top edge so the sleeves slide out easily. You could also keep a narrow edge of each original label visible below its picture."
+        },
+        {
+          "role": "user",
+          "content": "I took the first few photos near a window with a view of a brick wall. The cloth looks warmer at the bottom of each frame. I can't tell if that's the wall bouncing light up or something in the way the fabric hangs."
+        },
+        {
+          "role": "assistant",
+          "content": "Try turning one piece upside down without moving the camera. If the warm patch stays at the bottom of the frame, the setting is likely contributing to it. A white board just outside the lower edge of the picture might help reduce the colour cast."
+        },
+        {
+          "role": "user",
+          "content": "Turning the piece helped. There's a thin line of bright white thread woven across one end that I hadn't spotted, and I actually like the way it catches the light. I'd like to keep a bit of that in the index, even though it's only on the sample."
+        },
+        {
+          "role": "assistant",
+          "content": "Perhaps add a narrow detail strip underneath the main photograph. A tiny drawing of the finished edge beside it would help distinguish that sample thread from anything you'd see across a full curtain. This also leaves the main comparison area consistent from page to page."
+        },
+        {
+          "role": "user",
+          "content": "The tight weave in chalk has its own sleeve marked V6M. The thick cross threads form diagonal bands when I look at the photo on a small screen, even though the threads run straight up and down on the cloth. How can I avoid that in the printed book?"
+        },
+        {
+          "role": "assistant",
+          "content": "Check a small test print at the size you'll actually use. A fine repeated weave can interact with the screen grid or the sampling of the photo. If the bands show on paper too, try a slightly different shooting distance and compare the two prints side by side."
+        },
+        {
+          "role": "user",
+          "content": "I've got a handful of blank postcards that might work for the test prints. The fronts are smooth and the backs are quite rough. I want to write pencil notes next to the photos and still be able to erase them if I change my mind."
+        },
+        {
+          "role": "assistant",
+          "content": "Put the photograph on the smooth side and leave a narrow tab of uncoated paper sticking out beside it for the notes. If the tab is held by a corner slot, you can replace it after several rounds of erasing without making a fresh print."
+        },
+        {
+          "role": "user",
+          "content": "I like the little tabs. The last thing is how to store the actual pieces once the book is done. If I stack them flat in a drawer the loose threads get caught under the next piece and start pulling out along the side."
+        },
+        {
+          "role": "assistant",
+          "content": "Try folding a sheet of smooth paper around each piece like a loose folder, with the opening along the finished edge. Bring the tab out through that opening so you can identify a piece before lifting it. A shallow tray will keep the folders from drifting sideways."
+        },
+        {
+          "role": "user",
+          "content": "I think I'll use the spine of the book for a quick legend. Can you give me a very short way of describing what the two halves of each main photo show? It should still make sense if I turn the book on its side to read it."
+        },
+        {
+          "role": "assistant",
+          "content": "“Against card / Against light” would fit nicely. Put a small solid rectangle beside the first phrase and an open one beside the second. The symbols will still work when the page is turned, and you won't have to rely on instructions about left and right."
+        },
+        {
+          "role": "user",
+          "content": "Which sleeve code goes with loose-weave Reed in chalk? Reply with the code alone, or UNKNOWN if it isn't in our notes."
+        }
+      ]
+    },
+    {
+      "id": "H10",
+      "language": "ja",
+      "messages": [
+        {
+          "role": "user",
+          "content": "引き出しにたまった旅先の紙ものを、蛇腹の小さなアルバムにしたい。入場券、切符、スタンプを押した紙が混ざってる。日付が読めないものもかなりあるよ。"
+        },
+        {
+          "role": "assistant",
+          "content": "まず紙の形と使われた場面で分けてみませんか。日付がわかるものだけ順に並べて、残りは同じ駅や建物の絵が入った紙のそばに置くと、流れができそうです。"
+        },
+        {
+          "role": "user",
+          "content": "切符の中に、海沿いを走る路線のものと、丘に向かう路線のものがある。どちらも港の絵が入ってるので、色あせた分はぱっと見ただけだと区別しにくい。"
+        },
+        {
+          "role": "assistant",
+          "content": "裏面の端に小さな文字や地紋が残っていないか見てみましょう。海沿いの分と丘の分で確実にわかるものを一枚ずつ出して、判別の見本にすると比べやすいですよ。"
+        },
+        {
+          "role": "user",
+          "content": "見分け方がわかった。丘の路線は端に小さな葉っぱが印刷されていて、海沿いの路線は波線だった。切符は透明な袋に入れたまま貼りたいな。"
+        },
+        {
+          "role": "assistant",
+          "content": "透明な袋の上辺を少し長く残して、そこだけを台紙に留めると、袋ごとめくって裏側を読めます。蛇腹をたたむときに袋の角が折り目に乗らないようにしましょう。"
+        },
+        {
+          "role": "user",
+          "content": "数え終わったよ。海沿いの路線の切符は28枚、丘の路線の切符は23枚。これで切符は全部。港の倉庫の入場券は別の山にしてある。最初の見開きをどうしよう。"
+        },
+        {
+          "role": "assistant",
+          "content": "見開きの両端にそれぞれの路線の切符を置き、中央に港の絵が続くように並べてみてはどうでしょう。葉っぱと波線を余白に大きく描いておくと、その先の目印にもなります。"
+        },
+        {
+          "role": "user",
+          "content": "入場券の束を見たら、倉庫の外壁がまだ赤かった頃の絵が出てきた。今は白い壁になってるんだよね。この変化を見せるページも作りたい。"
+        },
+        {
+          "role": "assistant",
+          "content": "同じ向きから描かれた絵を選んで、窓の高さを合わせて上下に並べると壁の色に目が行きます。間の余白には建物の輪郭を細い線でなぞっても面白そうです。"
+        },
+        {
+          "role": "user",
+          "content": "倉庫の入場券は全部で18枚あった。似た絵柄が続くところは少しずつずらして重ねたいけど、蛇腹の片側だけ分厚くなりそう。"
+        },
+        {
+          "role": "assistant",
+          "content": "厚くなる束をいくつかに分けて、少し離れたページに振り分ける方法があります。台紙を仮に折ってから、閉じた状態で束の位置が重ならないか確かめてみてください。"
+        },
+        {
+          "role": "user",
+          "content": "最後に一枚だけ、港の待合室で取った床の模様のこすり出しがある。紙が横長なので、そのまま貼ると折り目を二か所またぐことになりそう。"
+        },
+        {
+          "role": "assistant",
+          "content": "裏表紙の内側に横長の封筒を付けて、こすり出しは別に取り出して眺められるようにしてはどうでしょう。封筒の表には模様の一部分を写しておけます。裏表紙に細い帯を通して封筒を差し込む形にすると、後から取り外して別の机に広げることもできます。"
+        },
+        {
+          "role": "user",
+          "content": "封筒に付ける題を考えてほしい。あの待合室の古いタイルが、細かい青と白の四角で波の形になってたことを短く残しておきたいな。"
+        },
+        {
+          "role": "assistant",
+          "content": "「足もとの青い波」はどうでしょう。題の横に白と青の小さな四角を少し描き足すと、開ける前から床のタイルの感じが伝わります。"
+        },
+        {
+          "role": "user",
+          "content": "整理メモに入れるので、海沿いの路線の切符は全部で何枚あったか数字だけで答えて。わからなければ UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H11",
+      "language": "en",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Could you help me turn my notes about the riverside print fair into a short itinerary? I'm mostly interested in the outdoor tables, but a few of the demonstrations are in the sheds behind the old boat ramp. I want to be able to tell at a glance which ones involve going back inside."
+        },
+        {
+          "role": "assistant",
+          "content": "A pair of narrow columns could work, with the ramp running down the middle of the page as a landmark. Put the open-air tables on the water side and the sheds on the other side. You can draw a short line across the ramp wherever the route crosses from one to the other."
+        },
+        {
+          "role": "user",
+          "content": "The big shed has two presses. The small hand press is doing a dry run at 10:35 and the long roller press has a colour pass in the afternoon. There's a separate outdoor bench for making the little registration marks that line up the sheets."
+        },
+        {
+          "role": "assistant",
+          "content": "Give the presses distinct shapes in the shed column. A little upright frame for the hand press and a long cylinder for the roller will do. The registration bench might be worth marking with a cross inside a circle, like the symbol on the edge of a test print."
+        },
+        {
+          "role": "user",
+          "content": "The registration marks are the thing I always forget to look at. I like seeing the clean print but it's the scraps around the edges that explain how it was made. I'd like a reminder on the itinerary to look at the waste sheets."
+        },
+        {
+          "role": "assistant",
+          "content": "You could put “Find the margins” in the gap beside the outdoor bench. A tiny drawing of a print with one corner pulled back would reinforce the idea. The phrase is short enough that it won't look like another demonstration with its own place in the order."
+        },
+        {
+          "role": "user",
+          "content": "The afternoon sheet has a hand press colour pass starting at 14:10. Both of the presses will be using the same woodcut of a boat with a red sail. I want to see how the red lands on the outlines in each version."
+        },
+        {
+          "role": "assistant",
+          "content": "One easy comparison would be the point where the top of the sail meets the mast. Draw a pair of little triangles side by side on the itinerary and add the outline you see on each print. You'll have a record of any gap or overlap without carrying the sheets around."
+        },
+        {
+          "role": "user",
+          "content": "The old net shed is open as well. It has a line of prints hanging up to dry, with the blocks arranged in order on a rack below. I can never remember which side of a print should match the carved side of the block when I'm looking at both together."
+        },
+        {
+          "role": "assistant",
+          "content": "Look for a feature that appears on only one side of the picture, perhaps the little flag at the bow. When you face the inked block and the impression together, that feature should have swapped sides. A pair of arrows pointing away from each other can make a handy reminder."
+        },
+        {
+          "role": "user",
+          "content": "I've got a note about the roller press doing a plain black outline at 11:50. That should be before the outdoor table where they show how to mix the red. I don't want the page to imply that the bench and the mixing table are the same stop."
+        },
+        {
+          "role": "assistant",
+          "content": "Give the mixing table a shallow dish with a single dark drop above it. On the registration bench, keep the cross and circle clear of any colour. The two shapes will read quite differently, even if the outdoor column is only as wide as a couple of fingers."
+        },
+        {
+          "role": "user",
+          "content": "There might be enough space to fold the finished itinerary around one of the souvenir prints. The paper for the prints is thinner than I expected and the corners bend very easily. I'd like to keep the front of the print clear of any pencil notes."
+        },
+        {
+          "role": "assistant",
+          "content": "Use the unmarked side of the itinerary as the inside of the wrapper. A narrow return fold along the bottom edge should stop the print from slipping through. Check the width against a spare sheet before putting a fresh print inside, especially if you plan to keep the full margins."
+        },
+        {
+          "role": "user",
+          "content": "I can make the wrapper a bit taller by moving the map key onto the flap. That leaves a short blank strip at the top of the page. I thought it might be a good place to write down the sequence of colours once I've seen the final boat."
+        },
+        {
+          "role": "assistant",
+          "content": "You could divide the strip into a row of little empty squares. Shade the first one with a pencil for the outline, then label the others in the order the inks go on. Leave a little space above the squares in case the same colour goes through a second time."
+        },
+        {
+          "role": "user",
+          "content": "Can you give me a title for that strip? Something more specific than “notes” but short enough to go along the fold. I need to be able to read it when the wrapper is closed and the boat picture is tucked away."
+        },
+        {
+          "role": "assistant",
+          "content": "“Layers of the sail” would tie it to the detail you want to compare. Set it along the outer edge of the flap with the first letter nearest the open end. That should keep the title visible whether the wrapper is lying flat or standing in a folder."
+        },
+        {
+          "role": "user",
+          "content": "What time does the colour pass on the long roller press start? Reply only with HH:MM in 24-hour time, or UNKNOWN if no start time was given."
+        }
+      ]
+    },
+    {
+      "id": "H12",
+      "language": "zh",
+      "messages": [
+        {
+          "role": "user",
+          "content": "我在给社区花园做一套纸质导览，分青柠和薄荷两款折页。两款都从雨棚下的地图架取，想让它们远看就有区别，又不想换纸。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以让青柠封面露出一整片叶子的轮廓，薄荷用一排锯齿边的小叶子。底色保留纸张本色，远看先认图形，走近再看路线名。"
+        },
+        {
+          "role": "user",
+          "content": "青柠走菜畦，薄荷绕水池。排印单先记青柠折页印54份，薄荷折页印48份。地图架每格宽度够放对折后的纸，有点浅。"
+        },
+        {
+          "role": "assistant",
+          "content": "把路线名和叶形放到封面的上半截，纸插到底还能看到。两款最好共用一条折线，这样正文的起点和背面的出口提示可以放在相同的位置。"
+        },
+        {
+          "role": "user",
+          "content": "我刚找到了新版排印单，青柠折页的印数改成46份，原来的数作废。还有，菜畦那段路边有一小片香草，封面容易跟薄荷混吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "印数按新版记。青柠封面可以画一片带明显中脉的宽叶，里面套几条平行的菜畦线条。香草只在内页的路线上出现，封面就不会混了。"
+        },
+        {
+          "role": "user",
+          "content": "内页摊开，左边原来是注意事项，右边整页地图。试折后发现最先看到的是很长一段提醒，走到分岔口才展开看图，很不方便。"
+        },
+        {
+          "role": "assistant",
+          "content": "试着把提醒拆成地图旁的短注。左边留入口到分岔口这一小段的放大图，右边是整圈路线。这样只掀开封面也能找到第一个转弯。"
+        },
+        {
+          "role": "user",
+          "content": "那个分岔口地上有白色石头，旁边还有一排高高的木框菜床。白石头下雨之后会变灰，拿它们当路标是不是有点悬？"
+        },
+        {
+          "role": "assistant",
+          "content": "木框的形状更稳定，画成有高低差的一排长方形就能认出来。白石头可以当辅助特征，文字写成“沿木框菜床向前，过尽头再转弯”。"
+        },
+        {
+          "role": "user",
+          "content": "这句有用。薄荷那边从水池边绕出来能看到同一排木框，方向相反，能不能两张图共用这部分插画，省点排版的功夫？"
+        },
+        {
+          "role": "assistant",
+          "content": "可以共用俯视的木框插画，固定北向，别把整张图翻转。把行走箭头和入口标记放在单独一层，每张图只替换这一层，文字也就不会倒置。"
+        },
+        {
+          "role": "user",
+          "content": "背面本来留了块空白盖章，印泥试过会洇到地图上。我有一批厚一点的小纸卡，打算移过去，还想让背面留些有意思的内容。"
+        },
+        {
+          "role": "assistant",
+          "content": "把盖章区放到纸卡上，折页背面留一个观察问题。比如菜畦那张问“今天看到的叶子里，哪一片边缘最特别？”水池那张问倒影的形状。"
+        },
+        {
+          "role": "user",
+          "content": "纸卡是共用的，单独印36张先试试。为了避免折页背面的问题被误解成要写答案，能不能把其中一句改得更像一句随口的邀请？"
+        },
+        {
+          "role": "assistant",
+          "content": "可以写“走到池边，看看哪片叶子的倒影最像一把小伞。”它本身就是一句邀请，下面无需画横线。纸卡上的盖章位置用细圆圈标出来就好。"
+        },
+        {
+          "role": "user",
+          "content": "最后想给地图架贴一条说明，写清楚两条路线会在木框那里交会，走错了也能换，不要占掉太多空间，想控制在二十个字左右。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以贴“木框菜床处两线相通，沿任一线都能回到这里”。排成两行时在逗号后换行，第一行说交会点，第二行给出回程提示。"
+        },
+        {
+          "role": "user",
+          "content": "回填印单时，青柠折页最终印多少份？只回数字，资料里没有就回 UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H13",
+      "language": "ja",
+      "messages": [
+        {
+          "role": "user",
+          "content": "夕方の公園で池に映る雲を観察したい。帰ってから小さな絵にするために、時間ごとの色の変化をメモするつもり。荷物はなるべく軽くしたいな。"
+        },
+        {
+          "role": "assistant",
+          "content": "小さな紙を横長に切って、空と水面の色を上下に置けるようにしてはどうでしょう。使う色鉛筆も少しに絞って、重ねて出した色の順番を端に書いておけます。"
+        },
+        {
+          "role": "user",
+          "content": "池の西側にあるベンチからだと、手前に柳の影が入って水の色がかなり暗く見える。東側の石段なら水面はよく見えるけど、長く座っているのはつらそう。"
+        },
+        {
+          "role": "assistant",
+          "content": "西のベンチから、柳の枝の先を少し外した場所を決めてみてください。手前の影と奥の明るい水面の両方が見えると、紙の上でも明るさの差を比べられます。"
+        },
+        {
+          "role": "user",
+          "content": "西のベンチにする。池に着くのは15:20の予定で、雲の連続観察は15:35ちょうどに開始するよ。それまでは色鉛筆を試しておきたい。"
+        },
+        {
+          "role": "assistant",
+          "content": "最初に紙の隅で、同じ青でも軽く塗ったときと重ねて塗ったときの違いを見ておきましょう。水面の暗いところに使う灰色も隣に置いておくと便利です。"
+        },
+        {
+          "role": "user",
+          "content": "試し塗りをした紙を本番の紙に重ねて比べたい。風で飛んでいくのが心配だから、紙を一枚ずつ出すよりまとめて留めたいんだよね。"
+        },
+        {
+          "role": "assistant",
+          "content": "厚紙に本番用の紙を挟み、試し塗りの紙だけ上辺をテープで留めると、手前に倒して比べられます。描く場所に手の影が落ちない側を選んでください。"
+        },
+        {
+          "role": "user",
+          "content": "水面を描くとき、波を全部追いかけるとあっという間に時間が過ぎる。遠くと近くで色が違うのは残したいけど、線はずいぶん減らしたい。"
+        },
+        {
+          "role": "assistant",
+          "content": "遠くの水は平らな色の帯にして、近くにだけ短い横線を置くのはどうでしょう。光っている部分を塗り残せば、線を増やさなくても波の気配が出ます。"
+        },
+        {
+          "role": "user",
+          "content": "暗く見えた場所が雲の影なのか柳の影なのか、あとで絵にするときに混ざりそう。言葉で書くには紙がかなり小さいんだ。"
+        },
+        {
+          "role": "assistant",
+          "content": "動かない柳の影には葉っぱの形を一つ、流れていく雲の影には小さな矢印を付けるのはどうでしょう。色を置く範囲のすぐ外なら絵も邪魔しません。"
+        },
+        {
+          "role": "user",
+          "content": "連続観察の長さは開始からちょうど32分に決めた。途中で時計は止めないよ。終了したら別に10分取って、柳の枝だけ描いてから帰る。"
+        },
+        {
+          "role": "assistant",
+          "content": "それなら連続観察の紙を裏返してから、枝の先を一本選びましょう。先に色の記録をしまっておくと、柳の線を描くときに紙の表をこすらずに済みます。"
+        },
+        {
+          "role": "user",
+          "content": "最後の枝の絵を絵はがきにできたらいいな。横に長い紙の片側だけ使って、残りに短い言葉を入れるなら、枝をどこから伸ばすと自然かな。"
+        },
+        {
+          "role": "assistant",
+          "content": "右上から中央へ枝が下がるようにして、左下に短い言葉を置いてみてください。枝先の葉が文字のほうを向くと、余白まで目が流れていきます。"
+        },
+        {
+          "role": "user",
+          "content": "枝のスケッチに移る前、雲の連続観察が終わるのは何時？ 24時間表記の HH:MM だけで答えて。情報が足りなければ UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H14",
+      "language": "en",
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'm trying to lay out a box of little prompt cards for a weekend of drawing at home. The cards come in two piles called Looking In and Looking Out. My draft says 38 Looking In cards and 26 Looking Out cards. The idea is to pull one whenever a sketchbook page feels too empty."
+        },
+        {
+          "role": "assistant",
+          "content": "A shallow box with a divider would make it easy to reach either pile. You could cut a window shape into the divider and repeat it on the cards, with a dark sill for indoor prompts and a bit of sky for the outdoor ones. What sort of drawing do you want the cards to encourage?"
+        },
+        {
+          "role": "user",
+          "content": "Mostly quick studies of light. While checking the print file I found a duplicate sheet. The final count for Looking In is 32 cards, replacing the draft figure. The other pile is unchanged. I want the titles to feel more like invitations than instructions."
+        },
+        {
+          "role": "assistant",
+          "content": "Try beginning a few with “Notice” or “Find” and following with something very specific to look for. A line like “Find the faintest shadow under a cup” gives the eye a place to start and leaves the choice of pencil marks and paper completely open."
+        },
+        {
+          "role": "user",
+          "content": "One that I've written is “Make a drawing of a reflection in a kitchen spoon using the whole page.” It sounds like an exercise from an old textbook. I'd like it to mention the way the room turns upside down on the inside of the spoon."
+        },
+        {
+          "role": "assistant",
+          "content": "How about “How much of the upside-down room fits inside a spoon?” That gives you a reason to look into the bowl of the spoon. The size of the drawing can follow from what looks interesting, whether that's the whole kitchen or a single bright window."
+        },
+        {
+          "role": "user",
+          "content": "For the other pile I've been watching rectangular patches of sunlight move over the wall across the lane. The patches are coming off windows in a building behind me. I want a prompt that catches that feeling of seeing something that's already moving away."
+        },
+        {
+          "role": "assistant",
+          "content": "“Catch a corner of light before it slips off the wall.” The word “corner” gives you a small part of the patch to follow. You might want to set this one quite high on the card and let the line of type fall away towards the bottom edge."
+        },
+        {
+          "role": "user",
+          "content": "I'm printing in one colour on the backs of leftover sheets of cream stock. There's a narrow blue border on the other side. If I use that side as the back of the cards, only some of the cards will end up with a line running along an edge."
+        },
+        {
+          "role": "assistant",
+          "content": "You could print a blue frame on a separate wrapper for each pile and trim off the original border before cutting the sheets. If that wastes too much paper, consider giving all the cards a small blue mark across the top after cutting. It can act as an orientation cue."
+        },
+        {
+          "role": "user",
+          "content": "The old border is too close to the cutting line to trim it away completely. I'd be happy with a mix of different backs as long as I can't tell which particular prompt I'm going to draw next. Maybe an envelope inside the box would help."
+        },
+        {
+          "role": "assistant",
+          "content": "An opaque envelope with a wide opening could work well. Reach inside and take a card by a short edge. Fold a lip outwards along the top of the envelope so it stays open when it's sitting in the box, then fold the lip back down for storage."
+        },
+        {
+          "role": "user",
+          "content": "There are also 12 blank cards cut from a plain offcut. They aren't part of either pile. I want to save them for new ideas, but if I put them underneath the envelopes I'll probably forget that they're there until the end of the weekend."
+        },
+        {
+          "role": "assistant",
+          "content": "Make a pocket in the lid with a diagonal opening. The white corners of the blanks will show as soon as the box is open. If you keep a pencil loop along the hinge, there's a place to jot down another observation before it disappears."
+        },
+        {
+          "role": "user",
+          "content": "I have enough space on the underside of the lid for a short line about putting used prompts aside. I'd like to avoid the feeling that I have to get through the entire box. The cards are meant to last well beyond these first few days."
+        },
+        {
+          "role": "assistant",
+          "content": "“Let a finished card rest under the box for a while.” It suggests a simple place for the card to go without setting a pace. If you'd prefer to keep everything together, a strip of paper across the outside of the lid could hold the used cards."
+        },
+        {
+          "role": "user",
+          "content": "I'll go with the strip. It's a piece of tracing paper with a fold at either end. When it starts to fill up, a few of the first words on the cards will probably show through. That sounds like quite a nice accident."
+        },
+        {
+          "role": "assistant",
+          "content": "You could let the opening line of each card sit at the same height, so the faint words fall into a narrow band under the tracing paper. Leave the ends of the strip free of lettering. A small pencil sketch of the spoon in one corner might be all it needs."
+        },
+        {
+          "role": "user",
+          "content": "For the print log, how many Looking In cards are in the corrected set? Give digits only, or UNKNOWN if the count wasn't supplied."
+        }
+      ]
+    },
+    {
+      "id": "H15",
+      "language": "ja",
+      "messages": [
+        {
+          "role": "user",
+          "content": "日曜の朝、市場で果物を買ってから運河の渡し船に乗る予定。買い物メモと道順を一枚にして、荷物を持って歩く距離も短くしたいな。"
+        },
+        {
+          "role": "assistant",
+          "content": "入口から船着き場までを一本の線で結んで、買うものは通る順に書き込んでみましょう。重いものを最後に受け取れると楽ですね。"
+        },
+        {
+          "role": "user",
+          "content": "入口に近いのはリンゴの台で、奥に柑橘の店がある。柑橘の店からは裏の木戸を抜けて運河沿いに出られるらしい。リンゴの袋を先に持つのは少しつらい。"
+        },
+        {
+          "role": "assistant",
+          "content": "先に奥まで歩いて品物を見てから、入口に戻ってリンゴを選ぶ手もあります。裏の木戸を使うなら、リンゴは小分けにして左右に持てる袋に入れると歩きやすそうです。"
+        },
+        {
+          "role": "user",
+          "content": "船の時刻表を見つけた。帰りに乗る東岸行きの出航は11:45、反対の西岸行きは11:25。市場側の乗り場は木戸を出て左に曲がったところ。"
+        },
+        {
+          "role": "assistant",
+          "content": "メモには木戸の絵を小さく描いて、その先を左に折れた矢印でつなぐとよさそうです。乗り場の表示と同じように行き先を太字にすると、対岸からの便と見分けやすくなります。"
+        },
+        {
+          "role": "user",
+          "content": "買いたいのは酸味のあるリンゴと、皮がむきやすい小さなミカン。できれば別々の布袋に入れたいけど、袋の大きさが違うので収まりを考えてる。"
+        },
+        {
+          "role": "assistant",
+          "content": "底が広い袋をリンゴにして、内側で転がりにくいように小さな布を敷いてみてください。ミカンは浅い袋に入れて、上にほかの買い物を重ねずに持つとよさそうです。"
+        },
+        {
+          "role": "user",
+          "content": "市場の中庭で木箱を積み上げる実演が10:50からあるみたい。見終わってから奥の店に寄れるように順番を変えたい。"
+        },
+        {
+          "role": "assistant",
+          "content": "入口でリンゴの種類を見て、中庭の実演、奥の柑橘の店、木戸の順に置いてみましょう。リンゴを買うところには袋の絵を添えておくと、見ただけで通り過ぎずに済みます。"
+        },
+        {
+          "role": "user",
+          "content": "リンゴは買ったものを奥の店の隣でまとめて受け取れるようになってた。これなら中庭で立ち止まるときは手ぶらでいられる。引換券だけ忘れそうだね。"
+        },
+        {
+          "role": "assistant",
+          "content": "入口のリンゴの横に小さな半券を描いて、受け取り場所にも同じ形を置くのはどうでしょう。受け取ったら半券の絵を斜線で消すようにすると、確認もしやすくなります。"
+        },
+        {
+          "role": "user",
+          "content": "財布にメモを入れると引換券と一緒にして落としそう。紙の端で小さなポケットを作れるかな。"
+        },
+        {
+          "role": "assistant",
+          "content": "下の余白を折り上げて、左右の端を細いテープで留めると簡単なポケットになります。折り上げる面に半券の絵を描けば、引換券を入れる場所だとすぐわかります。"
+        },
+        {
+          "role": "user",
+          "content": "運河のところだけ余白が残った。船の上で見える景色を一行書き足せるようにしておきたい。見出しは「移動中の記録」だとちょっと事務的だよね。"
+        },
+        {
+          "role": "assistant",
+          "content": "「水の上から見えたもの」なら、橋の影でも市場の屋根でも、目に留まったものをそのまま書けそうです。見出しの下に波のような短い線を引いても合います。"
+        },
+        {
+          "role": "user",
+          "content": "帰りに乗る東岸行きの船は何時に出る？ 24時間表記の HH:MM だけ答えて。記載がなければ UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H16",
+      "language": "zh",
+      "messages": [
+        {
+          "role": "user",
+          "content": "我在收拾一箱釉色试片，想边整理边做一个能贴在柜门内侧的目录。试片一面是平的，一面刻了凹槽，同一种釉在两面看起来差挺多。"
+        },
+        {
+          "role": "assistant",
+          "content": "目录可以给每种釉留一行，左边放平面的色块，右边记凹槽里积釉的颜色。收纳位置单列，开着柜门找东西时只看那一列就够了。"
+        },
+        {
+          "role": "user",
+          "content": "柜子里的浅盘可以整只抽出来，盘沿贴着位置码。现在雾白哑光那盘写的是Q7D，雾白亮光还在桌面，等会儿再放。怕这两种白以后认反。"
+        },
+        {
+          "role": "assistant",
+          "content": "给两种白拍同一个角度的侧光照，亮光会留下一条清晰的窗框反射，哑光只有模糊的亮斑。目录里也可以直接用“清晰”“柔和”作注。"
+        },
+        {
+          "role": "user",
+          "content": "侧光看出来了。试片背后的铅笔字有些蹭掉了，我不太想在正面补字，尤其是薄薄的一层白，稍有一点灰都看得很明显。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以在托盘里垫一张分格纸，格子对应小图。背面能读出来的字先照录，模糊的部分留空，随后再用侧光照片逐块核对，不用动釉面。"
+        },
+        {
+          "role": "user",
+          "content": "雾白亮光那盘刚放好了，位置码是Q7B。格纸的问题是盘子有圆角，靠边那几格会翘，塞回柜子时被上面的板子刮住。"
+        },
+        {
+          "role": "assistant",
+          "content": "拿空盘压在纸上描出底部轮廓，四角向里再收一点，先剪一张试放。格线画到平底边缘就停，盘壁起弧的地方留空会更贴合。"
+        },
+        {
+          "role": "user",
+          "content": "用旧包装里的灰卡纸试剪了一张，边缘很合适，就是衬着白釉看起来有点偏蓝。要不要干脆整箱都换成米色的纸，颜色温和一点？"
+        },
+        {
+          "role": "assistant",
+          "content": "如果想在盘里直接比色，米色也会影响判断。可以把灰卡留作结实的底板，另放一小张中性白纸，比色时才垫在两块试片下面。"
+        },
+        {
+          "role": "user",
+          "content": "还有一组叫雨青，平面上有细小的点，凹槽里几乎看不到。我想把照片做得小些，保留点状的感觉，怎么裁剪才不丢这些特征？"
+        },
+        {
+          "role": "assistant",
+          "content": "保留一张完整轮廓的小图，再从平面和凹槽相接的地方裁一个局部。点状纹理在局部里比较好辨认，整张图仍然可以用来核对形状。局部图和原图之间可以用一小段细线连接，沿着线看过去就知道放大的是试片的哪个位置。"
+        },
+        {
+          "role": "user",
+          "content": "雨青那组在R7B。目录里这一组我想再加个符号，表示只在一面有斑点。现在用实心圆，打印出来看上去很像纸上沾了墨。"
+        },
+        {
+          "role": "assistant",
+          "content": "试试在一个细方框的左半边排几个小圆圈，右半边留白。方框代表整块试片，左右两半沿用目录照片的次序，就能看出哪一面有纹理。"
+        },
+        {
+          "role": "user",
+          "content": "柜门下半截有点窄，目录只能挂在上半截。每次把纸取下来再找试片，怕挂回去以后顺序颠倒，最好一次就能看出来正反。"
+        },
+        {
+          "role": "assistant",
+          "content": "在纸张上沿靠右剪个小斜角，正面右上就少一个角。背面可以只放拍摄和裁纸的做法，正面整页用于查位置，翻过来也容易辨认。"
+        },
+        {
+          "role": "user",
+          "content": "我把标题定成“柜里的颜色”，剩下一点空位想写行小字，提醒每次拿出来鉴别完毕要按原位放回去。语气想随意一点。"
+        },
+        {
+          "role": "assistant",
+          "content": "“看完侧光，照着小图送回原格。”这句可以排在标题下面，用和格线一样的深灰色。取试片时能看到，归位时也知道该对哪张图。"
+        },
+        {
+          "role": "user",
+          "content": "要找雾白亮光那盘，应该看哪个位置码？只回代码，没有记录就回 UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H17",
+      "language": "zh",
+      "messages": [
+        {
+          "role": "user",
+          "content": "帮我整理一个周末在家拍窗边静物的小计划。我想从太阳还照得到桌子时开始，一直拍到窗外的招牌亮起，每组都尽量保持相同的取景。"
+        },
+        {
+          "role": "assistant",
+          "content": "先把机位和篮子的轮廓定住，再按窗边的光线变化分组。可以在桌面贴个小纸角，对准画幅的一个角，拍完一组检查一次。"
+        },
+        {
+          "role": "user",
+          "content": "篮子里有一块格子布和两只颜色很接近的青梨。桌子是抛过光的，能看到一片白窗框，有点影响我看梨的边缘。"
+        },
+        {
+          "role": "assistant",
+          "content": "把篮子往窗边转一点，看看反光能不能退到画面边缘。也可以用一块竖起来的深色纸板挡住桌面反射出来的白块。"
+        },
+        {
+          "role": "user",
+          "content": "我想做成一张从左到右变暗的长图。第一组是日光，暂时安排在16:40开始，后面两组叫暮色和灯影。"
+        },
+        {
+          "role": "assistant",
+          "content": "先按这三个名字建文件夹，每组都保留一张不加任何补光的照片。拼长图的时候用它们来对照当天真实的明暗变化。"
+        },
+        {
+          "role": "user",
+          "content": "最右边那一张如果太暗，梨的颜色就只剩一团灰。我有一块小小的银色反光板，可以放到篮子下方吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "可以先放在篮子斜前方，离开画面一点，再慢慢调整倾角。看梨底部有没有出现生硬的亮线，有就把板子往外挪。"
+        },
+        {
+          "role": "user",
+          "content": "格子布的折痕很重，横着贯穿了篮子。是不是应该先熨一下，还是保留一点折痕更像平时桌上的样子？"
+        },
+        {
+          "role": "assistant",
+          "content": "留几道浅的自然褶皱就行。把最深的那道藏到篮沿下面，格线顺着篮子往下落，能把目光带回两只梨上。"
+        },
+        {
+          "role": "user",
+          "content": "对了，窗玻璃照得出手机的影子。我试着挪开一点，可之前的纸角就对不准，后期拼接时这个偏差大吗？"
+        },
+        {
+          "role": "assistant",
+          "content": "尽量保持手机原位，在手机后面挡一块深色布，只让镜头露出来。玻璃要是还映着亮东西，看看是不是身后的墙。"
+        },
+        {
+          "role": "user",
+          "content": "我决定每组都单独拍一张空桌面。拼图时可能想让桌面的木纹连起来，空桌面那张是不是应该放到最后再拍？"
+        },
+        {
+          "role": "assistant",
+          "content": "每组拍完再拿走篮子拍空桌面，机位保持不动。给篮底也留个定位点，下一组就能沿着木纹把它放回原处。"
+        },
+        {
+          "role": "user",
+          "content": "暮色这组定在17:55，拍完要收一下窗帘边角。灯影那组得等街对面的灯亮，定好时间我再补。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以把收窗帘写在暮色那组的末尾，和空桌面照片排在一起。等灯亮的时候先看一下玻璃上的影子有没有回来。"
+        },
+        {
+          "role": "user",
+          "content": "最后一组灯影定好了，原来想18:30开拍，改到18:45，按后面这个来。拍完以后想在长图底下留一句话。"
+        },
+        {
+          "role": "assistant",
+          "content": "“同一扇窗，把青梨从午后送到灯下。”放在三张图的下方居中，字色可以从中间那张的暗部取，和桌面颜色会比较搭。"
+        },
+        {
+          "role": "user",
+          "content": "“送到”听着有点用力了，给个简单一点的说法吧。我更喜欢像随手记在照片背面那样的句子。"
+        },
+        {
+          "role": "assistant",
+          "content": "可以写“窗边的两只梨，从日光拍到亮灯。”和日期排在同一行，左边对着第一张照片的边缘，像一条简短的拍摄记录。"
+        },
+        {
+          "role": "user",
+          "content": "我该给灯影这组设几点的开拍提醒？只回 HH:MM，按24小时制，没定就回 UNKNOWN。"
+        }
+      ]
+    },
+    {
+      "id": "H18",
+      "language": "en",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Could we plan a little listening walk around the old millpond? I'm collecting short descriptions of the sounds at different points on the path. At the moment I've got a route through the reeds and a separate loop along the cobbled bank."
+        },
+        {
+          "role": "assistant",
+          "content": "I'd make the mill gate the pivot between the two. A map with the gate in the middle would give both loops a clear starting point. You could keep a narrow column beside each loop for things you heard on the way out and on the way back."
+        },
+        {
+          "role": "user",
+          "content": "I tried writing a full sentence for each stop yesterday. By the time I'd got the sentence down the sound of the wheel had changed completely. Is there a quicker way of catching the difference between a splash and a steady trickle?"
+        },
+        {
+          "role": "assistant",
+          "content": "Try a line that follows the sound. A splash could be a single sharp peak with a ragged tail and a trickle could be a row of uneven dots. Write the place above the line and leave space underneath for a sentence you can add back at the gate."
+        },
+        {
+          "role": "user",
+          "content": "My test walk through the reeds took 37 minutes for the whole loop including all pauses, gate to gate. There's a shorter path cutting straight across the bend that takes 12 minutes, but I'm sticking with the full route. The birds were quite loud along the edge."
+        },
+        {
+          "role": "assistant",
+          "content": "A wide band along the top of the page would give you room for the bird sounds. Under that, the splash marks can follow the waterline. Where the two overlap, try drawing the bird calls a shade lighter so the water is still easy to pick out."
+        },
+        {
+          "role": "user",
+          "content": "There's a dry section in the middle where you can hear the tall stems knocking against each other. The sound is hollow, almost like the two halves of a little wooden box. It came in bursts with a very long silence between them."
+        },
+        {
+          "role": "assistant",
+          "content": "You could give the stems a pair of open rectangles. Let a long blank section of paper stand for the silence. If you want to keep that gap visible when the page is nearly full, pencil in its ends first and work outwards from them."
+        },
+        {
+          "role": "user",
+          "content": "The other side of the pond is all hard surfaces. My shoes sound different on the cobbles and the flat slabs. I'd like the page to reflect the change in footing, but a second key full of symbols seems like a lot for such a small map."
+        },
+        {
+          "role": "assistant",
+          "content": "Use the bottom edge as a running strip for your footsteps. A row of close little arches could follow the cobbles and a long line could stand for the slabs. If the change happens at a landmark, line up the break in the strip with that landmark on the map."
+        },
+        {
+          "role": "user",
+          "content": "I think the bridge is about where the surface changes. There's a loose board that makes a double tap when I step off it, and a tiny echo comes back from the wall opposite. I keep drawing it as two matching dots, which loses the echo."
+        },
+        {
+          "role": "assistant",
+          "content": "Try two solid dots close together with a much paler pair a little farther along. The empty space between the pairs can stand for the delay. If the pen only makes one shade, draw the second pair as small circles with the paper showing through."
+        },
+        {
+          "role": "user",
+          "content": "The gate appears on both maps. I'd quite like a single page that folds in the middle, with one loop on each side. The first sample I folded had the gate right in the crease and a patch of ink rubbed off when I took it out of my pocket."
+        },
+        {
+          "role": "assistant",
+          "content": "Split the drawing of the gate into two posts with the fold running through the opening. The crossbar can stop just short of the crease on either side. You still get the sense of a shared starting point when the sheet is flat, and the paper can flex freely."
+        },
+        {
+          "role": "user",
+          "content": "I've timed the full cobbled bank loop now. It came to 36 minutes from gate to gate with the listening stops included. I'm walking the two full loops consecutively, once each, without a break at the gate. I'll save writing up the notes for home."
+        },
+        {
+          "role": "assistant",
+          "content": "In that case I'd leave the outward-facing panels of the folded map blank for the write-up. When you get home, lay the map open beside the notebook and add one short description for each symbol you still recognise. Mark anything uncertain lightly in pencil."
+        },
+        {
+          "role": "user",
+          "content": "The first note I want to keep reads “the water makes a big noise and then a lot of little noises.” It's true enough, but it doesn't bring back the way the little ones continued after the wheel had stopped. Could we make it a bit more precise?"
+        },
+        {
+          "role": "assistant",
+          "content": "“The wheel falls quiet. A scatter of drops keeps tapping the stones.” That separates the main sound from what follows it and gives the smaller noises a surface to land on. The sentence break also leaves a tiny pause before the tapping begins."
+        },
+        {
+          "role": "user",
+          "content": "Using my timings, how many minutes should I allow for the two full loops together? Reply with digits only, or UNKNOWN if a timing is missing."
+        }
+      ]
+    }
+  ]
+}

@@ -92,8 +92,145 @@ void verify_keyed_recall(vey_store *s) {
     assert(earlier["read_bytes"].get<int>()<=4*1024*1024);
 }
 
+void verify_window_bytes(const std::string &unit) {
+    auto s=vey_store_open(":memory:");
+    assert(s);
+    constexpr int block=512*1024;
+    auto data=J{{"id","m10"},{"complete",true},{"role","user"},{"text",""}};
+    const auto size=block-data.dump().size();
+    std::string text="quotes \" and newline\n";
+    // The quote and newline each take one extra byte after JSON encoding.
+    text.reserve(size);
+    while(text.size()+unit.size()<=size-2)text+=unit;
+    text.resize(size-2,'x');
+    data["text"]=text;
+    assert(data.dump().size()==block);
+    for(int i=10;i<=20;++i) {
+        const auto id="m"+std::to_string(i);
+        auto message=row(id,i,"local","");
+        data["id"]=id;
+        message["data"]=data;
+        call(s,{{"op","write"},{"records",{message}}});
+    }
+    J request={{"op","window"},{"id","m20"},{"parent","T"},{"bytes",9999999},{"limit",99999}};
+    auto check=[&](int count,bool more) {
+        const auto result=call(s,request);
+        const auto &records=result.at("records");
+        assert(int(records.size())==count && result["bytes"]==count*block && result["more"]==more);
+        const int last=request["id"]=="m20"?20:19;
+        for(int i=0;i<count;++i) {
+            const int order=last-count+i+1;
+            assert(records[i]["order"]==order && records[i]["id"]=="m"+std::to_string(order));
+            assert(records[i]["data"]["id"]==records[i]["id"] && records[i]["data"]["text"]==text);
+        }
+    };
+    check(3,true); // The old 1.5 MiB maximum remains the default.
+    request["extended"]=true;
+    check(10,true); // Exactly 5 MiB of stored payloads, excluding the result envelope.
+    request["bytes"]=10*block-1;
+    check(9,true);
+    request["bytes"]=4096;
+    check(1,true); // Even an oversized anchor must survive.
+    request["id"]="m19";
+    request["bytes"]=10*block;
+    check(10,false);
+    vey_store_close(s);
+}
+
+void verify_window_count() {
+    auto s=vey_store_open(":memory:");
+    assert(s);
+    constexpr int cap=12288;
+    auto id=[](int n){return "count"+std::to_string(100000+n);};
+    J batch=J::array();
+    for(int i=0;i<=cap+1;++i) {
+        // Adjacent messages have tied sort keys. The anchor excludes its later peer.
+        batch.push_back(row(id(i),i/2,"local","m"));
+        if(batch.size()==512 || i==cap+1) {
+            call(s,{{"op","write"},{"records",std::move(batch)}});
+            batch=J::array();
+        }
+    }
+    J request={{"op","window"},{"id",id(cap)},{"parent","T"}};
+    auto check=[&](int count) {
+        const auto result=call(s,request);
+        const auto &records=result.at("records");
+        assert(int(records.size())==count && result["more"]==true);
+        for(int i=0;i<count;++i) {
+            const int index=cap-count+i+1;
+            assert(records[i]["id"]==id(index) && records[i]["order"]==index/2);
+        }
+    };
+    check(512);
+    request["extended"]=true;
+    check(512);
+    request["limit"]=99999;
+    check(8192); // Omitted byte budget is still 98,304 bytes (12 per payload).
+    request["bytes"]=9999999;
+    request["extended"]=false;
+    check(1024);
+    request["extended"]=true;
+    request["limit"]=1e30;
+    check(cap);
+    request["bytes"]=1;
+    check(341); // At least 4,096 bytes.
+    request["limit"]=1;
+    check(2);
+    request["extended"]="true";
+    assert(call(s,request,false)["error"]=="bad_request");
+    vey_store_close(s);
+}
+
+void verify_window_scope() {
+    auto s=vey_store_open(":memory:");
+    assert(s);
+    J rows=J::array();
+    for(int i=0;i<8;++i)rows.push_back(row("turn"+std::to_string(i),i,"local","test"));
+    rows[1]["parent"]="elsewhere";
+    rows[2]["deleted"]=true;
+    rows[3]["data"]["complete"]=false;
+    rows[4]["data"]["complete"]=false;
+    rows[5]["data"]["nested"]={{"complete",false},{"id","decoy"}};
+    rows[7]["data"]["id"]="mismatch";
+    call(s,{{"op","write"},{"records",rows}});
+    J request={{"op","window"},{"id","turn5"},{"parent","T"},{"limit",2}};
+    auto result=call(s,request);
+    assert(result["records"].size()==1 && result["more"]==true);
+    request["extended"]=true;
+    result=call(s,request);
+    const auto &records=result.at("records");
+    assert(records.size()==2 && records[0]["id"]=="turn0" && records[1]["id"]=="turn5");
+    assert(records[1]["data"]==rows[5]["data"] && result["more"]==false);
+    size_t bytes=0;
+    for(int n:{0,3,4,5})bytes+=rows[n]["data"].dump().size();
+    assert(result["bytes"]==bytes); // Includes scanned drafts, excludes deleted and foreign rows.
+    for(auto id:{"turn1","turn2","turn3","missing"}) {
+        request["id"]=id;
+        assert(call(s,request,false)["error"]=="unknown_turn");
+    }
+    request["id"]="turn7";
+    assert(call(s,request,false)["error"]=="bad_id");
+    request["id"]="turn5";
+    call(s,{{"op","delete"},{"kind","message"},{"id","turn5"},{"origin","local"},{"stamp",10}});
+    assert(call(s,request,false)["error"]=="unknown_turn");
+    request["id"]="turn6";
+    result=call(s,request);
+    assert(result["records"].size()==2 && result["records"][0]["id"]=="turn0");
+    assert(result["records"].back()["id"]=="turn6");
+    call(s,{{"op","delete"},{"kind","thread"},{"id","T"},{"origin","local"},{"stamp",11}});
+    assert(call(s,request,false)["error"]=="unknown_turn");
+    request["id"]="turn1";
+    request["parent"]="elsewhere";
+    assert(call(s,request)["records"].size()==1);
+    vey_store_close(s);
+}
+
 int main(int argc,char **argv){
     assert(argc==2);
+    verify_window_scope();
+    verify_window_count();
+    verify_window_bytes("a");
+    verify_window_bytes("语言😀");
     vey_store *s=vey_store_open(argv[1]);
     assert(s);
     verify_recall(s);

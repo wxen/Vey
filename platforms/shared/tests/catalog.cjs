@@ -51,8 +51,10 @@ async function appFor(platform,lang) {
   const app=setup(platform,lang,{prefs:prefs||{}});
   app.api.setConfig(await run("config"));
   for(const op of ["catalog.read","catalog.refresh","catalog.delete","plugin.install","plugin.remove","service.save",
-    "service.delete","write","read","config","probe","chat","research","merge","effort.preview"])
+    "service.delete","write","read","config","probe","chat","research","merge","effort.preview","context.preview"])
     app.bridge[op]=async(q,reply)=>{const answer=await call(q);reply(answer.value,answer.error);};
+  const decide=app.decide;
+  app.decide=async(...args)=>{await wait(()=>app.confirm.open);await decide(...args);};
   app.show=async()=>{
     app.api.plugins(null);
     await wait(()=>find(app.panel,"refresh",app.t)?.disabled===false);
@@ -208,7 +210,7 @@ async function adapters(platform,lang) {
     const expected=entry.adapter==="sub2api"?"openai":entry.adapter;
     check(type.value===expected&&type.children.length===(entry.adapter==="sub2api"?3:1),"declared adapter only");
     const fields=form.walk().filter(e=>e.kind==="input"&&e.type!=="checkbox");
-    check(fields.length===4&&fields.every(x=>!x.value),"no origin, token or model imported");
+    check(fields.length===5&&fields.every(x=>!x.value)&&fields[4].disabled,"empty service and inactive custom window");
     fields[0].value="Test model "+i;
     fields[1].value=apiURL;
     fields[3].value="model-"+i;
@@ -358,7 +360,7 @@ async function localConnection(platform,lang) {
   const root=(desktop?"http":"https")+"://127.0.0.1:19648/v1";
   check(fields[1].value===(desktop?root:"")&&fields[3].value==="vey-local"&&fields[2].value===""&&fields[2].required,
     "only the official desktop connector prefills a local address, never a key");
-  check(form.walk().filter(e=>e.kind==="select")[1].disabled,"local proxy disabled");
+  check(form.walk().find(e=>e.kind==="select"&&e.attrs["aria-label"]===t("proxy")).disabled,"local proxy disabled");
   const credential=require("node:crypto").randomBytes(20).toString("hex");
   fields[2].value=credential;
   const stream=form.walk().find(e=>e.classList.contains("toggle")&&e.textContent.startsWith(t("stream"))).querySelector("input");

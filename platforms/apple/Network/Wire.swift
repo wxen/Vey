@@ -3,7 +3,7 @@ import Network
 
 enum NetworkFault: Error, Equatable {
     case badEndpoint, invalidProxy, missingKey, originMismatch, redirect, response, overloaded, tooLarge
-    case http(Int)
+    case http(Int), contextLimit
 }
 
 struct ServiceRoute: Sendable {
@@ -20,6 +20,7 @@ struct ServiceRoute: Sendable {
     var proxyConcurrency = 8
     var requestsPerMinute = 0
     var timeout: Double = 120
+    var webTrial = false
     /// Revalidate revocable evidence after waiting for all client rate and concurrency slots.
     var beforeResume: (@Sendable () async throws -> Void)?
 
@@ -175,6 +176,24 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
 }
 
 enum Wire {
+    /// Only structured input-context rejections qualify. The response body
+    /// stays in memory and is never used for progress, receipts or diagnostics.
+    static func isContextRejection(status: Int, data: Data) -> Bool {
+        guard status == 400 || status == 422, !data.isEmpty, data.count <= 32_768,
+            let packet = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let error = packet["error"] as? [String: Any]
+        else { return false }
+        let codes = ["context_length_exceeded", "context_window_exceeded", "max_context_length_exceeded",
+                     "prompt_too_long", "input_too_long", "input_context_length_exceeded"]
+        let values = [error["code"], error["type"]].compactMap { ($0 as? String)?.lowercased() }
+        if values.contains(where: codes.contains) { return true }
+        guard values.contains("invalid_request_error") || (error["status"] as? String) == "INVALID_ARGUMENT",
+            let message = error["message"] as? String else { return false }
+        let text = message.lowercased()
+        return (text.hasPrefix("prompt is too long:") && text.contains("tokens") && text.contains("maximum"))
+            || (text.hasPrefix("the input token count") && text.contains("exceeds") && text.contains("maximum"))
+    }
+
     static func accepts(_ url: URL) -> Bool {
         guard let host = url.host, !host.isEmpty, url.user == nil, url.password == nil, url.fragment == nil else {
             return false
@@ -259,6 +278,7 @@ enum Wire {
         let task = session.dataTask(with: request)
         var response: HTTPURLResponse?
         var received = 0
+        var rejection = Data()
         let start = ProcessInfo.processInfo.systemUptime
         let sent = request.httpBody?.count ?? 0
         defer { session.invalidateAndCancel() }
@@ -289,6 +309,8 @@ enum Wire {
                         guard received <= limit else { throw NetworkFault.tooLarge }
                         if let status = response?.statusCode, (200...299).contains(status) {
                             try await receive(data)
+                        } else if let status = response?.statusCode, (status == 400 || status == 422), received <= 32_768 {
+                            rejection.append(data)
                         }
                     }
                 }
@@ -298,6 +320,12 @@ enum Wire {
                 pair.continuation.finish(throwing: CancellationError())
             }
             guard let response else { throw NetworkFault.response }
+            if received == rejection.count && !rejection.isEmpty
+                && ["openai", "openai-responses", "anthropic", "google", "deepseek"].contains(route.provider)
+                && Self.isContextRejection(status: response.statusCode, data: rejection)
+            {
+                throw NetworkFault.contextLimit
+            }
             await Traffic.shared.release(
                 route, code: response.statusCode, sent: sent, received: received, start: start, fallback: false,
                 failed: false)

@@ -102,6 +102,8 @@ function setup(platform,lang) {
       case "read":reply(store[q.record]??null);break;
       case "write":store[q.record]=q.value;reply(true);break;
       case "erase":delete store[q.record];reply(true);break;
+      case "context.preview":reply({id:q.serviceId,source:q.serviceId,switched:false,
+        estimated:200,input_budget:q.budget,needs_compaction:false,offset:q.historyOffset});break;
       case "chat":reply({text:"Synthetic answer",info:{}});break;
       default:reply(null,"unsupported");
     }

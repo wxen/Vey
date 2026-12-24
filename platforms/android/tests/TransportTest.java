@@ -2,6 +2,7 @@
 // Isolated loopback test. The trust context lives only in this test process.
 package app.wxen.vey;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.InputStream;
@@ -167,7 +168,31 @@ public final class TransportTest {
             verify.get(9,TimeUnit.SECONDS);
         }
     }
+    static void modelProblems() throws Exception {
+        final Transport.Stream sink=new Transport.Stream() {
+            public boolean cancelled(){return false;}
+            public boolean receive(byte[] bytes,int count){throw new AssertionError("Not a 2xx response");}
+        };
+        Map<String,String> fields=new HashMap<>();
+        for(int n:new int[]{1,8192,8193,65536}) {
+            byte[] body=new byte[n];
+            fields.put("content-length",Integer.toString(n));
+            String result=Transport.modelProblem(new ByteArrayInputStream(body),fields,sink);
+            check(result.length()==(n<=8192?n:0));
+        }
+        fields.clear();fields.put("transfer-encoding","chunked");
+        byte[] body="3\r\nabc\r\n4\r\ndefg\r\n0\r\n\r\n".getBytes(StandardCharsets.UTF_8);
+        check(Transport.modelProblem(new ByteArrayInputStream(body),fields,sink).equals("abcdefg"));
+        fields.clear();fields.put("content-length","6");
+        try {
+            Transport.modelProblem(new ByteArrayInputStream(new byte[5]),fields,sink);
+            throw new AssertionError("Partial error body accepted");
+        } catch(java.io.EOFException expected) {}
+        System.out.println("Model error body framing and 8 KiB limit passed.");
+    }
     public static void main(String[] args) throws Exception {
+        modelProblems();
+        if(args.length==1&&args[0].equals("--body-only"))return;
         init(args[0]);
         localChat(200);
         localChat(307);

@@ -295,19 +295,19 @@ struct DeveloperPage: View {
                 Toggle(L("Enable tools"), isOn: $app.prefs.enabledTools)
                 Toggle(L("Start completed read-only calls while streaming"), isOn: $app.prefs.incremental)
                 Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
-                Toggle(L("Allow web search without asking each time"), isOn: $app.prefs.alwaysAllowReadTools)
+                Toggle(L("Skip repeat prompts for automatic chat search"), isOn: $app.prefs.alwaysAllowReadTools)
                 Stepper(L("Tool rounds") + "   \(app.prefs.maxRounds)", value: $app.prefs.maxRounds, in: 1...24)
-                Picker(L("Context budget"), selection: $app.prefs.contextBudget) {
-                    ForEach([4096, 8192, 16384, 24576, 32768, 65536, 131072, 262144], id: \.self) { n in
-                        Text("\(n/1024)K").tag(n)
-                    }
-                }
+                ContextCountPicker(label: "Context budget", presets: ContextSize.developer, hint: nil, input: true,
+                                   count: Binding(get: { app.prefs.boundedInput },
+                                                  set: { if let value = $0 { app.prefs.contextBudget = value } }))
+                Text(L("Maximum estimated input per chat request. The model window and reply reserve can reduce it. More history may increase cost, wait time and memory use."))
+                    .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text(L("Agent"))
             } footer: {
                 Text(
                     L(
-                        "The description model receives public outcomes and counts. Built-in search sends a query to DuckDuckGo. Both web tools have separate routes in Proxies."
+                        "The description model receives public outcomes and counts. Selected web services use their own proxy settings. Research searches and link reads require approval."
                     ))
             }
             Section(L("Diagnostics")) {

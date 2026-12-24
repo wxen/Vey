@@ -85,14 +85,14 @@ public:
     Response request(const Request& r, const Sink& receive, const std::atomic_bool& cancelled) override {
         Frame frame(env);
         Json req{{"id",r.id},{"method",r.method},{"url",r.url},{"headers",r.headers},
-                 {"body",r.body},{"proxy",r.proxy},{"localChat",r.localChat}};
+                 {"body",r.body},{"proxy",r.proxy},{"localChat",r.localChat},{"modelRequest",r.modelRequest}};
         Slice stream{receive,cancelled};
         auto reply = env->CallObjectMethod(bridge,method("exchange","([BJ)[B"),
                                            makeBytes(env,req.dump()),reinterpret_cast<jlong>(&stream));
         check(env);
         auto result = Json::parse(readBytes(env,static_cast<jbyteArray>(reply)));
         return {result.value("status",0),result.value("proxyStatus",0),
-                result.value("error",""),result.value("session","")};
+                result.value("error",""),result.value("session",""),result.value("modelError","")};
     }
 };
 } // namespace

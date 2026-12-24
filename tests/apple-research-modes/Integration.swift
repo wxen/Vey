@@ -2,7 +2,13 @@
 import Foundation
 
 // An isolated host for the real Apple planner, approval, fan-out and synthesis.
-enum Vault { static func read(_ id: String) throws -> String { fatalError("Unexpected credential access") } }
+enum Vault {
+    static func read(_ id: String) throws -> String {
+        if id == "fixture-web-key" { return "synthetic-online" }
+        if id == "fixture-web-proxy" { return "https://test:example@proxy.example:443" }
+        fatalError("Unexpected credential access")
+    }
+}
 extension ChatTransport {
     typealias Connectors = Fixture
     typealias Wire = Fixture
@@ -31,6 +37,13 @@ actor Fixture {
             !replies.isEmpty else { fatalError("Unexpected retry or credential") }
         calls.append(data)
         let value = replies.removeFirst()
+        if value == "context" { throw NetworkFault.contextLimit }
+        if value == "rate" { throw NetworkFault.http(429) }
+        if value == "calculator" {
+            let tool: Object = ["id":"fixture","type":"function","function":["name":"calculate","arguments":#"{"expression":"3*6"}"#]]
+            return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,
+                                                                         "finish_reason":"tool_calls"] as Object]])
+        }
         if value == "interrupted" { throw NetworkFault.response }
         if value == "canceled" { throw CancellationError() }
         var out: Object
@@ -167,7 +180,13 @@ actor Fixture {
     }
 
     static func main() async throws {
+        try await stagedContextChecks()
+        try await capacityEdges()
+        try await contextChecks()
         try confirmations()
+        try await webRouting()
+        try await pendingWebApproval()
+        try await researchWebScope()
         try await libraryChecks()
         try await followUp()
         try await reviewLifecycle()

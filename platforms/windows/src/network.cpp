@@ -22,6 +22,8 @@ struct Transfer {
     std::string session;
     bool catalog=false;
     std::string redirect;
+    bool modelRequest=false;
+    Bytes problem{};
 
 
     static int progress(void* raw,curl_off_t,curl_off_t,curl_off_t,curl_off_t) noexcept {
@@ -58,6 +60,11 @@ struct Transfer {
             if (self.cancelled) return 0;
             long code=0;
             curl_easy_getinfo(self.curl,CURLINFO_RESPONSE_CODE,&code);
+            if (self.modelRequest&&(code==400||code==422)) {
+                if(size*count>modelErrorLimit-self.problem.size())return 0;
+                self.problem.append(ptr,size*count);
+                return size*count;
+            }
             if (code<200 || code>=300) return 0;
             return self.receive({ptr,size*count}) ? size*count : 0;
         } catch (...) {return 0;}
@@ -89,7 +96,7 @@ Response sendHTTP(const Request& req,const Sink& sink,const std::atomic_bool& ca
     // The redirect is never logged and provider headers never cross origins.
     bool catalog=req.method=="GET" && req.body.empty() && req.headers.empty() &&
                  req.url=="https://gitee.com/wxever/vey-plugins/raw/main/index.json";
-    Transfer tx{handle.get(),sink,cancelled,{},catalog,{}};
+    Transfer tx{handle.get(),sink,cancelled,{},catalog,{},req.modelRequest};
     Headers headers;
     for (const auto& h : req.headers.items()) headers.add(h.key()+": "+h.value().get<std::string>());
     headers.add("Expect:");
@@ -148,7 +155,8 @@ Response sendHTTP(const Request& req,const Sink& sink,const std::atomic_bool& ca
     else if (status==CURLE_COULDNT_RESOLVE_HOST || status==CURLE_COULDNT_RESOLVE_PROXY) error="dns";
     else if (status==CURLE_OPERATION_TIMEDOUT) error="timeout";
     else if (status!=CURLE_OK) error="network";
-    return {static_cast<int>(code),static_cast<int>(proxy),error,tx.session};
+    if(status!=CURLE_OK)tx.problem.clear();
+    return {static_cast<int>(code),static_cast<int>(proxy),error,tx.session,std::move(tx.problem)};
 }
 #ifdef _WIN32
 Response WindowsHost::request(const Request& req,const Sink& sink,const std::atomic_bool& cancelled) {

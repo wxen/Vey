@@ -21,7 +21,10 @@ struct Request {
     Bytes body;
     std::string proxy;
     bool localChat=false;
+    bool modelRequest=false;
 };
+
+inline constexpr size_t modelErrorLimit=8192;
 
 struct Response {
     int status = 0;
@@ -29,6 +32,9 @@ struct Response {
     int proxyStatus = 0;
     std::string error;
     std::string session;
+    // Transient, bounded HTTP 400/422 body. Never passed to the stream
+    // decoder, web view, event log, or saved history.
+    Bytes modelError{};
 };
 
 // All methods run on worker threads. request() must call the sink synchronously,

@@ -38,7 +38,7 @@ enum ServiceKind: String, CaseIterable, Codable, Sendable {
         case .duplex: ["google-live", "openai-live"]
         case .transcription: ["deepgram"]
         case .speech: ["elevenlabs"]
-        case .search: ["exa"]
+        case .search: ["exa", "tavily", "brave"]
         case .mcp: ["mcp"]
         case .catalog: ["catalog"]
         case .im: ["telegram", "slack", "matrix"]
@@ -68,6 +68,12 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
     var extra = ""
     var useTools = true
     var discoveryTerms: String?
+    /// Explicit opt-in for Tavily's unauthenticated, rate-limited access mode.
+    var webTrial: Bool?
+    /// Total context in tokens. Nil uses the model hint on a verified direct API only.
+    /// Zero explicitly leaves the window unknown. A gateway can impose its own limit.
+    var contextWindow: Int?
+    var longerCandidate: Bool?
     var title: String { name.isEmpty ? (model.isEmpty ? provider : model) : name }
     static let localRoot = "http://127.0.0.1:19648/v1"
     var isOfficialCatalog: Bool {
@@ -84,7 +90,7 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
     /// A stored secret belongs to a single endpoint, adapter and connector.
     func sharesCredentialScope(with old: Self) -> Bool {
         id == old.id && kind == old.kind && baseURL == old.baseURL && provider == old.provider
-            && pluginID == old.pluginID
+            && pluginID == old.pluginID && (webTrial == true) == (old.webTrial == true)
     }
     var requiresModel: Bool { ![.catalog, .im, .mcp, .search].contains(kind) }
     static func preset(_ kind: ServiceKind, _ provider: String? = nil) -> Service {
@@ -110,6 +116,12 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
         case "deepgram": s.name = "Deepgram"; s.model = "nova-3"; s.baseURL = "https://api.deepgram.com"
         case "elevenlabs": s.name = "ElevenLabs"; s.model = "eleven_v4"; s.baseURL = "https://api.elevenlabs.io/v1"
         case "exa": s.name = "Exa"; s.model = "auto"; s.baseURL = "https://api.exa.ai"
+        case "tavily":
+            s.name = "Tavily"
+            s.baseURL = "https://api.tavily.com"
+        case "brave":
+            s.name = "Brave Search"
+            s.baseURL = "https://api.search.brave.com"
         case "telegram": s.name = "Telegram"; s.baseURL = "https://api.telegram.org"
         case "slack": s.name = "Slack"; s.baseURL = "https://slack.com/api"
         case "matrix": s.name = "Matrix"
@@ -130,6 +142,19 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
             (1...64).contains(concurrency), (5...1800).contains(timeout)
         else { throw VeyFault.config }
         guard (1...65535).contains(url.port ?? 443) else { throw VeyFault.config }
+        if let total = s.contextWindow {
+            guard s.kind == .chat && (total == 0 || (1024...4_000_000).contains(total)) else {
+                throw VeyFault.config
+            }
+        }
+        if s.webTrial == true {
+            guard s.kind == .search, s.provider == "tavily", s.keyID == nil, s.alternateKeyID == nil
+            else { throw VeyFault.config }
+        }
+        if s.kind == .search, s.provider != "exa" {
+            guard s.baseURL == Service.preset(.search, s.provider).baseURL, s.extra.isEmpty, s.model.isEmpty,
+                s.alternateKeyID == nil, s.pluginID == nil else { throw VeyFault.config }
+        }
         if s.kind == .catalog {
             guard url.scheme == "https", !s.targetsLoopback, s.id != "official" else { throw VeyFault.config }
         }
@@ -200,6 +225,8 @@ struct Preferences: Codable, Equatable, Sendable {
     var services = Service.official
     var proxies = [ProxyProfile]()
     var webRouting = [String: WebRouting]()
+    // Absent choices preserve pre-existing Exa priority and the direct page reader.
+    var webChoices: [String: WebChoice]?
     var selectedChat: String?
     var memoryModel: String?
     var narrator: String?
@@ -231,6 +258,8 @@ struct Preferences: Codable, Equatable, Sendable {
     /// Set only in a derived request snapshot, including when the pinned route is unavailable.
     private(set) var localTurnScope: Bool?
     var contextBudget = 24576
+    /// Independent from general network failover. A missing value keeps old profiles off.
+    var routeLonger: Bool?
     var maxRounds = 8
     var effortNames: [String] { ["auto", "low", "medium", "high", "max"] }
     var effort: String { effortNames[max(0, min(depth, effortNames.count - 1))] }
@@ -298,6 +327,11 @@ struct Preferences: Codable, Equatable, Sendable {
         let key = alternate ? s.alternateKeyID : s.keyID
         let token = try transientKey ?? key.map { try Vault.read($0) } ?? ""
         if s.isLocalConnector && token.isEmpty { throw NetworkFault.missingKey }
+        if s.kind == .search && s.provider != "exa" {
+            if s.webTrial == true {
+                guard token.isEmpty && !alternate else { throw VeyFault.config }
+            } else if token.isEmpty { throw NetworkFault.missingKey }
+        }
         let proxy = proxies.first(where: { $0.id == s.proxyID })
         if s.proxyID != nil && proxy == nil { throw NetworkFault.invalidProxy }
         if let transientProxy {
@@ -310,7 +344,7 @@ struct Preferences: Codable, Equatable, Sendable {
             proxyID: transientProxy == nil ? s.proxyID : "unsaved-proxy",
             proxyURL: raw, directOnProxyAuth: s.directOnProxyAuth,
             concurrency: s.concurrency, proxyConcurrency: proxy?.concurrency ?? 8,
-            requestsPerMinute: proxy?.rpm ?? 0, timeout: Double(s.timeout))
+            requestsPerMinute: proxy?.rpm ?? 0, timeout: Double(s.timeout), webTrial: s.webTrial == true)
     }
     var instructions: String {
         ([customPrompt] + skills.filter(\.enabled).map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -427,8 +461,10 @@ extension Preferences {
         }
         copy.proxies = []
         copy.webRouting = [:]
+        copy.webChoices = nil
         copy.selectedChat = copy.services.first?.id
         copy.autoFallback = false
+        copy.routeLonger = false
         copy.selectNextOnRefusal = false
         copy.narrator = nil
         if copy.description == "delegate" { copy.description = "native" }
@@ -579,3 +615,160 @@ extension Preferences {
         }
     }
 #endif
+
+/// One canonical operation resolves to exactly one route. The caller must never
+/// reinterpret an unavailable service as permission for a different recipient.
+enum WebUse: String, CaseIterable, Sendable {
+    case search, read, research
+
+    var label: String {
+        switch self {
+        case .search: "Chat search"
+        case .read: "Read a link"
+        case .research: "Research search"
+        }
+    }
+}
+
+enum WebChoice: Codable, Hashable, Sendable {
+    case automatic, builtin, disabled
+    case configured(id: String, provider: String, root: String, trial: Bool, account: String?)
+
+    static func binding(_ service: Service) -> Self {
+        .configured(id: service.id, provider: service.provider, root: service.baseURL, trial: service.webTrial == true, account: service.keyID)
+    }
+}
+
+enum WebEndpoint: Equatable, Sendable {
+    case disabled, unavailable, builtin
+    case configured(Service)
+
+    var offered: Bool {
+        switch self {
+        case .builtin, .configured: true
+        case .disabled, .unavailable: false
+        }
+    }
+    var service: Service? {
+        if case .configured(let service) = self { return service }
+        return nil
+    }
+}
+
+extension Service {
+    var officialWeb: Bool {
+        kind == .search && kind.adapters.contains(provider) && baseURL == Service.preset(.search, provider).baseURL
+    }
+
+    func supports(_ use: WebUse) -> Bool {
+        guard kind == .search, enabled, (try? validated()) != nil else { return false }
+        switch provider {
+        case "exa":
+            // Custom Exa-compatible roots already support legacy search, not arbitrary URL fetch.
+            return officialWeb ? keyID != nil : use != .read
+        case "tavily":
+            return officialWeb && (webTrial == true || keyID != nil)
+        case "brave":
+            return officialWeb && use == .search && keyID != nil
+        default: return false
+        }
+    }
+}
+
+extension Preferences {
+    func choice(_ use: WebUse) -> WebChoice { webChoices?[use.rawValue] ?? .automatic }
+
+    mutating func choose(_ target: WebChoice, for use: WebUse) {
+        var updated = webChoices ?? [:]
+        if target == .automatic { updated.removeValue(forKey: use.rawValue) }
+        else { updated[use.rawValue] = target }
+        webChoices = updated.isEmpty ? nil : updated
+    }
+
+    func endpoint(_ use: WebUse, privateMode: Bool) -> WebEndpoint {
+        guard !isLocalTurn else { return .disabled }
+        let operation = choice(use)
+        switch operation {
+        case .disabled: return .disabled
+        case .builtin:
+            if use == .read { return .builtin }
+            return use == .search && builtInSearch ? .builtin : .unavailable
+        case .automatic:
+            if use == .read { return .builtin }
+            // Adding a provider must not silently change an older user's destination.
+            if let exa = ordered(.search).first(where: { $0.provider == "exa" }) {
+                return exa.supports(use) ? .configured(exa) : .unavailable
+            }
+            // Built-in search can be called during synthesis, but is never a pre-run search service.
+            return builtInSearch ? .builtin : .disabled
+        case .configured:
+            guard let service = services.first(where: { WebChoice.binding($0) == operation }),
+                service.supports(use), service.provider != "brave" || privateMode
+            else { return .unavailable }
+            return .configured(service)
+        }
+    }
+}
+
+extension Preferences {
+    func webTitle(_ service: Service) -> String {
+        let matches = ordered(.search).filter { $0.title == service.title }
+        let entry = matches.firstIndex(where: { $0.id == service.id }).map { String($0 + 1) } ?? ""
+        let suffix = matches.count > 1 ? " · " + entry : ""
+        return service.title + suffix + (service.webTrial == true ? " · " + L("Keyless trial") : "")
+    }
+
+    func webRecipient(_ service: Service) -> String {
+        let host = URL(string: service.baseURL)?.host ?? L("Unavailable")
+        let routing = proxies.first { $0.id == service.proxyID }
+        let routeName = routing?.name ?? (service.proxyID == nil ? L("Direct") : L("Unavailable"))
+        var values = [webTitle(service), host, routeName]
+        if service.provider == "brave" { values.append(L("Temporary chat")) }
+        if routing != nil && service.directOnProxyAuth { values.append(L("Direct requests can disclose your source IP.")) }
+        return values.joined(separator: " · ")
+    }
+}
+
+/// Input settings are local ceilings. They are never forwarded as API fields.
+enum ContextSize {
+    static let maximumInput = 1_048_576
+    static let developer = [1_048_576, 1_000_000, 524288, 262144, 200000, 131072,
+                            128000, 65536, 32768, 24576, 16384, 8192, 4096]
+    static let models = [2_000_000, 1_050_000, 1_048_576, 1_047_576, 1_000_000,
+                         524288, 262144, 200000, 131072, 128000, 65536, 32768, 16384, 8192, 4096]
+    static func title(_ value: Int) -> String {
+        let exact = value.formatted()
+        if value == 1_000_000 { return "1M · " + exact }
+        if value == 2_000_000 { return "2M · " + exact }
+        if value == 128000 || value == 200000 { return "\(value / 1000)K · " + exact }
+        return value < 1_000_000 && value.isMultiple(of: 1024) ? "\(value / 1024)K · " + exact : exact
+    }
+}
+
+extension Service {
+    /// Exact identifiers only. An alias on a third-party gateway remains unknown.
+    var contextHint: Int? {
+        guard kind == .chat, !isLocalChat, pluginID == nil,
+            baseURL == Service.preset(.chat, provider).baseURL else { return nil }
+        switch (provider, model) {
+        case ("openai", "gpt-4.1"), ("openai-responses", "gpt-4.1"): return 1_047_576
+        case ("openai", "gpt-5.4"), ("openai-responses", "gpt-5.4"),
+             ("openai", "gpt-6.3-astra"), ("openai-responses", "gpt-6.3-astra"): return 1_050_000
+        case ("anthropic", "claude-sonnet-5-6"), ("anthropic", "claude-opus-5-6"),
+             ("anthropic", "claude-sonnet-4-6"), ("anthropic", "claude-opus-4-6"),
+             ("deepseek", "deepseek-flash"), ("deepseek", "deepseek-v4-pro"): return 1_000_000
+        case ("anthropic", "claude-sonnet-4-5"), ("anthropic", "claude-opus-4-5"): return 200_000
+        default: return nil
+        }
+    }
+
+    var totalWindow: Int {
+        guard kind == .chat, !isLocalConnector else { return 0 }
+        return max(0, min(4_000_000, contextWindow ?? contextHint ?? 0))
+    }
+}
+
+extension Preferences {
+    var boundedInput: Int { max(1024, min(contextBudget, ContextSize.maximumInput)) }
+    var canRouteLonger: Bool { routeLonger == true && !isLocalTurn }
+}

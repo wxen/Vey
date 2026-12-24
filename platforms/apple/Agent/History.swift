@@ -7,6 +7,22 @@ struct ModelHistory: Sendable {
     var truncated = false
     var anchors: [EarlierPassage] = []
     var limited = false
+
+    /// Bound temporary conversations as well. The newest turn is retained even
+    /// when a single message exceeds the history read target.
+    static func bounded(_ all: [Message], budget: Int) -> Self {
+        let bytes = max(1_048_576, min(5_242_880, max(1024, min(1_048_576, budget)) * 5))
+        var used = 0
+        var start = all.count
+        for item in all.suffix(12_288).reversed() {
+            let cost = item.text.utf8.count + (item.attachmentExcerpt?.utf8.count ?? 0) + 128
+            if start < all.count && used + cost > bytes { break }
+            start -= 1
+            used += cost
+        }
+        guard start > 0 else { return Self(rows: all) }
+        return Self(rows: Array(all[start...]), truncated: true)
+    }
 }
 struct EarlierPassage: Codable, Sendable {
     let id: String
@@ -17,8 +33,14 @@ extension LocalStore {
     func recent(thread: String, endingAt: String, budget: Int, includeEarlier: Bool, query: String) throws
         -> ModelHistory
     {
-        let bytes = max(32_768, min(1_048_576, min(budget, 262_144) * 4))
-        let data = try request(["op": "window", "parent": thread, "id": endingAt, "limit": 512, "bytes": bytes])
+        let safe = max(1024, min(budget, ContextSize.maximumInput))
+        let extended = safe > 262_144
+        // The UTF-8 payload and the model's token budget are separate ceilings.
+        let bytes = extended ? min(5 * 1_048_576, safe * 5) : max(32_768, safe * 4)
+        let data = try request([
+            "op": "window", "parent": thread, "id": endingAt, "extended": extended,
+            "limit": extended ? 12_288 : 512, "bytes": bytes,
+        ])
         let records = data.objects("records")
         let rows = try records.map { try Encode.read(Message.self, $0.object("data")) }
         var result = ModelHistory(rows: rows, truncated: data.flag("more"))

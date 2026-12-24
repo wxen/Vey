@@ -4,7 +4,11 @@
 
 This proposal extends the [capability backlog](capability-research.md). The code review and provider documentation check are dated 24 December 2026. No account, plan entitlement, live response, latency or bill was tested. The acceptance cases below are proposed tests.
 
-## Current 1.3.1 development code
+## What changed in 1.4
+
+[Web tool selection](web-routing.md) implements the first independent search and one-link reading routes. The comparison below remains a research record. Domain filters, page batches, link mapping, traversal, structured extraction and revision comparison are separate proposals.
+
+## Baseline in 1.3.1
 
 * [Apple tools](../platforms/apple/Agent/Tools.swift) use the first configured Exa service for `web_search`. With no configured service, an enabled [DuckDuckGo HTML](https://duckduckgo.com/duckduckgo-help-pages/features/non-javascript) route parses up to eight HTTPS links. HTML markup can change. This branch does not retry a failed Exa request. [Initial research](../platforms/apple/Agent/Research.swift) uses a configured search service only.
 * Apple `page_read` fetches approved public HTTPS content, caps the response at 1,400,000 bytes, decodes UTF-8 and asks the [tool SDK](../vendor/mcp-tools-sdk/src/tools.cpp) for up to 12,000 bytes of plain text. The chat path preserves a partial-page marker and shows a notice when extraction is cut short. Tables still lose their layout. [Imported HTML](../platforms/apple/Files/DocumentReader.swift) already uses the same parser on the device. [Search and reading](agent-controls.md) have separate proxy settings.

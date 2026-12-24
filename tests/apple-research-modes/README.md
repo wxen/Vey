@@ -13,3 +13,7 @@ The approval fixture takes the real selection, model change, send, review and pl
 - The approval lifecycle checks 65,536 and 65,537 UTF-8 bytes in mixed scripts, changing the draft or model during preflight, turning knowledge off and back on, and revising documents while the review is open. A stale selection preserves the draft, attachment and pending analysis setting. A stable selection consumes the mode once.
 
 These cases establish transfer scope and settings under the fixture. They cannot establish that a provider honors the ceiling or that the model reasons correctly with the supplied excerpts.
+
+## Longer conversations and web permissions
+
+The [capacity checks](ContextChecks.swift) exercise a staged draft, an actual store read, compatibility filtering, attachment-driven effort, output reserves, saved notes, before-send and explicit post-error approvals, a tool continuation, and a request with 1,000,000 estimated input tokens. The QA models use synthetic hostnames. The [web checks](WebChecks.swift) use local synthetic responses only. These are separate checks from live inference.

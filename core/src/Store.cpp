@@ -117,31 +117,69 @@ bool upsert(sqlite3 *db, const J &r, bool merging) {
 }
 // The model window is independent of the current UI page. Include the
 // specified final user row even when the rest of the page exceeds the budget.
-J model_window(sqlite3 *db, const J &r) {
+std::string model_window(sqlite3 *db, const J &r) {
     const auto parent=identifier(r,"parent"), last=identifier(r,"id");
-    const auto budget=std::clamp(r.value("bytes",98304),4096,1536*1024);
-    const auto limit=std::clamp(r.value("limit",512),2,1024);
+    const bool extended=r.value("extended",false);
+    constexpr int maxRows=12288;
+    // Clamp before narrowing even unusually large JSON numbers to int.
+    const auto bounded=[&](const char *key,int fallback,int low,int high) {
+        return int(std::clamp(r.value(key,double(fallback)),double(low),double(high)));
+    };
+    const int budget=bounded("bytes",98304,4096,extended?5*1024*1024:1536*1024);
+    const int limit=bounded("limit",512,2,extended?maxRows:1024);
+    // Keep the legacy scan bound. Larger windows can skip unfinished rows
+    // up to a fixed cap. One lookahead row reports truncation in either case.
+    const int scanLimit=extended?maxRows:limit+1;
     Query head(db,"SELECT sort_key FROM records WHERE kind='message' AND parent=? AND id=? AND deleted=0");
     head.bind(1,parent).bind(2,last);
     require(head.next(),"unknown_turn");
     Query q(db,"SELECT id,sort_key,payload FROM records WHERE kind='message' AND parent=? AND deleted=0 "
                "AND (sort_key,id)<=(?,?) ORDER BY sort_key DESC,id DESC LIMIT ?");
-    q.bind(1,parent).number(2,head.integer(0)).bind(3,last).number(4,limit+1);
-    J page=J::array();
+    q.bind(1,parent).number(2,head.integer(0)).bind(3,last).number(4,scanLimit+1);
+    struct Row { std::string data,quotedID; i64 order; };
+    std::vector<Row> page;
     bool more=false;
-    int used=0;
+    int used=0,scanned=0;
+    size_t capacity=64;
     while (q.next()) {
-        int length=q.size(2);
-        if (!page.empty() && (length+used>budget || int(page.size())==limit)) {more=true;break;}
+        const int length=q.size(2);
+        if (!page.empty() && (length>budget-used || int(page.size())==limit || scanned==scanLimit)) {
+            more=true;
+            break;
+        }
+        ++scanned;
         used+=length;
-        auto body=J::parse(q.string(2));
-        if(!body.value("complete",true))continue;
-        require(field(body,"id",128,false).empty() || body["id"]==q.string(0),"bad_id");
-        page.push_back({{"id",q.string(0)},{"order",q.integer(1)},{"data",std::move(body)}});
+        // upsert stores compact JSON. Validate the payload and keep only
+        // the top-level fields needed here. Reuse the raw bytes in the reply.
+        const auto raw=q.view(2);
+        const auto body=J::parse(raw,[](int depth,J::parse_event_t event,J &key) {
+            return event!=J::parse_event_t::key || (depth==1 && (key=="complete" || key=="id"));
+        });
+        const bool complete=body.value("complete",true);
+        const auto id=q.string(0);
+        if(page.empty())require(complete && id==last,"unknown_turn");
+        if(!complete)continue;
+        const auto embedded=field(body,"id",128,false);
+        require(embedded.empty() || embedded==id,"bad_id");
+        page.push_back({std::string(raw),J(id).dump(),q.integer(1)});
+        capacity+=raw.size()+page.back().quotedID.size()+48; // wrapper, order and comma
     }
-    require(!page.empty()&&page[0].at("id")==last,"unknown_turn");
-    std::reverse(page.begin(),page.end());
-    return {{"ok",true},{"records",std::move(page)},{"more",more},{"bytes",used}};
+    require(!page.empty(),"unknown_turn");
+    std::string reply;
+    reply.reserve(capacity);
+    reply+="{\"bytes\":"+std::to_string(used)+",\"more\":";
+    reply+=(more?"true":"false");
+    reply+=",\"ok\":true,\"records\":[";
+    for(auto it=page.rbegin();it!=page.rend();++it) {
+        if(it!=page.rbegin())reply+=',';
+        reply+="{\"data\":";
+        reply+=it->data;
+        reply+=",\"id\":";
+        reply+=it->quotedID;
+        reply+=",\"order\":"+std::to_string(it->order)+"}";
+    }
+    reply+="]}";
+    return reply;
 }
 std::string fold(std::string x) {
     for(char &c:x) if(c>='A'&&c<='Z') c=char(c+('a'-'A'));
@@ -334,10 +372,8 @@ J recall_candidates(sqlite3 *db, const J &r) {
     return {{"ok",true},{"records",std::move(records)},{"scanned",scanned},{"limited",limited},
             {"eligible",eligible},{"bytes",size}};
 }
-J operate(sqlite3 *db,const J&r){
+J operate(sqlite3 *db,const J&r,const std::string &op){
     J result={{"ok",true}};
-    std::string op=field(r,"op",32);
-    if(op=="window")return model_window(db,r);
     if(op=="earlier")return shortlist(db,r);
     if(op=="recall")return recall_candidates(db,r);
     if(op=="write"||op=="merge") {
@@ -459,7 +495,8 @@ extern "C" char *vey_store_call(vey_store *s,const char *raw) {
                 require(level<48,"input_depth"); return true;
             });
             std::lock_guard<std::mutex> guard(s->lock);
-            data=operate(s->db,j).dump();
+            const auto op=field(j,"op",32);
+            data=op=="window"?model_window(s->db,j):operate(s->db,j,op).dump();
         } catch(const Error&e){data=J{{"ok",false},{"error",e.what()}}.dump();}
           catch(...){data=R"({"ok":false,"error":"bad_request"})";}
         auto p=static_cast<char *>(std::malloc(data.size()+1));

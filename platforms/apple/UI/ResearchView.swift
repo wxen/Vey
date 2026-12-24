@@ -7,7 +7,8 @@ struct ResearchEditor: View {
     @State var plan: ResearchPlan
     @State private var choosingDocuments = false
     let thread: String
-    private var service: Service? { app.chatPreferences.ordered(.search).first }
+    private var route: WebEndpoint { app.chatPreferences.endpoint(.research, privateMode: app.current.privateMode) }
+    private var service: Service? { route.service }
 
     var body: some View {
         NavigationStack {
@@ -48,15 +49,31 @@ struct ResearchEditor: View {
                 Section {
                     if app.localChatOnly {
                         Label(L("This research uses only the local model and permitted local sources."), systemImage: "lock")
-                    } else if service != nil || app.prefs.enabledTools {
+                    } else if service != nil || app.prefs.enabledTools || route == .unavailable {
+                        if route == .unavailable {
+                            Text(L("The selected web service is unavailable. No alternative will receive the request."))
+                                .foregroundStyle(.secondary).font(.callout)
+                        }
                         Toggle(L("Allow web search and tools"), isOn: $plan.search)
                             .accessibilityIdentifier("research-permit-web")
                         if let service, plan.search {
-                            LabeledContent(L("Search before analysis"), value: service.title)
+                            LabeledContent(L("Search before analysis"), value: app.prefs.webTitle(service))
                         }
                         if app.prefs.enabledTools && plan.search {
                             Toggle(L("Allow tools during synthesis"), isOn: $plan.followUpTools)
                                 .accessibilityIdentifier("research-additional-tools")
+                            if plan.followUpTools {
+                                let reader = app.chatPreferences.endpoint(.read, privateMode: app.current.privateMode)
+                                if reader.offered {
+                                    Toggle(L("Allow reading links during synthesis"), isOn: $plan.readLinks)
+                                        .accessibilityIdentifier("research-allow-pages")
+                                    if plan.readLinks {
+                                        Text(verbatim: reader.service.map { app.prefs.webRecipient($0) }
+                                             ?? L("Read directly on this device"))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                         }
                     }
                     if !app.current.privateMode && app.prefs.useDocuments {

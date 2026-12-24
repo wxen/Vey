@@ -1,0 +1,375 @@
+{
+  "S": {
+    "correct": 6,
+    "completed": 18,
+    "by_condition": {
+      "early": 0,
+      "combined": 0,
+      "recent": 3,
+      "unknown": 3
+    },
+    "by_language": {
+      "zh": 2,
+      "en": 2,
+      "ja": 2
+    },
+    "prompt_tokens": 7055,
+    "cache_hits_tokens": 0,
+    "response_tokens": 36,
+    "median_ms_all_attempts": 786.5
+  },
+  "R": {
+    "correct": 18,
+    "completed": 18,
+    "by_condition": {
+      "early": 9,
+      "combined": 3,
+      "recent": 3,
+      "unknown": 3
+    },
+    "by_language": {
+      "zh": 6,
+      "en": 6,
+      "ja": 6
+    },
+    "prompt_tokens": 17031,
+    "cache_hits_tokens": 0,
+    "response_tokens": 39,
+    "median_ms_all_attempts": 925.0
+  },
+  "D": {
+    "correct": 18,
+    "completed": 18,
+    "by_condition": {
+      "early": 9,
+      "combined": 3,
+      "recent": 3,
+      "unknown": 3
+    },
+    "by_language": {
+      "zh": 6,
+      "en": 6,
+      "ja": 6
+    },
+    "prompt_tokens": 16203,
+    "cache_hits_tokens": 0,
+    "response_tokens": 39,
+    "median_ms_all_attempts": 943.0
+  },
+  "R-S": {
+    "higher": [
+      "H01",
+      "H02",
+      "H03",
+      "H08",
+      "H09",
+      "H10",
+      "H12",
+      "H13",
+      "H14",
+      "H15",
+      "H16",
+      "H18"
+    ],
+    "lower": [],
+    "equal": 6,
+    "identical_answers": 6
+  },
+  "R-D": {
+    "higher": [],
+    "lower": [],
+    "equal": 18,
+    "identical_answers": 18
+  },
+  "improvements_with_extra_witness": [
+    "H01",
+    "H02",
+    "H03",
+    "H08",
+    "H09",
+    "H10",
+    "H12",
+    "H13",
+    "H14",
+    "H15",
+    "H16",
+    "H18"
+  ],
+  "target_met": true,
+  "local_manual_identical_answers": 18,
+  "all_witnesses": {
+    "S": 3,
+    "R": 15,
+    "W": 15
+  },
+  "questions_with_witnesses": 15,
+  "per_case": {
+    "H01": {
+      "language": "ja",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          2
+        ]
+      }
+    },
+    "H02": {
+      "language": "en",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          6
+        ]
+      }
+    },
+    "H03": {
+      "language": "zh",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          2
+        ]
+      }
+    },
+    "H04": {
+      "language": "ja",
+      "condition": "recent",
+      "exact": [
+        "S",
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [
+          12
+        ],
+        "R": [
+          12
+        ]
+      }
+    },
+    "H05": {
+      "language": "en",
+      "condition": "recent",
+      "exact": [
+        "S",
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [
+          14
+        ],
+        "R": [
+          14
+        ]
+      }
+    },
+    "H06": {
+      "language": "zh",
+      "condition": "unknown",
+      "exact": [
+        "S",
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": []
+      }
+    },
+    "H07": {
+      "language": "ja",
+      "condition": "unknown",
+      "exact": [
+        "S",
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": []
+      }
+    },
+    "H08": {
+      "language": "zh",
+      "condition": "combined",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [
+          12
+        ],
+        "R": [
+          2,
+          12
+        ]
+      }
+    },
+    "H09": {
+      "language": "en",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          4
+        ]
+      }
+    },
+    "H10": {
+      "language": "ja",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          6
+        ]
+      }
+    },
+    "H11": {
+      "language": "en",
+      "condition": "unknown",
+      "exact": [
+        "S",
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": []
+      }
+    },
+    "H12": {
+      "language": "zh",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          4
+        ]
+      }
+    },
+    "H13": {
+      "language": "ja",
+      "condition": "combined",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [
+          12
+        ],
+        "R": [
+          4,
+          12
+        ]
+      }
+    },
+    "H14": {
+      "language": "en",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          2
+        ]
+      }
+    },
+    "H15": {
+      "language": "ja",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          4
+        ]
+      }
+    },
+    "H16": {
+      "language": "zh",
+      "condition": "early",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [],
+        "R": [
+          6
+        ]
+      }
+    },
+    "H17": {
+      "language": "zh",
+      "condition": "recent",
+      "exact": [
+        "S",
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [
+          16
+        ],
+        "R": [
+          16
+        ]
+      }
+    },
+    "H18": {
+      "language": "en",
+      "condition": "combined",
+      "exact": [
+        "R",
+        "D"
+      ],
+      "witnesses": {
+        "S": [
+          14
+        ],
+        "R": [
+          4,
+          14
+        ]
+      }
+    }
+  }
+}
