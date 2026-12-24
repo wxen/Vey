@@ -1,0 +1,2 @@
+# Preserve the exact separator when concatenating the locked rapid addendum and original plan.
+protocol/rapid.md whitespace=-blank-at-eof

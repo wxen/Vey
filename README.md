@@ -16,7 +16,7 @@ These Android screens were captured on a physical phone. The middle conversation
 
 Use multiple plugin directories side by side. [Connect a model on this device](docs/local-chat.md) with a dedicated key and start a separate chat when returning to an online service. If you change or withdraw a saved note while a turn is waiting, Vey checks again before continuing. See the [retrieval tests](tests/apple-recall/localized/followup/README.md) and [in-flight changes](tests/apple-evidence/README.md).
 
-[Second decision trial](docs/decision-replication.md)
+[Second decision trial](docs/decision-replication.md) · [Six-task comparison of parallel, serial and single answers](tests/research-schedules/README.md)
 
 ## New in 1.2
 

@@ -22,6 +22,7 @@ jobs:
       - run: python3 -IB tests/client-blind/design/verify.py
       - run: python3 -IB tests/client-blind/score.py
       - run: python3 -IB tests/decision-study/score.py
+      - run: python3 -IB tests/research-schedules/verify.py
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
       - run: node platforms/shared/tests/catalog.cjs

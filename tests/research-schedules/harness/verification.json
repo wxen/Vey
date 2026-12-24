@@ -1,0 +1,961 @@
+{
+  "cases": [
+    {
+      "evidenceBytes": 1098,
+      "evidenceSha256": "f9d3940123ee049547abbacfaf7469b016ee493adce471e9b5b99700a5adb4dd",
+      "id": "P01",
+      "language": "en",
+      "metadata": {
+        "adapter": "metadata",
+        "complete": true,
+        "directPassages": [
+          "Room cards",
+          "Listening slips",
+          "Desk diary",
+          "Layout sketch",
+          "Door log"
+        ],
+        "id": "P01",
+        "keywords": [
+          "10",
+          "17",
+          "21",
+          "44",
+          "access",
+          "audience",
+          "before",
+          "book",
+          "both",
+          "brindlewick",
+          "conflicting",
+          "cost"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "Desk diary",
+          "Layout sketch",
+          "Door log",
+          "Room cards",
+          "Listening slips"
+        ],
+        "passages": [
+          "Desk diary",
+          "Layout sketch",
+          "Door log",
+          "Room cards",
+          "Listening slips"
+        ],
+        "stored": [
+          "Room cards",
+          "Listening slips",
+          "Desk diary",
+          "Layout sketch",
+          "Door log"
+        ]
+      },
+      "native": {
+        "adapter": "native",
+        "complete": true,
+        "directPassages": [
+          "Room cards",
+          "Listening slips",
+          "Desk diary",
+          "Layout sketch",
+          "Door log"
+        ],
+        "id": "P01",
+        "keywords": [
+          "10",
+          "17",
+          "21",
+          "44",
+          "access",
+          "audience",
+          "before",
+          "book",
+          "both",
+          "brindlewick",
+          "conflicting",
+          "cost"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "Desk diary",
+          "Layout sketch",
+          "Door log",
+          "Room cards",
+          "Listening slips"
+        ],
+        "passages": [
+          "Desk diary",
+          "Layout sketch",
+          "Door log",
+          "Room cards",
+          "Listening slips"
+        ],
+        "stored": [
+          "Room cards",
+          "Listening slips",
+          "Desk diary",
+          "Layout sketch",
+          "Door log"
+        ]
+      },
+      "parallel": {
+        "peakBrokerWorkers": 3,
+        "replyOrderByRole": [
+          3,
+          2,
+          1
+        ]
+      },
+      "requests": {
+        "single": {
+          "bodySha256": "1972b03d8a0d5b2ed3a5503d65f7b4a587338d60a5755ddaf0a6cd65f6cde334",
+          "inputEstimate": 662,
+          "outputLimit": 16384,
+          "systemBytes": 411,
+          "userBytes": 1485
+        },
+        "synthesis": {
+          "bodySha256": "8c725ed9db62b14e3760dae81c85bb924a9b04acfdd44530a64563910a8599ec",
+          "inputEstimate": 997,
+          "outputLimit": 16384,
+          "systemBytes": 570,
+          "userBytes": 2250
+        },
+        "worker1": {
+          "bodySha256": "2a2a7dabb20a7e85660db150eaf9af278c34fc9470db285cc39584e83569362e",
+          "inputEstimate": 648,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1632
+        },
+        "worker2": {
+          "bodySha256": "4d4d5bb91686b4f4a79032f27eef1a326faae10c3fdd5b14b6a99de7912a416a",
+          "inputEstimate": 651,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1643
+        },
+        "worker3": {
+          "bodySha256": "9c2a8acc56c88dbc64dd6c81c90a455ce6fca8f15c89673ff107a07ea61958fa",
+          "inputEstimate": 649,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1637
+        }
+      },
+      "serial": {
+        "peakBrokerWorkers": 1,
+        "replyOrderByRole": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "evidenceBytes": 1162,
+      "evidenceSha256": "b0d37e61ad391b7985b60a308b7c95692004d1ddb929a0fe04d3a0c7e8286881",
+      "id": "P02",
+      "language": "ja",
+      "metadata": {
+        "adapter": "metadata",
+        "complete": true,
+        "directPassages": [
+          "見積りの控え",
+          "入稿の記録",
+          "小町店の伝票",
+          "注文窓口",
+          "青戸店の作業票"
+        ],
+        "id": "P02",
+        "keywords": [
+          "12",
+          "17",
+          "2",
+          "4",
+          "6",
+          "800",
+          "90",
+          "いい",
+          "いの",
+          "いを",
+          "い組",
+          "い違"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "見積りの控え",
+          "小町店の伝票",
+          "青戸店の作業票",
+          "入稿の記録",
+          "注文窓口"
+        ],
+        "passages": [
+          "見積りの控え",
+          "小町店の伝票",
+          "青戸店の作業票",
+          "入稿の記録",
+          "注文窓口"
+        ],
+        "stored": [
+          "見積りの控え",
+          "入稿の記録",
+          "小町店の伝票",
+          "注文窓口",
+          "青戸店の作業票"
+        ]
+      },
+      "native": {
+        "adapter": "native",
+        "complete": false,
+        "directPassages": [
+          "見積りの控え",
+          "入稿の記録",
+          "小町店の伝票",
+          "注文窓口",
+          "青戸店の作業票"
+        ],
+        "id": "P02",
+        "keywords": [
+          "12",
+          "17",
+          "2",
+          "4",
+          "6",
+          "800",
+          "90",
+          "いい",
+          "いの",
+          "いを",
+          "い組",
+          "い違"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "見積りの控え",
+          "小町店の伝票",
+          "青戸店の作業票"
+        ],
+        "passages": [
+          "見積りの控え",
+          "小町店の伝票",
+          "青戸店の作業票"
+        ],
+        "stored": [
+          "見積りの控え",
+          "入稿の記録",
+          "小町店の伝票",
+          "注文窓口",
+          "青戸店の作業票"
+        ]
+      },
+      "parallel": {
+        "peakBrokerWorkers": 3,
+        "replyOrderByRole": [
+          3,
+          2,
+          1
+        ]
+      },
+      "requests": {
+        "single": {
+          "bodySha256": "4675f259c4fa09e294b4123757aecabda2ed9dd92de121cce9cccff10f2d0414",
+          "inputEstimate": 931,
+          "outputLimit": 16384,
+          "systemBytes": 411,
+          "userBytes": 1587
+        },
+        "synthesis": {
+          "bodySha256": "83fe164fdb7c15df5693c4c0718d00ff069bbe6f20c1adb1ce921301a4eaea93",
+          "inputEstimate": 1267,
+          "outputLimit": 16384,
+          "systemBytes": 570,
+          "userBytes": 2352
+        },
+        "worker1": {
+          "bodySha256": "e82c02cfa894b8c019f0bd2d6d15c233161e97172d4e4f29c30112bb139fc5a2",
+          "inputEstimate": 917,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1734
+        },
+        "worker2": {
+          "bodySha256": "0c13abdfe0c2bcaba6f26dd37766630f211c4845a9dc01108fce9e4738579e8e",
+          "inputEstimate": 921,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1745
+        },
+        "worker3": {
+          "bodySha256": "175604cdf58eba0400f16fc7d3287deb0cc73d54506e6a8a11a89837844836fd",
+          "inputEstimate": 919,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1739
+        }
+      },
+      "serial": {
+        "peakBrokerWorkers": 1,
+        "replyOrderByRole": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "evidenceBytes": 967,
+      "evidenceSha256": "d14dfc28105288e339b44aefbaa1fe31586733024dad1f947636d0b8b37dceb7",
+      "id": "P03",
+      "language": "zh",
+      "metadata": {
+        "adapter": "metadata",
+        "complete": true,
+        "directPassages": [
+          "带队群摘录",
+          "周六摊位单",
+          "东门折页",
+          "场地留言",
+          "单行路牌"
+        ],
+        "id": "P03",
+        "keywords": [
+          "00",
+          "05",
+          "14",
+          "15",
+          "不能",
+          "东门",
+          "么走",
+          "人说",
+          "从东",
+          "从西",
+          "候和",
+          "先去"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "周六摊位单",
+          "单行路牌",
+          "东门折页",
+          "场地留言",
+          "带队群摘录"
+        ],
+        "passages": [
+          "周六摊位单",
+          "单行路牌",
+          "东门折页",
+          "场地留言",
+          "带队群摘录"
+        ],
+        "stored": [
+          "带队群摘录",
+          "周六摊位单",
+          "东门折页",
+          "场地留言",
+          "单行路牌"
+        ]
+      },
+      "native": {
+        "adapter": "native",
+        "complete": false,
+        "directPassages": [
+          "带队群摘录",
+          "周六摊位单",
+          "东门折页",
+          "场地留言",
+          "单行路牌"
+        ],
+        "id": "P03",
+        "keywords": [
+          "00",
+          "05",
+          "14",
+          "15",
+          "不能",
+          "东门",
+          "么走",
+          "人说",
+          "从东",
+          "从西",
+          "候和",
+          "先去"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "周六摊位单",
+          "单行路牌",
+          "东门折页",
+          "场地留言"
+        ],
+        "passages": [
+          "周六摊位单",
+          "单行路牌",
+          "东门折页",
+          "场地留言"
+        ],
+        "stored": [
+          "带队群摘录",
+          "周六摊位单",
+          "东门折页",
+          "场地留言",
+          "单行路牌"
+        ]
+      },
+      "parallel": {
+        "peakBrokerWorkers": 3,
+        "replyOrderByRole": [
+          3,
+          2,
+          1
+        ]
+      },
+      "requests": {
+        "single": {
+          "bodySha256": "6fd83fa34a86c3dc0f83f1fbd0b8033602086a25f9c6c42cdd9183bb2e7fd5de",
+          "inputEstimate": 783,
+          "outputLimit": 16384,
+          "systemBytes": 411,
+          "userBytes": 1288
+        },
+        "synthesis": {
+          "bodySha256": "11ad7df2dfde6bfae8894588137fa82193345ea584f16fa580e2e1bbd3d56c79",
+          "inputEstimate": 1118,
+          "outputLimit": 16384,
+          "systemBytes": 570,
+          "userBytes": 2053
+        },
+        "worker1": {
+          "bodySha256": "aaed7f8c3e1c9a45b73054b51f16e705763ad72f9db2d673229fa9e1c7639287",
+          "inputEstimate": 769,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1435
+        },
+        "worker2": {
+          "bodySha256": "70cae5f0fad737b54f25c1c478bf0d853977db6c36b4f841cd8cc3319b887914",
+          "inputEstimate": 772,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1446
+        },
+        "worker3": {
+          "bodySha256": "315c1d81f4b6acd448b85fcb0d46e426d257e24f23f3e7776fa04648dca40953",
+          "inputEstimate": 770,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1440
+        }
+      },
+      "serial": {
+        "peakBrokerWorkers": 1,
+        "replyOrderByRole": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "evidenceBytes": 932,
+      "evidenceSha256": "7f48325b2311f6a7216f7317bf5bee7243d5560b8c489776dc9f9b0446208c2a",
+      "id": "P04",
+      "language": "en",
+      "metadata": {
+        "adapter": "metadata",
+        "complete": true,
+        "directPassages": [
+          "Yellow sheet",
+          "Counter card",
+          "Door list",
+          "Blue sheet",
+          "Committee slip"
+        ],
+        "id": "P04",
+        "keywords": [
+          "before",
+          "checking",
+          "choices",
+          "count",
+          "counting",
+          "craft",
+          "desk",
+          "distinct",
+          "entries",
+          "final",
+          "has",
+          "hold"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "Counter card",
+          "Door list",
+          "Committee slip",
+          "Yellow sheet",
+          "Blue sheet"
+        ],
+        "passages": [
+          "Counter card",
+          "Door list",
+          "Committee slip",
+          "Yellow sheet",
+          "Blue sheet"
+        ],
+        "stored": [
+          "Yellow sheet",
+          "Counter card",
+          "Door list",
+          "Blue sheet",
+          "Committee slip"
+        ]
+      },
+      "native": {
+        "adapter": "native",
+        "complete": false,
+        "directPassages": [
+          "Yellow sheet",
+          "Counter card",
+          "Door list",
+          "Blue sheet",
+          "Committee slip"
+        ],
+        "id": "P04",
+        "keywords": [
+          "before",
+          "checking",
+          "choices",
+          "count",
+          "counting",
+          "craft",
+          "desk",
+          "distinct",
+          "entries",
+          "final",
+          "has",
+          "hold"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "Counter card",
+          "Door list",
+          "Committee slip"
+        ],
+        "passages": [
+          "Counter card",
+          "Door list",
+          "Committee slip"
+        ],
+        "stored": [
+          "Yellow sheet",
+          "Counter card",
+          "Door list",
+          "Blue sheet",
+          "Committee slip"
+        ]
+      },
+      "parallel": {
+        "peakBrokerWorkers": 3,
+        "replyOrderByRole": [
+          3,
+          2,
+          1
+        ]
+      },
+      "requests": {
+        "single": {
+          "bodySha256": "a5539ddb67c46d32f47bc1408dc77ffd5741f83ea946b2f7bb5554e519103ccc",
+          "inputEstimate": 595,
+          "outputLimit": 16384,
+          "systemBytes": 411,
+          "userBytes": 1294
+        },
+        "synthesis": {
+          "bodySha256": "2c00e8c2bfc3bc73816a28be8d1a94895d609b8920b1af1b1cc2991a61365218",
+          "inputEstimate": 930,
+          "outputLimit": 16384,
+          "systemBytes": 570,
+          "userBytes": 2059
+        },
+        "worker1": {
+          "bodySha256": "703c29f269d077f09bd6fe83a61bc3263ad240f517ed4dc905ea66bd3a07145a",
+          "inputEstimate": 581,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1441
+        },
+        "worker2": {
+          "bodySha256": "31da1e07af01576c86e43cda7b4216150281e37e3fdc7dc622a90000f8fe5542",
+          "inputEstimate": 584,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1452
+        },
+        "worker3": {
+          "bodySha256": "e778b65d523c93e2352a01c330051eb834aca2ee478cccffbaec19ccaa6770c3",
+          "inputEstimate": 582,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1446
+        }
+      },
+      "serial": {
+        "peakBrokerWorkers": 1,
+        "replyOrderByRole": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "evidenceBytes": 1299,
+      "evidenceSha256": "28908e9f8230b018d06bd527a9d0a8c4417ab11ed5cac39644e512199b3673c0",
+      "id": "P05",
+      "language": "ja",
+      "metadata": {
+        "adapter": "metadata",
+        "complete": true,
+        "directPassages": [
+          "配置ノート",
+          "投票の台紙",
+          "撮影控え",
+          "見出し候補",
+          "写真名のメモ",
+          "印刷所との連絡"
+        ],
+        "id": "P05",
+        "keywords": [
+          "18",
+          "5",
+          "いい",
+          "う写",
+          "う見",
+          "えを",
+          "かめ",
+          "から",
+          "が一",
+          "が合",
+          "き冊",
+          "ぐた"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "配置ノート",
+          "撮影控え",
+          "投票の台紙",
+          "見出し候補",
+          "写真名のメモ",
+          "印刷所との連絡"
+        ],
+        "passages": [
+          "配置ノート",
+          "撮影控え",
+          "投票の台紙",
+          "見出し候補",
+          "写真名のメモ",
+          "印刷所との連絡"
+        ],
+        "stored": [
+          "配置ノート",
+          "投票の台紙",
+          "撮影控え",
+          "見出し候補",
+          "写真名のメモ",
+          "印刷所との連絡"
+        ]
+      },
+      "native": {
+        "adapter": "native",
+        "complete": false,
+        "directPassages": [
+          "配置ノート",
+          "投票の台紙",
+          "撮影控え",
+          "見出し候補",
+          "写真名のメモ",
+          "印刷所との連絡"
+        ],
+        "id": "P05",
+        "keywords": [
+          "18",
+          "5",
+          "いい",
+          "う写",
+          "う見",
+          "えを",
+          "かめ",
+          "から",
+          "が一",
+          "が合",
+          "き冊",
+          "ぐた"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "配置ノート",
+          "撮影控え"
+        ],
+        "passages": [
+          "配置ノート",
+          "撮影控え"
+        ],
+        "stored": [
+          "配置ノート",
+          "投票の台紙",
+          "撮影控え",
+          "見出し候補",
+          "写真名のメモ",
+          "印刷所との連絡"
+        ]
+      },
+      "parallel": {
+        "peakBrokerWorkers": 3,
+        "replyOrderByRole": [
+          3,
+          2,
+          1
+        ]
+      },
+      "requests": {
+        "single": {
+          "bodySha256": "bfc952350bd5a424869c82975c211ea089d7fe34a715c794ad3a646f74f5ede8",
+          "inputEstimate": 1004,
+          "outputLimit": 16384,
+          "systemBytes": 411,
+          "userBytes": 1734
+        },
+        "synthesis": {
+          "bodySha256": "0f961c6d0db79ed49f1207ffe1606f90f879947e680033bda09f2ec3a1fa4205",
+          "inputEstimate": 1354,
+          "outputLimit": 16384,
+          "systemBytes": 570,
+          "userBytes": 2533
+        },
+        "worker1": {
+          "bodySha256": "97c4bf40f8c4ae18de2e9b444e63c1d37f303582d127d7eeb477538e9547a2fe",
+          "inputEstimate": 990,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1881
+        },
+        "worker2": {
+          "bodySha256": "2a772afdbceb5682d3693a4666e0c24f20f2205414fd2667c8033c98fbfa7828",
+          "inputEstimate": 994,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1892
+        },
+        "worker3": {
+          "bodySha256": "983d8eab6a2207bf107411aa25d3d03b6f606adbe4cf7e72d2530145291c4cd5",
+          "inputEstimate": 992,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1886
+        }
+      },
+      "serial": {
+        "peakBrokerWorkers": 1,
+        "replyOrderByRole": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "evidenceBytes": 814,
+      "evidenceSha256": "fab7a0fb23352d4e8f5de7aff0d892ab9bed06ef801d107d6c20509b414b6bca",
+      "id": "P06",
+      "language": "zh",
+      "metadata": {
+        "adapter": "metadata",
+        "complete": true,
+        "directPassages": [
+          "采购便签",
+          "下月排印单",
+          "橙机工单",
+          "试用登记",
+          "蓝机工单"
+        ],
+        "id": "P06",
+        "keywords": [
+          "100",
+          "8",
+          "一台",
+          "一次",
+          "下月",
+          "不能",
+          "么结",
+          "些数",
+          "估算",
+          "便宜",
+          "免费",
+          "册配"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "蓝机工单",
+          "采购便签",
+          "下月排印单",
+          "橙机工单",
+          "试用登记"
+        ],
+        "passages": [
+          "蓝机工单",
+          "采购便签",
+          "下月排印单",
+          "橙机工单",
+          "试用登记"
+        ],
+        "stored": [
+          "采购便签",
+          "下月排印单",
+          "橙机工单",
+          "试用登记",
+          "蓝机工单"
+        ]
+      },
+      "native": {
+        "adapter": "native",
+        "complete": true,
+        "directPassages": [
+          "采购便签",
+          "下月排印单",
+          "橙机工单",
+          "试用登记",
+          "蓝机工单"
+        ],
+        "id": "P06",
+        "keywords": [
+          "100",
+          "8",
+          "一台",
+          "一次",
+          "下月",
+          "不能",
+          "么结",
+          "些数",
+          "估算",
+          "便宜",
+          "免费",
+          "册配"
+        ],
+        "kind": "audit",
+        "limited": false,
+        "matching": [
+          "蓝机工单",
+          "下月排印单",
+          "采购便签",
+          "橙机工单",
+          "试用登记"
+        ],
+        "passages": [
+          "蓝机工单",
+          "下月排印单",
+          "采购便签",
+          "橙机工单",
+          "试用登记"
+        ],
+        "stored": [
+          "采购便签",
+          "下月排印单",
+          "橙机工单",
+          "试用登记",
+          "蓝机工单"
+        ]
+      },
+      "parallel": {
+        "peakBrokerWorkers": 3,
+        "replyOrderByRole": [
+          3,
+          2,
+          1
+        ]
+      },
+      "requests": {
+        "single": {
+          "bodySha256": "6bdbcf8e9e6d9a55fd06244ada2100345f275da72b551f00d7fd27fd7aebd834",
+          "inputEstimate": 734,
+          "outputLimit": 16384,
+          "systemBytes": 411,
+          "userBytes": 1180
+        },
+        "synthesis": {
+          "bodySha256": "731c19d94a668a35a76a28d97e1ada234b3c3cdbba0f18465069bf36cb76e420",
+          "inputEstimate": 1069,
+          "outputLimit": 16384,
+          "systemBytes": 570,
+          "userBytes": 1945
+        },
+        "worker1": {
+          "bodySha256": "bf0929d0c17d3dd7df3fade8d716e1ebdc7a3098cb2ee0415119c89557bef9a4",
+          "inputEstimate": 720,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1327
+        },
+        "worker2": {
+          "bodySha256": "33cfd080f85e224b277cd5273f5d1211537da6743d8b7744693ea26c8166fb8c",
+          "inputEstimate": 723,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1338
+        },
+        "worker3": {
+          "bodySha256": "3e8f08591b1e3195b8c18f57a79ff4a254f97d3d25524cb8c6a0283f690d2706",
+          "inputEstimate": 721,
+          "outputLimit": 2048,
+          "systemBytes": 214,
+          "userBytes": 1332
+        }
+      },
+      "serial": {
+        "peakBrokerWorkers": 1,
+        "replyOrderByRole": [
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  ],
+  "casesSha256": "b9a0d2b2c894f268a34ad7fef2b47b7221563f29724b4a4af79d89858afc073e",
+  "faults": {
+    "declined": "declined",
+    "duplicate": "unexpectedID",
+    "eof": "missingReply",
+    "finalLimit": "incomplete",
+    "missing": "badReply",
+    "refusal": "incomplete",
+    "setup": "setup",
+    "truncated": "incomplete",
+    "unknown": "unexpectedID"
+  },
+  "fixture": "Synthetic visible replies only. Input estimates are not provider usage or billing.",
+  "sourcesSha256": "4b735434bf6774b34f2ab339199f13a0f83c3d76eff3285678973b64f970a0d4",
+  "summary": {
+    "cases": 6,
+    "directPassages": 31,
+    "equalEvidenceSets": 6,
+    "identicalResearchRequestSets": 6,
+    "metadataPassages": 31,
+    "mockModelRequests": 54,
+    "nativeMatching": 22,
+    "notes": 31,
+    "rejectedFaults": 9
+  }
+}

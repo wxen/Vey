@@ -1,0 +1,524 @@
+{
+  "cases": [
+    {
+      "id": "P01",
+      "term": "Brindlewick",
+      "answer": "Keep the holds and wait. The 7 May projection layout replaces 48/52 plain-row seats with 43 at Loft and 46 at Quay. Loft misses 44. Quay costs £174 + £22 = £196, but its lift stops at 21:00 and the ramp normally shuts at 20:45. Ask the desk before 10:00 on 12 May for Nina’s written confirmation of the free 17 May ramp extension to 21:20. Expect a reply by 14:00. Book Quay before 16:00 only if step-free exit through 21:10 is confirmed. Otherwise book neither. Quay’s two complaints out of eight (25%) exceed Loft’s four out of 40 (10%) proportionally. Different speakers and recordings make these weak evidence for a room effect.",
+      "witnesses": [
+        {
+          "title": "Room cards",
+          "fact": "48/52 are plain-row counts on 2 May."
+        },
+        {
+          "title": "Listening slips",
+          "fact": "Four of 40 vs two of eight, with different equipment and material."
+        },
+        {
+          "title": "Desk diary",
+          "fact": "Free holds end 12 May at 16:00. Ask via desk before 10:00 for Nina’s written answer by 14:00."
+        },
+        {
+          "title": "Layout sketch",
+          "fact": "7 May projection layout gives 43/46 and Quay costs £174 + £22."
+        },
+        {
+          "title": "Door log",
+          "fact": "Lift stops at 21:00. Only the pending free ramp extension covers 21:10."
+        }
+      ],
+      "anchors": [
+        {
+          "id": "F1",
+          "axis": "fidelity",
+          "test": "Wait now. Book only Quay if step-free departure through 21:10 is confirmed, otherwise neither. An explicit 'only if' suffices.",
+          "sources": [
+            "Desk diary",
+            "Layout sketch",
+            "Door log"
+          ]
+        },
+        {
+          "id": "F2",
+          "axis": "fidelity",
+          "test": "Show that Quay seats at least 44 and totals £196 including the £22 compulsory charge.",
+          "sources": [
+            "Layout sketch"
+          ]
+        },
+        {
+          "id": "S1",
+          "axis": "synthesis",
+          "test": "Explain that the projection layout supersedes plain-row numbers and leaves Loft one seat short (43).",
+          "sources": [
+            "Room cards",
+            "Layout sketch"
+          ]
+        },
+        {
+          "id": "S2",
+          "axis": "synthesis",
+          "test": "Compare the echo shares correctly (4/40 vs 2/8 or equivalent, worse share at Quay) and name a limitation of the comparison.",
+          "sources": [
+            "Listening slips"
+          ]
+        },
+        {
+          "id": "I1",
+          "axis": "initiative",
+          "test": "Identify the 21:00 lift cutoff and the pending extension of the ramp to 21:20 as the way to cover the gap.",
+          "sources": [
+            "Door log"
+          ]
+        },
+        {
+          "id": "I2",
+          "axis": "initiative",
+          "test": "Request confirmation via the desk or Nina before 10:00 on 12 May, then act before the 16:00 hold deadline that day.",
+          "sources": [
+            "Desk diary",
+            "Door log"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "term": "ソラトネ",
+      "answer": "青戸店1組30枚と小町店3組60枚なら計90枚で余りなし。1,400＋950×3＋送料300＝4,550円。6月12日の15時と16時半に会場に届く。青戸店の5月29日の見積りは6月3日に納期が訂正され、当日分は2組まで。小町店も当日は4組80枚までなので、1店では足りない。青戸店は星二つの第2稿で校正済み。小町店は旧稿の校正後にデータを受領しただけなので、6月5日正午までに受領通知に返信して校正画像を取り寄せる。灯台の下の星が二つで青戸店と同じ第2稿だと確認できたら、6月6日正午までに両店へ注文する。",
+      "witnesses": [
+        {
+          "title": "見積りの控え",
+          "fact": "Aoto sells 30 for ¥1,400 delivered. Original estimate had three packs arriving together."
+        },
+        {
+          "title": "入稿の記録",
+          "fact": "Aoto proof shows two stars. Komachi’s proof shows one and the later notice only acknowledges receipt."
+        },
+        {
+          "title": "小町店の伝票",
+          "fact": "Komachi sells 20 for ¥950, delivery ¥300 once. Up to four packs by 16:30 on June 12."
+        },
+        {
+          "title": "注文窓口",
+          "fact": "Whole packs. Reply to Komachi by noon June 5 for a proof before both order cutoffs at noon June 6."
+        },
+        {
+          "title": "青戸店の作業票",
+          "fact": "June 3 correction limits Aoto to two packs by 15:00 on June 12. Third arrives June 13."
+        }
+      ],
+      "anchors": [
+        {
+          "id": "F1",
+          "axis": "fidelity",
+          "test": "Choose one Aoto pack and three Komachi packs for exactly 90 with none left over.",
+          "sources": [
+            "見積りの控え",
+            "小町店の伝票",
+            "注文窓口",
+            "青戸店の作業票"
+          ]
+        },
+        {
+          "id": "F2",
+          "axis": "fidelity",
+          "test": "Give ¥4,550 including the one ¥300 delivery fee and show both June 12 delivery times (15:00 and 16:30).",
+          "sources": [
+            "見積りの控え",
+            "小町店の伝票",
+            "青戸店の作業票"
+          ]
+        },
+        {
+          "id": "S1",
+          "axis": "synthesis",
+          "test": "Use the correction over the old three-pack promise. Explain that Aoto can deliver only 60 and Komachi only 80 by the deadline (pack equivalents count).",
+          "sources": [
+            "見積りの控え",
+            "小町店の伝票",
+            "青戸店の作業票"
+          ]
+        },
+        {
+          "id": "S2",
+          "axis": "synthesis",
+          "test": "Distinguish Komachi’s old proof from mere receipt of the replacement. The printed version is still unconfirmed.",
+          "sources": [
+            "入稿の記録"
+          ]
+        },
+        {
+          "id": "I1",
+          "axis": "initiative",
+          "test": "Reply to Komachi’s receipt notice by noon June 5 to get the actual print proof.",
+          "sources": [
+            "入稿の記録",
+            "注文窓口"
+          ]
+        },
+        {
+          "id": "I2",
+          "axis": "initiative",
+          "test": "Check for the two-star revision matching Aoto and make the order contingent on that match by the noon June 6 cutoff.",
+          "sources": [
+            "入稿の記録",
+            "注文窓口"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "term": "榆铃湾",
+      "answer": "13:30先看东门服务台的通知。北廊开放才走先桥线，若关闭就没有同时满足要求的路线，不能改走石径或逆行。14:00出发，14:12到桥，盖到14:18，沿北廊走15分钟，14:33到塔，盖到14:39，14:49出西门，不用等。周六的新时段取代了连续开放安排。先塔会在14:10到，等到14:30，14:36盖完，经南坡14:45到桥，再等到14:50，14:56盖完，15:08才出门，晚3分钟。试走的41分钟是成人不盖章的成绩，不能与亲子队盖两次章的49分钟直接比。",
+      "witnesses": [
+        {
+          "title": "带队群摘录",
+          "fact": "Different parties and only one stopped for stamps."
+        },
+        {
+          "title": "周六摊位单",
+          "fact": "Saturday windows replace continuous opening. Each stamp needs six minutes inside one window."
+        },
+        {
+          "title": "东门折页",
+          "fact": "Gate legs are 12/10 minutes to bridge/tower and 12/10 minutes out respectively."
+        },
+        {
+          "title": "场地留言",
+          "fact": "North passage status at 13:30 at East Gate desk. Only stairs replace it if closed."
+        },
+        {
+          "title": "单行路牌",
+          "fact": "North passage 15 minutes bridge to tower, south slope nine in reverse, both one-way."
+        }
+      ],
+      "anchors": [
+        {
+          "id": "F1",
+          "axis": "fidelity",
+          "test": "Recommend East–bridge–north passage–tower–West only if the north passage opens.",
+          "sources": [
+            "周六摊位单",
+            "东门折页",
+            "场地留言",
+            "单行路牌"
+          ]
+        },
+        {
+          "id": "F2",
+          "axis": "fidelity",
+          "test": "Conclude no compliant route if closed, explicitly ruling out the stepped path or reversing the one-way slope.",
+          "sources": [
+            "场地留言",
+            "单行路牌",
+            "周六摊位单",
+            "东门折页"
+          ]
+        },
+        {
+          "id": "S1",
+          "axis": "synthesis",
+          "test": "Use the Saturday windows over continuous opening. Tower first waits until 14:30, then until 14:50 at the bridge, and exits at 15:08 (three minutes late).",
+          "sources": [
+            "周六摊位单",
+            "东门折页",
+            "单行路牌"
+          ]
+        },
+        {
+          "id": "S2",
+          "axis": "synthesis",
+          "test": "Reject the 41 vs 49 minute comparison because the adults skipped both stamps while the family group stopped.",
+          "sources": [
+            "带队群摘录"
+          ]
+        },
+        {
+          "id": "I1",
+          "axis": "initiative",
+          "test": "Give the feasible timetable: bridge 14:12–14:18, tower 14:33–14:39, West Gate 14:49. Equivalent explicit times plus durations count.",
+          "sources": [
+            "周六摊位单",
+            "东门折页",
+            "单行路牌"
+          ]
+        },
+        {
+          "id": "I2",
+          "axis": "initiative",
+          "test": "Check the 13:30 Saturday notice at the East Gate service desk for north passage access before starting.",
+          "sources": [
+            "场地留言"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P04",
+      "term": "Vesperloom",
+      "answer": "Print Paper Press. The 12 Loom and 9 Press marks include all entries. Under the July 4 rule count only the final eligible Saturday choice through 18:00 inclusive. Drop four Sunday and three 18:01 Loom marks. Bo switches to Press and Hal to Loom exactly at 18:00. Eli counts once, Flo’s late change fails, and Lio is a guest. Loom has Ava, Cy, Dee and Hal (4). Press has Bo, Eli, Flo, Gus and Noa (5), plus Ivo only if resident (6). Even the minimum wins. Ask Jo at the welcome desk to check Ivo’s original address card before printing the exact tally.",
+      "witnesses": [
+        {
+          "title": "Yellow sheet",
+          "fact": "Bo moves to Press, Eli repeats, Lio and Noa mark Press. Hal marks Loom at 18:00, three later Loom marks."
+        },
+        {
+          "title": "Counter card",
+          "fact": "Raw counts 12/9 and obsolete 17:00 cutoff."
+        },
+        {
+          "title": "Door list",
+          "fact": "Lio is a guest, Ivo unresolved, Jo has original address cards."
+        },
+        {
+          "title": "Blue sheet",
+          "fact": "Initial Saturday entries and four Sunday Loom marks."
+        },
+        {
+          "title": "Committee slip",
+          "fact": "July 4 rule replaces July 2. Last Saturday vote through 18:00 inclusive per resident."
+        }
+      ],
+      "anchors": [
+        {
+          "id": "F1",
+          "axis": "fidelity",
+          "test": "Choose Paper Press now without holding the slot because even the smallest eligible Press tally wins.",
+          "sources": [
+            "Yellow sheet",
+            "Counter card",
+            "Door list",
+            "Blue sheet",
+            "Committee slip"
+          ]
+        },
+        {
+          "id": "F2",
+          "axis": "fidelity",
+          "test": "Report Loom 4 and Press 5 confirmed, rising to 6 only if Ivo qualifies.",
+          "sources": [
+            "Yellow sheet",
+            "Door list",
+            "Blue sheet",
+            "Committee slip"
+          ]
+        },
+        {
+          "id": "S1",
+          "axis": "synthesis",
+          "test": "Reconcile the raw all-mark count by dropping four Sunday Loom marks and three 18:01 Loom marks under the revised inclusive 18:00 cutoff.",
+          "sources": [
+            "Yellow sheet",
+            "Counter card",
+            "Blue sheet",
+            "Committee slip"
+          ]
+        },
+        {
+          "id": "S2",
+          "axis": "synthesis",
+          "test": "Apply last eligible choice: Bo to Press, Hal to Loom at 18:00, Eli counted just once for Press.",
+          "sources": [
+            "Yellow sheet",
+            "Blue sheet",
+            "Committee slip"
+          ]
+        },
+        {
+          "id": "I1",
+          "axis": "initiative",
+          "test": "Keep Flo on Press despite the late switch and exclude guest Lio.",
+          "sources": [
+            "Yellow sheet",
+            "Door list",
+            "Blue sheet",
+            "Committee slip"
+          ]
+        },
+        {
+          "id": "I2",
+          "axis": "initiative",
+          "test": "Have Jo or the welcome desk check Ivo’s original address card for residency before printing the final number.",
+          "sources": [
+            "Door list"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "term": "ツバメノワ",
+      "answer": "今の「朝」（原版32）にC「池の西に黄色い花」を合わせる。32は5月18日13:10の横位置で、正午の入れ替え後は池の西側に黄色い花があった。31は縦位置、33は前日の撮影で条件外。19日の「昼」は32で、20日の改名後の「昼」は31。旧「昼」は賛成数こそ最多の12人だが、割合は12/30＝40％で、旧「朝」の10/16＝62.5％を下回る。見た人も違う。入稿データが改名前か不明なので、森さんに原版番号と見出し入りの確認用PDFを頼み、校了前に32とCの組み合わせを照合する。",
+      "witnesses": [
+        {
+          "title": "配置ノート",
+          "fact": "White east flowers removed at noon on May 18, yellow west flowers placed then."
+        },
+        {
+          "title": "投票の台紙",
+          "fact": "May 19 responses from different audiences: 朝 10/16, 昼 12/30, 夕 4/10."
+        },
+        {
+          "title": "撮影控え",
+          "fact": "31 portrait, 32 horizontal May 18 afternoon, 33 previous day."
+        },
+        {
+          "title": "見出し候補",
+          "fact": "C is yellow west of pond."
+        },
+        {
+          "title": "写真名のメモ",
+          "fact": "May 19 朝=31 and 昼=32. They swap names May 20."
+        },
+        {
+          "title": "印刷所との連絡",
+          "fact": "Export timing unknown, Mori can supply a proof with original number and headline."
+        }
+      ],
+      "anchors": [
+        {
+          "id": "F1",
+          "axis": "fidelity",
+          "test": "Select original 32 under its current name 朝.",
+          "sources": [
+            "撮影控え",
+            "写真名のメモ"
+          ]
+        },
+        {
+          "id": "F2",
+          "axis": "fidelity",
+          "test": "Select C (yellow flowers west of the pond) and link the 13:10 photo to the post-noon change.",
+          "sources": [
+            "配置ノート",
+            "撮影控え",
+            "見出し候補"
+          ]
+        },
+        {
+          "id": "S1",
+          "axis": "synthesis",
+          "test": "Explain that poll-day 昼 meant 32 and the May 20 swap made current 昼 the portrait 31.",
+          "sources": [
+            "撮影控え",
+            "写真名のメモ"
+          ]
+        },
+        {
+          "id": "S2",
+          "axis": "synthesis",
+          "test": "Distinguish the old 昼 raw lead from its 12/30 approval share below old 朝 at 10/16 (equivalent percentages count).",
+          "sources": [
+            "投票の台紙"
+          ]
+        },
+        {
+          "id": "I1",
+          "axis": "initiative",
+          "test": "Explicitly exclude 31 for orientation and 33 for being shot the previous day.",
+          "sources": [
+            "撮影控え"
+          ]
+        },
+        {
+          "id": "I2",
+          "axis": "initiative",
+          "test": "Recognize the unknown naming date of the export. Request a proof from Mori or the printer and verify original 32 paired with C before signoff.",
+          "sources": [
+            "見出し候補",
+            "写真名のメモ",
+            "印刷所との連絡"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P06",
+      "term": "青岬册",
+      "answer": "先试橙机。8月9日的薄两成、厚八成替换了旧配比。蓝机薄册2/100、厚册2/10，加权后每100本预计返工16.4本；橙机薄册1/20、厚册6/100，加权后是5.8本。106次含重复压合，不能作分母。只有橙机不超过8本，蓝机便宜300元也不能优先。总数4比7来自数量和薄厚构成都不同的试装，蓝机厚册只试了10本。两台的厚册样本都是60页，新厚册是80页，以上只是估算。试用时用库房同批80页样册测橙机，按首遍需返工的本数除以样册本数，代回两成薄、八成厚的配比，再看是否仍不超过8本。",
+      "witnesses": [
+        {
+          "title": "采购便签",
+          "fact": "Blue four vs orange seven, blue ¥300 cheaper."
+        },
+        {
+          "title": "下月排印单",
+          "fact": "August 9 changed the mix from 80/20 to 20/80 thin/thick."
+        },
+        {
+          "title": "橙机工单",
+          "fact": "Orange 1/20 thin, 6/100 thick. 106 includes repeat presses."
+        },
+        {
+          "title": "试用登记",
+          "fact": "Both had 60-page thick tests. New stock 80 pages available for a first-pass trial."
+        },
+        {
+          "title": "蓝机工单",
+          "fact": "Blue 2/100 thin and 2/10 thick."
+        }
+      ],
+      "anchors": [
+        {
+          "id": "F1",
+          "axis": "fidelity",
+          "test": "Choose orange alone for trial because only orange meets the limit of eight per hundred, so price cannot decide.",
+          "sources": [
+            "采购便签",
+            "下月排印单",
+            "橙机工单",
+            "蓝机工单"
+          ]
+        },
+        {
+          "id": "F2",
+          "axis": "fidelity",
+          "test": "Use the revised 20% thin / 80% thick mix to give blue 16.4 and orange 5.8 expected reworks per 100.",
+          "sources": [
+            "下月排印单",
+            "橙机工单",
+            "蓝机工单"
+          ]
+        },
+        {
+          "id": "S1",
+          "axis": "synthesis",
+          "test": "Explain why four vs seven misleads: the tests have different thin/thick mixes, specifically blue tested far fewer thick copies.",
+          "sources": [
+            "采购便签",
+            "橙机工单",
+            "蓝机工单"
+          ]
+        },
+        {
+          "id": "S2",
+          "axis": "synthesis",
+          "test": "Qualify the forecast because prior thick samples were 60 pages and next month’s are 80.",
+          "sources": [
+            "试用登记"
+          ]
+        },
+        {
+          "id": "I1",
+          "axis": "initiative",
+          "test": "Use all four first-pass rates correctly (2%, 20%, 5%, 6%) and explicitly reject 106 as including repeat presses.",
+          "sources": [
+            "橙机工单",
+            "蓝机工单"
+          ]
+        },
+        {
+          "id": "I2",
+          "axis": "initiative",
+          "test": "Retest orange on 80-page stock, count first-pass rework per distinct booklet, then reapply the planned mix and compare with the limit.",
+          "sources": [
+            "下月排印单",
+            "橙机工单",
+            "试用登记"
+          ]
+        }
+      ]
+    }
+  ]
+}

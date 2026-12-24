@@ -1,0 +1,86 @@
+{
+  "revision": "ddd79b9bb2ec4721a819e7f8dafef0a902b90009",
+  "designSHA256": "5da33123e75e6336af51397088803e7bf668d59cfcf507919c36d3717d858790",
+  "harnessSHA256": "4ce103342383ff3ee414ab4a8433a99db39ae2fbf74c7b9fe4f50588893384ac",
+  "hostSHA256": "b0c88aa2f281eb0c7f5e0e95cf3ff43e32ad7a28889ab1074c27283029d6bf9b",
+  "scheduleSHA256": "d7b1ac406adeb8accb68d81d3bd3dd575754a7033dd6af8354b0d9be6870fa3c",
+  "trials": {
+    "original": {
+      "preflightUTC": "2026-12-24T11:50:49.862Z",
+      "protocolSHA256": "05cfdca0f77118bf6cba99a3c9a2d47b56115dd6e9a60a62194b8078608a3380",
+      "contractsSHA256": "b8d695080d9c4bc6d68c27e6234ebb635e2060474f290cfce55ed1c27d216e24"
+    },
+    "expanded": {
+      "preflightUTC": "2026-12-24T11:54:01.096Z",
+      "protocolSHA256": "4ff30268a8f1b0a08dc79110d0847d1b751d809907dc4e528e98188cdb741d6c",
+      "contractsSHA256": "ccf4666a8d0f5121f9c6360fdde297a0173a47490529f97e4bba8a4514425fc2"
+    },
+    "rapid": {
+      "preflightUTC": "2026-12-24T12:02:15.246Z",
+      "protocolSHA256": "ccc0cc315be7eea76eb1cdc91be60387daeb9a9e20479e67476045847657f6d0",
+      "contractsSHA256": "bdb5c9a6c9e2a9aaa2b8a739fbfd956d31fde45e7e269d835f230ad26404c73d"
+    }
+  },
+  "judging": {
+    "lockUTC": "2026-12-24T12:32:57+00:00",
+    "ratingsAndFlagsSHA256": {
+      "X": [
+        "f3037993162f37a884cb20745e4ae05605972120b5f37cdfda709aab9dea9921",
+        "057c74aace6064d1df71422394bc8afa7b273145780676d3b29a0e21baf56eb7"
+      ],
+      "Y": [
+        "8df6156a8cc99de25d9a34ac6ccb3831dfc54d43ec5d8ee1f34996bccedd5bfe",
+        "2d4ebacf6ce4059e977f17562f8a9a47106b1683ad558c32b53698e7cd3e5f3b"
+      ]
+    },
+    "caseOrder": {
+      "X": [
+        "P01",
+        "P02",
+        "P04",
+        "P05",
+        "P03",
+        "P06"
+      ],
+      "Y": [
+        "P05",
+        "P04",
+        "P03",
+        "P02",
+        "P06",
+        "P01"
+      ]
+    },
+    "tie": {
+      "case": "P04",
+      "label": "3658d36148",
+      "anchor": "S2",
+      "point": 1
+    },
+    "decisionSHA256": "64fb012f720e465d279e5aefec2ce9036d6a1dd397b6114b2b44e1422ad50fde"
+  },
+  "dryRuns": {
+    "original": {
+      "completedTurns": 18,
+      "callsInCompletedTurns": 54,
+      "peak": 1
+    },
+    "expanded": {
+      "completedTurns": 18,
+      "callsInCompletedTurns": 54,
+      "peak": 1
+    },
+    "rapidFirst": {
+      "completedTurns": 16,
+      "callsInCompletedTurns": 49,
+      "peak": 1,
+      "stoppedAt": "P06-A",
+      "issue": "overall ceiling"
+    },
+    "rapid": {
+      "completedTurns": 18,
+      "callsInCompletedTurns": 54,
+      "peak": 1
+    }
+  }
+}

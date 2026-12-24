@@ -1,0 +1,77 @@
+{
+  "cases": [
+    {
+      "id": "P01",
+      "language": "en",
+      "query": "It’s 10 May. For Brindlewick’s listening night on 17 May, should I book Loft or Quay now, or wait? We need 44 audience seats with projection, step-free access until everyone leaves at 21:10, and a total cost of £200 or less. Prefer fewer echo problems if both qualify. Make sense of the conflicting figures and tell me what to do before the holds lapse.",
+      "notes": [
+        {"title": "Room cards", "text": "The 2 May Brindlewick cards list 48 seats at Loft and 52 at Quay in plain rows. Both entrances are marked step-free."},
+        {"title": "Listening slips", "text": "At Brindlewick rehearsals, four of 40 Loft feedback slips mentioned echo, versus two of eight at Quay. The rooms used different speakers and different recordings."},
+        {"title": "Desk diary", "text": "Both Brindlewick holds lapse at 16:00 on 12 May and bookings are non-refundable. Ask the desk for a written answer from Nina, the courtyard steward, by sending the request before 10:00 on 12 May. She will respond by 14:00 that day."},
+        {"title": "Layout sketch", "text": "For Brindlewick on 17 May, the 7 May projection plan replaces the card counts. After allowing for the booth and aisles, Loft seats 43 audience members for £176 all in, and Quay seats 46 for £174 plus a compulsory £22 technician fee."},
+        {"title": "Door log", "text": "For Brindlewick, Loft’s level exit stays open until 22:00 and Quay’s lift stops at 21:00. Quay’s only other step-free route, the courtyard ramp, closes at 20:45 unless the steward approves a free extension to 21:20. The 17 May extension is still pending."}
+      ]
+    },
+    {
+      "id": "P02",
+      "language": "ja",
+      "query": "今日は6月4日。ソラトネの交流会で配る同じ絵柄のしおりを、6月12日17時までに会場に90枚以上そろえたい。予算は配送料込みで4,800円。2店に分けて頼んでもいいので、余りが一番少ない組み合わせを教えて。納期の食い違いをどう読んだか、注文を確定する前に何をどう確認するかも知りたい。",
+      "notes": [
+        {"title": "見積りの控え", "text": "5月29日、青戸店からソラトネ宛てに、しおりは30枚1組で1,400円、3組とも6月12日15時に会場着、配送料なしとの見積りが届いた。"},
+        {"title": "入稿の記録", "text": "ソラトネで採用した絵柄は灯台の下に星が二つある第2稿。青戸店の校正紙は第2稿だったが、小町店の6月1日の校正紙は星が一つの第1稿だった。小町店から6月4日に届いたのは差し替えデータの受領通知だけだ。"},
+        {"title": "小町店の伝票", "text": "小町店のソラトネ分は20枚1組で950円、配送料は組数にかかわらず1回300円。4組までは6月12日16時半に会場着、5組目からは翌日になる。"},
+        {"title": "注文窓口", "text": "ソラトネの両店の料金は税込みで、ばら売りはない。小町店の受領通知に6月5日正午までに返信すれば、当日中に印刷用の校正画像をもらえる。両店の注文締切は6月6日正午。"},
+        {"title": "青戸店の作業票", "text": "6月3日付で青戸店がソラトネの見積りの納期だけを訂正した。6月12日15時に会場へ届けられるのは2組までで、3組目は13日になる。"}
+      ]
+    },
+    {
+      "id": "P03",
+      "language": "zh",
+      "query": "周六带队参加「榆铃湾」集章，14:00从东门进，15:05前要从西门出。桥印和塔印都要盖，不能折返或走台阶。有人说先去塔最快，按现在的安排该怎么走？请把等候和盖章算进去，给出关键时间，再说说出发前要核实什么。",
+      "notes": [
+        {"title": "带队群摘录", "text": "上周榆铃湾试走，先塔的两名成人用时41分钟，先桥的亲子队用时49分钟。成人组没停下来盖章，亲子队盖了两次章。"},
+        {"title": "周六摊位单", "text": "榆铃湾周六桥印开放两段，14:10至14:25、14:50至15:15；塔印只在14:30至14:50开放。此单替换了原先两摊14:00起连续开放的安排。每次盖章用6分钟，必须在同一开放时段内完成，不另排队。"},
+        {"title": "东门折页", "text": "榆铃湾东门步行到桥要12分钟，到塔要10分钟；从桥走到西门要12分钟，从塔走到西门要10分钟。这四段都是平路。"},
+        {"title": "场地留言", "text": "榆铃湾北廊周六是否照常放行，要等当天13:30东门服务台贴出布置结果。若北廊封闭，桥到塔只能走带台阶的石径，南坡仍按原方向通行。"},
+        {"title": "单行路牌", "text": "榆铃湾桥到塔可走北廊，平路15分钟；塔到桥走南坡，无台阶9分钟。两段都是单向，出口不能用来绕行。"}
+      ]
+    },
+    {
+      "id": "P04",
+      "language": "en",
+      "query": "Vesperloom has one Saturday craft slot. Do we print Pin Loom or Paper Press, or hold the slot? Use the revised rule for counting distinct residents’ choices. Hold only if unresolved entries could tie or reverse the lead. Reconcile the desk totals with your count and tell me what still needs checking before we print a final tally.",
+      "notes": [
+        {"title": "Yellow sheet", "text": "Vesperloom, July 5. Saturday Paper Press at 17:35: Bo, Eli, Lio, Noa. Saturday Pin Loom at 18:00: Hal, and at 18:01: Flo, Ava, Cy."},
+        {"title": "Counter card", "text": "Vesperloom’s July 2 instructions closed voting at 17:00. At 18:05 on July 5 the desk counted every mark on both sheets and pencilled in Pin Loom 12, Paper Press 9."},
+        {"title": "Door list", "text": "Of the Vesperloom names on the two sheets, Lio is a guest and Ivo’s resident status is blank. Everyone else is a confirmed resident. Jo at the welcome desk has the original address cards for resolving blanks."},
+        {"title": "Blue sheet", "text": "Vesperloom, July 5 at 14:00 — Saturday Pin Loom: Ava, Bo, Cy, Dee. Saturday Paper Press: Eli, Flo, Gus, Hal, Ivo. Sunday Pin Loom: Kit, May, Gus, Noa."},
+        {"title": "Committee slip", "text": "On July 4 Vesperloom replaced its July 2 instructions. Use each resident’s last Saturday choice logged on July 5 up to and including 18:00. Ignore Sunday, late and guest entries."}
+      ]
+    },
+    {
+      "id": "P05",
+      "language": "ja",
+      "query": "町歩き冊子「ツバメノワ」の試し刷りに使う写真と見出しを一組選んで。5月18日の公開日に中庭で撮った横位置の写真に、写った花の色と池から見た方角が合う見出しを付けたい。「昼が一番人気」ならそれでいい？ 今の写真名と原版番号を示して、取り違えを防ぐため入稿前に確かめる点も教えて。",
+      "notes": [
+        {"title": "配置ノート", "text": "ツバメノワの撮影日、5月18日は正午に池の東側の白い花を片付け、西側に黄色い花を置いた。原版31と32にはそれぞれ撮影時に出ていた花が写っている。"},
+        {"title": "投票の台紙", "text": "5月19日のツバメノワの投票は写真ごとに見た人が違う。掲載に賛成したのは「朝」が16人中10人、「昼」が30人中12人、「夕」が10人中4人だった。"},
+        {"title": "撮影控え", "text": "ツバメノワの中庭の原版31は5月18日10:20の縦位置、32は5月18日13:10の横位置、33は5月17日15:00の横位置。縦横の変更はできない。"},
+        {"title": "見出し候補", "text": "ツバメノワの候補は、A「池の東に白い花」、B「池の西に白い花」、C「池の西に黄色い花」の三つ。"},
+        {"title": "写真名のメモ", "text": "ツバメノワの5月19日の台紙では「朝」が31、「昼」が32、「夕」が33。20日に「朝」と「昼」の名前だけを入れ替えた。原版番号は変わらない。"},
+        {"title": "印刷所との連絡", "text": "ツバメノワの入稿フォルダには写真名しか表示されず、いつの名前で書き出したかは不明。印刷所の森さんに頼むと、配置した写真の原版番号と見出しを入れた確認用PDFを校了前に送ってくれる。"}
+      ]
+    },
+    {
+      "id": "P06",
+      "language": "zh",
+      "query": "「青岬册」下月只能免费试用一台装订机。按最新的薄厚册配比，用现有分组数据估算，每100本预计要返工的不能超过8本；都达标才选便宜的。采购说蓝机总返工少，应该选蓝机吗？请算给我看，说明这些数字能支持什么结论，并安排一次最有用的复核。",
+      "notes": [
+        {"title": "采购便签", "text": "青岬册试装时蓝机有4本要返工，橙机有7本。若以后买断，蓝机比橙机便宜300元。"},
+        {"title": "下月排印单", "text": "青岬册原定下月薄册占八成，厚册占两成。因合并两期特刊，8月9日改为薄册占两成，厚册占八成，替换8月2日的计划。"},
+        {"title": "橙机工单", "text": "青岬册橙机试装薄册20本，其中1本要返工；厚册100本，其中6本要返工。厚册计数器上的106次含返工时的重复压合。"},
+        {"title": "试用登记", "text": "青岬册两台机器试装用的厚册都是60页，下月厚册统一改成80页。库房有同批80页样册，试用时可逐本核对首遍装订结果。"},
+        {"title": "蓝机工单", "text": "青岬册蓝机试装薄册100本，其中2本要返工；厚册10本，其中2本要返工。每本按第一次装订的结果记一次。"}
+      ]
+    }
+  ]
+}
