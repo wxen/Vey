@@ -48,6 +48,12 @@ For live voice, [Gemini Live Interactions](https://aistudio.google.com/docs/live
 
 [LiveKit Agents](https://docs.livekit.io/agents/start/voice-ai/) supports agent processes and realtime rooms. Its [turn-management guide](https://docs.livekit.io/agents/logic/turns/) describes explicit push-to-talk, endpoint detection and adaptive interruption. Those features are relevant to a future user-operated media service. Integrating either framework into this release would add a separate runtime, transport lifecycle and credential boundary. The current MIT-licensed Apple implementation uses the existing app components and system speech APIs. Neither framework is bundled or required.
 
+## Optional local companion
+
+The [local voice example](../examples/local-voice/README.md) runs on an operator-managed computer. It exposes either the recorded-clip interface for local Whisper transcription or the voice session interface for a Pipecat pipeline. The pipeline uses native resampling, a speech detector, whisper.cpp, a local model endpoint and a local PCM speech service. Conversation history is bounded within a single call. The phone sends its microphone stream to the selected computer when the bridge is used over a LAN. A trusted certificate and an independent credential are required for that route.
+
+The [recognition study](../examples/local-voice/measurements/README.md) compares CPU time, memory use and transcription errors on short recorded test inputs. It does not measure live echo, real-time conversation quality or service response on the user's own devices.
+
 ## Validation
 
 Run these commands on macOS with Xcode. Each suite uses disposable fixtures.

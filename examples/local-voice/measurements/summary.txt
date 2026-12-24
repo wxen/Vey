@@ -1,0 +1,38 @@
+exploration 36 utterances
+tiny 125.7 MiB server peak
+  en whole    29/233 = 12.4%  missed=0  median=172.3 ms
+  en gate     167/233 = 71.7%  missed=6  median=241.1 ms
+  zh whole    216/457 = 47.3%  missed=0  median=199.0 ms
+  zh gate     195/457 = 42.7%  missed=0  median=274.4 ms
+  ja whole    640/568 = 112.7%  missed=0  median=212.0 ms
+  ja gate     775/568 = 136.4%  missed=2  median=217.8 ms
+small 372.6 MiB server peak
+  en whole    18/233 = 7.7%  missed=0  median=1034.2 ms
+  en gate     159/233 = 68.2%  missed=6  median=1417.7 ms
+  zh whole    105/457 = 23.0%  missed=0  median=1204.5 ms
+  zh gate     152/457 = 33.3%  missed=0  median=1649.5 ms
+  ja whole    89/568 = 15.7%  missed=0  median=1234.0 ms
+  ja gate     130/568 = 22.9%  missed=2  median=1287.0 ms
+Duration 368.56 s
+holdout 24 utterances
+tiny 122.4 MiB server peak
+  en whole    26/175 = 14.9%  missed=0  median=188.2 ms
+  en previous 87/175 = 49.7%  missed=4  median=328.1 ms
+  en gate     25/175 = 14.3%  missed=0  median=184.2 ms
+  zh whole    120/317 = 37.9%  missed=0  median=200.2 ms
+  zh previous 336/317 = 106.0%  missed=0  median=341.1 ms
+  zh gate     123/317 = 38.8%  missed=0  median=216.7 ms
+  ja whole    350/393 = 89.1%  missed=0  median=216.4 ms
+  ja previous 176/393 = 44.8%  missed=0  median=208.6 ms
+  ja gate     161/393 = 41.0%  missed=0  median=210.5 ms
+small 369.6 MiB server peak
+  en whole    11/175 = 6.3%  missed=0  median=1048.2 ms
+  en previous 82/175 = 46.9%  missed=4  median=1905.6 ms
+  en gate     11/175 = 6.3%  missed=0  median=1055.0 ms
+  zh whole    71/317 = 22.4%  missed=0  median=1189.5 ms
+  zh previous 86/317 = 27.1%  missed=0  median=2103.3 ms
+  zh gate     65/317 = 20.5%  missed=0  median=1300.2 ms
+  ja whole    53/393 = 13.5%  missed=0  median=1258.7 ms
+  ja previous 58/393 = 14.8%  missed=0  median=1263.0 ms
+  ja gate     59/393 = 15.0%  missed=0  median=1283.0 ms
+Duration 283.28 s

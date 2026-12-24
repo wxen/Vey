@@ -1,5 +1,9 @@
 # Changes
 
+## Companion updates · 24 December 2026
+
+- Added a separately run Whisper transcription adapter and a Pipecat voice pipeline compatible with the 1.1.0 Apple client. Added two speech profiles, local measurements and wire tests. Mobile and store packages remain unchanged.
+
 ## 1.1.0 · 24 December 2026
 
 - Transfer selected conversation text, notes and basic appearance across all five platforms with an authenticated, one-time encrypted file. Review content before importing a new copy. Imported notes start disabled.

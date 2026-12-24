@@ -1,0 +1,38 @@
+name: Optional voice companion
+on:
+  push:
+    paths:
+      - examples/local-voice/**
+      - .github/workflows/local-voice.yml
+  pull_request:
+    paths:
+      - examples/local-voice/**
+      - .github/workflows/local-voice.yml
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ORT_DISABLE_TELEMETRY: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        working-directory: examples/local-voice
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - run: python -m pip check
+      - run: python -B whisper/test_probe.py
+      - run: python -IB tests/test_bridge.py
+      - run: python -IB tests/test_cancel_io.py
+      - run: python -IB tests/test_privacy.py
+      - run: python -B measurements/summary.py | cmp - measurements/summary.txt

@@ -8,3 +8,7 @@ The project license is [MIT](LICENSE). The Vey marks and drawing program are res
 - The Windows build links libcurl and ships a WebView2 loader. The Windows package contains the exact third-party notices. The Android build uses the NDK runtime. See the [platform notices](platforms/shared/VERIFICATION.md#third-party-and-brand-rights).
 
 The Sub2API connector speaks a public service protocol. It does not bundle the Sub2API server. References in design and research notes are provided for verification.
+
+## Optional local voice companion
+
+The optional [voice integration](examples/local-voice/README.md) does not bundle services or model weights in Vey. Its operator-installed dependencies include [Pipecat](https://github.com/pipecat-ai/pipecat), [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Keep the upstream license notices when distributing their binaries or models. The [speech measurements](examples/local-voice/measurements/README.md) attribute the CC BY 4.0 FLEURS data and describe the transformations applied.

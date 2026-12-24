@@ -35,6 +35,8 @@ The Apple client also includes local document and image recognition, peer sharin
 
 [Move a copy between devices](docs/transfer.md) using an encrypted file and a separate key. [Receive files and links](docs/apple-sharing.md) on Apple devices and review them in a draft. Read the [blinded client comparison](docs/paired-clients.md) for the latest measured results and limits.
 
+For optional self-hosted voice, see the [local Whisper and Pipecat companion](examples/local-voice/README.md) and [recognition measurements](examples/local-voice/measurements/README.md). It runs separately from the application.
+
 ## Build
 
 Open [Vey.xcodeproj](Vey.xcodeproj) in Xcode and choose Vey for iPhone and iPad, or VeyMac for macOS. Select your own signing team for a physical device. The public schemes build without a private preset. Source snapshots are pinned in [vendor](vendor/sources.json). See [Windows](platforms/windows/README.md) and [Android](platforms/android/README.md) for platform builds.

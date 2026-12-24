@@ -1,0 +1,29 @@
+[
+  {
+    "source": "en_us_0352",
+    "lang": "en",
+    "duration_ms": 13540,
+    "transcript_ms": 13918,
+    "reply_ms": 13919,
+    "empty_pcm_ms": 13919,
+    "credits": 0
+  },
+  {
+    "source": "cmn_hans_cn_0266",
+    "lang": "zh",
+    "duration_ms": 6360,
+    "transcript_ms": 7374,
+    "reply_ms": 7375,
+    "empty_pcm_ms": 7376,
+    "credits": 0
+  },
+  {
+    "source": "ja_jp_0360",
+    "lang": "ja",
+    "duration_ms": 15540,
+    "transcript_ms": 15597,
+    "reply_ms": 15598,
+    "empty_pcm_ms": 15598,
+    "credits": 0
+  }
+]

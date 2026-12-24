@@ -1,0 +1,322 @@
+{
+  "dataset": "FluidInference/fleurs-full",
+  "revision": "1cca811bb8ea4d370345f108f00518167040282c",
+  "license": "CC-BY-4.0",
+  "files": {
+    "cmn_hans_cn/cmn_hans_cn.trans.txt": {
+      "sha256": "bd4047f9ef167e97f4d33d90b814149d0ba2324b1ce2c625acf1f0e3769c4ce1",
+      "bytes": 150849,
+      "group": "reference"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0071.wav": {
+      "sha256": "bcf8d08afb399431511de604ac17fab536760a01177a1bea8d7dec608983b1b4",
+      "bytes": 288044,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0128.wav": {
+      "sha256": "9a1e398486b53dbe9ab893aca62da59e6038aa290526f2ca34a7f58987b376f5",
+      "bytes": 515884,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0142.wav": {
+      "sha256": "c5e4c67298d9ad4c407038918ece145f1fe148e21577dcd696f1ae0a7347e680",
+      "bytes": 128684,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0153.wav": {
+      "sha256": "6bb2c1c1dc0ea2821742e90e08677932b8a45c923831323ae5c0af370b14441e",
+      "bytes": 220844,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0266.wav": {
+      "sha256": "72cb0459d0a6982a47c45abe86af2c18148f4fffe00885337d4651282f0a82e6",
+      "bytes": 203564,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0315.wav": {
+      "sha256": "337b997e7358e88b48e04cc8b2305086dd9554fdb177f8ebf808b5dc7e608188",
+      "bytes": 193964,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0322.wav": {
+      "sha256": "74e83f22ccd408f4e491537b24448f06d25d67cf57d5812a93ff055ffcdeb44b",
+      "bytes": 506924,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0379.wav": {
+      "sha256": "f6b8e60d6830a4341be884c056920846b22be9f87b33dd900c258d94581733e5",
+      "bytes": 218924,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0401.wav": {
+      "sha256": "7a3b43d463425a1f3ba673986da68fe7e6b899f9e5b506b86feef9ce3f47f576",
+      "bytes": 377004,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0422.wav": {
+      "sha256": "f8bbd5530ac39834910e2342ec59d48e355427351a54fd302916737c301d1fb5",
+      "bytes": 341804,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0529.wav": {
+      "sha256": "5cfbb25bdab4dcf2fc1e66ae57d6c926f3a64702c3372d0c611608fb7d64512d",
+      "bytes": 526764,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0564.wav": {
+      "sha256": "870b336d3af07824ea738a0c5eaba2a8982baafebb3528db852ba3536ec90bd9",
+      "bytes": 422444,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0658.wav": {
+      "sha256": "acc662bbb4efe5b557385b34d9a46add2a94ffcb6b51ca98ed0baf43d5702b67",
+      "bytes": 341804,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0696.wav": {
+      "sha256": "0e44cffe2f5a87f3a8bca76e8b92df9fec2164edd13fad1a4f92afcdddb11085",
+      "bytes": 647724,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0754.wav": {
+      "sha256": "5fb0e22fcb64ac5d1af7691f6ca74ba8ee82b86fcbab888707c22ef6a4d130e8",
+      "bytes": 491564,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0759.wav": {
+      "sha256": "4712bb1599118b8a7cba1e919e0c67e90e78d98fc531730680ad5356eb8e893a",
+      "bytes": 618924,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0873.wav": {
+      "sha256": "817b5c5c5873f24e891f9093ba3bea4af4d8df2bd825bee049e99c6e049106ff",
+      "bytes": 483884,
+      "group": "holdout"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0878.wav": {
+      "sha256": "42d602b47b9725caa65a9887a857ac3c04293f3ac2b22be5fdc26ccf2ad29c3b",
+      "bytes": 453804,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0881.wav": {
+      "sha256": "19a02450b736b1378f4b540e1491b3af26d7818ff96db94de60b3327c4d038f4",
+      "bytes": 209324,
+      "group": "exploration"
+    },
+    "cmn_hans_cn/cmn_hans_cn_0884.wav": {
+      "sha256": "3ea0e9cd7187df41ec2ee52bd67d3e273ee8d0f34e4de8f06046fcbadfd12821",
+      "bytes": 330284,
+      "group": "exploration"
+    },
+    "en_us/en_us.trans.txt": {
+      "sha256": "fcd41997fbec03a8f0c068bf8e914dbf89c31406cfed19af2f21d8dca5b78388",
+      "bytes": 91763,
+      "group": "reference"
+    },
+    "en_us/en_us_0011.wav": {
+      "sha256": "023d95a9759095b7708288abadccf3da868db1a09116edf28c3f027303ff2167",
+      "bytes": 361004,
+      "group": "exploration"
+    },
+    "en_us/en_us_0017.wav": {
+      "sha256": "15a9d1d9a39ba75255f4ecadb2b1715319cef414b1b0e4673699157f1d3cf63f",
+      "bytes": 276524,
+      "group": "holdout"
+    },
+    "en_us/en_us_0058.wav": {
+      "sha256": "2c2553dd0321fb9965b8cef6054c2e2f282305acf24acbe7e2ca220b0d6e1d69",
+      "bytes": 326444,
+      "group": "holdout"
+    },
+    "en_us/en_us_0074.wav": {
+      "sha256": "89f6b140f650f69ee0f1dec21da480b083fc543623e07c39bbb06dd1dfc62181",
+      "bytes": 205484,
+      "group": "exploration"
+    },
+    "en_us/en_us_0077.wav": {
+      "sha256": "f3e650300d2a5bd74b065e0499d6bfa4a49b6ad2286d6e8aa101be2ba58e3319",
+      "bytes": 188204,
+      "group": "holdout"
+    },
+    "en_us/en_us_0092.wav": {
+      "sha256": "31cade136d0ae9c22fb4463426cddd3b993db4095c5434a5b89da83bb6632b02",
+      "bytes": 409644,
+      "group": "holdout"
+    },
+    "en_us/en_us_0159.wav": {
+      "sha256": "a3afc73d9a9f7a37e582eb1f322dd048ceaddd0c31071379a4190eeb412f2179",
+      "bytes": 368684,
+      "group": "exploration"
+    },
+    "en_us/en_us_0194.wav": {
+      "sha256": "0180a339ca778183d5874713dca55eee524c6098c1638ab95f112657f78e0408",
+      "bytes": 230444,
+      "group": "exploration"
+    },
+    "en_us/en_us_0235.wav": {
+      "sha256": "2afc7599c54def5d2ddcd9ad66fbf505890f66f3f4a954f0b4d23ec7525d03a5",
+      "bytes": 295724,
+      "group": "exploration"
+    },
+    "en_us/en_us_0309.wav": {
+      "sha256": "6edc781a3d761ef659135c679f7741cb51a549e6d966ad20eb00d2d8b4b3dc7b",
+      "bytes": 193964,
+      "group": "exploration"
+    },
+    "en_us/en_us_0352.wav": {
+      "sha256": "3517133dd1505615389ef89b7a57f0cc4b77d54ed9b470cf9d2c672306b7c184",
+      "bytes": 433324,
+      "group": "holdout"
+    },
+    "en_us/en_us_0383.wav": {
+      "sha256": "7a5f4fae1977e1d3be6ba29c97facb1d5139d0faa26607524d1ce04f18363003",
+      "bytes": 325164,
+      "group": "holdout"
+    },
+    "en_us/en_us_0387.wav": {
+      "sha256": "c6e20b52ecd1ab4746cad01466fdc12effcbef9bd7f0143b68792d3b42377bd3",
+      "bytes": 255404,
+      "group": "exploration"
+    },
+    "en_us/en_us_0426.wav": {
+      "sha256": "a32f70e26dabecf09e98220a0f8b194e97f1efc13f4ddf37aad59e94793afc41",
+      "bytes": 213164,
+      "group": "exploration"
+    },
+    "en_us/en_us_0447.wav": {
+      "sha256": "0aadbeccfe1e343ec25ee8018086e6ae43490bbbe04f99d027ff8fcea1b9d8c8",
+      "bytes": 207404,
+      "group": "exploration"
+    },
+    "en_us/en_us_0470.wav": {
+      "sha256": "a58ac7e7e0016ee85e1fab7f60a027c773745aca8a329f005adf34e4d87c9d37",
+      "bytes": 414124,
+      "group": "holdout"
+    },
+    "en_us/en_us_0521.wav": {
+      "sha256": "b5b572e48797f69f9ee5eb46711a70bc92e0e41654e3a02f42c02eea75bcc833",
+      "bytes": 314924,
+      "group": "exploration"
+    },
+    "en_us/en_us_0558.wav": {
+      "sha256": "d6fd772cb4072ac6e093bf5fdaa134fe227db4bde2533f57cdf04194be8d7029",
+      "bytes": 203564,
+      "group": "exploration"
+    },
+    "en_us/en_us_0594.wav": {
+      "sha256": "939010f8784e8e4056012a56284b88ba87b95180e7820fe5c36b339303473fa1",
+      "bytes": 227884,
+      "group": "exploration"
+    },
+    "en_us/en_us_0605.wav": {
+      "sha256": "0994878385cb563cc94cd7302c3adac1a5022d97284e880fa5bbd31bd0ebf747",
+      "bytes": 253484,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp.trans.txt": {
+      "sha256": "1239781e1c86e907017c99c7a7a4d6000fc06dcc4ed5b70d7a200eefb8771c21",
+      "bytes": 105210,
+      "group": "reference"
+    },
+    "ja_jp/ja_jp_0003.wav": {
+      "sha256": "b97654c603f2e4e66984fcca51c064be8054ed3b97a81a8890d71579bfdc8a00",
+      "bytes": 401324,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0061.wav": {
+      "sha256": "355e9ecb77c72840f3522ed377ef7e32589ddbb81de4fd04065567615cd79ab4",
+      "bytes": 441644,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0062.wav": {
+      "sha256": "5b0fe99719bee62309ff6e1372f64a5506981e3b0030ea1685fb8bfd8eb6cf4d",
+      "bytes": 437804,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0065.wav": {
+      "sha256": "92440f8a38c59e50fb3e10361022d29fc1f7f9519c6e355f9a031e82536d21cb",
+      "bytes": 349484,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0067.wav": {
+      "sha256": "c3eeedb6db02dc6947f3664f1a0144c97157603e1c80dd92989fef4cd0538a86",
+      "bytes": 316844,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0097.wav": {
+      "sha256": "0694be5dd95ea95442f54329590c35400de1f5cb5792604ee0edc18ffacfb6d8",
+      "bytes": 407084,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0135.wav": {
+      "sha256": "3283629aa1080d87297b2724a908a133027f772b3c84fb2fd5fcc0cfcbc855b9",
+      "bytes": 255404,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0191.wav": {
+      "sha256": "3f03fa8e894ed2449f9d0651351b12c882e86357e8768c7f83bcc907944f1d3c",
+      "bytes": 389804,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0215.wav": {
+      "sha256": "313199ccf322f1367eab98d26e1073931e6bbc976e6b017e6163574a67ede851",
+      "bytes": 313004,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0255.wav": {
+      "sha256": "148298860cfc0bc01d1c2db2862ee671788aaf694e8281675710c1eac58989be",
+      "bytes": 378284,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0287.wav": {
+      "sha256": "5ebd5bb933c0179ef1667e4be86927829fc61303535d1c892351d960868f9791",
+      "bytes": 339884,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0320.wav": {
+      "sha256": "3b8159a3cc803b8ee61d9f75e1454550210adcdfb656fe660c6a84177dbc5e2b",
+      "bytes": 370604,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0360.wav": {
+      "sha256": "29da68c78260ae366e5787686a4ff052c6fce70febfc5ceb61e2fc6b3840511b",
+      "bytes": 497324,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0435.wav": {
+      "sha256": "a7ad8aaf18880165f04c6afe29637d5692f663e814a2f7e891c84daca0d49fba",
+      "bytes": 303404,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0456.wav": {
+      "sha256": "fd6401679670d7e0048ee566f66ad460ddf5473414bf5d2cb0146a5ff1c7923d",
+      "bytes": 414764,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0494.wav": {
+      "sha256": "17e2193824b27a70226388d819660821f5acf6a564651d3818a4dc02af9d2807",
+      "bytes": 518444,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0558.wav": {
+      "sha256": "15f7139d45c6046dbccd0d84f6ecf20a79b641618b03f416667756d4df8a794b",
+      "bytes": 330284,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0606.wav": {
+      "sha256": "e50b2bd591647111741dc94f6135276184ff24760ffc2b1808488b429e08509b",
+      "bytes": 470444,
+      "group": "exploration"
+    },
+    "ja_jp/ja_jp_0641.wav": {
+      "sha256": "9c8102a292195b484d915d52adc708843777a27ed89f948431b396e401310004",
+      "bytes": 320684,
+      "group": "holdout"
+    },
+    "ja_jp/ja_jp_0648.wav": {
+      "sha256": "6af898711594f273822ae79bc0304b2de1c6ac879e6376eef8b1ccadcadcb1c4",
+      "bytes": 378284,
+      "group": "holdout"
+    }
+  }
+}
