@@ -1,0 +1,3147 @@
+{
+  "baselineHistory": "df9b1569fe259b2cf387c8277d78374c8cf0b740941d5140f22f97d1dbe05ad9",
+  "candidateHistory": "442feea0724d0aee0a1b498e8140f354d46eac80a67c655272fa2655e0395e56",
+  "groups": {
+    "fresh": {
+      "candidate": {
+        "all": {
+          "after": 57,
+          "before": 41,
+          "denied": 15,
+          "exactAfter": 20,
+          "exactBefore": 9,
+          "extraAfter": 1,
+          "extraBefore": 1,
+          "gold": 60
+        },
+        "gates": {
+          "more": true,
+          "noLost": true,
+          "noNewExtras": true,
+          "stableOrder": true
+        },
+        "languages": {
+          "en": {
+            "after": 19,
+            "before": 13,
+            "denied": 5,
+            "exactAfter": 7,
+            "exactBefore": 3,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 20
+          },
+          "ja": {
+            "after": 19,
+            "before": 13,
+            "denied": 5,
+            "exactAfter": 7,
+            "exactBefore": 3,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 20
+          },
+          "zh": {
+            "after": 19,
+            "before": 15,
+            "denied": 5,
+            "exactAfter": 6,
+            "exactBefore": 3,
+            "extraAfter": 1,
+            "extraBefore": 1,
+            "gold": 20
+          }
+        },
+        "warmMedianMS": [
+          0.08618755964562297,
+          0.1615416258573532
+        ]
+      },
+      "inputHash": "0a758d577469f59132ef4678bb42f61ab9d638cca36d36efdd59ba92e25cfb20",
+      "revised": {
+        "all": {
+          "after": 57,
+          "before": 41,
+          "denied": 15,
+          "exactAfter": 20,
+          "exactBefore": 9,
+          "extraAfter": 1,
+          "extraBefore": 1,
+          "gold": 60
+        },
+        "gates": {
+          "more": true,
+          "noLost": true,
+          "noNewExtras": true,
+          "stableOrder": true
+        },
+        "languages": {
+          "en": {
+            "after": 19,
+            "before": 13,
+            "denied": 5,
+            "exactAfter": 7,
+            "exactBefore": 3,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 20
+          },
+          "ja": {
+            "after": 19,
+            "before": 13,
+            "denied": 5,
+            "exactAfter": 7,
+            "exactBefore": 3,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 20
+          },
+          "zh": {
+            "after": 19,
+            "before": 15,
+            "denied": 5,
+            "exactAfter": 6,
+            "exactBefore": 3,
+            "extraAfter": 1,
+            "extraBefore": 1,
+            "gold": 20
+          }
+        },
+        "warmMedianMS": [
+          0.08618755964562297,
+          0.15414581866934896
+        ]
+      },
+      "states": [
+        {
+          "baseline": {
+            "evidenceBytes": 122,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 238,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hints": 12,
+          "id": "en-name",
+          "revised": {
+            "evidenceBytes": 238,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 124,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 242,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hints": 12,
+          "id": "en-quoted",
+          "revised": {
+            "evidenceBytes": 242,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 122,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "candidate": {
+            "evidenceBytes": 184,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "en-policy",
+          "revised": {
+            "evidenceBytes": 184,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 62,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            2
+          ],
+          "candidate": {
+            "evidenceBytes": 62,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "en-one-seed",
+          "revised": {
+            "evidenceBytes": 62,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [],
+          "gold": [],
+          "hints": 12,
+          "id": "en-none",
+          "revised": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 101,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 101,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "en-weekday",
+          "revised": {
+            "evidenceBytes": 101,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 140,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 140,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "en-identifier",
+          "revised": {
+            "evidenceBytes": 140,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 136,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 199,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "en-labels",
+          "revised": {
+            "evidenceBytes": 199,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 108,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 214,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hints": 12,
+          "id": "zh-name",
+          "revised": {
+            "evidenceBytes": 214,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 214,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 214,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hints": 12,
+          "id": "zh-quoted",
+          "revised": {
+            "evidenceBytes": 214,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 108,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "candidate": {
+            "evidenceBytes": 167,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "zh-policy",
+          "revised": {
+            "evidenceBytes": 167,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 53,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            2
+          ],
+          "candidate": {
+            "evidenceBytes": 53,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "zh-one-seed",
+          "revised": {
+            "evidenceBytes": 53,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [],
+          "gold": [],
+          "hints": 12,
+          "id": "zh-none",
+          "revised": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 143,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 143,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "zh-weekday",
+          "revised": {
+            "evidenceBytes": 143,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 126,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 126,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "zh-identifier",
+          "revised": {
+            "evidenceBytes": 126,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 122,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 178,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "zh-labels",
+          "revised": {
+            "evidenceBytes": 178,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 138,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 259,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hints": 12,
+          "id": "ja-name",
+          "revised": {
+            "evidenceBytes": 259,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 132,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              2,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              2,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 247,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              2,
+              1,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              2,
+              1,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hints": 12,
+          "id": "ja-quoted",
+          "revised": {
+            "evidenceBytes": 247,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              2,
+              1,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              2,
+              1,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 138,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "candidate": {
+            "evidenceBytes": 200,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "ja-policy",
+          "revised": {
+            "evidenceBytes": 200,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 68,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            2
+          ],
+          "candidate": {
+            "evidenceBytes": 68,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "ja-one-seed",
+          "revised": {
+            "evidenceBytes": 68,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0
+            ],
+            "limited": false,
+            "matched": [
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [],
+          "gold": [],
+          "hints": 12,
+          "id": "ja-none",
+          "revised": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 123,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 123,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "ja-weekday",
+          "revised": {
+            "evidenceBytes": 123,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 156,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 156,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1
+          ],
+          "hints": 12,
+          "id": "ja-identifier",
+          "revised": {
+            "evidenceBytes": 156,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 152,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 220,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "ja-labels",
+          "revised": {
+            "evidenceBytes": 220,
+            "exactBodies": true,
+            "exactTitles": false,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        }
+      ]
+    },
+    "independent": {
+      "candidate": {
+        "all": {
+          "after": 27,
+          "before": 18,
+          "denied": 12,
+          "exactAfter": 12,
+          "exactBefore": 3,
+          "extraAfter": 0,
+          "extraBefore": 0,
+          "gold": 27
+        },
+        "gates": {
+          "more": true,
+          "noLost": true,
+          "noNewExtras": true,
+          "stableOrder": true
+        },
+        "languages": {
+          "en": {
+            "after": 9,
+            "before": 6,
+            "denied": 4,
+            "exactAfter": 4,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 9
+          },
+          "ja": {
+            "after": 9,
+            "before": 6,
+            "denied": 4,
+            "exactAfter": 4,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 9
+          },
+          "zh": {
+            "after": 9,
+            "before": 6,
+            "denied": 4,
+            "exactAfter": 4,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 9
+          }
+        },
+        "warmMedianMS": [
+          0.08670828538015485,
+          0.18210412235930562
+        ]
+      },
+      "inputHash": "be7d44e60fefc49446a6467e2ab5f3ff7d9d7ea03e792c392c4934cd346e1702",
+      "revised": {
+        "all": {
+          "after": 27,
+          "before": 18,
+          "denied": 12,
+          "exactAfter": 12,
+          "exactBefore": 3,
+          "extraAfter": 0,
+          "extraBefore": 0,
+          "gold": 27
+        },
+        "gates": {
+          "more": true,
+          "noLost": true,
+          "noNewExtras": true,
+          "stableOrder": true
+        },
+        "languages": {
+          "en": {
+            "after": 9,
+            "before": 6,
+            "denied": 4,
+            "exactAfter": 4,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 9
+          },
+          "ja": {
+            "after": 9,
+            "before": 6,
+            "denied": 4,
+            "exactAfter": 4,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 9
+          },
+          "zh": {
+            "after": 9,
+            "before": 6,
+            "denied": 4,
+            "exactAfter": 4,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 9
+          }
+        },
+        "warmMedianMS": [
+          0.08670828538015485,
+          0.1655416563153267
+        ]
+      },
+      "states": [
+        {
+          "baseline": {
+            "evidenceBytes": 107,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 155,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "en-uniform",
+          "revised": {
+            "evidenceBytes": 155,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 110,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 158,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "en-title-score",
+          "revised": {
+            "evidenceBytes": 158,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 107,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "candidate": {
+            "evidenceBytes": 155,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "en-guard",
+          "revised": {
+            "evidenceBytes": 155,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [],
+          "gold": [],
+          "hints": 12,
+          "id": "en-unrelated",
+          "revised": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 113,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 161,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "zh-uniform",
+          "revised": {
+            "evidenceBytes": 161,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 115,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 163,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "zh-title-score",
+          "revised": {
+            "evidenceBytes": 163,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 113,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "candidate": {
+            "evidenceBytes": 161,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "zh-guard",
+          "revised": {
+            "evidenceBytes": 161,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              1,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              1,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0
+          ],
+          "gold": [],
+          "hints": 12,
+          "id": "zh-unrelated",
+          "revised": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 125,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 182,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "ja-uniform",
+          "revised": {
+            "evidenceBytes": 182,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 130,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 187,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "ja-title-score",
+          "revised": {
+            "evidenceBytes": 187,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 125,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "candidate": {
+            "evidenceBytes": 182,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "gold": [
+            0,
+            1,
+            2
+          ],
+          "hints": 12,
+          "id": "ja-guard",
+          "revised": {
+            "evidenceBytes": 182,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0
+          ],
+          "gold": [],
+          "hints": 12,
+          "id": "ja-unrelated",
+          "revised": {
+            "evidenceBytes": 0,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [],
+            "limited": false,
+            "matched": [],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        }
+      ]
+    },
+    "seen": {
+      "candidate": {
+        "all": {
+          "after": 31,
+          "before": 22,
+          "denied": 0,
+          "exactAfter": 6,
+          "exactBefore": 2,
+          "extraAfter": 0,
+          "extraBefore": 0,
+          "gold": 31
+        },
+        "gates": {
+          "more": true,
+          "noLost": true,
+          "noNewExtras": true,
+          "stableOrder": true
+        },
+        "languages": {
+          "en": {
+            "after": 10,
+            "before": 8,
+            "denied": 0,
+            "exactAfter": 2,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 10
+          },
+          "ja": {
+            "after": 11,
+            "before": 5,
+            "denied": 0,
+            "exactAfter": 2,
+            "exactBefore": 0,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 11
+          },
+          "zh": {
+            "after": 10,
+            "before": 9,
+            "denied": 0,
+            "exactAfter": 2,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 10
+          }
+        },
+        "warmMedianMS": [
+          0.22818747675046325,
+          0.3702291287481785
+        ]
+      },
+      "inputHash": "b9a0d2b2c894f268a34ad7fef2b47b7221563f29724b4a4af79d89858afc073e",
+      "revised": {
+        "all": {
+          "after": 31,
+          "before": 22,
+          "denied": 0,
+          "exactAfter": 6,
+          "exactBefore": 2,
+          "extraAfter": 0,
+          "extraBefore": 0,
+          "gold": 31
+        },
+        "gates": {
+          "more": true,
+          "noLost": true,
+          "noNewExtras": true,
+          "stableOrder": true
+        },
+        "languages": {
+          "en": {
+            "after": 10,
+            "before": 8,
+            "denied": 0,
+            "exactAfter": 2,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 10
+          },
+          "ja": {
+            "after": 11,
+            "before": 5,
+            "denied": 0,
+            "exactAfter": 2,
+            "exactBefore": 0,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 11
+          },
+          "zh": {
+            "after": 10,
+            "before": 9,
+            "denied": 0,
+            "exactAfter": 2,
+            "exactBefore": 1,
+            "extraAfter": 0,
+            "extraBefore": 0,
+            "gold": 10
+          }
+        },
+        "warmMedianMS": [
+          0.22818747675046325,
+          0.3493541735224426
+        ]
+      },
+      "states": [
+        {
+          "baseline": {
+            "evidenceBytes": 1098,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              2,
+              3,
+              4,
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              2,
+              3,
+              4,
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 1098,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              2,
+              3,
+              4,
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              2,
+              3,
+              4,
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "hints": 12,
+          "id": "P01",
+          "revised": {
+            "evidenceBytes": 1098,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              2,
+              3,
+              4,
+              0,
+              1
+            ],
+            "limited": false,
+            "matched": [
+              2,
+              3,
+              4,
+              0,
+              1
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 601,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              2,
+              4
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              2,
+              4
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 1162,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              2,
+              4,
+              1,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              2,
+              4,
+              1,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "hints": 12,
+          "id": "P02",
+          "revised": {
+            "evidenceBytes": 1162,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              2,
+              4,
+              1,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              2,
+              4,
+              1,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 790,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              4,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              4,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 967,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              4,
+              2,
+              3,
+              0
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              4,
+              2,
+              3,
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "hints": 12,
+          "id": "P03",
+          "revised": {
+            "evidenceBytes": 967,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              4,
+              2,
+              3,
+              0
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              4,
+              2,
+              3,
+              0
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 612,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              4
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              4
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 932,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              4,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              4,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "hints": 12,
+          "id": "P04",
+          "revised": {
+            "evidenceBytes": 932,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              1,
+              2,
+              4,
+              0,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              1,
+              2,
+              4,
+              0,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 414,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              2
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              2
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 1299,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              2,
+              1,
+              3,
+              4,
+              5
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              2,
+              1,
+              3,
+              4,
+              5
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "hints": 12,
+          "id": "P05",
+          "revised": {
+            "evidenceBytes": 1299,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              0,
+              2,
+              1,
+              3,
+              4,
+              5
+            ],
+            "limited": false,
+            "matched": [
+              0,
+              2,
+              1,
+              3,
+              4,
+              5
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        },
+        {
+          "baseline": {
+            "evidenceBytes": 814,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              4,
+              1,
+              0,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              4,
+              1,
+              0,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "blocked": [],
+          "candidate": {
+            "evidenceBytes": 814,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              4,
+              1,
+              0,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              4,
+              1,
+              0,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          },
+          "direct": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "gold": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "hints": 12,
+          "id": "P06",
+          "revised": {
+            "evidenceBytes": 814,
+            "exactBodies": true,
+            "exactTitles": true,
+            "fitted": [
+              4,
+              1,
+              0,
+              2,
+              3
+            ],
+            "limited": false,
+            "matched": [
+              4,
+              1,
+              0,
+              2,
+              3
+            ],
+            "shortened": false,
+            "uniqueLabels": true
+          }
+        }
+      ]
+    }
+  },
+  "prior": {
+    "candidate": {
+      "challenge": {
+        "changes": [],
+        "count": 156
+      },
+      "development": {
+        "changes": [],
+        "count": 48
+      },
+      "replication": {
+        "changes": [],
+        "count": 102
+      },
+      "symmetry": {
+        "changes": [],
+        "count": 96
+      }
+    },
+    "revised": {
+      "challenge": {
+        "changes": [],
+        "count": 156
+      },
+      "development": {
+        "changes": [],
+        "count": 48
+      },
+      "replication": {
+        "changes": [],
+        "count": 102
+      },
+      "symmetry": {
+        "changes": [],
+        "count": 96
+      }
+    }
+  },
+  "revisedHistory": "13653bca4cd04936bd974b479cf48cede87a5b4d1325b0ab080d02b1362b21d7",
+  "source": "ddd79b9bb2ec4721a819e7f8dafef0a902b90009"
+}

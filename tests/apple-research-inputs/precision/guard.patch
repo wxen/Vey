@@ -1,0 +1,55 @@
+--- a/platforms/apple/Agent/History.swift
++++ b/platforms/apple/Agent/History.swift
+@@ -93,6 +93,13 @@
+     let boundary: NSRegularExpression
+     static let names = try? NSRegularExpression(
+         pattern: #"[「『《“"]([\p{L}]{2,24}(?: [\p{L}]{2,20})?)[」』》”"]|(?<![ァ-ヺー])([ァ-ヺー]{3,24})(?![ァ-ヺー])|(?<![a-zA-Z0-9_-])([A-Z][a-z]{4,31})(?![a-zA-Z0-9_-])"#)
++
++    // A shared section heading is weak evidence, including Markdown and CJK headings.
++    static func heading(_ literal: String) -> NSRegularExpression? {
++        try? NSRegularExpression(
++            pattern: #"(?m)^[^\p{L}\p{N}\r\n]{0,16}\#(literal)\h*(?:[:：|｜–—-]|$)"#, options: .caseInsensitive)
++    }
++
+     static let dates: Set<String> = {
+         var calendar = Calendar(identifier: .gregorian)
+         calendar.locale = Locale(identifier: "en_US_POSIX")
+@@ -107,6 +114,10 @@
+         guard let names, terms.count == 12, (2..<8).contains(rows.count) else { return nil }
+         let bodies = Set(rows.map { $0.text.prefixString(4096) })
+         guard bodies.count >= 2 else { return nil }
++        // Formatting, revision numbers and appended export text are weak corroboration.
++        let wording = bodies.map { $0.lowercased().filter(\.isLetter) }
++        guard let longest = wording.max(by: { $0.utf8.count < $1.utf8.count }),
++            wording.contains(where: { !longest.contains($0) }) else { return nil }
+         let range = NSRange(query.startIndex..., in: query)
+         for match in names.matches(in: query, range: range).prefix(8) {
+             guard let group = (1...3).first(where: { match.range(at: $0).location != NSNotFound }),
+@@ -117,12 +128,15 @@
+                 !terms.contains(where: { $0.utf8.count >= 2 && folded.contains($0) }) else { continue }
+             let literal = NSRegularExpression.escapedPattern(for: name)
+             let kana = group == 2 || name.range(of: #"^[ァ-ヺー]+$"#, options: .regularExpression) != nil
+-            let chars = kana ? "ァ-ヺー" : "a-zA-Z0-9_-"
++            let chars = kana ? "ァ-ヺー" : #"\p{Latin}\p{M}0-9_-"#
+             guard let boundary = try? NSRegularExpression(
+                 pattern: "(?<![\(chars)])\(literal)(?![\(chars)])", options: .caseInsensitive)
+             else { continue }
+             let hint = Self(text: name, boundary: boundary)
+-            if bodies.allSatisfy({ hint.occurs(in: $0) }) { return hint }
++            guard bodies.allSatisfy({ hint.occurs(in: $0) }), let label = heading(literal),
++                bodies.contains(where: { label.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) == nil })
++            else { continue }
++            return hint
+         }
+         return nil
+     }
+@@ -191,7 +205,8 @@
+             requestData["terms"] = terms + [name.text]
+             let widened = try request(requestData)
+             result.limited = widened.flag("limited")
+-            if !result.limited {
++            // A subject that overflows the eight research passages may be shared boilerplate.
++            if !result.limited, widened.objects("records").count <= 8 {
+                 let pool = try available(widened)
+                 let existing = Set(rows.map(\.id))
+                 if rows.allSatisfy({ pool.contains($0) }) {

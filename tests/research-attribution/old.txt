@@ -1,0 +1,1 @@
+Answer the user's request using the supplied evidence. Verify constraints and totals. Cite the original document IDs or links inline. Flag material gaps. Follow the requested format.

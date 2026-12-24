@@ -1,0 +1,851 @@
+{
+  "baseline": {
+    "original": [
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 0.8333749137818813,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 0.19675004296004772
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 1.640375005081296,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 1.3294999953359365
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 7.3972915997728705,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            4096,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 4096,
+        "warmMS": 7.115874905139208
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 19.561541615985334,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            8192,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 8193,
+        "warmMS": 15.01362503040582
+      },
+      {
+        "byteStress": false,
+        "count": 8,
+        "documents": true,
+        "initialMS": 0.2107082400470972,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            9,
+            1321,
+            12
+          ]
+        ],
+        "seeds": 8,
+        "size": 9,
+        "warmMS": 0.15529163647443056
+      },
+      {
+        "byteStress": true,
+        "count": 2,
+        "documents": true,
+        "initialMS": 20.15787491109222,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            1470331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 21.066208370029926
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": false,
+        "initialMS": 2.591708325780928,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 2.9206250328570604
+      }
+    ],
+    "single": [
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 1.1562916915863752,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 0.5326666869223118
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 2.3104583378881216,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 1.436250051483512
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 7.637291681021452,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            4096,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 4096,
+        "warmMS": 7.068458362482488
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 15.445625060237944,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            8192,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 8193,
+        "warmMS": 15.7729999627918
+      },
+      {
+        "byteStress": false,
+        "count": 8,
+        "documents": true,
+        "initialMS": 0.2091249916702509,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            9,
+            1321,
+            12
+          ]
+        ],
+        "seeds": 8,
+        "size": 9,
+        "warmMS": 0.156999914906919
+      },
+      {
+        "byteStress": true,
+        "count": 2,
+        "documents": true,
+        "initialMS": 20.52137500140816,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            1470331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 20.802416722290218
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": false,
+        "initialMS": 1.0546667035669088,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 0.9540417231619358
+      }
+    ]
+  },
+  "candidate": {
+    "original": [
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 5.717333406209946,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            331,
+            12
+          ],
+          [
+            3,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 0.32804172951728106
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 2.8012916445732117,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ],
+          [
+            512,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 2.4279167409986258
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 14.200708363205194,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            4096,
+            331,
+            12
+          ],
+          [
+            4096,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 4096,
+        "warmMS": 13.648208347149193
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 14.874749933369458,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            8192,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 8193,
+        "warmMS": 14.237958355806768
+      },
+      {
+        "byteStress": false,
+        "count": 8,
+        "documents": true,
+        "initialMS": 0.19179168157279491,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            9,
+            1321,
+            12
+          ]
+        ],
+        "seeds": 8,
+        "size": 9,
+        "warmMS": 0.1667082542553544
+      },
+      {
+        "byteStress": true,
+        "count": 2,
+        "documents": true,
+        "initialMS": 38.534958264790475,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            1470331,
+            12
+          ],
+          [
+            3,
+            1470331,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 36.937958328053355
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": false,
+        "initialMS": 0.9995832806453109,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 0.9501249296590686
+      }
+    ],
+    "single": [
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 2.146416692994535,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            331,
+            12
+          ],
+          [
+            3,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 0.1741249579936266
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 1.9927084213122725,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ],
+          [
+            512,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 1.9021666375920177
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 14.368125004693866,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            4096,
+            331,
+            12
+          ],
+          [
+            4096,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 4096,
+        "warmMS": 13.585250009782612
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 14.944333350285888,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            8192,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 8193,
+        "warmMS": 14.40754160284996
+      },
+      {
+        "byteStress": false,
+        "count": 8,
+        "documents": true,
+        "initialMS": 0.22870837710797787,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            9,
+            1321,
+            12
+          ]
+        ],
+        "seeds": 8,
+        "size": 9,
+        "warmMS": 0.16479159239679575
+      },
+      {
+        "byteStress": true,
+        "count": 2,
+        "documents": true,
+        "initialMS": 38.671791669912636,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            1470331,
+            12
+          ],
+          [
+            3,
+            1470331,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 37.44295833166689
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": false,
+        "initialMS": 0.9999166941270232,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 0.9524166816845536
+      }
+    ]
+  },
+  "revised": {
+    "original": [
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 5.776375066488981,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            331,
+            12
+          ],
+          [
+            3,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 0.4434583242982626
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 2.9098333325237036,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ],
+          [
+            512,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 2.530208323150873
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 13.573333388194442,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            4096,
+            331,
+            12
+          ],
+          [
+            4096,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 4096,
+        "warmMS": 13.641166733577847
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 14.833166729658842,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            8192,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 8193,
+        "warmMS": 14.861125033348799
+      },
+      {
+        "byteStress": false,
+        "count": 8,
+        "documents": true,
+        "initialMS": 0.27858337853103876,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            9,
+            1321,
+            12
+          ]
+        ],
+        "seeds": 8,
+        "size": 9,
+        "warmMS": 0.22795831318944693
+      },
+      {
+        "byteStress": true,
+        "count": 2,
+        "documents": true,
+        "initialMS": 41.27445840276778,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            1470331,
+            12
+          ],
+          [
+            3,
+            1470331,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 40.84187501575798
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": false,
+        "initialMS": 0.9831666247919202,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 0.9003333980217576
+      }
+    ],
+    "single": [
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 1.875708345323801,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 0.15320838429033756
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 1.1594583047553897,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 1.0824166238307953
+      },
+      {
+        "byteStress": false,
+        "count": 3,
+        "documents": true,
+        "initialMS": 8.822041563689709,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            4096,
+            481,
+            13
+          ]
+        ],
+        "seeds": 2,
+        "size": 4096,
+        "warmMS": 7.456375053152442
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": true,
+        "initialMS": 30.761875095777214,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            8192,
+            481,
+            13
+          ],
+          [
+            8192,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 8193,
+        "warmMS": 30.519208405166864
+      },
+      {
+        "byteStress": false,
+        "count": 8,
+        "documents": true,
+        "initialMS": 0.616708304733038,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            9,
+            1471,
+            13
+          ],
+          [
+            9,
+            1321,
+            12
+          ]
+        ],
+        "seeds": 8,
+        "size": 9,
+        "warmMS": 0.38266670890152454
+      },
+      {
+        "byteStress": true,
+        "count": 2,
+        "documents": true,
+        "initialMS": 41.55299998819828,
+        "limited": true,
+        "primary": true,
+        "reads": [
+          [
+            3,
+            1470331,
+            13
+          ],
+          [
+            3,
+            1470331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 3,
+        "warmMS": 45.34116666764021
+      },
+      {
+        "byteStress": false,
+        "count": 2,
+        "documents": false,
+        "initialMS": 2.2909584222361445,
+        "limited": false,
+        "primary": true,
+        "reads": [
+          [
+            512,
+            331,
+            12
+          ]
+        ],
+        "seeds": 2,
+        "size": 512,
+        "warmMS": 2.2928749676793814
+      }
+    ]
+  }
+}

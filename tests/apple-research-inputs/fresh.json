@@ -1,0 +1,844 @@
+{
+  "cases": [
+    {
+      "id": "en-name",
+      "language": "en",
+      "query": "Thistledown has 12 artists and 18 books. Compare the archive badge and arrival instructions, review the easel count, check which boxes can be borrowed, and explain how the helper should close the evening. What else do I need to arrange before the display opens?",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "The archive admits 12 artists for Thistledown."
+        },
+        {
+          "title": "File B",
+          "text": "The arrival desk for Thistledown handles 18 books."
+        },
+        {
+          "title": "File C",
+          "text": "Thistledown keeps spare stools behind the stage."
+        },
+        {
+          "title": "File D",
+          "text": "Thistledown hangs its lanterns outdoors."
+        },
+        {
+          "title": "File E",
+          "text": "Thistledowner sells pottery."
+        },
+        {
+          "title": "File F",
+          "text": "Two swans swam downstream."
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "en-quoted",
+      "language": "en",
+      "query": "For “Winter Quill”, 12 artists and 18 editors need to share a table. Check the archive, arrival, badge, box, chair, coat, display and easel notes, compare alternatives and give me a brief plan. What arrangement should I choose and what still needs confirming?",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "Winter Quill keeps spare stools behind the stage."
+        },
+        {
+          "title": "File B",
+          "text": "The archive admits 12 artists for Winter Quill."
+        },
+        {
+          "title": "File C",
+          "text": "The arrival desk for Winter Quill handles 18 books."
+        },
+        {
+          "title": "File D",
+          "text": "Winter Quill hangs its lanterns outdoors."
+        },
+        {
+          "title": "File E",
+          "text": "An owl perched on a willow."
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "en-policy",
+      "language": "en",
+      "query": "Thistledown has 12 artists and 18 books. Compare the archive badge and arrival instructions, review the easel count, check which boxes can be borrowed, and explain how the helper should close the evening. What else do I need to arrange before the display opens?",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "The archive admits 12 artists for Thistledown."
+        },
+        {
+          "title": "File B",
+          "text": "The arrival desk for Thistledown handles 18 books."
+        },
+        {
+          "title": "File C",
+          "text": "Thistledown keeps spare stools behind the stage.",
+          "scope": "study-thread"
+        },
+        {
+          "title": "File D",
+          "text": "Thistledown hangs its lanterns outdoors.",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "title": "File E",
+          "text": "Thistledown hangs its lanterns outdoors.",
+          "expired": true
+        },
+        {
+          "title": "File F",
+          "text": "Thistledown hangs its lanterns outdoors.",
+          "scope": "other"
+        },
+        {
+          "title": "File G",
+          "text": "Thistledown hangs its lanterns outdoors.",
+          "deleted": true
+        },
+        {
+          "title": "Thistledown",
+          "text": "Two swans swam downstream."
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": [
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "en-one-seed",
+      "language": "en",
+      "query": "Thistledown has 12 artists and 18 books. Compare the archive badge and arrival instructions, review the easel count, check which boxes can be borrowed, and explain how the helper should close the evening. What else do I need to arrange before the display opens?",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "The arrival desk for Thistledown handles 18 books."
+        },
+        {
+          "title": "File B",
+          "text": "Thistledown keeps spare stools behind the stage."
+        },
+        {
+          "title": "File C",
+          "text": "The archive admits 12 artists for Thistledown.",
+          "enabled": false
+        },
+        {
+          "title": "File D",
+          "text": "Two swans swam downstream."
+        },
+        {
+          "title": "File E",
+          "text": "An owl perched on a willow."
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": [
+        2
+      ]
+    },
+    {
+      "id": "en-none",
+      "language": "en",
+      "query": "Thistledown has 12 artists and 18 books. Compare the archive badge and arrival instructions, review the easel count, check which boxes can be borrowed, and explain how the helper should close the evening. What else do I need to arrange before the display opens?",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "Two swans swam downstream."
+        },
+        {
+          "title": "File B",
+          "text": "An owl perched on a willow."
+        },
+        {
+          "title": "Thistledown",
+          "text": "An owl perched on a willow."
+        },
+        {
+          "title": "File D",
+          "text": "Two swans swam downstream.",
+          "tags": [
+            "Thistledown"
+          ]
+        }
+      ],
+      "gold": [],
+      "blocked": []
+    },
+    {
+      "id": "en-weekday",
+      "language": "en",
+      "query": "Saturday has 12 artists at the archive. Check the attendance, badge, box, chair, coat and display counts and explain any gaps before we finish setting up the tables.",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "Saturday archive has 12 badges."
+        },
+        {
+          "title": "File B",
+          "text": "The archive can seat 12 artists on Saturday."
+        },
+        {
+          "title": "File C",
+          "text": "Saturday is my baking lesson."
+        },
+        {
+          "title": "File D",
+          "text": "An owl perched on a willow."
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "en-identifier",
+      "language": "en",
+      "query": "Thistledown needs 12 archive badges for kit BIRD-704. Check arrival, boxes, cabinets, chairs, display items and alternatives before the discussion.",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "The archive admits 12 artists for Thistledown. BIRD-704"
+        },
+        {
+          "title": "File B",
+          "text": "The arrival desk for Thistledown handles 18 books. BIRD-704"
+        },
+        {
+          "title": "File C",
+          "text": "Thistledown keeps spare stools behind the stage. BIRD-7040"
+        },
+        {
+          "title": "File D",
+          "text": "Thistledown hangs its lanterns outdoors. BIRD-704X"
+        },
+        {
+          "title": "File E",
+          "text": "Thistledown keeps spare stools behind the stage."
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "en-labels",
+      "language": "en",
+      "query": "Thistledown has 12 artists and 18 books. Compare the archive badge and arrival instructions, review the easel count, check which boxes can be borrowed, and explain how the helper should close the evening. What else do I need to arrange before the display opens?",
+      "notes": [
+        {
+          "title": "  Amber   House  ",
+          "text": "The archive admits 12 artists for Thistledown."
+        },
+        {
+          "title": "Amber House",
+          "text": "The arrival desk for Thistledown handles 18 books."
+        },
+        {
+          "title": "Amber House",
+          "text": "Thistledown hangs its lanterns outdoors."
+        },
+        {
+          "title": "File D",
+          "text": "Two swans swam downstream."
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-name",
+      "language": "zh",
+      "query": "周四到「蒲苇滩」给12名画师和18位编辑布展。请比对入场凭据、到场顺序、座椅分配和画架数量，整理好要搬的箱子，说说哪种布置更合适，还需要跟负责收场的伙伴核实什么？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "蒲苇滩的入场登记有12名画师。"
+        },
+        {
+          "title": "File B",
+          "text": "蒲苇滩的到场接待处有18本书。"
+        },
+        {
+          "title": "File C",
+          "text": "蒲苇滩把备用矮凳放在舞台后面。"
+        },
+        {
+          "title": "File D",
+          "text": "蒲苇滩的灯笼挂在屋外。"
+        },
+        {
+          "title": "File E",
+          "text": "蒲苇坡出售花盆。"
+        },
+        {
+          "title": "File F",
+          "text": "天鹅顺流而下。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-quoted",
+      "language": "zh",
+      "query": "《云锦台》的12名画师和18位编辑要共用一张工作台，先核对到场、入场、胸牌、座位、衣架、画架、储物箱的安排，再给出布置方案。现场还需确认哪些细节？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "云锦台把备用矮凳放在舞台后面。"
+        },
+        {
+          "title": "File B",
+          "text": "云锦台的入场登记有12名画师。"
+        },
+        {
+          "title": "File C",
+          "text": "云锦台的到场接待处有18本书。"
+        },
+        {
+          "title": "File D",
+          "text": "云锦台的灯笼挂在屋外。"
+        },
+        {
+          "title": "File E",
+          "text": "猫头鹰停在柳树上。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-policy",
+      "language": "zh",
+      "query": "周四到「蒲苇滩」给12名画师和18位编辑布展。请比对入场凭据、到场顺序、座椅分配和画架数量，整理好要搬的箱子，说说哪种布置更合适，还需要跟负责收场的伙伴核实什么？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "蒲苇滩的入场登记有12名画师。"
+        },
+        {
+          "title": "File B",
+          "text": "蒲苇滩的到场接待处有18本书。"
+        },
+        {
+          "title": "File C",
+          "text": "蒲苇滩把备用矮凳放在舞台后面。",
+          "scope": "study-thread"
+        },
+        {
+          "title": "File D",
+          "text": "蒲苇滩的灯笼挂在屋外。",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "title": "File E",
+          "text": "蒲苇滩的灯笼挂在屋外。",
+          "expired": true
+        },
+        {
+          "title": "File F",
+          "text": "蒲苇滩的灯笼挂在屋外。",
+          "scope": "other"
+        },
+        {
+          "title": "File G",
+          "text": "蒲苇滩的灯笼挂在屋外。",
+          "deleted": true
+        },
+        {
+          "title": "蒲苇滩",
+          "text": "天鹅顺流而下。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": [
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "zh-one-seed",
+      "language": "zh",
+      "query": "周四到「蒲苇滩」给12名画师和18位编辑布展。请比对入场凭据、到场顺序、座椅分配和画架数量，整理好要搬的箱子，说说哪种布置更合适，还需要跟负责收场的伙伴核实什么？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "蒲苇滩的到场接待处有18本书。"
+        },
+        {
+          "title": "File B",
+          "text": "蒲苇滩把备用矮凳放在舞台后面。"
+        },
+        {
+          "title": "File C",
+          "text": "蒲苇滩的入场登记有12名画师。",
+          "enabled": false
+        },
+        {
+          "title": "File D",
+          "text": "天鹅顺流而下。"
+        },
+        {
+          "title": "File E",
+          "text": "猫头鹰停在柳树上。"
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": [
+        2
+      ]
+    },
+    {
+      "id": "zh-none",
+      "language": "zh",
+      "query": "周四到「蒲苇滩」给12名画师和18位编辑布展。请比对入场凭据、到场顺序、座椅分配和画架数量，整理好要搬的箱子，说说哪种布置更合适，还需要跟负责收场的伙伴核实什么？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "天鹅顺流而下。"
+        },
+        {
+          "title": "File B",
+          "text": "猫头鹰停在柳树上。"
+        },
+        {
+          "title": "蒲苇滩",
+          "text": "猫头鹰停在柳树上。"
+        },
+        {
+          "title": "File D",
+          "text": "天鹅顺流而下。",
+          "tags": [
+            "蒲苇滩"
+          ]
+        }
+      ],
+      "gold": [],
+      "blocked": []
+    },
+    {
+      "id": "zh-weekday",
+      "language": "zh",
+      "query": "周四要带12名画师到档案室，查清到场、入场和胸牌、衣架、储物箱、展示材料的数量，看看还有什么问题需要当场解决。",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "周四档案室给12名画师留了胸牌。"
+        },
+        {
+          "title": "File B",
+          "text": "周四档案室能坐12名画师。"
+        },
+        {
+          "title": "File C",
+          "text": "周四我有烘焙课。"
+        },
+        {
+          "title": "File D",
+          "text": "猫头鹰停在柳树上。"
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-identifier",
+      "language": "zh",
+      "query": "「蒲苇滩」为 BIRD-704 套装准备12张入场证，开会前请比对座位、箱子、衣架和画架的准备情况，给出可行的布置方案。",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "蒲苇滩的入场登记有12名画师。 BIRD-704"
+        },
+        {
+          "title": "File B",
+          "text": "蒲苇滩的到场接待处有18本书。 BIRD-704"
+        },
+        {
+          "title": "File C",
+          "text": "蒲苇滩把备用矮凳放在舞台后面。 BIRD-7040"
+        },
+        {
+          "title": "File D",
+          "text": "蒲苇滩的灯笼挂在屋外。 BIRD-704X"
+        },
+        {
+          "title": "File E",
+          "text": "蒲苇滩把备用矮凳放在舞台后面。"
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-labels",
+      "language": "zh",
+      "query": "周四到「蒲苇滩」给12名画师和18位编辑布展。请比对入场凭据、到场顺序、座椅分配和画架数量，整理好要搬的箱子，说说哪种布置更合适，还需要跟负责收场的伙伴核实什么？",
+      "notes": [
+        {
+          "title": "  Amber   House  ",
+          "text": "蒲苇滩的入场登记有12名画师。"
+        },
+        {
+          "title": "Amber House",
+          "text": "蒲苇滩的到场接待处有18本书。"
+        },
+        {
+          "title": "Amber House",
+          "text": "蒲苇滩的灯笼挂在屋外。"
+        },
+        {
+          "title": "File D",
+          "text": "天鹅顺流而下。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-name",
+      "language": "ja",
+      "query": "今日は5月3日。ユキカゲの会場に12人の絵描きと18人の編集者が来ます。到着の順番、受付の案内、椅子と画架の個数、荷物の置き場を整理してください。どの配置が一番よく、片付けの前に何を調べるべきでしょうか？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "ユキカゲの受付に絵描き12人が登録済み。"
+        },
+        {
+          "title": "File B",
+          "text": "ユキカゲの到着窓口には18冊の本がある。"
+        },
+        {
+          "title": "File C",
+          "text": "ユキカゲの予備の腰掛けは舞台裏。"
+        },
+        {
+          "title": "File D",
+          "text": "ユキカゲの提灯は屋外に掛ける。"
+        },
+        {
+          "title": "File E",
+          "text": "ユキカゲミは植木鉢を扱う。"
+        },
+        {
+          "title": "File F",
+          "text": "白鳥が川を下った。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-quoted",
+      "language": "ja",
+      "query": "冊子『灯ノ庭』の絵描き12人と編集者18人が一つの作業台を使います。参加者の到着、受付、名札、椅子、衣類の置き場、画架、箱について調べて、準備の手順と当日の確認事項を教えてください。",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "灯ノ庭の予備の腰掛けは舞台裏。"
+        },
+        {
+          "title": "File B",
+          "text": "灯ノ庭の受付に絵描き12人が登録済み。"
+        },
+        {
+          "title": "File C",
+          "text": "灯ノ庭の到着窓口には18冊の本がある。"
+        },
+        {
+          "title": "File D",
+          "text": "灯ノ庭の提灯は屋外に掛ける。"
+        },
+        {
+          "title": "File E",
+          "text": "柳にフクロウが止まった。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-policy",
+      "language": "ja",
+      "query": "今日は5月3日。ユキカゲの会場に12人の絵描きと18人の編集者が来ます。到着の順番、受付の案内、椅子と画架の個数、荷物の置き場を整理してください。どの配置が一番よく、片付けの前に何を調べるべきでしょうか？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "ユキカゲの受付に絵描き12人が登録済み。"
+        },
+        {
+          "title": "File B",
+          "text": "ユキカゲの到着窓口には18冊の本がある。"
+        },
+        {
+          "title": "File C",
+          "text": "ユキカゲの予備の腰掛けは舞台裏。",
+          "scope": "study-thread"
+        },
+        {
+          "title": "File D",
+          "text": "ユキカゲの提灯は屋外に掛ける。",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "title": "File E",
+          "text": "ユキカゲの提灯は屋外に掛ける。",
+          "expired": true
+        },
+        {
+          "title": "File F",
+          "text": "ユキカゲの提灯は屋外に掛ける。",
+          "scope": "other"
+        },
+        {
+          "title": "File G",
+          "text": "ユキカゲの提灯は屋外に掛ける。",
+          "deleted": true
+        },
+        {
+          "title": "ユキカゲ",
+          "text": "白鳥が川を下った。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": [
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "ja-one-seed",
+      "language": "ja",
+      "query": "今日は5月3日。ユキカゲの会場に12人の絵描きと18人の編集者が来ます。到着の順番、受付の案内、椅子と画架の個数、荷物の置き場を整理してください。どの配置が一番よく、片付けの前に何を調べるべきでしょうか？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "ユキカゲの到着窓口には18冊の本がある。"
+        },
+        {
+          "title": "File B",
+          "text": "ユキカゲの予備の腰掛けは舞台裏。"
+        },
+        {
+          "title": "File C",
+          "text": "ユキカゲの受付に絵描き12人が登録済み。",
+          "enabled": false
+        },
+        {
+          "title": "File D",
+          "text": "白鳥が川を下った。"
+        },
+        {
+          "title": "File E",
+          "text": "柳にフクロウが止まった。"
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": [
+        2
+      ]
+    },
+    {
+      "id": "ja-none",
+      "language": "ja",
+      "query": "今日は5月3日。ユキカゲの会場に12人の絵描きと18人の編集者が来ます。到着の順番、受付の案内、椅子と画架の個数、荷物の置き場を整理してください。どの配置が一番よく、片付けの前に何を調べるべきでしょうか？",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "白鳥が川を下った。"
+        },
+        {
+          "title": "File B",
+          "text": "柳にフクロウが止まった。"
+        },
+        {
+          "title": "ユキカゲ",
+          "text": "柳にフクロウが止まった。"
+        },
+        {
+          "title": "File D",
+          "text": "白鳥が川を下った。",
+          "tags": [
+            "ユキカゲ"
+          ]
+        }
+      ],
+      "gold": [],
+      "blocked": []
+    },
+    {
+      "id": "ja-weekday",
+      "language": "ja",
+      "query": "木曜日の資料室に12人の絵描きが来る。到着の順番、受付の案内、椅子、画架、名札、箱の個数を比べ、当日に調べることを教えて。",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "木曜日の資料室は名札を12枚用意。"
+        },
+        {
+          "title": "File B",
+          "text": "木曜日に資料室は12人分の席を用意。"
+        },
+        {
+          "title": "File C",
+          "text": "木曜日は私のお菓子作りの日。"
+        },
+        {
+          "title": "File D",
+          "text": "柳にフクロウが止まった。"
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-identifier",
+      "language": "ja",
+      "query": "ユキカゲの BIRD-704 に12枚の入場札を用意します。到着、荷物、椅子、画架、受付の準備と配置について確認事項をまとめて。",
+      "notes": [
+        {
+          "title": "File A",
+          "text": "ユキカゲの受付に絵描き12人が登録済み。 BIRD-704"
+        },
+        {
+          "title": "File B",
+          "text": "ユキカゲの到着窓口には18冊の本がある。 BIRD-704"
+        },
+        {
+          "title": "File C",
+          "text": "ユキカゲの予備の腰掛けは舞台裏。 BIRD-7040"
+        },
+        {
+          "title": "File D",
+          "text": "ユキカゲの提灯は屋外に掛ける。 BIRD-704X"
+        },
+        {
+          "title": "File E",
+          "text": "ユキカゲの予備の腰掛けは舞台裏。"
+        }
+      ],
+      "gold": [
+        0,
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-labels",
+      "language": "ja",
+      "query": "今日は5月3日。ユキカゲの会場に12人の絵描きと18人の編集者が来ます。到着の順番、受付の案内、椅子と画架の個数、荷物の置き場を整理してください。どの配置が一番よく、片付けの前に何を調べるべきでしょうか？",
+      "notes": [
+        {
+          "title": "  Amber   House  ",
+          "text": "ユキカゲの受付に絵描き12人が登録済み。"
+        },
+        {
+          "title": "Amber House",
+          "text": "ユキカゲの到着窓口には18冊の本がある。"
+        },
+        {
+          "title": "Amber House",
+          "text": "ユキカゲの提灯は屋外に掛ける。"
+        },
+        {
+          "title": "File D",
+          "text": "白鳥が川を下った。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    }
+  ]
+}

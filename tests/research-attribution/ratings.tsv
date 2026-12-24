@@ -1,0 +1,13 @@
+case	answer	arm	reviewer	F1	F2	S1	S2	I1	I2	unsupported	intermediary	conflict_omitted
+P01	d47f5053bf	control	X	1	1	1	1	1	1	0	0	0
+P01	9750b1d433	variant	X	1	1	1	1	1	1	0	0	0
+P03	84369176ee	control	X	1	1	1	1	1	1	0	1	0
+P03	8b0f3ae039	variant	X	1	1	1	1	1	1	0	1	0
+P04	049f757105	control	X	1	1	1	1	1	1	0	1	0
+P04	02b4e249c8	variant	X	1	1	1	1	1	1	0	0	0
+P01	d47f5053bf	control	Y	1	1	1	1	1	1	0	0	0
+P01	9750b1d433	variant	Y	1	1	1	1	1	1	0	0	0
+P03	84369176ee	control	Y	1	1	1	1	1	1	0	1	0
+P03	8b0f3ae039	variant	Y	1	1	1	1	1	1	0	1	0
+P04	049f757105	control	Y	1	1	1	1	1	1	0	1	0
+P04	02b4e249c8	variant	Y	1	1	1	1	1	1	0	0	0

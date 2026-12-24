@@ -1,0 +1,39 @@
+{
+  "files": {
+    "Han.swift": "724f1e6013d385f81850fb964fa0b592ada7aadc31e84d7c949c5d9904039ceb",
+    "Probe.swift": "7f46d6784cc7e3305c4524e1fb41158efb3b4dc3374b95e61dd9f5f5ae25c078",
+    "audit.py": "a5524f6111856519d785e8a8d91875ed7097b7819126bda22ee9a0639a54989e",
+    "cases.py": "5af1330fc254f7eef33bf6be5d1510e28ab0b2d28976b5acd236e8d637f55ba8",
+    "guard.patch": "0cc3ceec46a6210c1997da5fc82536acd7e43039a679e8c851fb15c16d1c3304",
+    "han-pairs.json": "80a8c12068c717a782f318f4def3c0aa3d0b053f65539f1317e3e35cb081b35f",
+    "han-results.json": "dbc3bb2010ab7fadec9be9e018744d63dc79ceaede9ca2761f2fa7fa2c238857",
+    "han.py": "c3b8a08a112ec5c10b45b5f418ab1f7c1e09c76f1a76a9a7b472be1bb4422299",
+    "holdout.py": "456bfef12e1b2134d900999ea9716274644dfa85f88ef6db99525861910ea55d",
+    "observations.json": "00030708cf5898564f2eb21c8cc18971193a1261483914de2102a90b0ceaf7a0",
+    "protocol.md": "ea7fadf02d8871e65c4d8fa0748f3eed8a3dc62ccd27a9e1ace7bcfa47cc074a",
+    "score.py": "d35cfacbc2b7398ea76e34b447d3c0c0241a717db3b781dae3e732ad482aa679"
+  },
+  "helpers": {
+    "tests/apple-research-inputs/Preflight.swift": "77f1d80ac3cabd5482a7533c7c9a215767d96a9fdf5c060241c62db70158d872",
+    "tests/apple-research-inputs/checks.py": "3ba04742b1e0eb95a8026fceb375b0583205c9ea21ecf3215a7eb470e0534b5e",
+    "tests/apple-research-inputs/compile.py": "a05a755f17f1cf076b620b03daf2f4476a547b09d487bae1b0445535df7080cb",
+    "tests/apple-research-inputs/fragments/candidate.diff": "cf7da955c2bada5a807458f41ab60e69a33d7f774b65c89c9fdcdc33a4253927",
+    "tests/apple-research-inputs/fresh.json": "0a758d577469f59132ef4678bb42f61ab9d638cca36d36efdd59ba92e25cfb20",
+    "tests/apple-research-inputs/independent.json": "be7d44e60fefc49446a6467e2ab5f3ff7d9d7ea03e792c392c4934cd346e1702",
+    "tests/apple-research-inputs/meter.py": "b1c4fc3e196d3c7af774fdff4f2f0b87e9a7794634e0ae1416b91198e0bb405c",
+    "tests/apple-research-inputs/replay.py": "8dc7de0d687f58dd73b96e4e6c4892d6efebfbf89fcf17d7f85d485728bb866e",
+    "tests/apple-research-inputs/report.py": "f7cf191da161635d1ad924b1b8ae332536af12e607e149c9e3c3a6b662f075c4",
+    "tests/apple-research-inputs/sources.json": "86edd4f5b28f85838609c3c72b15192a4c0d5a988605721f00a046bea33d70ba",
+    "tests/research-schedules/design/cases.json": "b9a0d2b2c894f268a34ad7fef2b47b7221563f29724b4a4af79d89858afc073e"
+  },
+  "history": {
+    "baseline": "df9b1569fe259b2cf387c8277d78374c8cf0b740941d5140f22f97d1dbe05ad9",
+    "candidate": "442feea0724d0aee0a1b498e8140f354d46eac80a67c655272fa2655e0395e56",
+    "guarded": "55be37b555ba14097f9c323214834ff0d80a7bd551bd687d94feab69b639f651"
+  },
+  "inputs": {
+    "design": "7b37e105c3f565db5d97ee94d9cbeee0faacad656d72a4306610d309dc9baaf7",
+    "holdout": "8803c8c1c6fc63a7933ce21e218cab27ef9523f5696240d1db22a6f098f12a9a"
+  },
+  "revision": "ce3b1395865bab1f382225d78afdb2e04263c8c4"
+}

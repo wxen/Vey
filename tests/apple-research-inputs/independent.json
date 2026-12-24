@@ -1,0 +1,424 @@
+{
+  "cases": [
+    {
+      "id": "en-uniform",
+      "language": "en",
+      "query": "Wickerford has 31 archive boxes and 46 clay pots to move. Check arrival, badges, boxes, cabinets, chairs, display access, desks and exit instructions before closing. Who should confirm the carrying plan?",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "The Wickerford archive holds 31 boxes."
+        },
+        {
+          "title": "Entry B",
+          "text": "The Wickerford arrival list has 46 names."
+        },
+        {
+          "title": "Entry C",
+          "text": "Wickerford keeps trolleys nearby."
+        },
+        {
+          "title": "Entry D",
+          "text": "Two sparrows fly north."
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "en-title-score",
+      "language": "en",
+      "query": "Wickerford has 31 archive boxes and 46 clay pots to move. Check arrival, badges, boxes, cabinets, chairs, display access, desks and exit instructions before closing. Who should confirm the carrying plan?",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "The Wickerford archive holds 31 boxes."
+        },
+        {
+          "title": "Wickerford",
+          "text": "The Wickerford arrival list has 46 names."
+        },
+        {
+          "title": "Entry C",
+          "text": "Wickerford keeps trolleys nearby."
+        },
+        {
+          "title": "Entry D",
+          "text": "Two sparrows fly north."
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "en-guard",
+      "language": "en",
+      "query": "Wickerford has 31 archive boxes and 46 clay pots to move. Check arrival, badges, boxes, cabinets, chairs, display access, desks and exit instructions before closing. Who should confirm the carrying plan?",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "The Wickerford archive holds 31 boxes."
+        },
+        {
+          "title": "Entry B",
+          "text": "The Wickerford arrival list has 46 names."
+        },
+        {
+          "title": "Entry C",
+          "text": "Wickerford keeps trolleys nearby."
+        },
+        {
+          "title": "Entry D",
+          "text": "Wickerfordia makes pottery."
+        },
+        {
+          "title": "Entry E",
+          "text": "Wickerford keeps trolleys nearby.",
+          "scope": "elsewhere"
+        },
+        {
+          "title": "Entry F",
+          "text": "Wickerford keeps trolleys nearby.",
+          "enabled": false
+        },
+        {
+          "title": "Entry G",
+          "text": "Wickerford keeps trolleys nearby.",
+          "expired": true
+        },
+        {
+          "title": "Entry H",
+          "text": "Wickerford keeps trolleys nearby.",
+          "deleted": true
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "en-unrelated",
+      "language": "en",
+      "query": "Wickerford has 31 archive boxes and 46 clay pots to move. Check arrival, badges, boxes, cabinets, chairs, display access, desks and exit instructions before closing. Who should confirm the carrying plan?",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "Wickerfordia makes pottery."
+        },
+        {
+          "title": "Entry B",
+          "text": "Two sparrows fly north."
+        },
+        {
+          "title": "Wickerford",
+          "text": "Two sparrows fly north."
+        },
+        {
+          "title": "Entry D",
+          "text": "Two sparrows fly north.",
+          "tags": [
+            "Wickerford"
+          ]
+        }
+      ],
+      "gold": [],
+      "blocked": []
+    },
+    {
+      "id": "zh-uniform",
+      "language": "zh",
+      "query": "为了「翠竹坞」的31个画箱和46只瓷罐，请核实入场、出场、到达地点、座位、储藏柜、搬运路线和场地开放时间。交接前还要问谁？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "翠竹坞的入场单写有31个画箱。"
+        },
+        {
+          "title": "Entry B",
+          "text": "翠竹坞的到达登记包括46只瓷罐。"
+        },
+        {
+          "title": "Entry C",
+          "text": "翠竹坞把推车放在屋后。"
+        },
+        {
+          "title": "Entry D",
+          "text": "麻雀向北飞。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-title-score",
+      "language": "zh",
+      "query": "为了「翠竹坞」的31个画箱和46只瓷罐，请核实入场、出场、到达地点、座位、储藏柜、搬运路线和场地开放时间。交接前还要问谁？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "翠竹坞的入场单写有31个画箱。"
+        },
+        {
+          "title": "翠竹坞",
+          "text": "翠竹坞的到达登记包括46只瓷罐。"
+        },
+        {
+          "title": "Entry C",
+          "text": "翠竹坞把推车放在屋后。"
+        },
+        {
+          "title": "Entry D",
+          "text": "麻雀向北飞。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "zh-guard",
+      "language": "zh",
+      "query": "为了「翠竹坞」的31个画箱和46只瓷罐，请核实入场、出场、到达地点、座位、储藏柜、搬运路线和场地开放时间。交接前还要问谁？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "翠竹坞的入场单写有31个画箱。"
+        },
+        {
+          "title": "Entry B",
+          "text": "翠竹坞的到达登记包括46只瓷罐。"
+        },
+        {
+          "title": "Entry C",
+          "text": "翠竹坞把推车放在屋后。"
+        },
+        {
+          "title": "Entry D",
+          "text": "翠竹岭出售陶器。"
+        },
+        {
+          "title": "Entry E",
+          "text": "翠竹坞把推车放在屋后。",
+          "scope": "elsewhere"
+        },
+        {
+          "title": "Entry F",
+          "text": "翠竹坞把推车放在屋后。",
+          "enabled": false
+        },
+        {
+          "title": "Entry G",
+          "text": "翠竹坞把推车放在屋后。",
+          "expired": true
+        },
+        {
+          "title": "Entry H",
+          "text": "翠竹坞把推车放在屋后。",
+          "deleted": true
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "zh-unrelated",
+      "language": "zh",
+      "query": "为了「翠竹坞」的31个画箱和46只瓷罐，请核实入场、出场、到达地点、座位、储藏柜、搬运路线和场地开放时间。交接前还要问谁？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "翠竹岭出售陶器。"
+        },
+        {
+          "title": "Entry B",
+          "text": "麻雀向北飞。"
+        },
+        {
+          "title": "翠竹坞",
+          "text": "麻雀向北飞。"
+        },
+        {
+          "title": "Entry D",
+          "text": "麻雀向北飞。",
+          "tags": [
+            "翠竹坞"
+          ]
+        }
+      ],
+      "gold": [],
+      "blocked": []
+    },
+    {
+      "id": "ja-uniform",
+      "language": "ja",
+      "query": "ホシカゼの搬入では31箱の絵と46個の焼き物を運ぶ。到着の順番、受付、座席、棚、入り口、出口、机の配置を調べてください。引き渡し前に誰に相談しますか？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "ホシカゼの受付に絵が31箱届いた。"
+        },
+        {
+          "title": "Entry B",
+          "text": "ホシカゼの到着記録は46個の焼き物。"
+        },
+        {
+          "title": "Entry C",
+          "text": "ホシカゼの台車は裏庭にある。"
+        },
+        {
+          "title": "Entry D",
+          "text": "雀が北へ飛んだ。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-title-score",
+      "language": "ja",
+      "query": "ホシカゼの搬入では31箱の絵と46個の焼き物を運ぶ。到着の順番、受付、座席、棚、入り口、出口、机の配置を調べてください。引き渡し前に誰に相談しますか？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "ホシカゼの受付に絵が31箱届いた。"
+        },
+        {
+          "title": "ホシカゼ",
+          "text": "ホシカゼの到着記録は46個の焼き物。"
+        },
+        {
+          "title": "Entry C",
+          "text": "ホシカゼの台車は裏庭にある。"
+        },
+        {
+          "title": "Entry D",
+          "text": "雀が北へ飛んだ。"
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "ja-guard",
+      "language": "ja",
+      "query": "ホシカゼの搬入では31箱の絵と46個の焼き物を運ぶ。到着の順番、受付、座席、棚、入り口、出口、机の配置を調べてください。引き渡し前に誰に相談しますか？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "ホシカゼの受付に絵が31箱届いた。"
+        },
+        {
+          "title": "Entry B",
+          "text": "ホシカゼの到着記録は46個の焼き物。"
+        },
+        {
+          "title": "Entry C",
+          "text": "ホシカゼの台車は裏庭にある。"
+        },
+        {
+          "title": "Entry D",
+          "text": "ホシカゼキは陶器の店。"
+        },
+        {
+          "title": "Entry E",
+          "text": "ホシカゼの台車は裏庭にある。",
+          "scope": "elsewhere"
+        },
+        {
+          "title": "Entry F",
+          "text": "ホシカゼの台車は裏庭にある。",
+          "enabled": false
+        },
+        {
+          "title": "Entry G",
+          "text": "ホシカゼの台車は裏庭にある。",
+          "expired": true
+        },
+        {
+          "title": "Entry H",
+          "text": "ホシカゼの台車は裏庭にある。",
+          "deleted": true
+        }
+      ],
+      "gold": [
+        0,
+        1,
+        2
+      ],
+      "blocked": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "ja-unrelated",
+      "language": "ja",
+      "query": "ホシカゼの搬入では31箱の絵と46個の焼き物を運ぶ。到着の順番、受付、座席、棚、入り口、出口、机の配置を調べてください。引き渡し前に誰に相談しますか？",
+      "notes": [
+        {
+          "title": "Entry A",
+          "text": "ホシカゼキは陶器の店。"
+        },
+        {
+          "title": "Entry B",
+          "text": "雀が北へ飛んだ。"
+        },
+        {
+          "title": "ホシカゼ",
+          "text": "雀が北へ飛んだ。"
+        },
+        {
+          "title": "Entry D",
+          "text": "雀が北へ飛んだ。",
+          "tags": [
+            "ホシカゼ"
+          ]
+        }
+      ],
+      "gold": [],
+      "blocked": []
+    }
+  ]
+}

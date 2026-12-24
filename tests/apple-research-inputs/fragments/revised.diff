@@ -1,0 +1,124 @@
+--- a/platforms/apple/Agent/History.swift
++++ b/platforms/apple/Agent/History.swift
+@@ -88,0 +89,73 @@
++/// A written subject can fall outside the SDK's twelve sorted hints on a long question.
++/// Corroborate the literal in document bodies, never in tags or titles alone.
++private struct SharedSubject {
++    let text: String
++    let boundary: NSRegularExpression
++    static let names = try? NSRegularExpression(
++        pattern: #"[「『《“"]([\p{L}]{2,24}(?: [\p{L}]{2,20})?)[」』》”"]|(?<![ァ-ヺー])([ァ-ヺー]{3,24})(?![ァ-ヺー])|(?<![a-zA-Z0-9_-])([A-Z][a-z]{4,31})(?![a-zA-Z0-9_-])"#)
++    static let dates: Set<String> = {
++        var calendar = Calendar(identifier: .gregorian)
++        calendar.locale = Locale(identifier: "en_US_POSIX")
++        return Set(calendar.weekdaySymbols + calendar.monthSymbols)
++    }()
++
++    func occurs(in body: String) -> Bool {
++        boundary.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)) != nil
++    }
++
++    static func choices(in query: String, terms: [String]) throws -> [Self] {
++        guard let names, terms.count == 12 else { return [] }
++        var choices = [Self](), bare = Set<String>(), seen = Set<String>()
++        let range = NSRange(query.startIndex..., in: query)
++        for match in names.matches(in: query, range: range).prefix(8) {
++            guard let group = (1...3).first(where: { match.range(at: $0).location != NSNotFound }),
++                let span = Range(match.range(at: group), in: query)
++            else { continue }
++            let name = String(query[span]), folded = query[span].lowercased()
++            guard name.utf8.count <= 96, !dates.contains(name),
++                !terms.contains(where: { $0.utf8.count >= 2 && folded.contains($0) }) else { continue }
++            let literal = NSRegularExpression.escapedPattern(for: name)
++            let kana = group == 2 || name.range(of: #"^[ァ-ヺー]+$"#, options: .regularExpression) != nil
++            let chars = kana ? "ァ-ヺー" : "a-zA-Z0-9_-"
++            guard let boundary = try? NSRegularExpression(
++                pattern: "(?<![\(chars)])\(literal)(?![\(chars)])", options: .caseInsensitive)
++            else { continue }
++            if seen.insert(folded).inserted {
++                choices.append(Self(text: name, boundary: boundary))
++                if group == 3 { bare.insert(folded) }
++            }
++        }
++        // Reuse the SDK's stop-word policy for unquoted English words.
++        guard !bare.isEmpty else { return choices }
++        let packet = try Native.agent(["op": "topic", "query": bare.sorted().joined(separator: " "), "topics": [Object]()])
++        let kept = Set(packet["keywords"] as? [String] ?? [])
++        return choices.filter { !bare.contains($0.text.lowercased()) || kept.contains($0.text.lowercased()) }
++    }
++
++    func supported(by rows: [Recall]) -> Bool {
++        let bodies = Set(rows.map { $0.text.prefixString(4096) })
++        return bodies.count >= 2 && bodies.allSatisfy { occurs(in: $0) }
++    }
++
++    // On an unsaturated pool, the extra hint adds exactly two points to
++    // every hit if it occurs in all bodies and no metadata. Original hits
++    // then remain first and in order. Two separate bodies must support
++    // the query without needing this extra hint.
++    func uniform(_ pool: RecallWindow, terms: [String]) -> Bool {
++        let rows = pool.items
++        guard !pool.limited, (2..<8).contains(rows.count) else { return false }
++        let key = text.lowercased()
++        var seeds = Set<String>()
++        for row in rows {
++            let body = row.text.prefixString(4096)
++            guard row.tags.isEmpty, !row.title.lowercased().contains(key),
++                body.range(of: text, options: .literal) != nil, occurs(in: body)
++            else { return false }
++            if terms.contains(where: { $0.utf8.count >= 2 && body.range(of: $0, options: .literal) != nil }) {
++                seeds.insert(body)
++            }
++        }
++        return seeds.count >= 2
++    }
++}
++
+@@ -130 +203,2 @@
+-        let hint = try Native.agent(["op": "topic", "query": query.prefixString(1500), "topics": [Object]()])
++        let question = query.prefixString(1500)
++        let hint = try Native.agent(["op": "topic", "query": question, "topics": [Object]()])
+@@ -132 +206 @@
+-        let packet = try request([
++        var requestData: Object = [
+@@ -135,8 +209,32 @@
+-        ])
+-        let rows = try packet.objects("records").map { try Encode.read(Recall.self, $0) }
+-            .filter { $0.available(in: thread, at: time) }
+-        return RecallWindow(
+-            items: rows, hasEligibleRecords: packet.integer("eligible") > 0,
+-            limited: packet.flag("limited"))
+-    }
+-}
++        ]
++        func lookup(_ extra: SharedSubject? = nil) throws -> (RecallWindow, Int) {
++            requestData["terms"] = terms + (extra.map { [$0.text] } ?? [])
++            let packet = try request(requestData)
++            let rows = try packet.objects("records").map { try Encode.read(Recall.self, $0) }
++                .filter { $0.available(in: thread, at: time) }
++            let eligible = packet.integer("eligible")
++            return (RecallWindow(items: rows, hasEligibleRecords: eligible > 0,
++                                 limited: packet.flag("limited")), eligible)
++        }
++        let names = documents ? try SharedSubject.choices(in: question, terms: terms) : []
++        var first: RecallWindow?
++        if names.count == 1, let only = names.first {
++            let trial = try lookup(only).0
++            if only.uniform(trial, terms: terms) || (!trial.limited && trial.items.isEmpty) { return trial }
++            first = trial
++        }
++        var (result, eligible) = try lookup()
++        let rows = result.items
++        if !result.limited, eligible > rows.count, (2..<8).contains(rows.count),
++            let name = names.first(where: { $0.supported(by: rows) })
++        {
++            let widened = try first ?? lookup(name).0
++            result.limited = widened.limited
++            if !result.limited && rows.allSatisfy({ widened.items.contains($0) }) {
++                let existing = Set(rows.map(\.id))
++                result.items += widened.items.filter { !existing.contains($0.id) && name.occurs(in: $0.text) }
++            }
++        }
++        return result
++    }
++}

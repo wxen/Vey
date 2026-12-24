@@ -1,0 +1,31 @@
+{
+  "apple": "ddd79b9bb2ec4721a819e7f8dafef0a902b90009",
+  "preflightUTC": "2026-12-24T13:39:36.330Z",
+  "preflight": {
+    "allCases": 10,
+    "requestCount": 50
+  },
+  "originalSHA256": "5da33123e75e6336af51397088803e7bf668d59cfcf507919c36d3717d858790",
+  "unattemptedHoldoutSHA256": "b5d415fec408afc6794ee6d0efc5a7acb6b3cd2306e2a899fbfe3365620eb70c",
+  "initialPlanSHA256": "51e1c44b31ffaf6f3a421e0391444dd752ef949a0ceb386f9d3b908d70fefae0",
+  "originalDriverSHA256": "11108428ac41679f005c3d033a691220c7c533d84418982e2be35b629f2a8d8c",
+  "continuation": {
+    "at": "2026-12-24T13:42:37.150535+00:00",
+    "projectedRequestsUnchanged": true,
+    "positionsNotReplayed": [
+      "P01",
+      "P02"
+    ],
+    "failureCount": 1,
+    "observedTokensBefore": 16772,
+    "countBefore": 8,
+    "broker": "3afdccb63eaf29f4655a0e5226811e387c4c2f69a969eb52ec85a4cb45daf2c8",
+    "reason": "No new generation for P02. Three missing HTTP responses, origin list GET recovered with 200. Continue only unattempted tasks in order. First script stopped conservatively after one connectivity failure."
+  },
+  "reviewRecordsSHA256": {
+    "X/scores.tsv": "3224b96c678a9fc39d06db2599a00389a3f65cbfdbebee9ca0f5601eaea54c54",
+    "X/flags.tsv": "44678d3a6a03cbaacc251763fa5730476a8b6da282378ae670a7b3c3ddf2eb3d",
+    "Y/scores.tsv": "c6bbce2b519ecf727f39b5e143adc70bf0001996ebb5829ed59ce55e2b398064",
+    "Y/flags.tsv": "eb9d7f0d75907ac0dea60d5cd34b10a71021e433c8554bc0e996ca407e298856"
+  }
+}
