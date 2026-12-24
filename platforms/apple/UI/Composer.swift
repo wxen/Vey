@@ -120,10 +120,13 @@ struct Composer: View {
                         pressing = true
                         pendingPress?.cancel()
                         let ticket = uuid()
+                        let revision = app.voiceBoundary.revision
                         pressTicket = ticket
                         pendingPress = Task {
                             do { try await Task.sleep(nanoseconds: 380_000_000) } catch { return }
-                            if ticket == pressTicket && pressing && !mic.recording && !mic.transcribing {
+                            if revision == app.voiceBoundary.revision && ticket == pressTicket && pressing
+                                && !mic.recording && !mic.transcribing
+                            {
                                 focus = false; beginVoice()
                             }
                         }
@@ -176,8 +179,9 @@ struct Composer: View {
         .shadow(color: .black.opacity(0.07), radius: 17, y: 5)
         .onChange(of: app.keyboardFocus) { _, _ in focus = true }
         .onChange(of: app.current.id) { _, _ in clearMic() }
+        .onChange(of: app.voiceBoundary.revision) { _, _ in clearMic() }
         .sheet(isPresented: $researchEditor) {
-            ResearchEditor(plan: app.researchPlan, thread: app.current.id)
+            ResearchEditor(plan: app.activeResearchPlan, thread: app.current.id)
         }
         .onChange(of: scene) { _, phase in if phase == .background { clearMic() } }
         .onChange(of: mic.failure) { _, text in if let text { app.error = text; mic.failure = nil } }
@@ -213,8 +217,16 @@ struct Composer: View {
     }
     private func beginVoice() {
         let thread = app.current.id
-        mic.begin(prefs: app.prefs, waitForRelease: pressing) { text in
-            if thread == app.current.id { app.draft += (app.draft.isEmpty ? "" : " ") + text }
+        let revision = app.voiceBoundary.revision
+        let onDevice = app.localChatOnly || app.current.privateMode
+        mic.begin(
+            prefs: app.chatPreferences, waitForRelease: pressing, localOnly: onDevice,
+            boundary: app.voiceBoundary
+        ) { text in
+            guard thread == app.current.id, revision == app.voiceBoundary.revision,
+                onDevice == (app.localChatOnly || app.current.privateMode)
+            else { return }
+            app.draft += (app.draft.isEmpty ? "" : " ") + text
         }
     }
     private func sendIcon(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
@@ -227,14 +239,18 @@ struct Composer: View {
     private var options: some View {
         Menu {
             Button(L("Attach a file"), systemImage: "paperclip") { showingFiles = true }
-            Button(L("Photo library"), systemImage: "photo") { showingPhotos = true }
+            if app.selected?.isLocalConnector != true {
+                Button(L("Photo library"), systemImage: "photo") { showingPhotos = true }
+            }
             #if os(iOS)
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                if app.selected?.isLocalConnector != true && UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button(L("Take a photo"), systemImage: "camera") { camera = true }
                 }
             #endif
             Divider()
-            ForEach(Composition.allCases.filter { $0 != .chat }) { mode in
+            ForEach(Composition.allCases.filter {
+                $0 != .chat && (!app.localChatOnly || $0.kind == .chat || $0 == .calculate)
+            }) { mode in
                 Button(L(mode.name), systemImage: mode.icon) {
                     app.mode = mode; focus = true
                 }.accessibilityIdentifier("compose-" + mode.rawValue)

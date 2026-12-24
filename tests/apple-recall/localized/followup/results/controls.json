@@ -1,0 +1,352 @@
+{
+  "combined": [
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_original",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_lowercase",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_space",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_plain",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_direct",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_original",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_lowercase",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_space",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_plain",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_direct",
+      "used": [
+        3
+      ]
+    }
+  ],
+  "japanese": [
+    {
+      "balanced": [],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_original",
+      "used": []
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_lowercase",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_space",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_plain",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_direct",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_original",
+      "used": []
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_lowercase",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_space",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_plain",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_direct",
+      "used": [
+        3
+      ]
+    }
+  ],
+  "original": [
+    {
+      "balanced": [],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_original",
+      "used": []
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_lowercase",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_space",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_plain",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "id": "P03-zh_direct",
+      "used": [
+        1
+      ]
+    },
+    {
+      "balanced": [],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_original",
+      "used": []
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_lowercase",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_space",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_plain",
+      "used": [
+        3
+      ]
+    },
+    {
+      "balanced": [
+        3
+      ],
+      "first": [
+        3
+      ],
+      "id": "P11-zh_direct",
+      "used": [
+        3
+      ]
+    }
+  ]
+}

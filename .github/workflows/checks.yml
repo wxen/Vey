@@ -10,6 +10,10 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/vendor_sdks.py --check
+      - run: python3 -IB scripts/check_catalog.py
+      - run: python3 -IB scripts/apple_notices.py --check
+      - run: python3 -B tests/apple-recall/localized/verify.py
+      - run: python3 -B tests/apple-recall/localized/followup/verify_followup.py
       - run: node tests/agent-study/summary.mjs >/dev/null
       - run: node tests/long-context/summary.mjs >/dev/null
       - run: node tests/research-quality/analyze.mjs >/dev/null
@@ -19,6 +23,8 @@ jobs:
       - run: python3 -IB tests/client-blind/score.py
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
+      - run: node platforms/shared/tests/catalog.cjs
+      - run: node platforms/shared/tests/revocation.cjs
       - run: node platforms/shared/tests/controls.cjs
       - run: node platforms/shared/tests/context.cjs
       - run: node platforms/shared/tests/history.cjs --large
@@ -44,7 +50,10 @@ jobs:
       - run: tests/apple-transfer/run.sh
       - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh
+      - run: python3 -B tests/apple-evidence/run.py . "$RUNNER_TEMP/vey-evidence.json" --cost
       - run: tests/apple-media/run.sh
       - run: tests/apple-messaging/run.sh
       - run: tests/apple-voice/run.sh
       - run: tests/apple-voice/turns/run.sh
+      - run: bash tests/apple-voice/boundary/run.sh macos
+      - run: bash tests/apple-voice/boundary/run.sh ios

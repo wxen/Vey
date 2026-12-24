@@ -1,0 +1,1971 @@
+[
+  {
+    "id": "H01",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        2
+      ],
+      "balanced": [
+        2
+      ],
+      "precise": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "used": [
+        2
+      ],
+      "estimated": 208,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        2
+      ],
+      "balanced": [
+        2
+      ],
+      "precise": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "used": [
+        2
+      ],
+      "estimated": 208,
+      "limited": false
+    }
+  },
+  {
+    "id": "H02",
+    "variant": "original",
+    "baseline": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 143,
+      "limited": false
+    },
+    "candidate": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 143,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        11
+      ],
+      "used": [],
+      "estimated": 181,
+      "limited": false,
+      "keywords": [
+        "unknown",
+        "ある",
+        "がな",
+        "けで",
+        "けれ",
+        "け答",
+        "すか",
+        "だけ",
+        "てく",
+        "で答",
+        "とだ",
+        "なけ"
+      ]
+    },
+    "candidate": {
+      "first": [
+        19,
+        16,
+        11
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        11,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 265,
+      "limited": false,
+      "keywords": [
+        "すか",
+        "の背",
+        "は何",
+        "何色",
+        "写真",
+        "水鏡",
+        "真帳",
+        "紙は",
+        "背表",
+        "色で",
+        "表紙",
+        "ある"
+      ]
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "lowercase",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 247,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 265,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "space",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 246,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16,
+        11
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        11,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 264,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "brackets",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        11
+      ],
+      "used": [],
+      "estimated": 178,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 262,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "recognized",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 242,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16,
+        11
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        11,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 260,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "noFallback",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 217,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16,
+        11
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        11,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 235,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "fallbackOnly",
+    "baseline": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 155,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 239,
+      "limited": false
+    }
+  },
+  {
+    "id": "H03",
+    "variant": "plain",
+    "baseline": {
+      "first": [
+        19,
+        16
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 209,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        19,
+        16
+      ],
+      "balanced": [
+        19
+      ],
+      "precise": [
+        19
+      ],
+      "broad": [
+        19,
+        16
+      ],
+      "used": [
+        19
+      ],
+      "estimated": 209,
+      "limited": false
+    }
+  },
+  {
+    "id": "H04",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        23,
+        3,
+        16,
+        0
+      ],
+      "balanced": [
+        23,
+        3
+      ],
+      "precise": [
+        23
+      ],
+      "broad": [
+        23,
+        3,
+        16
+      ],
+      "used": [
+        23,
+        3
+      ],
+      "estimated": 239,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        23,
+        3,
+        16,
+        0
+      ],
+      "balanced": [
+        23,
+        3
+      ],
+      "precise": [
+        23
+      ],
+      "broad": [
+        23,
+        3,
+        16
+      ],
+      "used": [
+        23,
+        3
+      ],
+      "estimated": 239,
+      "limited": false
+    }
+  },
+  {
+    "id": "H05",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        6
+      ],
+      "balanced": [
+        6
+      ],
+      "precise": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "used": [
+        6
+      ],
+      "estimated": 206,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        6
+      ],
+      "balanced": [
+        6
+      ],
+      "precise": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "used": [
+        6
+      ],
+      "estimated": 206,
+      "limited": false
+    }
+  },
+  {
+    "id": "H06",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        5
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        5
+      ],
+      "used": [],
+      "estimated": 187,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        5
+      ],
+      "balanced": [
+        5
+      ],
+      "precise": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "used": [
+        5
+      ],
+      "estimated": 257,
+      "limited": false
+    }
+  },
+  {
+    "id": "H07",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        1,
+        14
+      ],
+      "balanced": [
+        1,
+        14
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1,
+        14
+      ],
+      "used": [
+        1,
+        14
+      ],
+      "estimated": 255,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1,
+        14
+      ],
+      "balanced": [
+        1,
+        14
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1,
+        14
+      ],
+      "used": [
+        1,
+        14
+      ],
+      "estimated": 255,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        34,
+        19,
+        16,
+        6,
+        1
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "used": [],
+      "estimated": 187,
+      "limited": false,
+      "keywords": [
+        "unknown",
+        "ある",
+        "がな",
+        "けで",
+        "けれ",
+        "け答",
+        "すか",
+        "だけ",
+        "てく",
+        "で答",
+        "とだ",
+        "なけ"
+      ]
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 263,
+      "limited": false,
+      "keywords": [
+        "すか",
+        "のポ",
+        "の名",
+        "の配",
+        "は何",
+        "スト",
+        "ポス",
+        "何で",
+        "係の",
+        "前は",
+        "名前",
+        "月の"
+      ]
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "lowercase",
+    "baseline": {
+      "first": [
+        34,
+        19,
+        16,
+        6,
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 263,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 263,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "space",
+    "baseline": {
+      "first": [
+        34,
+        19,
+        16,
+        6,
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 262,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 262,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "brackets",
+    "baseline": {
+      "first": [
+        34,
+        19,
+        16,
+        6,
+        1
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "used": [],
+      "estimated": 184,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 260,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "recognized",
+    "baseline": {
+      "first": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 258,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 258,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "noFallback",
+    "baseline": {
+      "first": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1,
+        34,
+        19,
+        16,
+        6
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 233,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 233,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "fallbackOnly",
+    "baseline": {
+      "first": [
+        1
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        1
+      ],
+      "used": [],
+      "estimated": 161,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 237,
+      "limited": false
+    }
+  },
+  {
+    "id": "H08",
+    "variant": "plain",
+    "baseline": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 207,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        1
+      ],
+      "balanced": [
+        1
+      ],
+      "precise": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "used": [
+        1
+      ],
+      "estimated": 207,
+      "limited": false
+    }
+  },
+  {
+    "id": "H09",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        4
+      ],
+      "balanced": [
+        4
+      ],
+      "precise": [
+        4
+      ],
+      "broad": [
+        4
+      ],
+      "used": [
+        4
+      ],
+      "estimated": 219,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        4
+      ],
+      "balanced": [
+        4
+      ],
+      "precise": [
+        4
+      ],
+      "broad": [
+        4
+      ],
+      "used": [
+        4
+      ],
+      "estimated": 219,
+      "limited": false
+    }
+  },
+  {
+    "id": "H10",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        12
+      ],
+      "balanced": [
+        12
+      ],
+      "precise": [
+        12
+      ],
+      "broad": [
+        12
+      ],
+      "used": [
+        12
+      ],
+      "estimated": 240,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        12
+      ],
+      "balanced": [
+        12
+      ],
+      "precise": [
+        12
+      ],
+      "broad": [
+        12
+      ],
+      "used": [
+        12
+      ],
+      "estimated": 240,
+      "limited": false
+    }
+  },
+  {
+    "id": "H11",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        11,
+        2
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11,
+        2
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 194,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        11,
+        2
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11,
+        2
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 194,
+      "limited": false
+    }
+  },
+  {
+    "id": "H12",
+    "variant": "original",
+    "baseline": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 147,
+      "limited": false
+    },
+    "candidate": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 147,
+      "limited": false
+    }
+  },
+  {
+    "id": "H13",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        22,
+        19
+      ],
+      "balanced": [
+        22
+      ],
+      "precise": [
+        22
+      ],
+      "broad": [
+        22,
+        19
+      ],
+      "used": [
+        22
+      ],
+      "estimated": 195,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        22,
+        19
+      ],
+      "balanced": [
+        22
+      ],
+      "precise": [
+        22
+      ],
+      "broad": [
+        22,
+        19
+      ],
+      "used": [
+        22
+      ],
+      "estimated": 195,
+      "limited": false
+    }
+  },
+  {
+    "id": "H14",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        13,
+        4
+      ],
+      "balanced": [
+        13
+      ],
+      "precise": [
+        13
+      ],
+      "broad": [
+        13,
+        4
+      ],
+      "used": [
+        13
+      ],
+      "estimated": 229,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        13,
+        4
+      ],
+      "balanced": [
+        13
+      ],
+      "precise": [
+        13
+      ],
+      "broad": [
+        13,
+        4
+      ],
+      "used": [
+        13
+      ],
+      "estimated": 229,
+      "limited": false
+    }
+  },
+  {
+    "id": "H15",
+    "variant": "original",
+    "baseline": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 177,
+      "limited": false
+    },
+    "candidate": {
+      "first": [],
+      "balanced": [],
+      "precise": [],
+      "broad": [],
+      "used": [],
+      "estimated": 177,
+      "limited": false
+    }
+  },
+  {
+    "id": "H16",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        11
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 199,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        11
+      ],
+      "balanced": [
+        11
+      ],
+      "precise": [
+        11
+      ],
+      "broad": [
+        11
+      ],
+      "used": [
+        11
+      ],
+      "estimated": 199,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        30,
+        26,
+        20,
+        17,
+        15,
+        11,
+        9,
+        8,
+        4
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        11,
+        9,
+        17,
+        4,
+        20,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [],
+      "estimated": 196,
+      "limited": false,
+      "keywords": [
+        "unknown",
+        "ある",
+        "がな",
+        "けで",
+        "けれ",
+        "け答",
+        "した",
+        "たか",
+        "だけ",
+        "てく",
+        "で答",
+        "とだ"
+      ]
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 310,
+      "limited": false,
+      "keywords": [
+        "した",
+        "たか",
+        "どの",
+        "なり",
+        "にど",
+        "にな",
+        "の主",
+        "の動",
+        "の駅",
+        "は最",
+        "まし",
+        "りま"
+      ]
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "lowercase",
+    "baseline": {
+      "first": [
+        30,
+        26,
+        20,
+        17,
+        15,
+        11,
+        9,
+        8,
+        4
+      ],
+      "balanced": [
+        11,
+        9,
+        17
+      ],
+      "precise": [
+        11,
+        9,
+        17
+      ],
+      "broad": [
+        11,
+        9,
+        17,
+        4,
+        20,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        11,
+        9,
+        17
+      ],
+      "estimated": 312,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 310,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "space",
+    "baseline": {
+      "first": [
+        30,
+        26,
+        20,
+        17,
+        15,
+        11,
+        9,
+        8,
+        4
+      ],
+      "balanced": [
+        11,
+        9,
+        17
+      ],
+      "precise": [
+        11,
+        9,
+        17
+      ],
+      "broad": [
+        11,
+        9,
+        17,
+        4,
+        20,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        11,
+        9,
+        17
+      ],
+      "estimated": 311,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 309,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "brackets",
+    "baseline": {
+      "first": [
+        30,
+        26,
+        20,
+        17,
+        15,
+        11,
+        9,
+        8,
+        4
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        11,
+        9,
+        17,
+        4,
+        20,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [],
+      "estimated": 193,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 307,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "recognized",
+    "baseline": {
+      "first": [
+        17,
+        9,
+        30,
+        26,
+        20,
+        15,
+        11,
+        8,
+        4
+      ],
+      "balanced": [
+        11,
+        9,
+        17
+      ],
+      "precise": [
+        11,
+        9,
+        17
+      ],
+      "broad": [
+        11,
+        9,
+        17,
+        4,
+        20,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        11,
+        9,
+        17
+      ],
+      "estimated": 307,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 305,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "noFallback",
+    "baseline": {
+      "first": [
+        17,
+        9,
+        30,
+        26,
+        20,
+        15,
+        11,
+        8,
+        4
+      ],
+      "balanced": [
+        11,
+        9,
+        17
+      ],
+      "precise": [
+        11,
+        9,
+        17
+      ],
+      "broad": [
+        11,
+        9,
+        17,
+        4,
+        20,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        11,
+        9,
+        17
+      ],
+      "estimated": 282,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 280,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "fallbackOnly",
+    "baseline": {
+      "first": [
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [],
+      "precise": [],
+      "broad": [
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [],
+      "estimated": 170,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 284,
+      "limited": false
+    }
+  },
+  {
+    "id": "H17",
+    "variant": "plain",
+    "baseline": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 254,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        24,
+        2,
+        30,
+        26,
+        15,
+        11,
+        8
+      ],
+      "balanced": [
+        2,
+        24
+      ],
+      "precise": [
+        2,
+        24
+      ],
+      "broad": [
+        2,
+        24,
+        11,
+        30,
+        26,
+        8,
+        15
+      ],
+      "used": [
+        2,
+        24
+      ],
+      "estimated": 254,
+      "limited": false
+    }
+  },
+  {
+    "id": "H18",
+    "variant": "original",
+    "baseline": {
+      "first": [
+        6
+      ],
+      "balanced": [
+        6
+      ],
+      "precise": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "used": [
+        6
+      ],
+      "estimated": 219,
+      "limited": false
+    },
+    "candidate": {
+      "first": [
+        6
+      ],
+      "balanced": [
+        6
+      ],
+      "precise": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "used": [
+        6
+      ],
+      "estimated": 219,
+      "limited": false
+    }
+  }
+]

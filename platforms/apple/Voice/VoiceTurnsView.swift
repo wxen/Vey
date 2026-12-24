@@ -14,13 +14,21 @@ struct VoiceTurnsView: View {
     @State private var pressID = UUID()
     @State private var discard = false
     @State private var startError: String?
+    @State private var owner: String?
+    @State private var revision: UInt64?
     @GestureState private var touching = false
 
     private var chats: [Service] {
-        app.prefs.ordered(.chat, preferred: app.selected?.id ?? app.prefs.selectedChat)
+        let models = app.chatPreferences.ordered(.chat, preferred: app.selected?.id ?? app.prefs.selectedChat)
+        if app.localChatOnly {
+            return models.filter { $0.isLocalChat && $0.id == app.selected?.id }
+        }
+        return models
     }
-    private var inputs: [Service] { app.current.privateMode ? [] : app.prefs.ordered(.transcription) }
-    private var outputs: [Service] { app.current.privateMode ? [] : app.prefs.ordered(.speech) }
+    private var localOnly: Bool { app.localChatOnly || selectedChat?.isLocalChat == true }
+    private var deviceOnly: Bool { app.current.privateMode || localOnly }
+    private var inputs: [Service] { deviceOnly ? [] : app.prefs.ordered(.transcription) }
+    private var outputs: [Service] { deviceOnly ? [] : app.prefs.ordered(.speech) }
     private var selectedChat: Service? { chats.first { $0.id == selection.chatID } }
     private var selectedInput: Service? {
         guard case .service(let id) = selection.input else { return nil }
@@ -50,6 +58,7 @@ struct VoiceTurnsView: View {
             }
             if case .service = selection.output, selectedOutput == nil { selection.output = .system }
         }
+        .onChange(of: app.voiceBoundary.revision) { _, _ in stop() }
         .onChange(of: app.prefs.confirmEveryTime) { _, _ in if call.active { stop() } }
         .onChange(of: app.current.privateMode) { _, _ in if call.active { stop() } }
         .onChange(of: app.prefs.proxies) { _, _ in if call.active { stop() } }
@@ -112,6 +121,14 @@ struct VoiceTurnsView: View {
                     Text(L("Call settings"))
                 }
                 Section {
+                    if app.localChatOnly {
+                        Text(
+                            L(
+                                "Local voice turns use on-device dictation and the system voice. Live services are off for this chat."
+                            )
+                        )
+                        .font(.callout).foregroundStyle(.secondary)
+                    }
                     if let service = selectedChat {
                         endpoint(service, label: L("Call text"), icon: "text.bubble")
                     }
@@ -338,6 +355,9 @@ struct VoiceTurnsView: View {
             }
             if call.stage == .ready, !call.history.isEmpty {
                 Button(L("Use transcript")) {
+                    guard owner == app.current.id, revision == app.voiceBoundary.revision,
+                        call.active, call.stage == .ready, !call.history.isEmpty
+                    else { return }
                     let text = call.history.map { L("You") + "\n" + $0.question + "\n\nVey\n" + $0.answer }
                         .joined(separator: "\n\n")
                     app.draft += (app.draft.isEmpty ? "" : "\n\n") + text
@@ -391,10 +411,14 @@ struct VoiceTurnsView: View {
 
     private func start() {
         do {
-            let plan = try selection.plan(in: app.prefs, privateChat: app.current.privateMode)
+            guard selectedChat != nil else { throw VeyFault.noProvider }
+            let plan = try selection.plan(
+                in: app.chatPreferences, privateChat: app.current.privateMode, localOnly: app.localChatOnly)
             VoiceReader.shared.stop()
             startError = nil
-            call.start(plan)
+            owner = app.current.id
+            revision = app.voiceBoundary.revision
+            call.start(plan, boundary: app.voiceBoundary)
         } catch { startError = describe(error) }
     }
 
@@ -405,6 +429,8 @@ struct VoiceTurnsView: View {
     }
 
     private func stop() {
+        owner = nil
+        revision = nil
         pressID = UUID()
         pressing = false
         discard = false

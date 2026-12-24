@@ -2,6 +2,37 @@
 import Foundation
 import Observation
 
+/// Revocation is synchronous on the session's main actor. In-flight work can
+/// stop before SwiftUI next renders, even if the selected ID changes back.
+@MainActor @Observable
+final class VoiceBoundary {
+    private struct Listener {
+        weak var owner: AnyObject?
+        let stop: @MainActor () -> Void
+    }
+
+    private(set) var revision: UInt64 = 0
+    @ObservationIgnored private var listeners = [ObjectIdentifier: Listener]()
+
+    func observe<T: AnyObject>(_ owner: T, stop: @escaping @MainActor (T) -> Void) {
+        listeners = listeners.filter { $0.value.owner != nil }
+        listeners[ObjectIdentifier(owner)] = Listener(owner: owner) { [weak owner] in
+            if let owner { stop(owner) }
+        }
+    }
+
+    func remove(_ owner: AnyObject) {
+        listeners.removeValue(forKey: ObjectIdentifier(owner))
+    }
+
+    func revoke() {
+        revision &+= 1
+        let active = listeners.values
+        listeners.removeAll()
+        for listener in active { listener.stop() }
+    }
+}
+
 enum DictationEvent: Sendable {
     case interim(String)
     case complete(String)
@@ -23,10 +54,21 @@ protocol DictationSource: Sendable {
 final class DictationGate: @unchecked Sendable {
     private let lock = NSLock()
     private var valid = true
+    private var tasks = [Task<Void, Never>]()
+    func track(_ task: Task<Void, Never>) {
+        lock.lock()
+        let active = valid
+        if active { tasks.append(task) }
+        lock.unlock()
+        if !active { task.cancel() }
+    }
     func invalidate() {
         lock.lock()
         valid = false
+        let pending = tasks
+        tasks.removeAll()
         lock.unlock()
+        for task in pending { task.cancel() }
     }
     func check() throws {
         lock.lock()
@@ -48,6 +90,7 @@ final class Dictation {
     private(set) var releasePending = false
     var failure: String?
 
+    @ObservationIgnored private weak var boundary: VoiceBoundary?
     @ObservationIgnored private var source: (any DictationSource)?
     @ObservationIgnored private var waitForRelease = false
     @ObservationIgnored private var generation: UInt64 = 0
@@ -58,12 +101,15 @@ final class Dictation {
 
     /// Set the pending state before returning to the gesture. A quick release can
     /// now cancel authorization even if the task has not started executing.
-    func begin(prefs: Preferences, waitForRelease: Bool? = nil, complete: @escaping (String) -> Void) {
+    func begin(
+        prefs: Preferences, waitForRelease: Bool? = nil, localOnly: Bool = false,
+        boundary: VoiceBoundary? = nil, complete: @escaping (String) -> Void
+    ) {
         guard phase == .idle else { return }
         do {
             let selected: any DictationSource
             let stream: Bool
-            if prefs.speechMode == "remote" {
+            if !localOnly && prefs.speechMode == "remote" {
                 guard let service = prefs.ordered(.transcription).first else { throw VeyFault.noProvider }
                 let route = try prefs.route(service)
                 guard route.provider == "deepgram" else { throw VeyFault.config }
@@ -85,16 +131,20 @@ final class Dictation {
             VoiceReader.shared.stop()
             begin(
                 source: selected, streaming: stream,
-                waitForRelease: waitForRelease ?? (prefs.voiceGesture == "hold"), complete: complete)
+                waitForRelease: waitForRelease ?? (prefs.voiceGesture == "hold"),
+                boundary: boundary, complete: complete)
         } catch {
             failure = message(for: error)
         }
     }
 
     /// Compatibility entry for asynchronous callers.
-    func start(prefs: Preferences, complete: @escaping (String) -> Void) async {
+    func start(
+        prefs: Preferences, localOnly: Bool = false, boundary: VoiceBoundary? = nil,
+        complete: @escaping (String) -> Void
+    ) async {
         guard phase == .idle, !Task.isCancelled else { return }
-        begin(prefs: prefs, complete: complete)
+        begin(prefs: prefs, localOnly: localOnly, boundary: boundary, complete: complete)
         let active = operation
         await withTaskCancellationHandler {
             await active?.value
@@ -105,9 +155,15 @@ final class Dictation {
 
     func begin(
         source: any DictationSource, streaming: Bool = false, waitForRelease: Bool = false,
-        limit: Duration = .seconds(55), complete: @escaping (String) -> Void
+        limit: Duration = .seconds(55), boundary: VoiceBoundary? = nil,
+        complete: @escaping (String) -> Void
     ) {
         guard phase == .idle else { return }
+        self.boundary = boundary
+        boundary?.observe(self) { capture in
+            capture.cancel()
+            capture.failure = nil
+        }
         generation &+= 1
         let token = generation
         let previous = cleanup
@@ -202,9 +258,7 @@ final class Dictation {
         case .native("speech_permission"):
             return L("Allow speech recognition in system settings for on-device dictation.")
         case .native("local_speech"):
-            return L(
-                "On-device speech is unavailable for this language. Download the language or select a transcription service."
-            )
+            return L("On-device dictation is unavailable for this language. Choose an installed language.")
         case .native("no_speech"): return L("No speech was recognized.")
         default: return describe(error)
         }
@@ -223,6 +277,8 @@ final class Dictation {
     }
 
     func cancel() {
+        boundary?.remove(self)
+        boundary = nil
         generation &+= 1
         phase = .idle
         streaming = false

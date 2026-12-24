@@ -21,6 +21,7 @@ struct DeliveryReview: Identifiable {
     let data: [String]
     let fingerprint: String
     let privateMode: Bool
+    let local: Bool
     let research: ResearchPlan?
 }
 
@@ -29,8 +30,8 @@ struct DeliveryReview: Identifiable {
 extension Session {
     func disclosure(_ action: Composition) -> DeliveryReview? {
         guard let kind = action.kind else { return nil }
-        let plan = action == .research ? researchPlan : nil
-        let prefs = plan?.settings(self.prefs, privateMode: current.privateMode) ?? self.prefs
+        let plan = action == .research ? activeResearchPlan : nil
+        let prefs = settings(for: action)
         let candidates = prefs.ordered(kind, preferred: kind == .chat ? selected?.id : nil)
         guard let first = candidates.first else { return nil }
         var services = [Recipient]()
@@ -55,10 +56,13 @@ extension Session {
         }
         include(first, kind.title)
         if kind == .chat && prefs.autoFallback {
-            for service in candidates.dropFirst() { include(service, "Backup") }
+            for service in candidates.dropFirst() where !service.isLocalChat { include(service, "Backup") }
         }
         var data = [L("Your current message")]
         if kind == .chat {
+            if first.isLocalChat {
+                data.insert(L("Only the selected local service receives this turn. Network helpers and backups are off."), at: 0)
+            }
             if current.reviewNextModel == true {
                 data.insert(
                     L("The previous request stopped. Confirm the new model and the context it will receive."), at: 0
@@ -121,13 +125,13 @@ extension Session {
         return DeliveryReview(
             turnID: current.id, draft: draft, attachmentID: attachment?.id, action: action, recipients: services,
             data: data, fingerprint: keys.joined(separator: "\u{1f}"), privateMode: current.privateMode,
-            research: plan)
+            local: first.isLocalChat, research: plan)
     }
     func approve(_ review: DeliveryReview, remember: Bool) {
         delivery = nil
         guard !running, current.id == review.turnID, draft == review.draft, attachment?.id == review.attachmentID,
             mode == review.action, disclosure(mode)?.fingerprint == review.fingerprint,
-            review.research == (mode == .research ? researchPlan : nil)
+            review.research == (mode == .research ? activeResearchPlan : nil)
         else { return }
         if remember && !review.privateMode && review.research?.hasCustomAngle != true {
             var approvals = prefs.approvals
@@ -165,10 +169,11 @@ struct ApprovalSheet: View {
                 } header: {
                     Text(L("Destinations"))
                 } footer: {
-                    Text(
-                        L(
-                            "The services listed here may process and retain what you send. Their own privacy policies and fees apply."
-                        ))
+                    if review.local {
+                        Text(L("Vey connects to this device. A local server can still make its own network requests."))
+                    } else {
+                        Text(L("The services listed here may process and retain what you send. Their own privacy policies and fees apply."))
+                    }
                 }
                 if let plan = review.research {
                     Section(L("Research plan")) {

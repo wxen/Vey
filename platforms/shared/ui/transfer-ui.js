@@ -24,7 +24,7 @@ function attachment(m,labels) {
   return labels.some(label=>text.startsWith(label+"\n\n")||text.includes("\n\n"+label+"\n\n"));
 }
 function visibleChat(thread,labels) {
-  if(!thread || thread.temporary || thread.privateMode || thread.private || !Array.isArray(thread.messages))
+  if(!thread || thread.localOnly || thread.temporary || thread.privateMode || thread.private || !Array.isArray(thread.messages))
     return null;
   const messages=[];
   const hidden=m=>!m || m.failure || m.partial || m.incomplete || m.pending || m.streaming ||
@@ -60,7 +60,7 @@ function projection(local) {
       if(thread.messages.some(m=>m?.initialContext?.notes?.length||m?.info?.memories?.length||m?.info?.recovered))
         excluded.add("visibleQuotes");
     } catch(e) {excluded.add(e.error||"transferInvalid");}
-  } else excluded.add(thread?.temporary||thread?.privateMode?"transferPrivate":"transferNoChat");
+  } else excluded.add(thread?.localOnly?"localTransfer":thread?.temporary||thread?.privateMode?"transferPrivate":"transferNoChat");
   for(const n of notes) {
     if(!allowedNote(n)) {excluded.add("transferSkippedNotes");continue;}
     try {

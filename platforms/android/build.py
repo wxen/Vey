@@ -84,6 +84,23 @@ def signing(args) -> tuple[dict,str,Path]:
     return env,"vey-dev",path
 
 
+def java_sources(work: Path, staging: bool) -> list[Path]:
+    files=sorted((HERE/"src").rglob("*.java"))
+    if not staging:
+        return files
+    # The suite needs both a simulated external origin and an actual local
+    # service. Keep the test DNS override out of the production Java source.
+    transport=HERE/"src/app/wxen/vey/Transport.java"
+    raw=transport.read_text()
+    target="new InetSocketAddress(target.getHost(), port(target))"
+    if raw.count(target)!=1:
+        raise RuntimeError("Update the isolated staging transport fixture")
+    mapped='new InetSocketAddress("qa.vey.invalid".equals(target.getHost()) ? "127.0.0.1" : target.getHost(), port(target))'
+    staged=work/"Transport.java"
+    staged.write_text(raw.replace(target,mapped))
+    return [f for f in files if f!=transport]+[staged,HERE/"tests/staging/TestImageProvider.java"]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--build",type=Path,default=ROOT/".build/android")
@@ -131,8 +148,8 @@ def main():
         classes = work/"classes"
         classes.mkdir()
         subprocess.run(["javac","--release","8","-encoding","UTF-8","-g:none","-cp",jar,
-                        "-d",classes,*sorted((HERE/"src").rglob("*.java")),
-                        *([HERE/"tests/staging/TestImageProvider.java"] if args.staging else [])],check=True)
+                        "-d",classes,
+                        *java_sources(work,args.staging)],check=True)
         subprocess.run([exe("d8"),"--min-api","26","--lib",jar,"--release","--output",work,
                         *sorted(classes.rglob("*.class"))],check=True)
         with zipfile.ZipFile(work/"base.apk","a") as package:

@@ -61,9 +61,13 @@ function setup(platform,lang,seed={}) {
   const src=read("app"),tail=src.lastIndexOf("})();");
   const hooks=[
     "globalThis.hooks={t,lexicon,receive,turn,details,closePanel,back,initialNotes,contextButton,memories,",
+    "plugins,services,serviceEditor,registryEditor,repositories,selectModel,startListening,attachImage,",
+    "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
     "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,permissions,service,depth,editResearch,validTopics,",
     "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,visibleTurns,",
-    "scope:()=>({state,preferences,config,index,notes,research,running,researchTopics}),",
+    "importTransfer:value=>importTransfer(JSON.parse(JSON.stringify(value))),",
+    "syncNotes:async()=>{notes=await readRecord('memory')||[];},",
+    "scope:()=>({state,preferences,config,index,notes,research,running,researchTopics,platform}),",
     "init:(json,send)=>{const data=JSON.parse(json);locale=data.lang;",
     "platform={platform:data.platform,locale:locales[locale]};channel=send;initialized=true;",
     "config={revision:3,proxies:[],services:[{provider:'openai',name:'Fixture',id:'local',",
@@ -274,7 +278,7 @@ function replan() {
   const memories=Array.from({length:6},(_,i)=>({id:"opaque-"+i,updated:i,pinned:true,
     text:"Marker"+i+" sample."+" xyz ".repeat(20)}));
   const base={id:"test-1",op:"chat",serviceId:"local",approvedService:"local",approvedRevision:3,
-    messages:[{role:"user",content:"What was the lantern color?"}],memories,historyOffset:2,
+    messages:[{role:"user",content:"What was the lantern color?"}],memories,memoryRevision:0,historyOffset:2,
     budget:1024,historyEvidence:[{index:0,user:"prev "+"evidence words ".repeat(10),assistant:"long ago."}]};
   const count=[];
   for(const recoverHistory of [false,true]) {
@@ -759,5 +763,8 @@ async function main() {
   replan();
   console.log(checks+" offline effort, note-context and research checks passed across two host profiles and three languages.");
 }
-const watchdog=setTimeout(()=>{throw Error("An approval or a synthetic response never completed");},30000);
-main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));
+module.exports={setup};
+if(require.main===module) {
+  const watchdog=setTimeout(()=>{throw Error("An approval or a synthetic response never completed");},30000);
+  main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));
+}

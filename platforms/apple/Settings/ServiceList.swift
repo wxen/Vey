@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ServiceList: View {
     @Environment(Session.self) var app
@@ -108,7 +109,10 @@ struct ServiceList: View {
                                         get: { s.enabled },
                                         set: { value in
                                             if let i = app.prefs.services.firstIndex(where: { $0.id == s.id }) {
-                                                app.prefs.services[i].enabled = value
+                                                var next = app.prefs
+                                                next.services[i].enabled = value
+                                                next.clearStaleCatalogs()
+                                                do { try app.update(next) } catch { app.fail(error) }
                                             }
                                         })
                                 ).labelsHidden().toggleStyle(.switch)
@@ -165,6 +169,16 @@ struct ServiceEditor: View {
     @State private var clearKey = false
     @State private var clearAlternate = false
     @State private var testing = false
+    @State private var check: Task<Void, Never>?
+    @State private var revision = 0
+    @State private var choosingKey = false
+    @State private var keyImported = false
+    @State private var closing = false
+    private var formats: [String] {
+        app.prefs.connector(for: value)?.allowedProviders ?? value.kind.adapters
+    }
+    private var local: Bool { value.isLocalChat || original?.isLocalChat == true }
+    private var sameScope: Bool { original.map { value.sharesCredentialScope(with: $0) } ?? true }
     @State private var result: String?
     @State private var models = [String]()
     @State private var error: String?
@@ -175,9 +189,9 @@ struct ServiceEditor: View {
             Form {
                 Section(L("Connection")) {
                     TextField(L("Display name"), text: $value.name)
-                    if value.kind.adapters.count > 1 {
+                    if formats.count > 1 {
                         Picker(L("API format"), selection: $value.provider) {
-                            ForEach(value.kind.adapters, id: \.self) { Text($0).tag($0) }
+                            ForEach(formats, id: \.self) { Text($0).tag($0) }
                         }.onChange(of: value.provider) { _, p in
                             if value.pluginID == nil {
                                 let preset = Service.preset(value.kind, p)
@@ -210,29 +224,43 @@ struct ServiceEditor: View {
                     }
                     if value.kind == .im { TextField(L("Your user ID"), text: $value.voice) }
                     Toggle(L("Enabled"), isOn: $value.enabled)
+                    if local {
+                        Label(L("On this device"), systemImage: "lock.fill").foregroundStyle(.tint)
+                        Text(L("Network tools, proxies, online voice and fallback models are off for this chat. Check that the local service itself works offline."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if value.isLocalConnector {
+                            Text(L("Start the text service on this device first. A phone cannot use the Mac’s loopback address."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Section {
                     keyInput
-                    if value.kind == .chat || value.kind == .image {
+                    if !local && (value.kind == .chat || value.kind == .image) {
                         SecureField(
                             value.alternateKeyID == nil
                                 ? L("Backup key for rate limits") : L("Replace saved backup key"), text: $alternate)
+                            .textContentType(nil).privacySensitive().autocorrectionDisabled()
                         if value.alternateKeyID != nil { Toggle(L("Remove backup key"), isOn: $clearAlternate) }
                     }
                 } header: {
                     Text(L("Credentials"))
                 } footer: {
-                    Text(
-                        L(
-                            "Keys stay in this device’s keychain. Re-enter a key when you change the destination. Local services can use a blank key."
-                        ))
+                    if !sameScope && (original?.keyID != nil || original?.alternateKeyID != nil) {
+                        Text(L("The destination or API format changed. Replace or remove the saved keys before continuing."))
+                    } else if value.isLocalConnector {
+                        Text(L("Use the dedicated local text key. Keep your internal activation code separate."))
+                    } else {
+                        Text(L("Keys stay in this device’s keychain. Re-enter a key when you change the destination. Local services can use a blank key."))
+                    }
                 }
-                Section {
+                if !local { Section {
                     Picker(L("Proxy"), selection: $value.proxyID) {
                         Text(L("Direct")).tag(String?.none)
                         ForEach(app.prefs.proxies) { p in Text(p.name).tag(Optional(p.id)) }
                     }
                     SecureField(L("Or paste an HTTPS proxy URL"), text: $raw)
+                        .textContentType(nil).privacySensitive().autocorrectionDisabled()
                     if value.proxyID != nil || !raw.isEmpty {
                         Toggle(L("Allow direct retry if proxy credentials fail"), isOn: $value.directOnProxyAuth)
                     }
@@ -243,7 +271,7 @@ struct ServiceEditor: View {
                                 "Direct retry exposes the device’s source IP to this service. TLS errors never trigger it."
                             ))
                     }
-                }
+                } }
                 Section {
                     if value.kind != .im {
                         Button {
@@ -256,9 +284,12 @@ struct ServiceEditor: View {
                                     L(value.kind == .search ? "Test search" : "Check connection"),
                                     systemImage: "arrow.triangle.2.circlepath")
                             }
-                        }.disabled(testing)
+                        }.disabled(testing).accessibilityIdentifier("test-service")
                     }
-                    if let result { Text(result).font(.callout).textSelection(.enabled) }
+                    if let result {
+                        Text(verbatim: result).font(.callout).textSelection(.enabled)
+                            .accessibilityIdentifier("connection-result")
+                    }
                     if !models.isEmpty && value.requiresModel {
                         Menu(L("Choose a discovered model")) {
                             ForEach(models.prefix(180), id: \.self) { model in Button(model) { value.model = model }
@@ -304,11 +335,47 @@ struct ServiceEditor: View {
             }
             .formStyle(.grouped)
             .navigationTitle(L(value.kind.title))
+            .onChange(of: value) { previous, current in
+                if !current.sharesCredentialScope(with: previous) {
+                    key = ""; alternate = ""; keyImported = false
+                }
+                if current.isLocalChat && !previous.isLocalChat {
+                    value.proxyID = nil
+                    value.directOnProxyAuth = false
+                    raw = ""
+                }
+                invalidate()
+            }
+            .onChange(of: key) { _, _ in invalidate() }
+            .onChange(of: alternate) { _, _ in invalidate() }
+            .onChange(of: clearKey) { _, _ in invalidate() }
+            .onChange(of: clearAlternate) { _, _ in invalidate() }
+            .onChange(of: raw) { _, _ in invalidate() }
+            .onChange(of: original) { _, _ in invalidate() }
+            .onChange(of: app.prefs.proxies) { _, _ in invalidate() }
+            .onChange(of: closing) { _, completed in if completed { dismiss() } }
+            .onDisappear { invalidate() }
+            #if os(macOS)
+                .fileImporter(isPresented: $choosingKey, allowedContentTypes: [.data]) { result in
+                    if case .success(let url) = result {
+                        do {
+                            guard value.isLocalConnector, value.baseURL == Service.localRoot else {
+                                throw NetworkFault.originMismatch
+                            }
+                            key = try Service.localKey(at: url)
+                            clearKey = false
+                            keyImported = true
+                        } catch {
+                            self.error = L("Choose the dedicated LocalChat.txt or access.key file on this Mac.")
+                        }
+                    }
+                }
+            #endif
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { closeEditor() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Save")) { save() }.accessibilityIdentifier("save-service")
                 }
@@ -325,53 +392,101 @@ struct ServiceEditor: View {
     }
     @ViewBuilder var keyInput: some View {
         SecureField(value.keyID == nil ? L("API key or read token") : L("Replace saved key"), text: $key)
-            .textContentType(.password).autocorrectionDisabled().accessibilityIdentifier("service-key")
+            .textContentType(nil).privacySensitive().autocorrectionDisabled().accessibilityIdentifier("service-key")
+        #if os(macOS)
+            if value.isLocalConnector && value.baseURL == Service.localRoot {
+                Button(L("Choose local key file"), systemImage: "doc.badge.plus") { choosingKey = true }
+                    .accessibilityIdentifier("choose-local-key")
+                if keyImported && !key.isEmpty {
+                    Label(L("Key loaded. Save to keep it on this Mac."), systemImage: "checkmark")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        #endif
         if value.keyID != nil { Toggle(L("Remove saved key"), isOn: $clearKey) }
     }
-    func normalized() -> Service {
+    private func normalized() -> Service {
         var s = value
-        if s.pluginID?.hasSuffix(":sub2api") == true {
+        if app.prefs.connector(for: s)?.adapter == "sub2api" {
+            s.baseURL = s.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             while s.baseURL.last == "/" { s.baseURL.removeLast() }
             if !s.baseURL.isEmpty && !s.baseURL.hasSuffix("/v1") { s.baseURL += "/v1" }
         }
+        if local {
+            s.loopbackOnly = true
+            s.proxyID = nil
+            s.directOnProxyAuth = false
+            s.alternateKeyID = nil
+        }
+        if clearAlternate { s.alternateKeyID = nil }
         return s
     }
-    func save() {
+
+    private func save() {
         do {
+            invalidate()
             try app.saveService(
-                normalized(), key: key, alternate: alternate, inlineProxy: raw, removeKey: clearKey,
-                removeAlternate: clearAlternate);
-            dismiss()
+                normalized(), key: key, alternate: local ? "" : alternate, inlineProxy: local ? "" : raw,
+                removeKey: clearKey, removeAlternate: local || clearAlternate)
+            closeEditor()
         } catch { self.error = describe(error) }
     }
-    func test() {
-        testing = true; result = nil; models = []
-        Task {
-            var temp = [String]()
-            defer { for id in temp { try? Vault.remove(id) }; testing = false }
+
+    private func closeEditor() {
+        // Clear fields before dismissing so a token is not mistaken for a website login.
+        invalidate()
+        key = ""; alternate = ""; raw = ""
+        closing = true
+    }
+
+    private func invalidate() {
+        check?.cancel()
+        check = nil
+        revision &+= 1
+        testing = false
+        result = nil
+        models = []
+    }
+
+    private func test() {
+        invalidate()
+        let ticket = revision
+        let settings = app.prefs
+        let snapshot = value
+        let old = original
+        var service = normalized()
+        service.enabled = true
+        if service.model.isEmpty && service.requiresModel { service.model = "discovery" }
+        let secret = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let override = local ? "" : raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clearKey || !secret.isEmpty { service.keyID = nil }
+        if !override.isEmpty { service.proxyID = nil }
+        testing = true
+        check = Task {
+            defer { if ticket == revision { testing = false; check = nil } }
             do {
-                var s = normalized(), prefs = app.prefs
-                s.enabled = true
-                if s.model.isEmpty && s.requiresModel { s.model = "discovery" }
-                if !key.isEmpty {
-                    s.keyID = try Vault.write(key); temp.append(s.keyID!)
-                } else if clearKey {
-                    s.keyID = nil
-                } else if original?.baseURL != s.baseURL && s.keyID != nil {
-                    throw NetworkFault.originMismatch
+                try Task.checkCancellation()
+                service = try service.validated()
+                if service.keyID != nil {
+                    guard let old, service.sharesCredentialScope(with: old), service.keyID == old.keyID else {
+                        throw NetworkFault.originMismatch
+                    }
                 }
-                if !raw.isEmpty {
-                    _ = try Wire.validateProxy(raw)
-                    let id = try Vault.write(raw); temp.append(id)
-                    let p = ProxyProfile(name: "Test", secretID: id)
-                    prefs.proxies.append(p); s.proxyID = p.id
-                }
-                let listing = try await Connectors.models(s, prefs: prefs)
+                guard ticket == revision, snapshot == value, old == original,
+                    settings.proxies == app.prefs.proxies else { return }
+                let listing = try await Connectors.models(
+                    service, prefs: settings, transientKey: secret.isEmpty ? nil : secret,
+                    transientProxy: override.isEmpty ? nil : override)
+                guard !Task.isCancelled, ticket == revision, snapshot == value, old == original,
+                    settings.proxies == app.prefs.proxies else { return }
                 let counters = listing.counters.keys.sorted().map { "\($0)  \(listing.counters[$0] ?? 0)" }.joined(
                     separator: " · ")
                 models = listing.models
-                result = L("Connected") + " · \(models.count) " + L("entries") + "  " + counters
-            } catch { result = describe(error) }
+                let unit = models.count == 1 ? L("entry") : L("entries")
+                result = L("Connected") + " · \(models.count) " + unit + (counters.isEmpty ? "" : "  " + counters)
+            } catch {
+                if ticket == revision && !Task.isCancelled { result = describe(error) }
+            }
         }
     }
 }

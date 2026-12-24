@@ -141,7 +141,7 @@ struct CompareView: View {
     @State private var receipt: LabPreview?
     @State private var confirm = false
     @State private var generation = uuid()
-    private var services: [Service] { app.prefs.ordered(.chat, preferred: app.selected?.id) }
+    private var services: [Service] { app.chatPreferences.ordered(.chat, preferred: app.selected?.id) }
     private var active: [Service] { services.filter { selected.contains($0.id) } }
     private var cleanText: String { prompt.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canRun: Bool { !active.isEmpty && !cleanText.isEmpty && cleanText.utf8.count <= 32000 }
@@ -292,7 +292,7 @@ struct CompareView: View {
     private func run() {
         guard canRun, job == nil else { return }
         let selection = active, question = cleanText, system = usePrompt, ticket = uuid()
-        var config = app.prefs
+        var config = app.chatPreferences
         config.depth = requestedDepth
         let settings = config
         generation = ticket; results = []

@@ -1,5 +1,20 @@
 # Changes
 
+## 1.3.0 · 24 December 2026
+
+- Connect a [same-device model](docs/local-chat.md). Keep branches on the local route and exclude remote helpers and automatic fallback. Start a new conversation before changing to an online model. On Apple devices, recheck the voice destination on selection changes and stop stale capture, playback and live work.
+- Install more than one connector and scope each installation to its publisher. Validate raw catalogs with a shared C++ reader and check both bundled copies before publication. The bundled directory includes Local Text and Sub2API. Credential checks on Apple devices use transient access before saving.
+- Check selected notes and documents again while a request is waiting. Stop later dispatches on a revoked source. Existing messages, earlier transmissions and intentional copies have separate lifetimes. See the [Apple evidence tests](tests/apple-evidence/README.md) and [other hosts](platforms/shared/VERIFICATION.md).
+- Keep Japanese question terms in crowded note searches and avoid treating some Chinese and Japanese fallback words as names. See the [independent verification](tests/apple-recall/localized/followup/README.md). Update agents-sdk to 1.0.3 without changing the general instruction.
+- Recheck the operating system before offering an icon change. Include the offline license notices on Apple devices and verify packaged Unicode data notices on all platforms.
+
+## 1.2.0 · 24 December 2026
+
+- Review and edit notes supplied with the initial message. Choose one to three research angles, inspect source excerpts and identify excluded incomplete reports.
+- Preview supported model effort fields and confirm the next model after an explicit stop. A stopped message is never automatically sent again.
+- Pin provider and agent revisions for identifier-aware retrieval. Record the original [independent response trial](docs/initiative-trial.md) and [retrieval measurements](docs/recall-precision.md).
+- Add operator-run Mac examples for [local text](examples/local-text/README.md) and optional [Simplified Chinese dictation](examples/local-voice/measurements/zh-hans/README.md). Both are separate from the app downloads.
+
 ## Companion updates · 24 December 2026
 
 - Added a separately run Whisper transcription adapter and a Pipecat voice pipeline compatible with the 1.1.0 Apple client. Added two speech profiles, local measurements and wire tests. Mobile and store packages remain unchanged.

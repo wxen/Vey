@@ -50,9 +50,11 @@ final class TurnReader: NSObject, VoicePlayback, AVAudioPlayerDelegate, AVSpeech
                         audio.delegate = self
                         guard audio.play() else { throw VeyFault.unavailable }
                     } else {
+                        guard let voice = InstalledVoice.resolve(language) else { throw VeyFault.unavailable }
                         let speech = AVSpeechSynthesizer()
                         let utterance = AVSpeechUtterance(string: text)
-                        utterance.voice = AVSpeechSynthesisVoice(language: language)
+                        utterance.voice = voice
+                        utterance.prefersAssistiveTechnologySettings = false
                         synthesizer = speech
                         speech.delegate = self
                         speech.speak(utterance)

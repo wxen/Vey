@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Isolated fake transport for browser tests. No system credentials or socket access.
 #include "../native/engine.h"
+#include "../native/catalog-offline.h"
 #include <iostream>
 #include <map>
 #include <memory>
@@ -24,7 +25,7 @@ public:
     void emit(const Json& event) override {print(event.dump());}
     Response request(const Request& r,const Sink& sink,const std::atomic_bool& stopped) override {
         if (r.url=="https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json") {
-            sink(R"({"schema":1,"plugins":[{"kind":"model-provider","adapter":"sub2api","id":"sub2api","version":"1.0.0","description":{"en":"Use a gateway."}}]})");
+            sink(vey::catalog::offline);
             return {200,0,{},{}};
         }
         if (r.url=="https://chat.example/v1/models") {

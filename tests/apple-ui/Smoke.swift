@@ -119,7 +119,7 @@ final class Smoke: XCTestCase {
         }
         press("done-panel")
     }
-    private func addFixture(port: UInt16, model: String) throws {
+    private func addFixture(port: UInt16, model: String, online: Bool = false) throws {
         press("add-service")
         let choice = app.buttons.matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "add-chat", "Chat")
@@ -133,7 +133,7 @@ final class Smoke: XCTestCase {
         endpoint.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.50)).tap()
         let existing = endpoint.value as? String ?? ""
         endpoint.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
-        let url = "http://127.0.0.1:\(port)/v1"
+        let url = online ? "https://test.invalid/v1" : "http://127.0.0.1:\(port)/v1"
         endpoint.typeText(url)
         XCTAssertEqual(endpoint.value as? String, url)
         let id = find("model-id")
@@ -155,14 +155,155 @@ final class Smoke: XCTestCase {
         field.tap()
         field.typeText("Check the selection")
         press("send-Send")
-        let caption = "The previous request stopped. Confirm the new model and the context it will receive."
+        let caption = "Only the selected local service receives this turn. Network helpers and backups are off."
         XCTAssertTrue(app.staticTexts[caption].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["local-backup"].firstMatch.waitForExistence(timeout: 5))
-        shot("Review the next selection")
+        XCTAssertTrue(app.staticTexts["local-fixture"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["local-backup"].firstMatch.exists)
+        shot("A stopped local request stays on this device")
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         XCTAssertTrue((field.value as? String ?? "").contains("Check the selection"))
     }
+    func testLocalThreadProtection() throws {
+        guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
+        else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }
+        app.launch()
+        XCTAssertTrue(find("connect-model").waitForExistence(timeout: 12))
+        press("connect-model")
+        try addFixture(port: port, model: "local-fixture")
+        try addFixture(port: port, model: "external-fixture", online: true)
+        press("done-panel")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Calculate 6 * 7")
+        press("send-Send")
+        press("approve-transfer")
+        XCTAssertTrue(app.staticTexts["Local result 42"].waitForExistence(timeout: 10))
+        func chooseExternal() {
+            press("choose-model")
+            let selection = app.buttons["external-fixture"].firstMatch
+            XCTAssertTrue(selection.waitForExistence(timeout: 6))
+            selection.tap()
+        }
+        func verifyBlocked() {
+            chooseExternal()
+            let reason = "Start a new chat to use an online model. This chat stays on this device."
+            XCTAssertTrue(app.alerts.staticTexts[reason].firstMatch.waitForExistence(timeout: 6))
+            shot("Protected local conversation")
+            app.alerts.buttons["OK"].firstMatch.tap()
+        }
+        verifyBlocked()
+        press("Branch")
+        XCTAssertTrue(app.staticTexts["Local result 42"].waitForExistence(timeout: 8))
+        verifyBlocked()
+        press("new-chat")
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 8))
+        chooseExternal()
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        field.tap()
+        field.typeText("Review this new draft")
+        press("send-Send")
+        XCTAssertTrue(app.staticTexts["test.invalid"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["Local result 42"].exists)
+        app.buttons["Cancel"].firstMatch.tap()
+    }
+
+    func testOfficialProviders() throws {
+        guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
+        else { throw XCTSkip("Start the local test server before this case.") }
+        func openCatalog() {
+            press("compose-options")
+            let plugins = app.buttons["Tools and plugins"].firstMatch
+            XCTAssertTrue(plugins.waitForExistence(timeout: 6))
+            plugins.tap()
+        }
+        func install(_ identifier: String) {
+            let node = find("install-official:" + identifier)
+            for _ in 0..<3 where !node.isHittable { app.swipeUp() }
+            press("install-official:" + identifier)
+            let confirm = app.alerts.buttons["Install"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+            confirm.tap()
+            XCTAssertTrue(find("endpoint").waitForExistence(timeout: 7))
+        }
+        app.launch()
+        guard find("connect-model").waitForExistence(timeout: 12) else {
+            throw XCTSkip("The scenario requires an empty profile.")
+        }
+        openCatalog()
+        XCTAssertTrue(find("install-official:local-text").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("install-official:sub2api").exists)
+        shot("Two bundled connectors")
+        install("local-text")
+        let root = find("endpoint")
+        XCTAssertEqual(root.value as? String, "http://127.0.0.1:19648/v1")
+        XCTAssertEqual(find("model-id").value as? String, "vey-local")
+        XCTAssertFalse(app.secureTextFields["Backup key for rate limits"].exists)
+        XCTAssertFalse(app.secureTextFields["Or paste an HTTPS proxy URL"].exists)
+        root.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        root.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "http://127.0.0.1:19648/v1".count))
+        let url = "http://127.0.0.1:\(port)/v1"
+        root.typeText(url)
+        XCTAssertEqual(root.value as? String, url)
+        let key = find("service-key")
+        for _ in 0..<2 where !key.isHittable { app.swipeUp() }
+        key.tap()
+        key.typeText("vey-device-fixture")
+        let test = find("test-service")
+        for _ in 0..<2 where !test.isHittable { app.swipeUp() }
+        test.tap()
+        let status = find("connection-result")
+        XCTAssertTrue(status.waitForExistence(timeout: 7))
+        XCTAssertTrue(status.label.contains("Connected"))
+        shot("Local catalog connection")
+        press("save-service")
+        if !find("save-service").waitForNonExistence(timeout: 4) {
+            shot("Issue saving local credential")
+            XCTFail("The service editor is still visible.")
+            return
+        }
+        XCTAssertTrue(find("configure-official:local-text").waitForExistence(timeout: 6))
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let prompt = system.buttons.matching(NSPredicate(format: "label IN %@", ["Not Now", "以后", "今はしない"])).firstMatch
+        if prompt.waitForExistence(timeout: 3) {
+            shot("Unexpected system offer")
+            prompt.tap()
+            XCTFail("A password save offer was shown for the fixture token.")
+            return
+        }
+        install("sub2api")
+        XCTAssertFalse((find("endpoint").value as? String ?? "").contains("127.0.0.1"))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(find("configure-official:sub2api").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("configure-official:local-text").exists)
+        shot("Separate installed connectors")
+        press("done-panel")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Run the private fixture")
+        press("send-Send")
+        XCTAssertTrue(app.staticTexts["Vey Local Text"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "127.0.0.1:")).count, 1)
+        shot("Local recipient only")
+        press("approve-transfer")
+        XCTAssertTrue(app.staticTexts["Local chat confirmed"].firstMatch.waitForExistence(timeout: 12))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 10))
+        openCatalog()
+        XCTAssertTrue(find("configure-official:sub2api").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("configure-official:local-text").exists)
+        press("remove-official:sub2api")
+        let remove = app.alerts.buttons["Uninstall"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 6))
+        remove.tap()
+        XCTAssertTrue(find("install-official:sub2api").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("configure-official:local-text").exists)
+        press("done-panel")
+    }
+
     func testIncludedNotes() throws {
         try connectToFixture()
         press("chat-actions")
@@ -240,10 +381,9 @@ final class Smoke: XCTestCase {
         let two = app.buttons["2"].firstMatch
         XCTAssertTrue(two.waitForExistence(timeout: 6))
         two.tap()
-        let web = find("research-permit-web")
-        XCTAssertTrue(web.waitForExistence(timeout: 6))
-        for _ in 0..<2 where !web.isHittable { app.swipeUp() }
-        web.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertFalse(find("research-permit-web").exists)
+        let label = "This research uses only the local model and permitted local sources."
+        XCTAssertTrue(app.staticTexts[label].firstMatch.waitForExistence(timeout: 6))
         let angle = find("research-angle-0")
         for _ in 0..<2 where !angle.isHittable { app.swipeDown() }
         angle.tap()

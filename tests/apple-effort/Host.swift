@@ -5,6 +5,7 @@ import SwiftUI
 @Observable final class Session {
     var prefs = Preferences()
     var selected: Service?
+    var chatPreferences: Preferences { prefs.forChat(preferred: selected?.id) }
     func fail(_ error: Error) {}
 }
 struct Destination: View {

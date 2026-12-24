@@ -86,7 +86,45 @@ struct RecallWindow: Sendable {
     var limited = false
 }
 
+typealias EvidenceValidation = @Sendable () async throws -> Void
+
+/// In-memory provenance for records already quoted in the request or used by a worker.
+/// Keep both revisions if a tool read a changed record during this turn.
+struct RequestEvidence: Sendable {
+    var memories = [Recall]()
+    var documents = [Recall]()
+
+    mutating func append(_ other: Self) {
+        for item in other.memories where !memories.contains(item) { memories.append(item) }
+        for item in other.documents where !documents.contains(item) { documents.append(item) }
+    }
+
+    func validation(in store: LocalStore, thread: String) -> EvidenceValidation? {
+        guard !memories.isEmpty || !documents.isEmpty else { return nil }
+        return { try await store.validateEvidence(self, in: thread) }
+    }
+}
+
 extension LocalStore {
+    fileprivate func validateEvidence(_ snapshot: RequestEvidence, in thread: String) throws {
+        for (kind, items) in [("memory", snapshot.memories), ("document", snapshot.documents)] {
+            for item in items {
+                try Task.checkCancellation()
+                guard InitialNote.valid(item.id), InitialNote.valid(thread) else {
+                    throw VeyFault.native("memory_changed")
+                }
+                let page = try request(["op": "list", "kind": kind, "id": item.id, "limit": 1])
+                guard let row = page.objects("records").first, row.string("id") == item.id,
+                    try Encode.read(Recall.self, row.object("data")) == item
+                else { throw VeyFault.native("memory_changed") }
+            }
+        }
+        let now = Date()
+        guard snapshot.memories.allSatisfy({ $0.available(in: thread, at: now) }),
+            snapshot.documents.allSatisfy({ $0.available(in: thread, at: now) })
+        else { throw VeyFault.native("memory_changed") }
+    }
+
     /// A UI page must not decide which notes a later question can use.
     func matching(_ documents: Bool, query: String, thread: String, at time: Date = .now) throws -> RecallWindow {
         let hint = try Native.agent(["op": "topic", "query": query.prefixString(1500), "topics": [Object]()])

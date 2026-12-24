@@ -88,7 +88,7 @@ def android(file: Path):
             require(data_offset(z,member)%16384==0,"Native APK slice not page-aligned")
             check_elf(z.read(member),machine)
         require(b"app/wxen/vey/qa/" not in z.read("classes.dex"),"QA classes in shipping APK")
-        for name in ("Vey","agents-sdk","ai-providers-sdk","mcp-tools-sdk","json","brand"):
+        for name in ("Vey","agents-sdk","ai-providers-sdk","mcp-tools-sdk","json","brand","Unicode"):
             require(z.getinfo(f"assets/notices/{name}.txt").file_size>0,"Missing Android notice")
     print("Android archive, production assets, native slices and 16 KiB alignment passed")
 
@@ -123,7 +123,7 @@ def windows(directory: Path):
                         "Portable payload differs from the MSIX")
             require({x for x in app.namelist() if x.lower().endswith((".dll",".exe"))}==
                     {"Vey.exe","WebView2Loader.dll"},"Unexpected test binary")
-            for name in ("Vey","agents-sdk","ai-providers-sdk","mcp-tools-sdk","json","brand","LLVM-MinGW",
+            for name in ("Vey","agents-sdk","ai-providers-sdk","mcp-tools-sdk","json","brand","Unicode","LLVM-MinGW",
                          "curl","WebView2"):
                 require(app.getinfo(f"notices/{name}.txt").file_size>0,"Missing Windows notice")
         print(f"Windows {arch}: MSIX identity, languages, block map, PE, notices and portable equality passed")

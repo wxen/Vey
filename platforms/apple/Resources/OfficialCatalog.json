@@ -2,6 +2,18 @@
   "schema": 1,
   "plugins": [
     {
+      "id": "local-text",
+      "name": "Vey Local Text",
+      "version": "1.0.0",
+      "kind": "model-provider",
+      "adapter": "openai",
+      "description": {
+        "en": "Connect a text service you have started on this device. Enter its loopback API root and dedicated key. The connector does not install a model.",
+        "zh": "连接已在这台设备上启动的文字服务，填写本机回环地址和独立密钥。连接器不安装模型。",
+        "ja": "この端末で起動したテキストサービスに接続します。ループバックの API URL と専用キーを入力してください。モデルはインストールされません。"
+      }
+    },
+    {
       "id": "sub2api",
       "name": "Sub2API",
       "version": "1.0.0",

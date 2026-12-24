@@ -18,21 +18,23 @@ enum Connectors {
         guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
         return data
     }
-    static func models(_ s: Service, prefs: Preferences) async throws -> ModelListing {
-        let route = try prefs.route(s)
+    static func models(
+        _ s: Service, prefs: Preferences, transientKey: String? = nil, transientProxy: String? = nil
+    ) async throws -> ModelListing {
+        let route = try prefs.route(s, transientKey: transientKey, transientProxy: transientProxy)
         guard let url = URL(string: route.baseURL) else { throw NetworkFault.badEndpoint }
         if s.kind == .mcp {
             let client = MCPPeer(route)
             return ModelListing(models: try await client.list().map { $0.string("name") })
         }
         if s.kind == .catalog {
-            return ModelListing(models: try await catalog(s, prefs: prefs).map(\.name))
+            return ModelListing(models: try await catalog(s, route: route).map(\.name))
         }
         if s.kind == .search {
             let hits = try await search("Model Context Protocol", route: route, limit: 1)
             return ModelListing(models: hits.map { $0.string("title") })
         }
-        if s.pluginID?.hasSuffix(":sub2api") == true {
+        if prefs.connector(for: s)?.adapter == "sub2api" {
             let r = try auth(url.appendingPathComponent("models"), route: route)
             let data = try await fetch(r, route: route)
             let names = try Native.object(data).objects("data").compactMap { $0["id"] as? String }
@@ -77,8 +79,10 @@ enum Connectors {
             .objects("results")
     }
     static func catalog(_ s: Service, prefs: Preferences) async throws -> [Plugin] {
-        let route = try prefs.route(s)
-        guard let url = URL(string: route.baseURL), url.scheme == "https" || route.apiKey.isEmpty else {
+        try await catalog(s, route: prefs.route(s))
+    }
+    private static func catalog(_ s: Service, route: ServiceRoute) async throws -> [Plugin] {
+        guard let url = URL(string: route.baseURL), s.kind == .catalog, url.scheme == "https" else {
             throw VeyFault.config
         }
         let request = try auth(url, route: route)
@@ -86,33 +90,16 @@ enum Connectors {
         return try decodeCatalog(data, source: s.id)
     }
     static func decodeCatalog(_ data: Data, source: String) throws -> [Plugin] {
-        func label(_ value: String, _ limit: Int) -> Bool {
-            !value.isEmpty && value.unicodeScalars.count <= limit
-                && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
-                && !value.unicodeScalars.contains {
-                    $0.properties.generalCategory == .format || $0.properties.generalCategory == .control
-                }
+        struct Index: Decodable { let plugins: [Plugin] }
+        // Validate the raw bytes before the platform decoder can collapse duplicate keys.
+        let valid = data.withUnsafeBytes { bytes in
+            vey_catalog_valid(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) == 1
         }
-        let o = try Native.object(data)
-        guard data.count <= 512 * 1024, Set(o.keys) == ["schema", "plugins"], o.integer("schema") == 1,
-            let list = o["plugins"] as? [Object], (1...128).contains(list.count)
-        else { throw VeyFault.malformed }
-        var seen = Set<String>()
-        return try list.map { record in
-            guard Set(record.keys) == ["id", "name", "version", "kind", "adapter", "description"] else {
-                throw VeyFault.malformed
-            }
-            var plugin = try Encode.read(Plugin.self, record)
-            guard seen.insert(plugin.id).inserted,
-                plugin.id.range(of: "^[a-z0-9][a-z0-9.-]{0,63}$", options: .regularExpression) != nil,
-                !plugin.id.contains(".."), !plugin.id.contains("--"), !plugin.id.hasSuffix("-"),
-                !plugin.id.hasSuffix("."),
-                label(plugin.name, 80), Set(plugin.description.keys) == ["en", "zh", "ja"],
-                plugin.description.values.allSatisfy({ label($0, 240) }),
-                plugin.kind == "model-provider", (ServiceKind.chat.adapters + ["sub2api"]).contains(plugin.adapter),
-                plugin.version.range(
-                    of: #"^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}$"#, options: .regularExpression) != nil
-            else { throw VeyFault.malformed }
+        guard valid, let decoded = try? JSONDecoder().decode(Index.self, from: data) else {
+            throw VeyFault.malformed
+        }
+        return decoded.plugins.map { entry in
+            var plugin = entry
             plugin.source = source
             return plugin
         }
@@ -269,5 +256,86 @@ actor MCPPeer {
         }
         let failed = result.flag("isError")
         return ((failed ? "Tool error. " : "") + String(text.prefix(12000)), failed)
+    }
+}
+
+/// A refresh accumulates a new shelf in memory. The UI applies it only if the
+/// repository list, credentials and proxy profiles still match the snapshot.
+struct CatalogShelf: Sendable {
+    var items = [Plugin]()
+    var messages = [String]()
+    var received = [(Service, [Plugin])]()
+
+    static func offline(_ prefs: Preferences, bundled: [Plugin]) -> Self {
+        var shelf = Self()
+        for repo in prefs.repositories {
+            if let copy = prefs.catalogCopies?.first(where: { $0.matches(repo) }) {
+                shelf.append(copy.entries)
+                shelf.messages.append(repo.title + " · " + L("Saved catalog"))
+            }
+        }
+        shelf.complete(prefs, bundled: bundled)
+        return shelf
+    }
+
+    private mutating func append(_ entries: [Plugin]) {
+        var sources = Set(items.compactMap(\.source))
+        for source in Set(entries.compactMap(\.source)) where sources.insert(source).inserted {
+            items.append(contentsOf: entries.filter { $0.source == source })
+        }
+    }
+
+    private mutating func complete(_ prefs: Preferences, bundled: [Plugin]) {
+        guard prefs.repositories.contains(where: \.isOfficialCatalog),
+            !items.contains(where: { $0.source == "official" }), !bundled.isEmpty else { return }
+        append(bundled)
+        messages.append(L("Bundled catalog · offline"))
+    }
+
+    typealias Load = @Sendable (Service, Preferences) async throws -> [Plugin]
+
+    static func refresh(
+        _ prefs: Preferences, bundled: [Plugin],
+        load: Load = { service, prefs in try await Connectors.catalog(service, prefs: prefs) }
+    ) async throws -> Self {
+        var shelf = Self()
+        var fallback = [Service]()
+        for service in prefs.repositories {
+            try Task.checkCancellation()
+            if service.isOfficialCatalog && shelf.items.contains(where: { $0.source == "official" }) { continue }
+            do {
+                let entries = try await load(service, prefs)
+                try Task.checkCancellation()
+                let origin = service.isOfficialCatalog ? "official" : service.id
+                let rows = entries.map { entry in
+                    var value = entry
+                    value.source = origin
+                    return value
+                }
+                guard !rows.isEmpty else { throw VeyFault.malformed }
+                shelf.append(rows)
+                shelf.received.append((service, rows))
+                shelf.messages.append(service.title + " · " + L("Updated"))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                shelf.messages.append(service.title + " · " + describe(error))
+                fallback.append(service)
+            }
+        }
+        for repo in fallback {
+            guard let copy = prefs.catalogCopies?.first(where: { $0.matches(repo) }),
+                let source = copy.entries.first?.source, !shelf.items.contains(where: { $0.source == source })
+            else { continue }
+            shelf.append(copy.entries)
+            shelf.messages.append(repo.title + " · " + L("Saved catalog"))
+        }
+        shelf.complete(prefs, bundled: bundled)
+        return shelf
+    }
+
+    func canApply(snapshot: Preferences, current: Preferences) -> Bool {
+        snapshot.repositories == current.repositories && snapshot.proxies == current.proxies
     }
 }

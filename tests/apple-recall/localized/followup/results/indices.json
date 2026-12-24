@@ -1,0 +1,1632 @@
+[
+  {
+    "combined": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 177,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "id": "Q01-en",
+    "japanese": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 177,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "original": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 177,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 190,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "id": "Q01-zh",
+    "japanese": {
+      "balanced": [],
+      "broad": [
+        3
+      ],
+      "estimated": 130,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [
+        3
+      ],
+      "estimated": 130,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 223,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "id": "Q01-ja",
+    "japanese": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 223,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "original": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 223,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        6
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "estimated": 180,
+      "first": [
+        5
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    },
+    "id": "Q02-en",
+    "japanese": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "estimated": 180,
+      "first": [
+        5
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    },
+    "original": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "estimated": 180,
+      "first": [
+        5
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "estimated": 187,
+      "first": [
+        1
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    },
+    "id": "Q02-zh",
+    "japanese": {
+      "balanced": [],
+      "broad": [
+        1
+      ],
+      "estimated": 132,
+      "first": [
+        1
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [
+        1
+      ],
+      "estimated": 132,
+      "first": [
+        1
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        4
+      ],
+      "broad": [
+        4
+      ],
+      "estimated": 202,
+      "first": [
+        4
+      ],
+      "limited": false,
+      "precise": [
+        4
+      ],
+      "used": [
+        4
+      ]
+    },
+    "id": "Q02-ja",
+    "japanese": {
+      "balanced": [
+        4
+      ],
+      "broad": [
+        4
+      ],
+      "estimated": 202,
+      "first": [
+        4
+      ],
+      "limited": false,
+      "precise": [
+        4
+      ],
+      "used": [
+        4
+      ]
+    },
+    "original": {
+      "balanced": [],
+      "broad": [
+        4
+      ],
+      "estimated": 144,
+      "first": [
+        4
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 188,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "id": "Q03-en",
+    "japanese": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 188,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "original": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 188,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 193,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "id": "Q03-zh",
+    "japanese": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 193,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        6
+      ]
+    },
+    "original": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 193,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        6
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "estimated": 209,
+      "first": [
+        2
+      ],
+      "limited": false,
+      "precise": [
+        2
+      ],
+      "used": [
+        2
+      ]
+    },
+    "id": "Q03-ja",
+    "japanese": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "estimated": 209,
+      "first": [
+        2
+      ],
+      "limited": false,
+      "precise": [
+        2
+      ],
+      "used": [
+        2
+      ]
+    },
+    "original": {
+      "balanced": [],
+      "broad": [
+        2
+      ],
+      "estimated": 151,
+      "first": [
+        2
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "estimated": 181,
+      "first": [
+        1
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    },
+    "id": "Q04-en",
+    "japanese": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "estimated": 181,
+      "first": [
+        1
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    },
+    "original": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1
+      ],
+      "estimated": 181,
+      "first": [
+        1
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        4
+      ],
+      "broad": [
+        4
+      ],
+      "estimated": 199,
+      "first": [
+        4
+      ],
+      "limited": false,
+      "precise": [
+        4
+      ],
+      "used": [
+        4
+      ]
+    },
+    "id": "Q04-zh",
+    "japanese": {
+      "balanced": [],
+      "broad": [
+        4
+      ],
+      "estimated": 136,
+      "first": [
+        4
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [
+        4
+      ],
+      "estimated": 136,
+      "first": [
+        4
+      ],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 215,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "id": "Q04-ja",
+    "japanese": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 215,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "original": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 215,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        0
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 182,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "id": "Q05-en",
+    "japanese": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 182,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "original": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 182,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "estimated": 194,
+      "first": [
+        2
+      ],
+      "limited": false,
+      "precise": [
+        2
+      ],
+      "used": [
+        2
+      ]
+    },
+    "id": "Q05-zh",
+    "japanese": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "estimated": 194,
+      "first": [
+        2
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        2
+      ]
+    },
+    "original": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2
+      ],
+      "estimated": 194,
+      "first": [
+        2
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        2
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "estimated": 221,
+      "first": [
+        5
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    },
+    "id": "Q05-ja",
+    "japanese": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "estimated": 221,
+      "first": [
+        5
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    },
+    "original": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5
+      ],
+      "estimated": 221,
+      "first": [
+        5
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        5
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        4
+      ],
+      "broad": [
+        4,
+        7
+      ],
+      "estimated": 170,
+      "first": [
+        4,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        4
+      ],
+      "used": [
+        4
+      ]
+    },
+    "id": "Q06-en",
+    "japanese": {
+      "balanced": [
+        4
+      ],
+      "broad": [
+        4,
+        7
+      ],
+      "estimated": 170,
+      "first": [
+        4,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        4
+      ],
+      "used": [
+        4
+      ]
+    },
+    "original": {
+      "balanced": [
+        4
+      ],
+      "broad": [
+        4,
+        7
+      ],
+      "estimated": 170,
+      "first": [
+        4,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        4
+      ],
+      "used": [
+        4
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0,
+        7
+      ],
+      "estimated": 196,
+      "first": [
+        0,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "id": "Q06-zh",
+    "japanese": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0,
+        7
+      ],
+      "estimated": 196,
+      "first": [
+        0,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "original": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0,
+        7
+      ],
+      "estimated": 196,
+      "first": [
+        0,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3,
+        7
+      ],
+      "estimated": 208,
+      "first": [
+        3,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "id": "Q06-ja",
+    "japanese": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3,
+        7
+      ],
+      "estimated": 208,
+      "first": [
+        3,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "original": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3,
+        7
+      ],
+      "estimated": 208,
+      "first": [
+        3,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2,
+        7
+      ],
+      "estimated": 171,
+      "first": [
+        2,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        2
+      ],
+      "used": [
+        2
+      ]
+    },
+    "id": "Q07-en",
+    "japanese": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2,
+        7
+      ],
+      "estimated": 171,
+      "first": [
+        2,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        2
+      ],
+      "used": [
+        2
+      ]
+    },
+    "original": {
+      "balanced": [
+        2
+      ],
+      "broad": [
+        2,
+        7
+      ],
+      "estimated": 171,
+      "first": [
+        2,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        2
+      ],
+      "used": [
+        2
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5,
+        7
+      ],
+      "estimated": 182,
+      "first": [
+        5,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    },
+    "id": "Q07-zh",
+    "japanese": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5,
+        7
+      ],
+      "estimated": 182,
+      "first": [
+        5,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    },
+    "original": {
+      "balanced": [
+        5
+      ],
+      "broad": [
+        5,
+        7
+      ],
+      "estimated": 182,
+      "first": [
+        5,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        5
+      ],
+      "used": [
+        5
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1,
+        7
+      ],
+      "estimated": 200,
+      "first": [
+        1,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    },
+    "id": "Q07-ja",
+    "japanese": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1,
+        7
+      ],
+      "estimated": 200,
+      "first": [
+        1,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    },
+    "original": {
+      "balanced": [
+        1
+      ],
+      "broad": [
+        1,
+        7
+      ],
+      "estimated": 200,
+      "first": [
+        1,
+        7
+      ],
+      "limited": false,
+      "precise": [
+        1
+      ],
+      "used": [
+        1
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 176,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "id": "Q08-en",
+    "japanese": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 176,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    },
+    "original": {
+      "balanced": [
+        0
+      ],
+      "broad": [
+        0
+      ],
+      "estimated": 176,
+      "first": [
+        0
+      ],
+      "limited": false,
+      "precise": [
+        0
+      ],
+      "used": [
+        0
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 192,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "id": "Q08-zh",
+    "japanese": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 192,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    },
+    "original": {
+      "balanced": [
+        3
+      ],
+      "broad": [
+        3
+      ],
+      "estimated": 192,
+      "first": [
+        3
+      ],
+      "limited": false,
+      "precise": [
+        3
+      ],
+      "used": [
+        3
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 201,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "id": "Q08-ja",
+    "japanese": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 201,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    },
+    "original": {
+      "balanced": [
+        6
+      ],
+      "broad": [
+        6
+      ],
+      "estimated": 201,
+      "first": [
+        6
+      ],
+      "limited": false,
+      "precise": [
+        6
+      ],
+      "used": [
+        6
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 118,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "id": "Q09-en",
+    "japanese": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 118,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 118,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 126,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "id": "Q09-zh",
+    "japanese": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 126,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 126,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [
+        3,
+        0
+      ],
+      "broad": [
+        3,
+        0
+      ],
+      "estimated": 226,
+      "first": [
+        3,
+        0
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        3,
+        0
+      ]
+    },
+    "id": "Q09-ja",
+    "japanese": {
+      "balanced": [
+        3,
+        0
+      ],
+      "broad": [
+        3,
+        0
+      ],
+      "estimated": 226,
+      "first": [
+        3,
+        0
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        3,
+        0
+      ]
+    },
+    "original": {
+      "balanced": [
+        3,
+        0
+      ],
+      "broad": [
+        3,
+        0
+      ],
+      "estimated": 226,
+      "first": [
+        3,
+        0
+      ],
+      "limited": false,
+      "precise": [],
+      "used": [
+        3,
+        0
+      ]
+    }
+  },
+  {
+    "combined": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 124,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "id": "Q10-en",
+    "japanese": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 124,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 124,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 133,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "id": "Q10-zh",
+    "japanese": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 133,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 133,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  },
+  {
+    "combined": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 152,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "id": "Q10-ja",
+    "japanese": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 152,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    },
+    "original": {
+      "balanced": [],
+      "broad": [],
+      "estimated": 152,
+      "first": [],
+      "limited": false,
+      "precise": [],
+      "used": []
+    }
+  }
+]

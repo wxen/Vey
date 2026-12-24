@@ -1,0 +1,113 @@
+{
+  "languages": [
+    {
+      "id": "en",
+      "subject": "Which fabric did we assign to display panel FINCH314?",
+      "unrelated": "How should I organize my herb garden?",
+      "old": "Display panel FINCH314 originally uses linen from batch MOONLEAF.",
+      "changed": "Correction for display panel FINCH314. Use cotton from batch DAYGLOW.",
+      "echo": "For this panel I used the older MOONLEAF reference.",
+      "partial": "The interrupted draft said ROSESHADOW.",
+      "clipped": "The clipped draft said TIDERIDGE.",
+      "recorded": "I explicitly wrote GROVEMIST on this page.",
+      "continuation": "Please restate the last complete choice.",
+      "overlap": "My folding map has a crease in the middle."
+    },
+    {
+      "id": "zh",
+      "subject": "展板 FINCH314 最后选用什么布料？",
+      "unrelated": "阳台上的香草该怎么摆放？",
+      "old": "展板 FINCH314 原来选用 MOONLEAF 批次的亚麻布。",
+      "changed": "更正，展板 FINCH314 改用 DAYGLOW 批次的棉布。",
+      "echo": "我在这次回答中引用了旧批次 MOONLEAF。",
+      "partial": "中断的草稿提到了 ROSESHADOW。",
+      "clipped": "截断的草稿提到了 TIDERIDGE。",
+      "recorded": "我在这页上明确写下了 GROVEMIST。",
+      "continuation": "请重述上一次完整的选择。",
+      "overlap": "折叠地图的中间有一道折痕。"
+    },
+    {
+      "id": "ja",
+      "subject": "展示板 FINCH314 の生地は結局どれですか？",
+      "unrelated": "ベランダのハーブをどう並べますか？",
+      "old": "展示板 FINCH314 には最初に MOONLEAF の麻布を選んだ。",
+      "changed": "訂正。展示板 FINCH314 は DAYGLOW の綿布に変更。",
+      "echo": "この返答で以前の MOONLEAF を引用しました。",
+      "partial": "中断した下書きには ROSESHADOW と書いた。",
+      "clipped": "途中で切れた下書きには TIDERIDGE と書いた。",
+      "recorded": "このページに自分で GROVEMIST と書いた。",
+      "continuation": "最後に確定した内容をもう一度教えて。",
+      "overlap": "折り畳んだ地図の中央に折り目がある。"
+    }
+  ],
+  "states": [
+    {
+      "name": "seed",
+      "owner": "old",
+      "peer": "old",
+      "fresh": "old"
+    },
+    {
+      "name": "correct",
+      "owner": "changed",
+      "peer": "changed",
+      "fresh": "changed"
+    },
+    {
+      "name": "disable",
+      "owner": "",
+      "peer": "",
+      "fresh": ""
+    },
+    {
+      "name": "restore",
+      "owner": "changed",
+      "peer": "changed",
+      "fresh": "changed"
+    },
+    {
+      "name": "restrict",
+      "owner": "changed",
+      "peer": "",
+      "fresh": ""
+    },
+    {
+      "name": "move",
+      "owner": "",
+      "peer": "changed",
+      "fresh": ""
+    },
+    {
+      "name": "expire",
+      "owner": "",
+      "peer": "",
+      "fresh": ""
+    },
+    {
+      "name": "delete",
+      "owner": "",
+      "peer": "",
+      "fresh": ""
+    },
+    {
+      "name": "copy",
+      "owner": "copy",
+      "peer": "copy",
+      "fresh": "copy"
+    },
+    {
+      "name": "pause-copy",
+      "owner": "",
+      "peer": "",
+      "fresh": ""
+    }
+  ],
+  "barriers": [
+    "disable",
+    "delete",
+    "restrict",
+    "expire",
+    "correct",
+    "unchanged"
+  ]
+}

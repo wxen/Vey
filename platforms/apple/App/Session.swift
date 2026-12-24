@@ -57,8 +57,29 @@ final class Session {
             if prefs.language != oldValue.language {
                 UserDefaults.standard.set(prefs.language, forKey: "vey.locale")
             }
-            if prefs.services != oldValue.services || prefs.proxies != oldValue.proxies {
+            let routesChanged = prefs.services != oldValue.services || prefs.proxies != oldValue.proxies
+            if running && (routesChanged || (oldValue.useMemory && !prefs.useMemory)
+                || (oldValue.useDocuments && !prefs.useDocuments) || (oldValue.enabledTools && !prefs.enabledTools))
+            {
+                // Revoking global access invalidates even records that are still individually enabled.
+                stop()
+            }
+            if routesChanged {
                 Task { await ToolCatalogCache.shared.reset() }
+                let previous = oldValue.forChat(preferred: current.modelID ?? oldValue.selectedChat)
+                if previous.isLocalTurn, previous.services.first != nil, (!messages.isEmpty || !draft.isEmpty || attachment != nil),
+                    current.deviceOnly != true
+                {
+                    current.deviceOnly = true
+                    current.modelID = previous.services.first?.id
+                }
+                delivery = nil
+            }
+            if routesChanged || prefs.selectedChat != oldValue.selectedChat
+                || prefs.speechMode != oldValue.speechMode || prefs.voiceLanguage != oldValue.voiceLanguage
+                || prefs.voiceGesture != oldValue.voiceGesture
+            {
+                stopVoice()
             }
             scheduleSave()
         }
@@ -115,8 +136,34 @@ final class Session {
     @ObservationIgnored private var clippedAnswer = false
     @ObservationIgnored private var declinedBy: String?
     @ObservationIgnored private var originalSelection: String?
+    var chatPreferences: Preferences {
+        prefs.forChat(preferred: current.modelID ?? prefs.selectedChat, requireLocal: current.deviceOnly == true)
+    }
     var selected: Service? {
-        prefs.ordered(.chat, preferred: current.modelID ?? prefs.selectedChat).first
+        chatPreferences.ordered(.chat, preferred: current.modelID ?? prefs.selectedChat).first
+    }
+    var localChatOnly: Bool {
+        let preferred = current.modelID ?? prefs.selectedChat
+        return current.deviceOnly == true || selected?.isLocalChat == true
+            || prefs.services.contains { $0.id == preferred && $0.isLocalChat }
+    }
+    var protectedLocalContent: Bool {
+        current.deviceOnly == true || (localChatOnly && (!messages.isEmpty || !draft.isEmpty || attachment != nil))
+    }
+    var activeResearchPlan: ResearchPlan {
+        var result = researchPlan
+        if localChatOnly { result.search = false; result.followUpTools = false }
+        return result
+    }
+    func settings(for action: Composition) -> Preferences {
+        let base = chatPreferences
+        return action == .research ? activeResearchPlan.settings(base, privateMode: current.privateMode) : base
+    }
+    let voiceBoundary = VoiceBoundary()
+
+    private func stopVoice() {
+        voiceBoundary.revoke()
+        VoiceReader.shared.stop()
     }
     var maySend: Bool {
         !running && !preparing
@@ -230,8 +277,8 @@ final class Session {
             for name in messages.compactMap(\.imageLocal) where name.hasPrefix("tmp-") && !retaining.contains(name)
             { Home.discardAsset(name) }
             canvasText = ""
-            VoiceReader.shared.stop()
         }
+        stopVoice()
         if running { for (name, _) in generated { Home.discardAsset(name) } }
         delivery = nil
         stop()
@@ -322,6 +369,10 @@ final class Session {
                 rootMessage: message.id)
             thread.modelID = parent.modelID; thread.instructions = parent.instructions
             thread.reviewNextModel = parent.reviewNextModel
+            if protectedLocalContent {
+                thread.deviceOnly = true
+                thread.modelID = parent.modelID ?? selected?.id
+            }
             rows = rows.map {
                 var m = $0.portableCopy; m.id = uuid(); return m
             }
@@ -339,8 +390,16 @@ final class Session {
         await persist(current, messages: [messages[i]])
     }
     func chooseModel(_ id: String) {
+        guard !running, let choice = prefs.ordered(.chat).first(where: { $0.id == id }) else { return }
+        guard choice.isLocalChat || !protectedLocalContent else {
+            error = L("Start a new chat to use an online model. This chat stays on this device.")
+            return
+        }
+        if current.modelID != id { stopVoice(); delivery = nil }
         prefs.selectedChat = id
         current.modelID = id
+        if choice.isLocalChat && !messages.isEmpty { current.deviceOnly = true }
+        if choice.isLocalChat, let kind = mode.kind, kind != .chat { mode = .chat }
         if !messages.isEmpty { let saved = current; Task { await persist(saved) } }
     }
     func accept(_ event: TurnEvent, for runID: String) {
@@ -407,7 +466,15 @@ final class Session {
                 action = .calculate
             }
         }
-        if let kind = action.kind, prefs.ordered(kind).isEmpty {
+        if localChatOnly, let kind = action.kind, kind != .chat {
+            error = L("Start a new chat to use an online service.")
+            return
+        }
+        if selected?.isLocalConnector == true && attach?.image != nil {
+            error = L("This model accepts text only. Remove the image or attach a text document.")
+            return
+        }
+        if let kind = action.kind, settings(for: action).ordered(kind).isEmpty {
             panel = .services
             return
         }
@@ -431,6 +498,10 @@ final class Session {
         }
         resetTurn()
         let runID = token
+        if localChatOnly {
+            current.deviceOnly = true
+            if let selected { current.modelID = selected.id }
+        }
         if action.kind == .chat {
             originalSelection = selected?.id
             current.reviewNextModel = nil
@@ -445,10 +516,8 @@ final class Session {
             role: "user", text: text, time: time, filename: attach?.name, attachmentExcerpt: attach?.text)
         messages.append(user)
         let thread = current
-        let selectedPlan = researchPlan
-        let snapshot =
-            action == .research
-            ? selectedPlan.settings(prefs, privateMode: thread.privateMode) : prefs
+        let selectedPlan = activeResearchPlan
+        let snapshot = settings(for: action)
         let visible = messages
         running = true; draft = ""; attachment = nil; phase = L("Preparing your request")
         #if os(iOS)
@@ -526,6 +595,7 @@ final class Session {
         if complete, let id = declinedBy, selected?.id == originalSelection,
             let next = approved.nextSelection(after: id, current: prefs)
         {
+            stopVoice()
             current.modelID = next.id
             current.reviewNextModel = true
             notices.append(L("Selected for your next message") + " · " + next.title)
@@ -561,7 +631,7 @@ final class Session {
         if complete && approved.readAloud && prefs.readAloud && !completeText.isEmpty {
             VoiceReader.shared.say(
                 completeText, prefs: approved,
-                forceLocal: !followUp || !approved.approvedSpeechRoute(current: prefs))
+                forceLocal: !followUp || localChatOnly || !approved.approvedSpeechRoute(current: prefs))
         }
         if !new.isEmpty { await persist(thread, messages: new) }
         if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running {

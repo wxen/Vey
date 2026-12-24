@@ -20,8 +20,13 @@ struct Agent {
     /// Exposed separately for offline regression tests of real prompt inputs.
     func prepare(_ turn: UserTurn, routes: [Service]) async throws -> (Object, [Object], ToolBench) {
         guard let first = routes.first else { throw VeyFault.noProvider }
+        let selected = self.prefs.forChat(preferred: first.id, requireLocal: turn.conversation.deviceOnly == true)
+        if first.isLocalChat || turn.conversation.deviceOnly == true {
+            guard selected.isLocalTurn, selected.services.first == first else { throw VeyFault.disabled }
+            _ = try first.validated()
+        }
         let prefs = turn.research
-            ? turn.researchPlan.settings(self.prefs, privateMode: turn.conversation.privateMode) : self.prefs
+            ? turn.researchPlan.settings(selected, privateMode: turn.conversation.privateMode) : selected
         let instructions = [prefs.instructions, turn.conversation.instructions].filter { !$0.isEmpty }.joined(
             separator: "\n")
         if turn.research {
@@ -88,7 +93,7 @@ struct Agent {
             researchDraft = try await research.collect(
                 question: turn.query, documents: documents,
                 attachedID: turn.history.last?.attachmentExcerpt == nil ? nil : turn.history.last?.id,
-                scope: turn.conversation.id, plan: turn.researchPlan)
+                scope: turn.conversation.id, plan: turn.researchPlan, store: store, attachmentCount: attachments.count)
         }
         let localContext = HistoryNotes.passages(
             context, checkpoint: turn.conversation.checkpoint, budget: prefs.contextBudget)
@@ -129,6 +134,9 @@ struct Agent {
             }
         }
         let used = prep["used_memories"] as? [String] ?? []
+        bench.evidence = researchDraft?.evidence ?? RequestEvidence()
+        bench.evidence.memories = memories.filter { used.contains($0.id) }
+        try await bench.evidence.validation(in: store, thread: scope)?()
         let globalIDs = used.filter { $0 != HistoryNotes.checkpointID && $0 != HistoryNotes.passageID }
         let initialNotes = InitialNote.selection(
             globalIDs, from: memories, thread: scope, privateMode: turn.conversation.privateMode)
@@ -174,7 +182,16 @@ struct Agent {
     }
 
     func run(_ turn: UserTurn) async throws {
-        let routes = prefs.ordered(.chat, preferred: turn.conversation.modelID ?? prefs.selectedChat)
+        let preferred = turn.conversation.modelID ?? prefs.selectedChat
+        let settings = prefs.forChat(preferred: preferred, requireLocal: turn.conversation.deviceOnly == true)
+        let instance = Agent(prefs: settings, store: store, events: events, allow: allow)
+        try await instance.execute(turn, preferred: preferred)
+    }
+
+    private func execute(_ turn: UserTurn, preferred: String?) async throws {
+        var routes = prefs.ordered(.chat, preferred: preferred)
+        // Never treat a local handler as an implicit backup for an external chat.
+        if routes.first?.isLocalChat != true { routes.removeAll(where: \.isLocalChat) }
         let (prep, base, bench) = try await prepare(turn, routes: routes)
         var index = 0, alternate = false, hasStarted = false
         while index < routes.count {
@@ -183,6 +200,7 @@ struct Agent {
             let route = try prefs.route(service, alternate: alternate)
             await events(.route(service.title))
             var messages = base
+            var evidence = bench.evidence
             do {
                 let exchange = try Exchange()
                 var lastReview: ActivityReview?
@@ -202,11 +220,15 @@ struct Agent {
                     }
                     let available = service.useTools && round < prefs.maxRounds ? bench.selected : []
                     let selection = bench
+                    let validate = evidence.validation(in: store, thread: bench.scope)
+                    try await validate?()
                     let answer = try await ChatTransport.receive(
                         exchange, route: route, service: service, system: prep.string("system"),
                         messages: messages, tools: available, effort: prep.string("depth"), stream: service.stream,
                         incremental: prefs.incremental,
-                        budget: ["high", "max"].contains(prep.string("depth")) ? 16384 : 8192,
+                        budget: service.isLocalConnector ? 2048
+                            : (["high", "max"].contains(prep.string("depth")) ? 16384 : 8192),
+                        validate: validate,
                         onDelta: { value in
                             reporter?.cancel()
                             hasStarted = true
@@ -256,6 +278,7 @@ struct Agent {
                             result = try await bench.run(call)
                         }
                         messages.append(result.message)
+                        evidence.append(result.evidence)
                         outcomes.append(result.outcome)
                     }
                     if !answer.text.isEmpty { await events(.delta("\n\n")) }

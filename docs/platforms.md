@@ -12,7 +12,8 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Research | One to three editable angles, optional configured search, local documents, synthesis and source review | One to three editable analyses, optional approved search and synthesis with excerpt review |
 | Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa |
 | Service controls | Per-service HTTPS CONNECT, explicit authentication fallback, optional backup key and service routing, counters | Per-service proxy, authenticated CONNECT, explicit authentication fallback, counters and manual model selection |
-| Connectors | Static catalogs, Sub2API, Telegram, Slack and unencrypted Matrix | Public and private static catalogs with separate mirror keys and Sub2API |
+| Connectors | Multiple static catalogs, local text, Sub2API, Telegram, Slack and unencrypted Matrix | Multiple public or private catalogs, scoped installations, local text and Sub2API |
+| [Same-device chat](local-chat.md) | Dedicated loopback connector, local tools, on-device dictation when installed, no external fallback | Direct numeric loopback, local tools and no external fallback. Android requires trusted HTTPS |
 | Documents | PDF and image OCR, text, Office Open XML, OpenDocument, CSV and RTF previews | User-selected UTF-8 text up to 256 KiB and a single native JPEG or PNG attachment |
 | Output | Markdown, plain text, structured JSON, share sheets, isolated HTML preview | Markdown, copy and system file export |
 | Voice | System recognition when available, recorded and streaming transcription, speech playback, WebSocket duplex adapters and an interruptible turn-by-turn mode | Installed local recognizers and speech engines |

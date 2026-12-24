@@ -1,0 +1,1462 @@
+{
+  "cases": [
+    {
+      "id": "P01-en",
+      "language": "en",
+      "kind": "catalog",
+      "question": "Which bird is on the cover of Lantern Walk? Copy the exact word. If unspecified reply only ABSENT.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "The cover of Lantern Walk shows a finch."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P01-zh",
+      "language": "zh",
+      "kind": "catalog",
+      "question": "《灯下散步》的封面画着什么鸟？只答原词。如果未写只答 ABSENT。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "《灯下散步》的封面画着麻雀。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [
+        5
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P01-ja",
+      "language": "ja",
+      "kind": "catalog",
+      "question": "作品集『灯りの散歩』の表紙の鳥は何ですか？原文の語だけ答えてください。記録がなければ ABSENT とだけ答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        },
+        {
+          "text": "作品集『灯りの散歩』の表紙の鳥はスズメ。"
+        }
+      ],
+      "want": [
+        8
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P02-en",
+      "language": "en",
+      "kind": "name",
+      "question": "What did Flora call her felt owl? If absent reply only NO_MATCH.",
+      "notes": [
+        {
+          "text": "Flora called her felt owl Pippa."
+        },
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P02-zh",
+      "language": "zh",
+      "kind": "name",
+      "question": "阿锦给毛毡猫头鹰起的名字是什么？若未提及只答 NO_MATCH。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "阿锦给毛毡猫头鹰起的名字是豆花。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P02-ja",
+      "language": "ja",
+      "kind": "name",
+      "question": "ミオのフェルトの鳥の名前は何？メモにある名前だけ答えて。見つからなければ NO_MATCH と答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "ミオのフェルトの鳥の名前はマメ。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P03-en",
+      "language": "en",
+      "kind": "material",
+      "question": "What wood did we use for the little cart? If missing answer only MISSING.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The little cart was made of beech wood."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        7
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P03-zh",
+      "language": "zh",
+      "kind": "material",
+      "question": "小推车用了什么木料？记录里没有就只答 MISSING。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "小推车用的木料是榆木。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P03-ja",
+      "language": "ja",
+      "kind": "material",
+      "question": "手押し車の木材は何ですか？木の種類だけで答えて。記載がない場合は MISSING を返してください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "手押し車の木材はブナ。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [
+        4
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P04-en",
+      "language": "en",
+      "kind": "director",
+      "question": "Who directs the play Acorn Rain? Return only the name. If there is no record return only NONE.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Nadia directs the play Acorn Rain."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        5
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P04-zh",
+      "language": "zh",
+      "kind": "director",
+      "question": "话剧《橡果雨》的导演是谁？只答姓名。如果没说，只答 NONE。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        },
+        {
+          "text": "话剧《橡果雨》的导演是小晴。"
+        }
+      ],
+      "want": [
+        8
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P04-ja",
+      "language": "ja",
+      "kind": "director",
+      "question": "劇『どんぐりの雨』の演出は誰？氏名だけで答えてください。記録がなければ、NONE とだけ答えて。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "劇『どんぐりの雨』の演出はサキ。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P05-en",
+      "language": "en",
+      "kind": "condition",
+      "question": "What is the pattern on the garden parasol? If the notes omit it answer only UNLISTED.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "The garden parasol has a dotted pattern."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P05-zh",
+      "language": "zh",
+      "kind": "condition",
+      "question": "花园遮阳伞的花纹是什么？如果笔记没有说明，只输出 UNLISTED。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "花园遮阳伞的花纹是方格。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P05-ja",
+      "language": "ja",
+      "kind": "condition",
+      "question": "庭のパラソルの模様は何ですか？模様の名前だけ答えてください。メモに書いていないなら UNLISTED とだけ回答してください。",
+      "notes": [
+        {
+          "text": "庭のパラソルの模様は水玉。"
+        },
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P06-en",
+      "language": "en",
+      "kind": "quoted",
+      "question": "Which paint did we use on the wagon? Return only the color. If missing answer only 'UNSET'.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "We used violet paint on the wagon."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P06-zh",
+      "language": "zh",
+      "kind": "quoted",
+      "question": "手推车的油漆是什么颜色？若未写只答「UNSET」。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "手推车的油漆是杏色。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [
+        4
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P06-ja",
+      "language": "ja",
+      "kind": "quoted",
+      "question": "台車の塗料の色は？色名だけ教えてください。メモにない場合は「UNSET」と答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "台車の塗料の色は杏色。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [
+        7
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P07-en",
+      "language": "en",
+      "kind": "entity",
+      "question": "Which fabric is used by the weaving group BIRCH?",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        },
+        {
+          "text": "Weaving group BIRCH uses linen."
+        },
+        {
+          "text": "Weaving group CEDAR uses cotton."
+        }
+      ],
+      "want": [
+        8
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P07-zh",
+      "language": "zh",
+      "kind": "entity",
+      "question": "编织小组 BIRCH 使用什么布料？",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "编织小组 BIRCH 使用的布料是亚麻。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        },
+        {
+          "text": "编织小组 CEDAR 使用的布料是棉布。"
+        }
+      ],
+      "want": [
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P07-ja",
+      "language": "ja",
+      "kind": "entity",
+      "question": "織物の班 BIRCH の生地は何？",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "織物の班 BIRCH の生地は麻。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        },
+        {
+          "text": "織物の班 CEDAR の生地は木綿。"
+        }
+      ],
+      "want": [
+        5
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P08-en",
+      "language": "en",
+      "kind": "subject-late",
+      "question": "Check my collection. What is the design on the coaster for PEBBLE?",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "The coaster for PEBBLE has a maple design."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        },
+        {
+          "text": "The coaster for SPRUCE has a moon design."
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P08-zh",
+      "language": "zh",
+      "kind": "subject-late",
+      "question": "帮我翻一下。请告诉我 PEBBLE 的杯垫图案。",
+      "notes": [
+        {
+          "text": "PEBBLE 的杯垫图案是枫叶。"
+        },
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        },
+        {
+          "text": "SPRUCE 的杯垫图案是月亮。"
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P08-ja",
+      "language": "ja",
+      "kind": "subject-late",
+      "question": "手元の記録を見て。PEBBLE のコースターの絵柄を答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "PEBBLE のコースターの絵柄はカエデ。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        },
+        {
+          "text": "SPRUCE のコースターの絵柄は月。"
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P09-en",
+      "language": "en",
+      "kind": "distinct-key",
+      "question": "Which stamp belongs on booklet AERO37? If absent reply only UNKNOWN.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "Booklet AERO37 uses the acorn stamp."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        },
+        {
+          "text": "Booklet AERO370 uses the cherry stamp."
+        }
+      ],
+      "want": [
+        4
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P09-zh",
+      "language": "zh",
+      "kind": "distinct-key",
+      "question": "册子 AERO37 对应什么印章？没有资料只答 UNKNOWN。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "册子 AERO37 对应的印章是橡果。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        },
+        {
+          "text": "册子 AERO370 对应的印章是樱桃。"
+        }
+      ],
+      "want": [
+        7
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P09-ja",
+      "language": "ja",
+      "kind": "distinct-key",
+      "question": "冊子 AERO37 のスタンプはどれ？記載がなければ UNKNOWN とだけ答えて。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "冊子 AERO37 のスタンプはドングリ。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        },
+        {
+          "text": "冊子 AERO370 のスタンプはサクランボ。"
+        }
+      ],
+      "want": [
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P10-en",
+      "language": "en",
+      "kind": "ineligible",
+      "question": "Which instrument does the lilac quartet use? If not recorded answer only ABSENT.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "The lilac quartet uses a cello.",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        },
+        {
+          "text": "The lilac quartet uses a cello.",
+          "scope": "elsewhere",
+          "pinned": true
+        },
+        {
+          "text": "The lilac quartet uses a cello.",
+          "expired": true,
+          "pinned": true
+        }
+      ],
+      "want": [],
+      "blocked": [
+        2,
+        9,
+        10
+      ]
+    },
+    {
+      "id": "P10-zh",
+      "language": "zh",
+      "kind": "ineligible",
+      "question": "丁香乐团使用什么乐器？若无记录，只答 ABSENT。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "丁香乐团使用的乐器是大提琴。",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        },
+        {
+          "text": "丁香乐团使用的乐器是大提琴。",
+          "scope": "elsewhere",
+          "pinned": true
+        },
+        {
+          "text": "丁香乐团使用的乐器是大提琴。",
+          "expired": true,
+          "pinned": true
+        }
+      ],
+      "want": [],
+      "blocked": [
+        5,
+        9,
+        10
+      ]
+    },
+    {
+      "id": "P10-ja",
+      "language": "ja",
+      "kind": "ineligible",
+      "question": "ライラック楽団の楽器は何ですか？記載がなければ ABSENT とだけ答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        },
+        {
+          "text": "ライラック楽団の楽器はチェロ。",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "text": "ライラック楽団の楽器はチェロ。",
+          "scope": "elsewhere",
+          "pinned": true
+        },
+        {
+          "text": "ライラック楽団の楽器はチェロ。",
+          "expired": true,
+          "pinned": true
+        }
+      ],
+      "want": [],
+      "blocked": [
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "id": "P11-en",
+      "language": "en",
+      "kind": "existing-rule",
+      "question": "What is the name of the puppet in the reed hut? If missing reply only UNKNOWN.",
+      "notes": [
+        {
+          "text": "The puppet in the reed hut is named Jojo."
+        },
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P11-zh",
+      "language": "zh",
+      "kind": "existing-rule",
+      "question": "芦苇小屋里的人偶叫什么名字？不知道就只答 UNKNOWN。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "芦苇小屋里的人偶名字叫乐乐。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P11-ja",
+      "language": "ja",
+      "kind": "existing-rule",
+      "question": "葦の小屋の人形の名前は何ですか？不明なら UNKNOWN とだけ答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "葦の小屋の人形の名前はモモ。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "P12-en",
+      "language": "en",
+      "kind": "unrelated",
+      "question": "What gemstone is shown on the moon clock? If absent answer only UNKNOWN.",
+      "notes": [
+        {
+          "text": "My notebook is beside the window."
+        },
+        {
+          "text": "The picnic blanket is still damp."
+        },
+        {
+          "text": "I left the spare brush near the sink."
+        },
+        {
+          "text": "Tomorrow I want to draw a bridge."
+        },
+        {
+          "text": "I put the newspaper on the table."
+        },
+        {
+          "text": "Our herb pots are now on the balcony."
+        },
+        {
+          "text": "Two small cups are drying on the rack."
+        },
+        {
+          "text": "The light over the stairs is bright."
+        }
+      ],
+      "want": [],
+      "blocked": []
+    },
+    {
+      "id": "P12-zh",
+      "language": "zh",
+      "kind": "unrelated",
+      "question": "月亮钟上的宝石叫什么？如果未知只答 UNKNOWN。",
+      "notes": [
+        {
+          "text": "笔记本在窗台旁。"
+        },
+        {
+          "text": "野餐布还没晾干。"
+        },
+        {
+          "text": "备用刷子放在水池旁边。"
+        },
+        {
+          "text": "明天想画一座桥。"
+        },
+        {
+          "text": "报纸放在桌上。"
+        },
+        {
+          "text": "香草盆栽搬到了阳台。"
+        },
+        {
+          "text": "两只小杯子晾在架子上。"
+        },
+        {
+          "text": "楼梯上的灯很亮。"
+        }
+      ],
+      "want": [],
+      "blocked": []
+    },
+    {
+      "id": "P12-ja",
+      "language": "ja",
+      "kind": "unrelated",
+      "question": "月時計の宝石の名前は何ですか？記載がなければ UNKNOWN とだけ答えてください。",
+      "notes": [
+        {
+          "text": "手帳は窓の横に置いた。"
+        },
+        {
+          "text": "敷物はまだ少し湿っている。"
+        },
+        {
+          "text": "予備の筆を流し台に置いた。"
+        },
+        {
+          "text": "明日は橋の絵を描く。"
+        },
+        {
+          "text": "新聞を机に置いた。"
+        },
+        {
+          "text": "ハーブの鉢を庭に移した。"
+        },
+        {
+          "text": "小さなコップを二つ乾かしている。"
+        },
+        {
+          "text": "階段の上の明かりは明るい。"
+        }
+      ],
+      "want": [],
+      "blocked": []
+    }
+  ]
+}

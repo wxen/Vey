@@ -20,6 +20,7 @@ struct Request {
     Json headers;
     Bytes body;
     std::string proxy;
+    bool localChat=false;
 };
 
 struct Response {
@@ -35,6 +36,7 @@ struct Response {
 class Host {
 public:
     virtual ~Host() = default;
+    virtual bool localHTTP() const {return false;}
     virtual Bytes read(const std::string& name) = 0;
     virtual void write(const std::string& name, const Bytes& plaintext) = 0;
     virtual void erase(const std::string& name) = 0;

@@ -87,7 +87,7 @@ public final class DeviceTest extends Instrumentation {
     private void send(String message) throws Exception {
         setDraft(message);
         click("#send");
-        waitFor(query("#confirm .recipient")+".textContent.includes('127.0.0.1')");
+        waitFor(query("#confirm .recipient")+".textContent.includes("+JSONObject.quote(fixture.modelHost())+")");
         click("#confirm .primary");
     }
     private void capture(String name) throws Exception {
@@ -131,7 +131,8 @@ public final class DeviceTest extends Instrumentation {
         waitFor(query("#panel form"));
         js("const f=document.querySelector('#panel form');const fields=f.querySelectorAll('input:not([type=checkbox])');"+
             "fields[0].value='Vey Lab';fields[1].value="+JSONObject.quote(fixture.endpoint())+";fields[3].value='demo';"+
-            "document.querySelector('#modelImages input').click();f.requestSubmit()");
+            (staging?"document.querySelector('#modelImages input').click();":
+              "fields[2].value="+JSONObject.quote(fixture.localKey)+";")+"f.requestSubmit()");
         waitFor(query("#actions .model")+".textContent==='Vey Lab'");
         ownService=true;
         waitGone("#panel[open]");
@@ -196,7 +197,7 @@ public final class DeviceTest extends Instrumentation {
         setDraft(question);
         click("#send");
         waitFor(query("#confirm .photo-receipt img")+".naturalWidth>0");
-        waitFor(query("#confirm .recipient")+".textContent.includes('127.0.0.1')");
+        waitFor(query("#confirm .recipient")+".textContent.includes("+JSONObject.quote(fixture.modelHost())+")");
         capture("android-"+language+"-consent");
         click("#confirm .secondary");
         waitGone("#confirm[open]");
@@ -290,7 +291,7 @@ public final class DeviceTest extends Instrumentation {
         click("#panel header button:last-child");
         if ("en".equals(language)) {
             step("branch");
-            click(".assistant .turn-actions button:nth-child(4)");
+            js("[...document.querySelectorAll('.assistant .turn-actions button')].find(b=>b.getAttribute('aria-label')===lexicon.branch[0]).click()");
             waitFor("document.querySelectorAll('#history .side-row').length===2");
             step("interrupt");
             fixture.finish=new CountDownLatch(1);
@@ -494,6 +495,7 @@ public final class DeviceTest extends Instrumentation {
             if (!"true".equals(js("return !document.querySelector('#history .side-row')&&!!document.querySelector('#actions .model.setup')")))
                 throw new IllegalStateException("Fresh installation required");
             staging=getTargetContext().getPackageName().equals("app.wxen.vey.staging");
+            fixture.externalProfile=staging;
             if(staging){
             step("probe-image-provider");
             try (java.io.InputStream image=getTargetContext().getContentResolver().openInputStream(SYNTHETIC)) {
@@ -503,14 +505,14 @@ public final class DeviceTest extends Instrumentation {
             round("en","Calculate 6 × 7 and explain how.");
             round("zh","计算 6 × 7，并说明方法。");
             round("ja","6 × 7 を計算して、方法も説明してください。");
-            routes();
+            if(staging)routes();
             privateCatalog();
             step("restore");
             selectLanguage("system");
             if(staging)transferRound();
             waitGone("#panel[open]");
             step("counts");
-            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?18:5)||fixture.historyChecks.get()!=(staging?2:0)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
+            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?18:4)||fixture.historyChecks.get()!=(staging?2:0)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
             result.putString("veyResult","pass");
             code=Activity.RESULT_OK;
         } catch (Throwable e) {

@@ -4,6 +4,7 @@ The project license is [MIT](LICENSE). The Vey marks and drawing program are res
 
 - [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0), [MIT notice](vendor/nlohmann/LICENSE.MIT)
 - [agents-sdk](vendor/agents-sdk/LICENSE), [ai-providers-sdk](vendor/ai-providers-sdk/LICENSE), [mcp-tools-sdk](vendor/mcp-tools-sdk/LICENSE), [im-gateway-sdk](vendor/im-gateway-sdk/LICENSE) and [app-ui-sdk](vendor/app-ui-sdk/LICENSE), each MIT. See the [pinned revisions and checksums](vendor/sources.json).
+- The bundled catalog validator uses a table of Unicode 15.1 character categories and spacing boundaries. See the [Unicode License v3](platforms/shared/native/Unicode.txt). An [offline copy of the notices](platforms/apple/Resources/Notices.txt) is included in each Apple app.
 - SQLite is supplied by the system on Apple devices. See [SQLite licensing](https://sqlite.org/copyright.html). System frameworks and speech components remain subject to the relevant platform terms.
 - The Windows build links libcurl and ships a WebView2 loader. The Windows package contains the exact third-party notices. The Android build uses the NDK runtime. See the [platform notices](platforms/shared/VERIFICATION.md#third-party-and-brand-rights).
 

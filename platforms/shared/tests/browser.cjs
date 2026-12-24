@@ -159,8 +159,9 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       await showSettings();
       await button("Plugins",panel).click();
       await button("Refresh catalog",panel).click();
-      await button("Install",panel).click();
-      await button("Set up",panel).click();
+      const gateway=panel.locator(".card.catalog-entry").filter({hasText:"Sub2API"});
+      await button("Install",gateway).click();
+      await button("Set up",gateway).click();
       assert.equal(await panel.getByLabel("Base URL",{exact:true}).inputValue(),"");
       await close();
       await page.reload();

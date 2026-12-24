@@ -1,0 +1,64 @@
+{
+  "combined_patch": "eea696767183938c9d10d73dc9c5b2de043db00b6657835d866137b9b1bed3f8",
+  "completed_driver": "1dd49f33217d1994d3420fc0202e3f977fa54593f7900a5eab2e831b046ac85e",
+  "first_driver": "109ed3d0078f100c1c1b57538371af3f67bf236ba9779b0664fa4032e25a728e",
+  "incremental_patch": "00ba260c91ca45cf23d29318a759f90b7778e6e973d5925e5f19f248155d901d",
+  "input": "ddca181762a7e38f29e6a953713012d12d344aa4d1a627232a16e1f029c2c5c8",
+  "original_sdk_commit": "8a7814b50d2f4ff7041ce0d2c7b82afde0932b95",
+  "shared": {
+    "core/include/vey_store.h": "53377e77ab548e02b79aeef6d6fbaee1dadad611c0927b6eceadf4f2add53577",
+    "core/src/Store.cpp": "9e05ac2680ba9f7e1416329ca5755120f08e20ec5d282e32ff7d3f99e0869530",
+    "platforms/apple/Agent/Activity.swift": "78c0f939044ddd8e4e9a4a6ac2b737adb38b9500724092bf1298e3a567048a10",
+    "platforms/apple/Agent/Agent.swift": "9cef0866f5c112199761b01789cda7bc28c98fd3906f9ea2afdd3c60bded9742",
+    "platforms/apple/Agent/ChatTransport.swift": "683537002523ddd8b0197ee6ac5de0031b3a0ab38b452be7518d15bed67efea2",
+    "platforms/apple/Agent/History.swift": "890e39e87cab5f4c1367e10d9d316dc9782679ee1c666d0f849b34842f1a7114",
+    "platforms/apple/Agent/Native.swift": "eadcf9257b2534007b6e866ee1ac6480ea17fe27271b9939137e811fe0fe1e63",
+    "platforms/apple/Agent/Research.swift": "c6344d65eb77908955ed4d021eff5c43d65fd3addb0521db3cbfa1ec4c92ebe8",
+    "platforms/apple/Agent/ResearchPlan.swift": "f4bf87df5d681b6e2fee2612c69f51d169c8fdeed8c5c889477afd0ffb23fe1e",
+    "platforms/apple/Agent/ToolDiscovery.swift": "7cea50ed460e8d637c5d11cb752748a5f2f09b06a436f7f0ae197021420e329c",
+    "platforms/apple/Agent/Tools.swift": "bbc752ee157effa74fe70e1f8b327d6265d6954954169bae22a81ea827a9228b",
+    "platforms/apple/Integrations/Connectors.swift": "d4ee0a35c9df3b0642cb4e9700a45ddc55d6aae4f3bae5464b32fd74f2ddc723",
+    "platforms/apple/Localization/Language.swift": "233e4c3330e6fced9031cd4be8c4e3aca1fbb1f3658787dc2a5c44ae81ee8f05",
+    "platforms/apple/Media/MediaBytes.swift": "de3eed4fdfb404a5a2ed35e760c120a8f0d562a6ef9d0f9d0b083a8f3208aa13",
+    "platforms/apple/Media/MediaEngine.swift": "9420c7bfd5e41fc4a6ccf404134140bada40c6f0e0fb3bd6683512553115bec2",
+    "platforms/apple/Network/Wire.swift": "194a9ac0b12d8b755acf6c20ad806cf15d6620cdd0444403f22c2b4564405f9e",
+    "platforms/apple/Settings/Services.swift": "73959a4c1fa20db4f1db5f00987a13d2c808ce7d9864ed6470d10bbddf9e25d7",
+    "platforms/apple/Storage/Models.swift": "36b02b8201ca25c6b3054b4d55ac13cd4bffd29073bcd1500eb66d2547ff68a2",
+    "platforms/apple/Storage/Store.swift": "29be620d9c85b846723b4a9717cdf0f6fd7128abb2ebd4504cec0a36f92ea8f1",
+    "platforms/apple/Storage/Vault.swift": "2415b4b8dc975d0372a164f8abc3c5a936cb0eaaaca60b0ee8909938b707f352",
+    "platforms/apple/VeyBridge.h": "c7970053b1160a28a17735b77f753437ec580fa2ddd40ca4e9a8c8fc221ddf9d",
+    "vendor/agents-sdk/include/vey/agents.h": "9ec062dfb19d55138d1bf70f00b59cbb45839e0680d4a3f1705a96f653df4747",
+    "vendor/agents-sdk/include/vey/record_keys.hpp": "be7216cd1b92297be7f07c3adb288d898494c98123d69df7082d15ac5b89086a",
+    "vendor/ai-providers-sdk/include/ai_providers.h": "efb99ae70c59bcfda649737f95c718c2ab6079bcaf61d7cd8d373e2a88f1eb7c",
+    "vendor/ai-providers-sdk/src/ai_providers.cpp": "abd96eaa250d98dcf21c4dd0c3885fd407e74ae685a848acd98f56671f3c3327",
+    "vendor/ai-providers-sdk/src/common.hpp": "ed245663417d363fcf76ffd8712e5df37b83dd8339dbcb8081ac96a2c54e745b",
+    "vendor/ai-providers-sdk/src/decoder.hpp": "7f0a58ee3eb2d4b4cf5573c64b99126b5d6938f02bc949998fdc3eebdac4c189",
+    "vendor/ai-providers-sdk/src/request.hpp": "7dcd549c8ace50d53e5a9a2628af3c587830d83fbe46bbcd386b95dd7f751ac9",
+    "vendor/ai-providers-sdk/src/routing.hpp": "e84ac56547fb76e1a552e39b8053d8383134cfd7026fc6cc380f4eac47810693",
+    "vendor/ai-providers-sdk/src/services.hpp": "3d1f4821a486446a5bbe2535a88f65aa6c1b81819f446bb14f7991c91693636a",
+    "vendor/ai-providers-sdk/src/stream.hpp": "6c028844191b448da18db653bcc1efc3b826d14485d9f39075c44aa579585de4",
+    "vendor/app-ui-sdk/Sources/AppUI/Theme.swift": "2cfeb8807785b5f0b497532e069f53ec65bbc857489eadd5f8dc0caeaa26911f",
+    "vendor/im-gateway-sdk/include/im_gateway.h": "790d7bb91fd9934e046a4de60db882d9a6f3b9ed0fcf6829f0fb2e547c5baf2e",
+    "vendor/im-gateway-sdk/src/common.hpp": "1ad6d653bdbcff5f6fc4993bbcbfecd021be89f5339071846c3ad38a47810a58",
+    "vendor/im-gateway-sdk/src/inbound.hpp": "77253430cf725a4d07c9741c13927e0b3bf503b5464c1c34ba58ab3e863dca71",
+    "vendor/im-gateway-sdk/src/outbound.hpp": "311879bedb4d54ae453422a728c350799a998bf7f600fee5d768c10ab0380990",
+    "vendor/im-gateway-sdk/src/store.hpp": "cc18b7f3fb7d6d04e45e0022384545d59fe0bb652b178289fd4aebae84142d8b",
+    "vendor/mcp-tools-sdk/include/vey/tools.h": "9d72eab157e4c9b8764d732c0138569347bde213f3ac014bce10aa399a1bdd22",
+    "vendor/mcp-tools-sdk/src/tools.cpp": "61be4fc066e4a697c36a79c9916063a3621dc02c73fc964ede6a8c4835a01af5",
+    "vendor/nlohmann/json.hpp": "aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63"
+  },
+  "variants": {
+    "combined": {
+      "agents-sdk/tests/test.cpp": "fb765cae86b00b407bad3c26016fdc8ef32ff80399d9f5b32adb7e2e1fdbb502",
+      "vendor/agents-sdk/src/agents.cpp": "7fc8871471a6eea166661d33acad516476c8fed526be5d6c006a942c2008d451"
+    },
+    "japanese": {
+      "agents-sdk/tests/test.cpp": "420729dc2a6424821e3aaf01d693fbbedd892f0644694dd835d73f0afa44de9e",
+      "vendor/agents-sdk/src/agents.cpp": "3f832b3486c814387c22634095ea444c1c3f254c8d897ac7639ebc199ee3f561"
+    },
+    "original": {
+      "agents-sdk/tests/test.cpp": "308878810d3f6c961dd60dfa423d2b0bfc445ff7ad429132cef8cdf2cca82297",
+      "vendor/agents-sdk/src/agents.cpp": "05d0748687e803985e99acd5b537b40532b63f49ee2e0fcc1348e1e3584a624c"
+    }
+  }
+}

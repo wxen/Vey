@@ -3,3 +3,4 @@
 #include "vey/agents.h"
 #include "vey/tools.h"
 #include "im_gateway.h"
+#include "vey_catalog.h"

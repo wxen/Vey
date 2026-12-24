@@ -212,7 +212,7 @@ struct NearbyView: View {
             Section {
                 Picker(L("Text conversation"), selection: $chat) {
                     Text(L("No chat")).tag("")
-                    ForEach(session.conversations.filter { !$0.privateMode }) { thread in
+                    ForEach(session.conversations.filter { !$0.privateMode && $0.deviceOnly != true }) { thread in
                         Text(verbatim: String(thread.title.prefix(60))).tag(thread.id)
                     }
                 }

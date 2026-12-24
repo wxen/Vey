@@ -45,7 +45,7 @@ extension LocalStore {
         var result = PortablePacket()
         if let id = selection.chatID {
             let thread = try Encode.read(Conversation.self, row("thread", id: id))
-            guard !thread.privateMode else { throw PortableFault.unsupported }
+            guard !thread.privateMode, thread.deviceOnly != true else { throw PortableFault.unsupported }
             let page = try request(["op": "list", "kind": "message", "parent": id, "limit": 501, "ascending": true])
             let rows = page.objects("records")
             guard !page.flag("more"), rows.count <= 500 else { throw PortableFault.tooLarge }

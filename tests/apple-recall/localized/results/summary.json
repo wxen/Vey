@@ -1,0 +1,231 @@
+{
+  "fresh": {
+    "baseline": {
+      "all": {
+        "cases": 36,
+        "exact": 26,
+        "extra": 4,
+        "first": 28,
+        "gold": 30,
+        "included": 24,
+        "initial_ms": 0.237,
+        "median_ms": 0.211,
+        "p95_ms": 0.376
+      },
+      "by_language": {
+        "en": {
+          "cases": 12,
+          "exact": 12,
+          "extra": 0,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.222,
+          "median_ms": 0.177,
+          "p95_ms": 0.376
+        },
+        "ja": {
+          "cases": 12,
+          "exact": 6,
+          "extra": 2,
+          "first": 8,
+          "gold": 10,
+          "included": 6,
+          "initial_ms": 0.25,
+          "median_ms": 0.217,
+          "p95_ms": 0.259
+        },
+        "zh": {
+          "cases": 12,
+          "exact": 8,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 8,
+          "initial_ms": 0.251,
+          "median_ms": 0.215,
+          "p95_ms": 0.863
+        }
+      },
+      "lost_targets": [
+        "P01-ja",
+        "P02-ja",
+        "P03-zh",
+        "P03-ja",
+        "P05-ja",
+        "P11-zh"
+      ],
+      "misses": [
+        "P01-ja",
+        "P02-ja",
+        "P03-zh",
+        "P03-ja",
+        "P05-ja",
+        "P07-zh",
+        "P07-ja",
+        "P08-ja",
+        "P11-zh",
+        "P12-zh"
+      ]
+    },
+    "candidate": {
+      "all": {
+        "cases": 36,
+        "exact": 30,
+        "extra": 4,
+        "first": 30,
+        "gold": 30,
+        "included": 28,
+        "initial_ms": 0.242,
+        "median_ms": 0.211,
+        "p95_ms": 0.348
+      },
+      "by_language": {
+        "en": {
+          "cases": 12,
+          "exact": 12,
+          "extra": 0,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.234,
+          "median_ms": 0.179,
+          "p95_ms": 0.348
+        },
+        "ja": {
+          "cases": 12,
+          "exact": 10,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.245,
+          "median_ms": 0.219,
+          "p95_ms": 0.363
+        },
+        "zh": {
+          "cases": 12,
+          "exact": 8,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 8,
+          "initial_ms": 0.272,
+          "median_ms": 0.212,
+          "p95_ms": 0.3
+        }
+      },
+      "lost_targets": [
+        "P03-zh",
+        "P11-zh"
+      ],
+      "misses": [
+        "P03-zh",
+        "P07-zh",
+        "P07-ja",
+        "P08-ja",
+        "P11-zh",
+        "P12-zh"
+      ]
+    }
+  },
+  "gates": {
+    "more_targets": true,
+    "no_new_inexact": true,
+    "no_target_loss": true,
+    "regressions": true
+  },
+  "prior": {
+    "challenge": {
+      "changed": [],
+      "checks": 156,
+      "digest": "1663ba25cea3525453af3477d982ea01397787dfdd4e9c30e8ab3d2ac8b193c4"
+    },
+    "development": {
+      "changed": [],
+      "checks": 48,
+      "digest": "fa2f6f2f9806956e695f112eee849e2263dada62989ba42c856a80b6ae3c5645"
+    },
+    "replication": {
+      "changed": [],
+      "checks": 102,
+      "digest": "ead00fc1f1f041a9cf6342601be453d77102249fe283b40ed5e650403dfcf032"
+    },
+    "symmetry": {
+      "changed": [],
+      "checks": 96,
+      "digest": "202b1b2653f10fa190bb784f68e1d141afa41688bd87b44a617964a00da9474c"
+    }
+  },
+  "prior_checks": 402,
+  "sdk": {
+    "baseline": "1037 agent checks passed",
+    "candidate": "1088 agent checks passed"
+  },
+  "seen": {
+    "baseline": {
+      "overlap": [
+        {
+          "hits": 5,
+          "id": "H03",
+          "lessThanHalf": true,
+          "missingAnchor": true,
+          "noMixedId": true,
+          "spaceUppercase": true,
+          "terms": 31
+        },
+        {
+          "hits": 12,
+          "id": "H08",
+          "lessThanHalf": true,
+          "missingAnchor": true,
+          "noMixedId": true,
+          "spaceUppercase": true,
+          "terms": 35
+        },
+        {
+          "hits": 7,
+          "id": "H17",
+          "lessThanHalf": true,
+          "missingAnchor": true,
+          "noMixedId": true,
+          "spaceUppercase": true,
+          "terms": 42
+        }
+      ],
+      "previously_seen_support": 9
+    },
+    "candidate": {
+      "overlap": [
+        {
+          "hits": 5,
+          "id": "H03",
+          "lessThanHalf": true,
+          "missingAnchor": false,
+          "noMixedId": true,
+          "spaceUppercase": false,
+          "terms": 30
+        },
+        {
+          "hits": 12,
+          "id": "H08",
+          "lessThanHalf": true,
+          "missingAnchor": false,
+          "noMixedId": true,
+          "spaceUppercase": false,
+          "terms": 34
+        },
+        {
+          "hits": 7,
+          "id": "H17",
+          "lessThanHalf": true,
+          "missingAnchor": false,
+          "noMixedId": true,
+          "spaceUppercase": false,
+          "terms": 41
+        }
+      ],
+      "previously_seen_support": 12
+    }
+  }
+}

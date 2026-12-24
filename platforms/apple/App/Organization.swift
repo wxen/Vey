@@ -20,7 +20,7 @@ extension Session {
                 try? await store.persist(current)
             }
         }
-        guard !Task.isCancelled, current.id == thread.id,
+        guard !Task.isCancelled, !localChatOnly, thread.deviceOnly != true, current.id == thread.id,
             let service = approved.approvedMemoryService(current: prefs)
         else { return }
         // Do not replay older turns such as a local calculation or a message
@@ -62,7 +62,7 @@ extension Session {
         let prompt =
             "Create a short factual checkpoint in the user's language. Include original goals, constraints, decisions, corrections and open questions. Mark uncertainties. Keep source names and exact units. Do not invent missing details."
         let result = try await ChatTransport.short(
-            service, prefs: prefs, system: prompt,
+            service, prefs: chatPreferences, system: prompt,
             messages: [["role": "user", "content": words]], limit: 1500)
         guard current.id == thread.id, !running else { return }
         current.checkpoint = result
@@ -90,6 +90,9 @@ extension Session {
     ) throws {
         var service = try input.validated(), next = prefs
         let original = next.services.first(where: { $0.id == service.id })
+        try next.checkBinding(service)
+        if let original, original.isLocalChat && !service.isLocalChat { throw NetworkFault.originMismatch }
+        if service.isLocalChat && (!inlineProxy.isEmpty || !alternate.isEmpty) { throw NetworkFault.invalidProxy }
         var created = [String](), retired = [String]()
         func secret(_ text: String, old: String?, drop: Bool) throws -> String? {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,12 +103,13 @@ extension Session {
                 return id
             }
             if drop { if let old { retired.append(old) }; return nil }
-            if old != nil && original?.baseURL != service.baseURL { throw NetworkFault.originMismatch }
+            if old != nil, let original, !service.sharesCredentialScope(with: original) { throw NetworkFault.originMismatch }
             return old
         }
         do {
             service.keyID = try secret(key, old: original?.keyID, drop: removeKey)
             service.alternateKeyID = try secret(alternate, old: original?.alternateKeyID, drop: removeAlternate)
+            if service.isLocalConnector && service.keyID == nil { throw NetworkFault.missingKey }
             if !inlineProxy.isEmpty {
                 let address = try Wire.validateProxy(inlineProxy)
                 let id = try Vault.write(inlineProxy)
@@ -118,6 +122,13 @@ extension Session {
             } else {
                 next.services.append(service)
             }
+            if let original, original.kind == .catalog, original.baseURL != service.baseURL,
+                let i = next.services.firstIndex(where: { $0.id == service.id })
+            {
+                // A different publisher cannot update installed packages from a previous URL.
+                next.services[i].id = uuid()
+            }
+            next.clearStaleCatalogs()
             if service.kind == .chat && next.selectedChat == nil { next.selectedChat = service.id }
             try update(next)
             for id in retired { try? Vault.remove(id) }
@@ -129,6 +140,7 @@ extension Session {
     func deleteService(_ service: Service) throws {
         var next = prefs
         next.services.removeAll { $0.id == service.id }
+        next.clearStaleCatalogs()
         if next.selectedChat == service.id { next.selectedChat = nil }
         if next.memoryModel == service.id { next.memoryModel = nil; next.autoRemember = false }
         if next.narrator == service.id { next.narrator = nil; next.description = "native" }

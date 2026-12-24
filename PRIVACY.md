@@ -10,6 +10,12 @@ Vey saves conversations, settings, saved notes, extracted document text and acti
 
 A temporary chat skips normal chat history and cross-chat memory. Clipboard entries, explicit exports, saved files, provider records and other applications have separate lifecycles. Local usage counters can still change. If you request notifications, a reminder can appear on the lock screen. Operating systems, keyboards, crash reporting, accessible backups and installed speech services may have their own settings and policies.
 
+## Local chat and saved sources
+
+A chat using the local text connector sends selected text and any permitted notes to a process on this device. Vey disables online helper routes and external fallback for the local turn. The local process can make independent network requests. Verify the operator and model installation yourself. Local chats and their branches stay outside the current nearby and encrypted transfer features. You control ordinary copying and file exports.
+
+Changing a note can stop a request that still needs it. On Apple platforms this also applies to saved document excerpts. Vey cannot retrieve a request already handed to a provider or remove quotations in earlier messages, exported copies or independent records. Delete any earlier messages and exports separately. A catalog refresh can retain a copy of the directory and its display text on this device for offline access.
+
 ## When information leaves the device
 
 | Action | Recipient and purpose |

@@ -5,7 +5,7 @@ import Foundation
 import Observation
 
 enum VeyFault: Error { case config, database, invalidFile, disabled }
-enum NetworkFault: Error { case invalidProxy, missingKey }
+enum NetworkFault: Error { case invalidProxy, missingKey, originMismatch }
 struct ServiceRoute {
     let id, provider, model, baseURL, apiKey, voice: String
     let proxyID, proxyURL: String?
@@ -13,7 +13,10 @@ struct ServiceRoute {
     let concurrency, proxyConcurrency, requestsPerMinute: Int
     let timeout: Double
 }
-enum Wire { static func accepts(_ value: URL) -> Bool { false } }
+enum Wire {
+    static func accepts(_ value: URL) -> Bool { false }
+    static func validateProxy(_ raw: String) throws -> URLComponents { throw NetworkFault.invalidProxy }
+}
 enum Vault {
     static func read(_ key: String) throws -> String { throw NetworkFault.missingKey }
     static func write(_ data: String, as key: String) throws -> String { throw VeyFault.config }

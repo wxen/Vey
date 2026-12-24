@@ -1,0 +1,363 @@
+{
+  "fresh": {
+    "combined": {
+      "all": {
+        "cases": 30,
+        "exact": 29,
+        "extra": 2,
+        "first": 24,
+        "gold": 24,
+        "included": 24,
+        "initial_ms": 0.263,
+        "median_ms": 0.229,
+        "p95_ms": 0.331
+      },
+      "by_language": {
+        "en": {
+          "cases": 10,
+          "exact": 10,
+          "extra": 0,
+          "first": 8,
+          "gold": 8,
+          "included": 8,
+          "initial_ms": 0.267,
+          "median_ms": 0.22,
+          "p95_ms": 0.429
+        },
+        "ja": {
+          "cases": 10,
+          "exact": 9,
+          "extra": 2,
+          "first": 8,
+          "gold": 8,
+          "included": 8,
+          "initial_ms": 0.278,
+          "median_ms": 0.233,
+          "p95_ms": 0.318
+        },
+        "zh": {
+          "cases": 10,
+          "exact": 10,
+          "extra": 0,
+          "first": 8,
+          "gold": 8,
+          "included": 8,
+          "initial_ms": 0.255,
+          "median_ms": 0.231,
+          "p95_ms": 0.331
+        }
+      },
+      "lost_targets": [],
+      "misses": [
+        "Q09-ja"
+      ]
+    },
+    "japanese": {
+      "all": {
+        "cases": 30,
+        "exact": 26,
+        "extra": 2,
+        "first": 24,
+        "gold": 24,
+        "included": 21,
+        "initial_ms": 0.247,
+        "median_ms": 0.209,
+        "p95_ms": 0.293
+      },
+      "by_language": {
+        "en": {
+          "cases": 10,
+          "exact": 10,
+          "extra": 0,
+          "first": 8,
+          "gold": 8,
+          "included": 8,
+          "initial_ms": 0.233,
+          "median_ms": 0.2,
+          "p95_ms": 0.396
+        },
+        "ja": {
+          "cases": 10,
+          "exact": 9,
+          "extra": 2,
+          "first": 8,
+          "gold": 8,
+          "included": 8,
+          "initial_ms": 0.25,
+          "median_ms": 0.223,
+          "p95_ms": 0.288
+        },
+        "zh": {
+          "cases": 10,
+          "exact": 7,
+          "extra": 0,
+          "first": 8,
+          "gold": 8,
+          "included": 5,
+          "initial_ms": 0.255,
+          "median_ms": 0.207,
+          "p95_ms": 0.293
+        }
+      },
+      "lost_targets": [
+        "Q01-zh",
+        "Q02-zh",
+        "Q04-zh"
+      ],
+      "misses": [
+        "Q01-zh",
+        "Q02-zh",
+        "Q04-zh",
+        "Q09-ja"
+      ]
+    },
+    "original": {
+      "all": {
+        "cases": 30,
+        "exact": 24,
+        "extra": 2,
+        "first": 24,
+        "gold": 24,
+        "included": 19,
+        "initial_ms": 0.251,
+        "median_ms": 0.198,
+        "p95_ms": 0.236
+      },
+      "by_language": {
+        "en": {
+          "cases": 10,
+          "exact": 10,
+          "extra": 0,
+          "first": 8,
+          "gold": 8,
+          "included": 8,
+          "initial_ms": 0.216,
+          "median_ms": 0.173,
+          "p95_ms": 0.238
+        },
+        "ja": {
+          "cases": 10,
+          "exact": 7,
+          "extra": 2,
+          "first": 8,
+          "gold": 8,
+          "included": 6,
+          "initial_ms": 0.292,
+          "median_ms": 0.21,
+          "p95_ms": 0.236
+        },
+        "zh": {
+          "cases": 10,
+          "exact": 7,
+          "extra": 0,
+          "first": 8,
+          "gold": 8,
+          "included": 5,
+          "initial_ms": 0.251,
+          "median_ms": 0.2,
+          "p95_ms": 0.222
+        }
+      },
+      "lost_targets": [
+        "Q01-zh",
+        "Q02-zh",
+        "Q02-ja",
+        "Q03-ja",
+        "Q04-zh"
+      ],
+      "misses": [
+        "Q01-zh",
+        "Q02-zh",
+        "Q02-ja",
+        "Q03-ja",
+        "Q04-zh",
+        "Q09-ja"
+      ]
+    }
+  },
+  "previous": {
+    "combined": {
+      "all": {
+        "cases": 36,
+        "exact": 32,
+        "extra": 4,
+        "first": 30,
+        "gold": 30,
+        "included": 30,
+        "initial_ms": 0.218,
+        "median_ms": 0.188,
+        "p95_ms": 0.232
+      },
+      "by_language": {
+        "en": {
+          "cases": 12,
+          "exact": 12,
+          "extra": 0,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.208,
+          "median_ms": 0.173,
+          "p95_ms": 0.199
+        },
+        "ja": {
+          "cases": 12,
+          "exact": 10,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.226,
+          "median_ms": 0.199,
+          "p95_ms": 0.252
+        },
+        "zh": {
+          "cases": 12,
+          "exact": 10,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.214,
+          "median_ms": 0.186,
+          "p95_ms": 0.232
+        }
+      },
+      "lost_targets": [],
+      "misses": [
+        "P07-zh",
+        "P07-ja",
+        "P08-ja",
+        "P12-zh"
+      ]
+    },
+    "japanese": {
+      "all": {
+        "cases": 36,
+        "exact": 30,
+        "extra": 4,
+        "first": 30,
+        "gold": 30,
+        "included": 28,
+        "initial_ms": 0.212,
+        "median_ms": 0.187,
+        "p95_ms": 0.22
+      },
+      "by_language": {
+        "en": {
+          "cases": 12,
+          "exact": 12,
+          "extra": 0,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.195,
+          "median_ms": 0.169,
+          "p95_ms": 0.213
+        },
+        "ja": {
+          "cases": 12,
+          "exact": 10,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.228,
+          "median_ms": 0.199,
+          "p95_ms": 0.252
+        },
+        "zh": {
+          "cases": 12,
+          "exact": 8,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 8,
+          "initial_ms": 0.218,
+          "median_ms": 0.184,
+          "p95_ms": 0.22
+        }
+      },
+      "lost_targets": [
+        "P03-zh",
+        "P11-zh"
+      ],
+      "misses": [
+        "P03-zh",
+        "P07-zh",
+        "P07-ja",
+        "P08-ja",
+        "P11-zh",
+        "P12-zh"
+      ]
+    },
+    "original": {
+      "all": {
+        "cases": 36,
+        "exact": 26,
+        "extra": 4,
+        "first": 28,
+        "gold": 30,
+        "included": 24,
+        "initial_ms": 0.214,
+        "median_ms": 0.188,
+        "p95_ms": 0.23
+      },
+      "by_language": {
+        "en": {
+          "cases": 12,
+          "exact": 12,
+          "extra": 0,
+          "first": 10,
+          "gold": 10,
+          "included": 10,
+          "initial_ms": 0.196,
+          "median_ms": 0.171,
+          "p95_ms": 0.229
+        },
+        "ja": {
+          "cases": 12,
+          "exact": 6,
+          "extra": 2,
+          "first": 8,
+          "gold": 10,
+          "included": 6,
+          "initial_ms": 0.225,
+          "median_ms": 0.192,
+          "p95_ms": 0.244
+        },
+        "zh": {
+          "cases": 12,
+          "exact": 8,
+          "extra": 2,
+          "first": 10,
+          "gold": 10,
+          "included": 8,
+          "initial_ms": 0.213,
+          "median_ms": 0.188,
+          "p95_ms": 0.213
+        }
+      },
+      "lost_targets": [
+        "P01-ja",
+        "P02-ja",
+        "P03-zh",
+        "P03-ja",
+        "P05-ja",
+        "P11-zh"
+      ],
+      "misses": [
+        "P01-ja",
+        "P02-ja",
+        "P03-zh",
+        "P03-ja",
+        "P05-ja",
+        "P07-zh",
+        "P07-ja",
+        "P08-ja",
+        "P11-zh",
+        "P12-zh"
+      ]
+    }
+  }
+}

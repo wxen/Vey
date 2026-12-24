@@ -154,6 +154,7 @@ struct ProxyEditor: View {
     @Environment(\.dismiss) var dismiss
     @State var profile: ProxyProfile
     @State private var url = ""
+    @State private var closing = false
     @State private var failed = false
     var body: some View {
         NavigationStack {
@@ -163,7 +164,7 @@ struct ProxyEditor: View {
                     SecureField(
                         L(profile.secretID.isEmpty ? "HTTPS proxy URL" : "Replace the proxy URL"), text: $url
                     )
-                    .textContentType(.password).autocorrectionDisabled()
+                    .textContentType(nil).privacySensitive().autocorrectionDisabled()
                     Stepper(L("Concurrency") + "  \(profile.concurrency)", value: $profile.concurrency, in: 1...64)
                     Stepper(
                         L("Requests per minute") + "  " + (profile.rpm == 0 ? L("Unlimited") : "\(profile.rpm)"),
@@ -173,11 +174,15 @@ struct ProxyEditor: View {
                 }
                 if failed { Text(L("Check the proxy address and credentials.")).foregroundStyle(.red) }
             }.formStyle(.grouped).navigationTitle(L("Proxy"))
+                .onChange(of: closing) { _, completed in if completed { dismiss() } }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { url = ""; closing = true } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(L("Save")) {
-                            do { try app.saveProxy(profile, url: url); dismiss() } catch { failed = true }
+                            do {
+                                try app.saveProxy(profile, url: url)
+                                url = ""; closing = true
+                            } catch { failed = true }
                         }
                     }
                 }

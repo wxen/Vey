@@ -33,9 +33,11 @@ struct ToolBench {
     var peers = [String: MCPPeer]()
     var selected = [Object]()
     var bindings = Object()
+    var evidence = RequestEvidence()
     static let earlyNames: Set<String> = ["calculate", "document_find", "memory_search"]
     mutating func setup(_ query: String, research: Bool) async throws {
-        var enabled: Set<String> = ["calculate", "calendar_list", "page_read"]
+        var enabled: Set<String> =
+            prefs.isLocalTurn ? ["calculate"] : ["calculate", "calendar_list", "page_read"]
         if hasNotes || !memories.isEmpty { enabled.insert("memory_search") }
         if hasFiles || !documents.isEmpty { enabled.insert("document_find") }
         if !prefs.ordered(.search).isEmpty || prefs.builtInSearch { enabled.insert("web_search") }
@@ -85,16 +87,20 @@ struct ToolBench {
         let source = binding.string("source")
         let origin = binding.string("name")
         let args = call.object("arguments")
+        var localSources = RequestEvidence()
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
                 message: [
                     "role": "tool", "tool_call_id": id, "name": name, "content": String(value.prefix(16000)),
-                ], outcome: outcome)
+                ], outcome: outcome, evidence: localSources)
         }
         do {
             try Task.checkCancellation()
             guard !binding.isEmpty, !id.isEmpty, let format = selected.first(where: { $0.string("name") == name })
             else { throw VeyFault.toolDenied }
+            if prefs.isLocalTurn && (!source.isEmpty || !Self.earlyNames.contains(origin)) {
+                throw VeyFault.toolDenied
+            }
             let valid = try Native.tools(["op": "validate", "name": name, "arguments": args, "tools": [format]])
             if !privateMode {
                 guard try await store.claim(exchangeID + "/" + id) else {
@@ -121,7 +127,7 @@ struct ToolBench {
                 answer = response.text
                 if response.failed { status = .unavailable }
             } else {
-                (answer, status) = try await local(origin, args: args)
+                (answer, status) = try await local(origin, args: args, evidence: &localSources)
             }
             try Task.checkCancellation()
             await events(.notice(origin + " · " + (status == .completed ? L("Completed") : status.summary)))
@@ -153,7 +159,9 @@ struct ToolBench {
         return host + " · " + route + retry
     }
 
-    private func local(_ name: String, args: Object) async throws -> (String, ToolOutcome) {
+    private func local(_ name: String, args: Object, evidence: inout RequestEvidence) async throws
+        -> (String, ToolOutcome)
+    {
         switch name {
         case "calculate":
             return (try Native.tools(["op": "local", "name": name, "arguments": args]).string("text"), .completed)
@@ -165,6 +173,8 @@ struct ToolBench {
                 "memories": notes.items.filter { $0.available(in: scope) }.map { try Encode.object($0) },
             ])
             let rows = packet.objects("records")
+            let selected = Set(rows.map { $0.string("id") })
+            evidence.memories = notes.items.filter { selected.contains($0.id) }
             return (rows.map { $0.string("text") }.joined(separator: "\n").prefixString(8192), .found(rows.count))
         case "document_find":
             let q = args.string("query")
@@ -174,12 +184,17 @@ struct ToolBench {
                 let saved = try await store.matching(true, query: q, thread: scope)
                 candidates = Array(documents.prefix(attachmentCount)) + saved.items
             }
-            for doc in candidates.filter({ $0.available(in: scope) }).prefix(50) {
+            for (index, doc) in candidates.enumerated().filter({ $0.element.available(in: scope) }).prefix(50) {
                 let v = try Native.tools([
                     "op": "local", "name": name, "arguments": ["query": q, "text": doc.text, "limit": 3] as Object,
                     "max_bytes": 3000,
                 ])
-                if !v.objects("passages").isEmpty { hits.append("[\(doc.title)]\n" + v.string("text")) }
+                if !v.objects("passages").isEmpty {
+                    hits.append("[\(doc.title)]\n" + v.string("text"))
+                    if !privateMode && prefs.useDocuments && index >= attachmentCount {
+                        evidence.documents.append(doc)
+                    }
+                }
                 if hits.count >= 5 { break }
             }
             return (hits.isEmpty ? "No matching passages." : hits.joined(separator: "\n"), .found(hits.count))

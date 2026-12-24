@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 device=${1:?Specify the UDID of an existing, booted test simulator}
 scenario=${2:-testZStreaming}
 case "$scenario" in
-    testZStreaming|testIncludedNotes|testResearchChoice|testModelChange) ;;
-    *) echo "Choose testZStreaming, testIncludedNotes, testResearchChoice or testModelChange"; exit 2 ;;
+    testZStreaming|testIncludedNotes|testResearchChoice|testModelChange|testLocalThreadProtection|testOfficialProviders) ;;
+    *) echo "Choose testZStreaming, testIncludedNotes, testResearchChoice, testLocalThreadProtection, testOfficialProviders or testModelChange"; exit 2 ;;
 esac
 if [[ ! "$device" =~ ^[a-fA-F0-9-]{36}$ ]] || ! xcrun simctl list devices booted | grep -Fq "($device)"; then
     echo "Select a booted simulator. This test does not create or reset devices."
@@ -31,11 +31,18 @@ port="$(head -1 "$log")"
 TEST_RUNNER_VEY_UI_PORT="$port" xcodebuild test -project Vey.xcodeproj -scheme Vey \
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
   -maximum-parallel-testing-workers 1 -only-testing:VeyUITests/Smoke/"$scenario" \
-  -derivedDataPath "$PWD/.build/apple" CODE_SIGNING_ALLOWED=NO
+  -derivedDataPath "$PWD/.build/apple" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+if [[ "$scenario" = testOfficialProviders ]]; then
+    [[ "$(grep -c '^POST attempt$' "$log")" = 1 ]]
+    [[ "$(grep -c '^received isolated local turn$' "$log")" = 1 ]]
+    [[ "$(grep -c '^received local model check$' "$log")" = 1 ]]
+    echo "Both connectors installed. The independent local fixture received one check and one chat."
+    exit 0
+fi
 if [[ "$scenario" = testModelChange ]]; then
     [[ "$(grep -c '^POST attempt$' "$log")" = 1 ]]
     [[ "$(grep -c '^received stopped turn$' "$log")" = 1 ]]
-    echo "One stopped request. The next model was selected. No replay or automatic second request."
+    echo "One stopped request. The local chat stayed pinned. No automatic second request."
     exit 0
 fi
 if [[ "$scenario" = testResearchChoice ]]; then

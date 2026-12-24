@@ -247,7 +247,7 @@ extension LocalStore {
                 throw NearbyFault.stopped
             }
             let conversation = try Encode.read(Conversation.self, row.object("data"))
-            guard !conversation.privateMode, conversation.id == id else { throw NearbyFault.restricted }
+            guard !conversation.privateMode, conversation.deviceOnly != true, conversation.id == id else { throw NearbyFault.restricted }
             var messages: [NearbyMessage] = []
             var size = 0
             for entry in try nearbyTimeline(id) {
@@ -316,7 +316,7 @@ extension LocalStore {
             if let old = try nearbyRow("thread", id) {
                 guard !old.flag("deleted") else { throw NearbyFault.collision }
                 let local = try Encode.read(Conversation.self, old.object("data"))
-                guard !local.privateMode else { throw NearbyFault.restricted }
+                guard !local.privateMode, local.deviceOnly != true else { throw NearbyFault.restricted }
                 thread = local
                 if old.integer("stamp") <= chat.stamp { thread.title = chat.title }
                 thread.updated = max(thread.updated, chat.updated)

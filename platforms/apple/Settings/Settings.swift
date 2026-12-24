@@ -191,6 +191,19 @@ struct SettingsPage: View {
             }
             Section {
                 Destination(.advanced)
+                NavigationLink {
+                    ScrollView {
+                        if let url = Bundle.main.url(forResource: "Notices", withExtension: "txt"),
+                            let notices = try? String(contentsOf: url, encoding: .utf8)
+                        {
+                            Text(verbatim: notices).font(.callout).textSelection(.enabled).padding()
+                        } else {
+                            Text(L("Unavailable"))
+                        }
+                    }.navigationTitle(L("Licenses and notices"))
+                } label: {
+                    Label(L("Licenses and notices"), systemImage: "doc.text")
+                }
                 Link(L("Source code"), destination: URL(string: "https://github.com/wxen/Vey")!)
                 Link(L("Privacy"), destination: URL(string: "https://github.com/wxen/Vey/blob/main/PRIVACY.md")!)
                 LabeledContent(
@@ -211,6 +224,7 @@ struct SettingsPage: View {
     struct ActivationView: View {
         @Environment(Session.self) var app
         @State private var code = ""
+        @State private var closing = false
         @State private var failure = false
         var body: some View {
             VStack(alignment: .leading, spacing: 22) {
@@ -223,22 +237,23 @@ struct SettingsPage: View {
                 )
                 .foregroundStyle(.secondary)
                 SecureField(L("Setup key"), text: $code)
-                    .textContentType(.password).textFieldStyle(.roundedBorder)
+                    .textContentType(nil).privacySensitive().textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled().accessibilityIdentifier("activation")
                 if failure { Text(L("Unable to unlock. Check the setup key.")).foregroundStyle(.red) }
                 HStack {
                     Button(L("Skip")) {
-                        code = ""; app.panel = nil
+                        code = ""; closing = true
                     }
                     Spacer()
                     Button(L("Unlock")) {
                         do {
                             app.prefs = try InternalImport.apply(code: code, to: app.prefs)
-                            code = ""; app.panel = nil
+                            code = ""; closing = true
                         } catch { failure = true }
                     }.buttonStyle(.borderedProminent).disabled(code.isEmpty)
                 }.controlSize(.large)
             }.padding(28).frame(maxWidth: 510)
+                .onChange(of: closing) { _, completed in if completed { app.panel = nil } }
         }
     }
 #endif

@@ -20,6 +20,8 @@ struct ServiceRoute: Sendable {
     var proxyConcurrency = 8
     var requestsPerMinute = 0
     var timeout: Double = 120
+    /// Revalidate revocable evidence after waiting for all client rate and concurrency slots.
+    var beforeResume: (@Sendable () async throws -> Void)?
 
     func accepts(_ url: URL) -> Bool {
         guard let base = URL(string: baseURL), Wire.accepts(base),
@@ -80,7 +82,8 @@ actor Traffic {
     }
     func snapshot() -> [String: TrafficCount] { counts }
     func reset() { counts = [:]; UserDefaults.standard.removeObject(forKey: key) }
-    func reserve(_ r: ServiceRoute) async throws {
+    @discardableResult
+    func reserve(_ r: ServiceRoute) async throws -> TimeInterval {
         let start = ProcessInfo.processInfo.systemUptime
         while true {
             try Task.checkCancellation()
@@ -100,9 +103,21 @@ actor Traffic {
                     inUse[p, default: 0] += 1
                     if r.requestsPerMinute > 0 { starts[p, default: []].append(now) }
                 }
-                return
+                return now
             }
             try await Task.sleep(nanoseconds: 120_000_000)
+        }
+    }
+    /// An abandoned reservation never made a request. Restore its slot and its
+    /// rate credit without incrementing usage, failures, or bytes sent.
+    func abandon(_ route: ServiceRoute, at ticket: TimeInterval) {
+        for id in [route.id, route.proxyID].compactMap({ $0 }) {
+            inUse[id] = max(0, (inUse[id] ?? 1) - 1)
+        }
+        if let proxy = route.proxyID, route.requestsPerMinute > 0,
+            let index = starts[proxy]?.firstIndex(of: ticket)
+        {
+            starts[proxy]?.remove(at: index)
         }
     }
     func release(
@@ -193,7 +208,19 @@ enum Wire {
         c.timeoutIntervalForRequest = min(max(5, route.timeout), 1800)
         c.timeoutIntervalForResource = min(max(60, route.timeout * 2), 3600)
         c.waitsForConnectivity = false
-        if let raw = route.proxyURL {
+        if let host = URL(string: route.baseURL)?.host?.lowercased(),
+            ["127.0.0.1", "[::1]", "::1", "localhost"].contains(host)
+        {
+            guard route.proxyID == nil, route.proxyURL == nil, !route.directOnProxyAuth else {
+                throw NetworkFault.invalidProxy
+            }
+            // Do not inherit HTTP, HTTPS, SOCKS or PAC settings for a loopback request.
+            // This dictionary belongs solely to the new ephemeral URLSession.
+            c.connectionProxyDictionary = [
+                "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0, "ProxyAutoConfigEnable": 0,
+                "ProxyAutoDiscoveryEnable": 0,
+            ]
+        } else if let raw = route.proxyURL {
             let value = try validateProxy(raw)
             guard let host = value.host, let port = NWEndpoint.Port(rawValue: UInt16(value.port ?? 443)),
                 let name = value.user, let secret = value.password
@@ -225,7 +252,7 @@ enum Wire {
         guard let url = request.url, route.accepts(url) else { throw NetworkFault.originMismatch }
         try Task.checkCancellation()
         let cfg = try configuration(route)
-        try await Traffic.shared.reserve(route)
+        let reservation = try await Traffic.shared.reserve(route)
         let pair = AsyncThrowingStream<Transfer.Part, Error>.makeStream(bufferingPolicy: .bufferingOldest(256))
         let delegate = Transfer(pair.continuation)
         let session = URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
@@ -235,6 +262,15 @@ enum Wire {
         let start = ProcessInfo.processInfo.systemUptime
         let sent = request.httpBody?.count ?? 0
         defer { session.invalidateAndCancel() }
+        do {
+            try Task.checkCancellation()
+            try await route.beforeResume?()
+            try Task.checkCancellation()
+        } catch {
+            task.cancel()
+            await Traffic.shared.abandon(route, at: reservation)
+            throw error
+        }
         do {
             try await withTaskCancellationHandler {
                 task.resume()

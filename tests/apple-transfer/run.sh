@@ -7,7 +7,7 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 incs=(-Ivendor -Icore/include -Ivendor/agents-sdk/include -Ivendor/mcp-tools-sdk/include -Ivendor/ai-providers-sdk/include -Ivendor/im-gateway-sdk/include)
 mac="$(uname -m)-apple-macosx14.0"
-for file in core/src/Store.cpp vendor/agents-sdk/src/agents.cpp vendor/mcp-tools-sdk/src/tools.cpp vendor/ai-providers-sdk/src/ai_providers.cpp; do
+for file in core/src/Store.cpp core/src/Catalog.cpp vendor/agents-sdk/src/agents.cpp vendor/mcp-tools-sdk/src/tools.cpp vendor/ai-providers-sdk/src/ai_providers.cpp; do
     xcrun clang++ -target "$mac" -std=c++17 -g0 -O0 "${incs[@]}" -c "$file" -o "$dir/$(basename "$file").o"
 done
 xcrun swiftc -parse-as-library -target "$mac" -swift-version 5 "${incs[@]}" -import-objc-header platforms/apple/VeyBridge.h \

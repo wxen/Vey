@@ -6,7 +6,7 @@ struct ResearchEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var plan: ResearchPlan
     let thread: String
-    private var service: Service? { app.prefs.ordered(.search).first }
+    private var service: Service? { app.chatPreferences.ordered(.search).first }
 
     var body: some View {
         NavigationStack {
@@ -39,7 +39,9 @@ struct ResearchEditor: View {
                         ))
                 }
                 Section {
-                    if service != nil || app.prefs.enabledTools {
+                    if app.localChatOnly {
+                        Label(L("This research uses only the local model and permitted local sources."), systemImage: "lock")
+                    } else if service != nil || app.prefs.enabledTools {
                         Toggle(L("Allow web search and tools"), isOn: $plan.search)
                             .accessibilityIdentifier("research-permit-web")
                         if let service, plan.search {

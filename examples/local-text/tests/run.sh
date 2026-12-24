@@ -16,7 +16,7 @@ trap cleanup EXIT
 flags=(-Ivendor -Icore/include -Ivendor/agents-sdk/include -Ivendor/ai-providers-sdk/include
        -Ivendor/mcp-tools-sdk/include -Ivendor/im-gateway-sdk/include)
 objects=()
-for f in core/src/Store.cpp vendor/agents-sdk/src/agents.cpp vendor/ai-providers-sdk/src/ai_providers.cpp vendor/mcp-tools-sdk/src/tools.cpp; do
+for f in core/src/Store.cpp core/src/Catalog.cpp vendor/agents-sdk/src/agents.cpp vendor/ai-providers-sdk/src/ai_providers.cpp vendor/mcp-tools-sdk/src/tools.cpp; do
     obj="$scratch/$(basename "$f").o"
     xcrun clang++ -O0 -g0 -std=c++17 -mmacosx-version-min=14.0 "${flags[@]}" -c "$f" -o "$obj" </dev/null
     objects+=("$obj")

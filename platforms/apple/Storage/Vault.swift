@@ -14,6 +14,9 @@ enum Vault {
         #endif
         return q
     }
+    private static func fault(_ status: OSStatus) -> VeyFault {
+        status == errSecMissingEntitlement ? .native("keychain_signature") : .keychain
+    }
     static func read(_ name: String) throws -> String {
         var q = query(name)
         q[kSecReturnData as String] = true
@@ -23,7 +26,7 @@ enum Vault {
         guard result == errSecSuccess, let data = ref as? Data, let secret = String(data: data, encoding: .utf8),
             !secret.isEmpty
         else {
-            throw result == errSecItemNotFound ? NetworkFault.missingKey : VeyFault.keychain
+            throw result == errSecItemNotFound ? NetworkFault.missingKey : fault(result)
         }
         return secret
     }
@@ -36,18 +39,16 @@ enum Vault {
         q[kSecValueData as String] = Data(secret.utf8)
         let result = SecItemAdd(q as CFDictionary, nil)
         if result == errSecDuplicateItem {
-            guard
-                SecItemUpdate(
-                    query(name) as CFDictionary, [kSecValueData as String: Data(secret.utf8)] as CFDictionary)
-                    == errSecSuccess
-            else { throw VeyFault.keychain }
+            let status = SecItemUpdate(
+                query(name) as CFDictionary, [kSecValueData as String: Data(secret.utf8)] as CFDictionary)
+            guard status == errSecSuccess else { throw fault(status) }
         } else if result != errSecSuccess {
-            throw VeyFault.keychain
+            throw fault(result)
         }
         return name
     }
     static func remove(_ name: String) throws {
         let result = SecItemDelete(query(name) as CFDictionary)
-        if result != errSecSuccess && result != errSecItemNotFound { throw VeyFault.keychain }
+        if result != errSecSuccess && result != errSecItemNotFound { throw fault(result) }
     }
 }

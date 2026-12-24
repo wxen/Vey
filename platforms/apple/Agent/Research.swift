@@ -60,10 +60,11 @@ struct Research {
     }
 
     static func passages(
-        _ documents: [Recall], question: String, attachedID: String?, scope: String
+        _ documents: [Recall], question: String, attachedID: String?, scope: String,
+        selected: ((String, Int) -> Void)? = nil
     ) throws -> [(String, String)] {
         var sources = [(String, String)]()
-        for doc in documents where doc.available(in: scope) {
+        for (index, doc) in documents.enumerated() where doc.available(in: scope) {
             let snippet: String
             if doc.id == attachedID {
                 // Only the current, explicitly selected attachment can be read without a lexical match.
@@ -87,6 +88,7 @@ struct Research {
                 suffix += 1
             }
             sources.append((name, snippet))
+            selected?(name, index)
             if sources.count == 8 { break }
         }
         return sources
@@ -94,7 +96,7 @@ struct Research {
 
     func collect(
         question: String, documents: [Recall], attachedID: String? = nil, scope: String = "",
-        plan: ResearchPlan = ResearchPlan()
+        plan: ResearchPlan = ResearchPlan(), store: LocalStore, attachmentCount: Int
     ) async throws
         -> ResearchDraft
     {
@@ -117,7 +119,13 @@ struct Research {
             }
         }
         try Task.checkCancellation()
-        var candidates = try Self.passages(documents, question: question, attachedID: attachedID, scope: scope)
+        var origins = [String: Int]()
+        var candidates = try Self.passages(documents, question: question, attachedID: attachedID, scope: scope) {
+            label, index in
+            // Match evidence() normalization even if title clipping ended on a space.
+            let key = label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if origins[key] == nil { origins[key] = index }
+        }
         var webKeys = Set<String>()
         let localNames = Set(candidates.map { $0.0 })
         for (index, item) in web.enumerated() {
@@ -138,6 +146,11 @@ struct Research {
         }
         let data = try Self.fit(candidates, jobs: jobs, budget: prefs.contextBudget, web: webKeys)
         let sources = data.materials.map { "[" + $0.id + "]" }, evidence = data.text
+        let records = RequestEvidence(documents: data.labels.compactMap { label in
+            guard let index = origins[label], index >= attachmentCount else { return nil }
+            return documents[index]
+        })
+        let validate = records.validation(in: store, thread: scope)
         if evidence.isEmpty {
             await events(.notice(L("The analysis has no external source excerpts.")))
         } else {
@@ -151,12 +164,16 @@ struct Research {
                 let body = ResearchPlan.workerText(job, evidence: evidence)
                 group.addTask {
                     do {
+                        try await validate?()
                         let text = try await ChatTransport.short(
                             service, prefs: prefs, system: system,
                             messages: [["role": "user", "content": body]], effort: "medium", limit: 2048,
+                            validate: validate,
                             onUsage: { input, output, cached in await events(.usage(input, output, cached)) })
                         return ["id": id, "text": text]
-                    } catch is CancellationError { throw CancellationError() } catch { return ["id": id] }
+                    } catch is CancellationError { throw CancellationError() }
+                    catch VeyFault.native("memory_changed") { throw VeyFault.native("memory_changed") }
+                    catch { return ["id": id] }
                 }
             }
             for try await item in group {
@@ -178,7 +195,8 @@ struct Research {
                 ResearchReview(
                     topics: plan.topics, completed: finished,
                     materials: data.materials, reduced: data.reduced)))
-        return ResearchDraft(question: question, reports: reports, sources: sources, materials: data.materials)
+        return ResearchDraft(
+            question: question, reports: reports, sources: sources, materials: data.materials, evidence: records)
     }
     static func fit(_ candidates: [(String, String)], jobs: [Object], budget: Int, web: Set<String>)
         throws -> (labels: [String], text: String, materials: [ResearchExcerpt], reduced: Bool)
@@ -206,6 +224,7 @@ struct ResearchDraft: Sendable {
     let reports: [[String: String]]
     let sources: [String]
     var materials: [ResearchExcerpt] = []
+    var evidence = RequestEvidence()
 
     static func excerpt(_ text: String, maxBytes: Int) -> String {
         guard text.utf8.count > maxBytes else { return text }

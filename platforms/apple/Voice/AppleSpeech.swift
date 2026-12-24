@@ -3,6 +3,37 @@ import AVFoundation
 import Foundation
 import Speech
 
+/// Require a matching installed Apple voice. Never leave the utterance's
+/// voice unset, which would allow a different default voice or extension.
+enum InstalledVoice {
+    static func matches(identifier: String, language: String, requested: String) -> Bool {
+        func tag(_ text: String) -> String {
+            text.lowercased().replacingOccurrences(of: "_", with: "-")
+        }
+        return identifier.hasPrefix("com.apple.") && !language.isEmpty && tag(language) == tag(requested)
+    }
+
+    @MainActor static func resolve(_ language: String) -> AVSpeechSynthesisVoice? {
+        func installed(_ voice: AVSpeechSynthesisVoice) -> AVSpeechSynthesisVoice? {
+            guard !voice.voiceTraits.contains(.isPersonalVoice),
+                matches(identifier: voice.identifier, language: voice.language, requested: language)
+            else {
+                return nil
+            }
+            return AVSpeechSynthesisVoice(identifier: voice.identifier)
+        }
+        if let preferred = AVSpeechSynthesisVoice(language: language),
+            let voice = installed(preferred)
+        {
+            return voice
+        }
+        for voice in AVSpeechSynthesisVoice.speechVoices() {
+            if let value = installed(voice) { return value }
+        }
+        return nil
+    }
+}
+
 /// The audio callback and the recognition shutdown can arrive on different queues.
 private final class LocalSpeechSink: @unchecked Sendable {
     private let lock = NSLock()
@@ -57,6 +88,10 @@ actor AppleSpeech: DictationSource {
 
     func start(update: @escaping DictationUpdate) async throws {
         try check()
+        if case .local(let language, _) = mode {
+            guard SFSpeechRecognizer(locale: Locale(identifier: language))?.supportsOnDeviceRecognition == true
+            else { throw VeyFault.native("local_speech") }
+        }
         guard await AVAudioApplication.requestRecordPermission() else { throw VeyFault.permission }
         try check()
         if case .local = mode {
@@ -137,9 +172,16 @@ actor AppleSpeech: DictationSource {
         installed = true
         recognition = recognizer.recognitionTask(with: request) { result, error in
             let value = result?.bestTranscription.formattedString ?? ""
-            let final = result?.isFinal == true || error != nil
+            let final = result?.isFinal == true
+            let failed = error != nil
             Task { @MainActor in
-                if final { update(.complete(value)) } else if !value.isEmpty { update(.interim(value)) }
+                if failed {
+                    update(.failed(VeyFault.native("local_speech")))
+                } else if final {
+                    update(.complete(value))
+                } else if !value.isEmpty {
+                    update(.interim(value))
+                }
             }
         }
         audio.prepare()
@@ -185,7 +227,10 @@ actor AppleSpeech: DictationSource {
         switch mode {
         case .file(let route):
             guard let audioFile else { throw VeyFault.invalidFile }
-            return try await MediaEngine.transcribe(audioFile, route: route)
+            try check()
+            let result = try await MediaEngine.transcribe(audioFile, route: route)
+            try check()
+            return result
         case .local:
             // The final recognition callback normally commits first and cancels this timeout.
             try await Task.sleep(for: .milliseconds(1_500))

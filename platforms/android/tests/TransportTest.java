@@ -126,8 +126,51 @@ public final class TransportTest {
             }
         }
     }
+    static void localChat(int code) throws Exception {
+        try(SSLServerSocket server=listener();Transport transport=new Transport()) {
+            final String address="https://127.0.0.1:"+server.getLocalPort()+"/v1/chat/completions";
+            final String temporary=java.util.UUID.randomUUID().toString();
+            Transport.Stream stream=new Transport.Stream() {
+                public boolean cancelled(){return false;}
+                public boolean receive(byte[] bytes,int count){return true;}
+            };
+            JSONObject spec=new JSONObject().put("id","local").put("localChat",true).put("method","POST")
+                .put("url",address).put("headers",new JSONObject().put("Authorization","Bearer "+temporary))
+                .put("body","{}").put("proxy","");
+            for(String invalid:new String[]{address.replace("https:","http:"),address.replace("127.0.0.1","localhost"),
+                    address+"/",address+"?test",address+"#other",address.replace("chat/completions","models")}) {
+                spec.put("url",invalid);
+                try {transport.perform(spec,stream);throw new AssertionError("Expected local rejection");}
+                catch(java.io.IOException expected){}
+            }
+            spec.put("url",address).put("proxy","https://127.0.0.1:"+server.getLocalPort());
+            try {transport.perform(spec,stream);throw new AssertionError("Unexpected proxy");}
+            catch(java.io.IOException expected){}
+            spec.put("proxy","").put("method","GET");
+            try {transport.perform(spec,stream);throw new AssertionError("Unexpected method");}
+            catch(java.io.IOException expected){}
+            spec.put("method","POST");
+            final FutureTask<Void> verify=new FutureTask<>(()->{
+                try(Socket client=server.accept()) {
+                    String request=readHeaders(client);
+                    check(request.startsWith("POST /v1/chat/completions HTTP/1.1"));
+                    check(request.contains("Authorization: Bearer "+temporary));
+                    check(!request.contains("Proxy-Authorization"));
+                    check(client.getInputStream().read()=='{'&&client.getInputStream().read()=='}');
+                    send(client,"HTTP/1.1 "+code+" Test\r\nContent-Length: 0\r\nLocation: "+address+"/no\r\n\r\n");
+                }
+                return null;
+            });
+            Thread runner=new Thread(verify);runner.setDaemon(true);runner.start();
+            JSONObject result=new JSONObject(new String(transport.perform(spec,stream),StandardCharsets.UTF_8));
+            check(result.getInt("status")==code&&!result.has("error"));
+            verify.get(9,TimeUnit.SECONDS);
+        }
+    }
     public static void main(String[] args) throws Exception {
         init(args[0]);
+        localChat(200);
+        localChat(307);
         exchange(false,false);
         exchange(true,false);
         exchange(true,true);

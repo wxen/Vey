@@ -552,3 +552,28 @@ An explicit refusal ends this request. You can select the next model for this ch
 The provider declined the request.	服务方拒绝了本次请求。	サービスがリクエストを拒否しました。
 Selected for your next message	下一条消息将使用	次のメッセージ用に選択
 The previous request stopped. Confirm the new model and the context it will receive.	上一条请求已结束。请确认新模型及其将收到的对话内容。	前のリクエストは終了しました。新しいモデルと送信する会話の内容を確認してください。
+Start a new chat to use an online model. This chat stays on this device.	本对话仅限本机使用。请新建对话后再选择联网模型。	このチャットはこの端末専用です。オンラインのモデルを使うには新しいチャットを開始してください。
+Start a new chat to use an online service.	请新建对话后再使用联网服务。	オンラインのサービスを使うには新しいチャットを開始してください。
+This model accepts text only. Remove the image or attach a text document.	此模型只接收文字。请移除图片或改为附加文本文档。	このモデルはテキスト専用です。画像を外すか、テキスト文書を添付してください。
+Only the selected local service receives this turn. Network helpers and backups are off.	本次请求只交给选中的本机服务。联网辅助服务和备用模型均已关闭。	このリクエストは選択した端末内のサービスだけに送られます。オンラインの補助サービスと予備モデルはオフです。
+This research uses only the local model and permitted local sources.	本次研究只使用本机模型与已授权的本机资料。	端末内のモデルと許可された端末内の資料だけを使って調査します。
+Saved catalog	已保存的目录	保存済みのカタログ
+Older version	版本较旧	古いバージョン
+Changed without a version update	同一版本的内容发生了变化	同じバージョンで内容が変更されました
+Adapter changed	接口类型已改变	接続形式が変更されました
+Vey official	Vey 官方	Vey 公式
+Network tools, proxies, online voice and fallback models are off for this chat. Check that the local service itself works offline.	本机对话停用联网工具、代理、在线语音和备用模型。请确认本机服务本身也能离线运行。	このチャットではウェブツール、プロキシ、オンライン音声、予備モデルはオフです。接続先がオフラインで動作することもご確認ください。
+Start the text service on this device first. A phone cannot use the Mac’s loopback address.	先在这台设备上启动文字服务。手机不能通过回环地址访问 Mac。	最初にこの端末でテキストサービスを起動します。スマートフォンから Mac のループバックアドレスには接続できません。
+The destination or API format changed. Replace or remove the saved keys before continuing.	地址或 API 格式已变更。请重新填写或移除原密钥。	接続先または API 形式が変わりました。保存済みのキーを再入力するか削除してください。
+Use the dedicated local text key. Keep your internal activation code separate.	请使用本机文字服务的专用密钥。内部版解锁码请单独保管。	ローカルテキストサービスの専用キーを使ってください。内部版の解除コードは別に保管してください。
+Choose the dedicated LocalChat.txt or access.key file on this Mac.	请选择这台 Mac 上的专用密钥文件 LocalChat.txt 或 access.key。	この Mac 上の専用キーファイル LocalChat.txt または access.key を選択してください。
+Choose local key file	选择本机密钥文件	端末内のキーファイルを選択
+Key loaded. Save to keep it on this Mac.	已读取密钥，点保存后写入本机钥匙串。	キーを読み込みました。保存するとこの Mac のキーチェーンに追加されます。
+A note or document changed while preparing this request. Review your sources before sending again.	准备请求时，笔记或文档发生了变化。请核对资料后重新发送。	リクエストの準備中にメモまたは文書が変更されました。内容を確認してからもう一度送信してください。
+Local voice turns use on-device dictation and the system voice. Live services are off for this chat.	本地语音对话使用设备端听写和系统语音，当前聊天已关闭实时网络服务。	ローカル音声対話では端末内の音声入力とシステム音声を使います。このチャットではライブサービスはオフです。
+On-device dictation is unavailable for this language. Choose an installed language.	此语言不支持设备端听写，请选择已安装的语言。	この言語では端末内の音声入力を使えません。インストール済みの言語を選んでください。
+No installed system voice is available for this language.	此语言没有可用的已安装系统音色。	この言語で利用できるシステム音声がインストールされていません。
+This build lacks Keychain access. Install a signed copy of Vey.	此构建没有钥匙串访问权限，请安装经过签名的 Vey。	このビルドはキーチェーンにアクセスできません。署名済みの Vey をインストールしてください。
+entry	项	件
+Vey connects to this device. A local server can still make its own network requests.	Vey 只连接本机。本机服务本身仍可能访问网络。	Vey の接続先はこの端末内です。ローカルサービス自体はネットワークに接続する場合があります。
+Licenses and notices	许可与声明	ライセンスと表示

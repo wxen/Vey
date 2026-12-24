@@ -1,0 +1,64 @@
+{
+  "changedRevisionChecks": 6,
+  "deadlineRechecked": true,
+  "fixtureSHA256": "860a3f1f269273f745812a7653ff01f73efb6e508072921d926f236ecfea4eb4",
+  "integrated": {
+    "bodyConflictsAfterCommit": 0,
+    "checkpoints": {
+      "after": 0,
+      "attachmentOnly": 0,
+      "beforeDocument": 0,
+      "beforeLookup": 0,
+      "calculate": 0,
+      "documentLookup": 0,
+      "fallback": 0,
+      "lookup": 0,
+      "research": 0,
+      "researchBefore": 0,
+      "researchDoc": 0,
+      "route": 0
+    },
+    "dispatchFailures": 0,
+    "dispatchScenarios": 216,
+    "dispatchStops": 120,
+    "laterIndependentFailures": 0,
+    "preparationFailures": 0,
+    "preparationScenarios": 18,
+    "preparationStops": 15,
+    "sourceMapSHA256": "666ab15d83db126e7bb5f6535b920e2ea02f35de023924928d57084651f8a7c2",
+    "stableBodies": 2592,
+    "stableProjections": 432
+  },
+  "recordedUTC": "2026-12-24",
+  "transport": {
+    "Dispatch.swift": "d82730c7c6d604406f3c072a8c250a94f739f33673ffdc6e54b11743b9b6febe",
+    "Transport.swift": "35835d90eefc56fbed4b7fbc45ac0faeed1e1b59b07f4da9c662e2946961f742"
+  },
+  "unguarded": {
+    "bodyConflictsAfterCommit": 135,
+    "checkpoints": {
+      "after": 0,
+      "attachmentOnly": 0,
+      "beforeDocument": 0,
+      "beforeLookup": 0,
+      "calculate": 15,
+      "documentLookup": 15,
+      "fallback": 15,
+      "lookup": 15,
+      "research": 15,
+      "researchBefore": 15,
+      "researchDoc": 15,
+      "route": 15
+    },
+    "dispatchFailures": 120,
+    "dispatchScenarios": 216,
+    "dispatchStops": 0,
+    "laterIndependentFailures": 0,
+    "preparationFailures": 15,
+    "preparationScenarios": 18,
+    "preparationStops": 0,
+    "sourceMapSHA256": "24b2ef9bc4ac27e42dd344b30543340cb4d3fc5d68bf7093aed2fcda9201100c",
+    "stableBodies": 2592,
+    "stableProjections": 432
+  }
+}

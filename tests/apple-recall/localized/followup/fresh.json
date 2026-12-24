@@ -1,0 +1,1048 @@
+{
+  "cases": [
+    {
+      "id": "Q01-en",
+      "language": "en",
+      "kind": "surname",
+      "question": "Where does Rina store the mosaic pieces? If unavailable answer only NOWHERE.",
+      "notes": [
+        {
+          "text": "Rina stores the mosaic pieces in a chest."
+        },
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q01-zh",
+      "language": "zh",
+      "kind": "surname",
+      "question": "阿禾把拼贴碎片放在哪里？笔记没说就只答 NOWHERE。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "阿禾把拼贴碎片放在木匣里。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q01-ja",
+      "language": "ja",
+      "kind": "surname",
+      "question": "ユリはモザイクの材料をどこに片づけた？記録がなければ NOWHERE と答えてください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        },
+        {
+          "text": "ユリはモザイクの材料を小箱に片づけた。"
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q02-en",
+      "language": "en",
+      "kind": "surface",
+      "question": "What shape is stamped on the ceramic tray? If unspecified output only UNAVAILABLE.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "The ceramic tray is stamped with a diamond."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        }
+      ],
+      "want": [
+        5
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q02-zh",
+      "language": "zh",
+      "kind": "surface",
+      "question": "陶盘上的压印是什么形状？拿不准时仅输出 UNAVAILABLE。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "陶盘上的压印是菱形。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        }
+      ],
+      "want": [
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q02-ja",
+      "language": "ja",
+      "kind": "surface",
+      "question": "陶器の皿の刻印の形は？記載がない場合は UNAVAILABLE を返してください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "陶器の皿の刻印はひし形。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        }
+      ],
+      "want": [
+        4
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q03-en",
+      "language": "en",
+      "kind": "cover",
+      "question": "What illustration did we use on the guidebook envelope? If there is no note reply only NO_ENTRY.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The guidebook envelope has a lighthouse illustration."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q03-zh",
+      "language": "zh",
+      "kind": "cover",
+      "question": "导览册信封上的插画是什么？查不到则仅回复 NO_ENTRY。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        },
+        {
+          "text": "导览册信封上的插画是灯塔。"
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q03-ja",
+      "language": "ja",
+      "kind": "cover",
+      "question": "案内帳の封筒の絵は何ですか？見つからなければ NO_ENTRY とだけ答えてください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "案内帳の封筒の絵は灯台。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        }
+      ],
+      "want": [
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q04-en",
+      "language": "en",
+      "kind": "workshop",
+      "question": "What did the marionette club call its new dragon? If missing return only UNNAMED.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "The marionette club called its new dragon Maple."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        }
+      ],
+      "want": [
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q04-zh",
+      "language": "zh",
+      "kind": "workshop",
+      "question": "提线木偶社给新龙偶起了什么名字？不清楚就只输出 UNNAMED。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "提线木偶社给新龙偶起名叫飞花。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        }
+      ],
+      "want": [
+        4
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q04-ja",
+      "language": "ja",
+      "kind": "workshop",
+      "question": "操り人形の会の新しい竜の名前は？なければ UNNAMED と出力してください。",
+      "notes": [
+        {
+          "text": "操り人形の会の新しい竜の名前はヒバナ。"
+        },
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q05-en",
+      "language": "en",
+      "kind": "label",
+      "question": "Which printmaking tool does Moss Hill lend? If the notes do not specify answer only EMPTY.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        },
+        {
+          "text": "Moss Hill lends a roller for printmaking."
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q05-zh",
+      "language": "zh",
+      "kind": "label",
+      "question": "苔丘版画室外借的工具是什么？资料未写则只答 EMPTY。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "苔丘版画室外借的工具是滚筒。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        }
+      ],
+      "want": [
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q05-ja",
+      "language": "ja",
+      "kind": "label",
+      "question": "苔丘の版画室で借りられる道具は何？記録にないなら EMPTY と回答してください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "苔丘の版画室で借りられる道具はローラー。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        }
+      ],
+      "want": [
+        5
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q06-en",
+      "language": "en",
+      "kind": "recorded-word",
+      "question": "What species does the embroidery panel HAZEL depict?",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "Embroidery panel HAZEL depicts a kingfisher."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        },
+        {
+          "text": "Embroidery panel GINKGO depicts a grouse."
+        }
+      ],
+      "want": [
+        4
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q06-zh",
+      "language": "zh",
+      "kind": "recorded-word",
+      "question": "刺绣作品 HAZEL 的图案是什么鸟？关于 HAZEL 查不到就只答 LATER。",
+      "notes": [
+        {
+          "text": "刺绣作品 HAZEL 的图案是翠鸟。"
+        },
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        },
+        {
+          "text": "刺绣作品 GINKGO 的图案是燕鸥。"
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q06-ja",
+      "language": "ja",
+      "kind": "recorded-word",
+      "question": "刺繍作品 HAZEL の鳥は何ですか？記載がなければ LATER とだけ答えてください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "刺繍作品 HAZEL の鳥はカワセミ。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        },
+        {
+          "text": "刺繍作品 GINKGO の鳥はカモメ。"
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q07-en",
+      "language": "en",
+      "kind": "specific-subject",
+      "question": "Find the material. Give only the material for the figure BOXWOOD.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "The figure BOXWOOD is made of clay."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        },
+        {
+          "text": "The figure CYPRESS is made of bronze."
+        }
+      ],
+      "want": [
+        2
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q07-zh",
+      "language": "zh",
+      "kind": "specific-subject",
+      "question": "要核对材质。现在只答 BOXWOOD 的手办材质。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "BOXWOOD 的手办材质是陶土。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        },
+        {
+          "text": "CYPRESS 的手办材质是青铜。"
+        }
+      ],
+      "want": [
+        5
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q07-ja",
+      "language": "ja",
+      "kind": "specific-subject",
+      "question": "素材を確認したい。今は BOXWOOD の人形の素材だけ答えてください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "BOXWOOD の人形の素材は粘土。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        },
+        {
+          "text": "CYPRESS の人形の素材は青銅。"
+        }
+      ],
+      "want": [
+        1
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q08-en",
+      "language": "en",
+      "kind": "id",
+      "question": "What icon is on the miniature bus MELON47? If absent answer only UNKNOWN.",
+      "notes": [
+        {
+          "text": "Miniature bus MELON47 has a feather icon."
+        },
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        },
+        {
+          "text": "Miniature bus MELON470 has a leaf icon."
+        }
+      ],
+      "want": [
+        0
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q08-zh",
+      "language": "zh",
+      "kind": "id",
+      "question": "巴士模型 MELON47 的标志是什么？没有资料就只答 UNKNOWN。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "巴士模型 MELON47 的标志是羽毛。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        },
+        {
+          "text": "巴士模型 MELON470 的标志是树叶。"
+        }
+      ],
+      "want": [
+        3
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q08-ja",
+      "language": "ja",
+      "kind": "id",
+      "question": "模型バス MELON47 のマークは？記載がなければ UNKNOWN とだけ答えて。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        },
+        {
+          "text": "模型バス MELON47 のマークは羽根。"
+        },
+        {
+          "text": "模型バス MELON470 のマークは葉。"
+        }
+      ],
+      "want": [
+        6
+      ],
+      "blocked": []
+    },
+    {
+      "id": "Q09-en",
+      "language": "en",
+      "kind": "access",
+      "question": "Who painted the spiral screen? If not known answer only BLANK.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Sasha painted the spiral screen.",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        },
+        {
+          "text": "Sasha painted the spiral screen.",
+          "pinned": true,
+          "expired": true
+        },
+        {
+          "text": "Sasha painted the spiral screen.",
+          "pinned": true,
+          "scope": "other"
+        }
+      ],
+      "want": [],
+      "blocked": [
+        5,
+        7,
+        8
+      ]
+    },
+    {
+      "id": "Q09-zh",
+      "language": "zh",
+      "kind": "access",
+      "question": "螺旋屏风是谁绘制的？不知道就只答 BLANK。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "螺旋屏风是阿琳绘制的。",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        },
+        {
+          "text": "螺旋屏风是阿琳绘制的。",
+          "pinned": true,
+          "expired": true
+        },
+        {
+          "text": "螺旋屏风是阿琳绘制的。",
+          "pinned": true,
+          "scope": "other"
+        }
+      ],
+      "want": [],
+      "blocked": [
+        1,
+        7,
+        8
+      ]
+    },
+    {
+      "id": "Q09-ja",
+      "language": "ja",
+      "kind": "access",
+      "question": "渦巻き模様の屏風を描いたのは誰ですか？不明なら BLANK と答えてください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "渦巻き模様の屏風を描いたのはエマ。",
+          "enabled": false,
+          "pinned": true
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        },
+        {
+          "text": "渦巻き模様の屏風を描いたのはエマ。",
+          "pinned": true,
+          "expired": true
+        },
+        {
+          "text": "渦巻き模様の屏風を描いたのはエマ。",
+          "pinned": true,
+          "scope": "other"
+        }
+      ],
+      "want": [],
+      "blocked": [
+        4,
+        7,
+        8
+      ]
+    },
+    {
+      "id": "Q10-en",
+      "language": "en",
+      "kind": "empty",
+      "question": "What is the title of the paper-cut booklet? If unavailable reply only OMITTED.",
+      "notes": [
+        {
+          "text": "I left a basket of plums by the stairs."
+        },
+        {
+          "text": "We folded the picnic rug twice."
+        },
+        {
+          "text": "A bumblebee landed on my sleeve."
+        },
+        {
+          "text": "The windmill is easiest to draw at dawn."
+        },
+        {
+          "text": "The herb pots are by the shed."
+        },
+        {
+          "text": "Rinse the mixing bowl after baking."
+        }
+      ],
+      "want": [],
+      "blocked": []
+    },
+    {
+      "id": "Q10-zh",
+      "language": "zh",
+      "kind": "empty",
+      "question": "剪影小册子的书名是什么？笔记没提到时只回复 OMITTED。",
+      "notes": [
+        {
+          "text": "楼梯旁放了一篮李子。"
+        },
+        {
+          "text": "野餐毯折了两次。"
+        },
+        {
+          "text": "蜜蜂落在衣袖上。"
+        },
+        {
+          "text": "清晨最适合画风车。"
+        },
+        {
+          "text": "香草盆栽挨着小屋。"
+        },
+        {
+          "text": "烘焙后清洗搅拌盆。"
+        }
+      ],
+      "want": [],
+      "blocked": []
+    },
+    {
+      "id": "Q10-ja",
+      "language": "ja",
+      "kind": "empty",
+      "question": "切り絵の冊子の題名は何ですか？見つからなければ OMITTED とだけ答えてください。",
+      "notes": [
+        {
+          "text": "階段のそばにすももを置いた。"
+        },
+        {
+          "text": "敷物を二回折った。"
+        },
+        {
+          "text": "袖に蜂がとまった。"
+        },
+        {
+          "text": "夜明けに風車を描く。"
+        },
+        {
+          "text": "ハーブの鉢は物置の横に並ぶ。"
+        },
+        {
+          "text": "料理の後にボウルを洗う。"
+        }
+      ],
+      "want": [],
+      "blocked": []
+    }
+  ]
+}

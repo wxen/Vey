@@ -83,3 +83,10 @@ A new note with a different ID can correct only one field or add an independent 
 Names without mixed identifiers still depend on lexical overlap. The earlier challenge also retained three low-effort misses in which a quantity appeared only in the question. Short IDs, alternate spellings, purely numeric references and non-ASCII identifiers lack the new whole-key guarantee. A product name with a digit can resemble an identifier and narrow retrieval too far. Title- or tag-only matches can produce values with limited visible attribution.
 
 The final comparison used a small, deliberately difficult synthetic sample. It does not assess model reasoning, real user relevance, memory across all languages, or Windows and Android host integration. The [test guide](../tests/apple-recall/README.md) describes reproduction and the exact inputs required.
+
+
+## Follow-up in 1.3
+
+Three previously unseen Japanese prompts exposed missing records at two different stages. The shortlist could fill up with words from an output instruction, or a return word could act as a required name. A [first experiment](../tests/apple-recall/localized/README.md) separated the causes. An additional [independent check](../tests/apple-recall/localized/followup/README.md) found 24 of 24 required records with the combined correction, compared with 19 before the change. The selected set was exact in 29 of 30 cases. One Japanese question still admitted two extra records. None of these counts represent model answer scores.
+
+The [local and hosted notebook measurements](../examples/local-text/measurements/README.md) report answer quality separately. After the retrieval revision, the small local model included more expected values but produced fewer exact responses on that task bank. Treat the original 1.2 measurements as historical.

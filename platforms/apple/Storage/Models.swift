@@ -17,6 +17,8 @@ struct Conversation: Identifiable, Codable, Hashable, Sendable {
     var instructions = ""
     var modelID: String?
     var reviewNextModel: Bool?
+    /// Sticky after the first local turn, including branches and app restarts.
+    var deviceOnly: Bool?
     var tags: [String] = []
     var checkpoint = ""
     var folder = ""

@@ -46,8 +46,11 @@ enum ChatTransport {
         _ exchange: Exchange, route: ServiceRoute, service: Service, system: String,
         messages: [Object], tools: [Object], effort: String, stream: Bool,
         incremental: Bool = false, budget: Int = 8192, comparison: Bool = false,
+        validate: (@Sendable () async throws -> Void)? = nil,
         onDelta: (String) async -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
+        var route = route
+        if let validate { route.beforeResume = validate }
         var params: Object = [
             "op": "request", "provider": route.provider, "model": route.model, "apiKey": route.apiKey,
             "baseURL": route.baseURL, "system": system, "messages": messages,
@@ -113,12 +116,13 @@ enum ChatTransport {
     static func short(
         _ service: Service, prefs: Preferences, system: String, messages: [Object],
         effort: String = "low", limit: Int = 768,
+        validate: (@Sendable () async throws -> Void)? = nil,
         onUsage: @Sendable (Int, Int, Int) async -> Void = { _, _, _ in }
     ) async throws -> String {
         let route = try prefs.route(service)
         let reply = try await receive(
             Exchange(), route: route, service: service, system: system, messages: messages,
-            tools: [], effort: effort, stream: false, budget: limit)
+            tools: [], effort: effort, stream: false, budget: limit, validate: validate)
         let usage = reply.usage
         await onUsage(usage.integer("inputTokens"), usage.integer("outputTokens"), usage.integer("cachedTokens"))
         return try completeText(reply)

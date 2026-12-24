@@ -20,7 +20,18 @@ struct TurnSelection: Equatable, Sendable {
     var input = TurnInput.onDevice(quality: true)
     var output = TurnOutput.system
 
-    func plan(in prefs: Preferences, privateChat: Bool) throws -> TurnPlan {
+    func plan(in prefs: Preferences, privateChat: Bool, localOnly: Bool = false) throws -> TurnPlan {
+        guard let chosen = prefs.ordered(.chat).first(where: { $0.id == chatID }) else {
+            throw VeyFault.noProvider
+        }
+        guard !localOnly || chosen.isLocalChat else { throw VeyFault.config }
+        // Check before resolving any service credential, including an obsolete
+        // picker selection carried over from a different chat.
+        if privateChat || localOnly || chosen.isLocalChat {
+            if case .service = input { throw VeyFault.config }
+            if case .service = output { throw VeyFault.config }
+        }
+
         func selected(_ id: String, _ kind: ServiceKind) throws -> (Service, ServiceRoute) {
             guard let service = prefs.ordered(kind).first(where: { $0.id == id }) else {
                 throw VeyFault.noProvider
@@ -46,7 +57,6 @@ struct TurnSelection: Equatable, Sendable {
         case .onDevice(let quality):
             capture = .local(quality)
         case .service(let id):
-            guard !privateChat else { throw VeyFault.permission }
             let (_, asr) = try selected(id, .transcription)
             guard asr.provider == "deepgram" else { throw VeyFault.config }
             capture = asr.model.hasPrefix("flux-") ? .stream(asr) : .file(asr)
@@ -56,7 +66,6 @@ struct TurnSelection: Equatable, Sendable {
         case .system: playback = .system
         case .text: playback = .text
         case .service(let id):
-            guard !privateChat else { throw VeyFault.permission }
             let (_, tts) = try selected(id, .speech)
             guard tts.provider == "elevenlabs" else { throw VeyFault.config }
             playback = .service(tts)
@@ -169,6 +178,7 @@ final class VoiceTurns {
     private(set) var answer = ""
     private(set) var notice: String?
     private let mic = Dictation()
+    @ObservationIgnored private weak var boundary: VoiceBoundary?
     private var work = Stage.ready
 
     @ObservationIgnored private let gateway: any VoiceAnswering
@@ -214,8 +224,10 @@ final class VoiceTurns {
         submit(question, token: generation, approved: true)
     }
 
-    func start(_ plan: TurnPlan) {
+    func start(_ plan: TurnPlan, boundary: VoiceBoundary? = nil) {
         end()
+        self.boundary = boundary
+        boundary?.observe(self) { $0.end() }
         self.plan = plan
         active = true
     }
@@ -254,6 +266,8 @@ final class VoiceTurns {
     }
 
     func end() {
+        boundary?.remove(self)
+        boundary = nil
         interrupt()
         active = false
         plan = nil

@@ -85,7 +85,7 @@ public:
     Response request(const Request& r, const Sink& receive, const std::atomic_bool& cancelled) override {
         Frame frame(env);
         Json req{{"id",r.id},{"method",r.method},{"url",r.url},{"headers",r.headers},
-                 {"body",r.body},{"proxy",r.proxy}};
+                 {"body",r.body},{"proxy",r.proxy},{"localChat",r.localChat}};
         Slice stream{receive,cancelled};
         auto reply = env->CallObjectMethod(bridge,method("exchange","([BJ)[B"),
                                            makeBytes(env,req.dump()),reinterpret_cast<jlong>(&stream));

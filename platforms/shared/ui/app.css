@@ -381,3 +381,11 @@ dialog header .ico+h2 { padding-left:0; }
 .research-context .material-preview summary {cursor:pointer;overflow-wrap:anywhere;min-height:40px;}
 .research-context .material-preview summary:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
 .research-context .material-preview .note {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;max-height:32vh;}
+
+.catalog-results {display:grid;gap:12px;min-width:0;}
+.catalog-entry h3,.catalog-entry .publisher,.catalog-entry .catalog-id {overflow-wrap:anywhere;unicode-bidi:plaintext;}
+.catalog-entry .publisher {color:var(--ink);font-weight:560;}
+.catalog-entry .catalog-id {font-family:ui-monospace,Consolas,monospace;font-size:12px;}
+.catalog-entry .catalog-state {color:var(--accent);font-weight:600;}
+.catalog-entry .inline-actions button {min-height:44px;}
+.catalog-status:empty {display:none;}

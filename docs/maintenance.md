@@ -9,7 +9,7 @@ Each SDK is separately versioned, licensed and testable. Apps pin a source revis
 | mcp-tools-sdk | Tool discovery, protocol adapters, JSON validation and local utilities | [GitHub](https://github.com/wxen/mcp-tools-sdk) · [Gitee](https://gitee.com/wxever/mcp-tools-sdk) |
 | im-gateway-sdk | Message normalization, persistent leases, deduplication and delivery state | [GitHub](https://github.com/wxen/im-gateway-sdk) · [Gitee](https://gitee.com/wxever/im-gateway-sdk) |
 | app-ui-sdk | Theme values and SwiftUI materials and controls | [GitHub](https://github.com/wxen/app-ui-sdk) · [Gitee](https://gitee.com/wxever/app-ui-sdk) |
-| vey-plugins | Data-only catalog, public compiler and Sub2API integration | [GitHub](https://github.com/wxen/vey-plugins) · [Gitee](https://gitee.com/wxever/vey-plugins) |
+| vey-plugins | Data-only catalog, public compiler, local text and Sub2API connections | [GitHub](https://github.com/wxen/vey-plugins) · [Gitee](https://gitee.com/wxever/vey-plugins) |
 
 ## Before a change
 
@@ -35,6 +35,22 @@ platforms/shared/tests/build.sh
 ```
 
 Review [sources.json](../vendor/sources.json) and the diff, including license files. Run all affected Apple test harnesses on macOS. Verify the applications on small and large displays, with slow connections, an invalid proxy credential, no credentials, cancellation and a restored transcript. Measure CPU, peak resident memory, time to first visible output and time to final completion separately. Recheck actual catalog data on both mirrors and update the bundled snapshot after review. Rebuild consumers after changing a dependency. Preserve a prior release and its pinned manifest for rollback.
+
+## Update the official catalog
+
+Validate and publish the manifests in the catalog repository first. Read both published indices anonymously, compare their SHA-256 digests and review the full diff. Copy the accepted file into `platforms/apple/Resources/OfficialCatalog.json`. To regenerate the C++ snapshot and Unicode tables, use Python 3.13 with Unicode 15.1. Keep the Unicode license with each app.
+
+```sh
+python3 platforms/shared/tests/generate-catalog.py platforms/apple/Resources/OfficialCatalog.json
+python3 scripts/check_catalog.py --index ../SDK/vey-plugins/index.json
+python3 scripts/apple_notices.py --check
+platforms/shared/tests/build.sh
+node platforms/shared/tests/catalog.cjs
+node platforms/shared/tests/revocation.cjs
+tests/apple-host/run.sh
+```
+
+Replace the checkout argument with your own reviewed index location. The check without that option works from an isolated app checkout. After changes to license files, regenerate the Apple page using `python3 scripts/apple_notices.py`. Rebuild, inspect each packaged license and check a clean install, an update and an unavailable mirror. A new service credential must never enter a manifest, fixture, release summary or screenshot.
 
 ## Publication
 

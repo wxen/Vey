@@ -98,7 +98,7 @@ struct PortablePage: View {
         Section {
             Picker(L("Conversation"), selection: $chatID) {
                 Text(L("None")).tag(String?.none)
-                ForEach(app.conversations.filter { !$0.privateMode }) { row in
+                ForEach(app.conversations.filter { !$0.privateMode && $0.deviceOnly != true }) { row in
                     Text(verbatim: row.title).lineLimit(1).tag(Optional(row.id))
                 }
             }
@@ -140,6 +140,7 @@ struct PortablePage: View {
             Button(L("Choose encrypted file"), systemImage: "doc.badge.plus") { showOpen = true }
             if let file { Text(verbatim: file.url.lastPathComponent).font(.caption).lineLimit(2) }
             SecureField(L("Transfer key"), text: $entered)
+                .privacySensitive()
                 .textFieldStyle(.roundedBorder)
                 .font(.body.monospaced())
                 .autocorrectionDisabled()

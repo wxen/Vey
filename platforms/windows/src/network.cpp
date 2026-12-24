@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: MIT
+#include "engine.h"
+#include "local-model.h"
+#ifdef _WIN32
 #include "platform.h"
+#else
+#include <strings.h>
+#define _strnicmp strncasecmp
+#endif
 #include <curl/curl.h>
 #include <algorithm>
 #include <memory>
 #include <stdexcept>
 
 namespace vey::windows {
+using namespace vey::client;
 namespace {
 struct Transfer {
     CURL* curl;
@@ -66,7 +74,11 @@ struct Headers {
 };
 } // namespace
 
-Response WindowsHost::request(const Request& req,const Sink& sink,const std::atomic_bool& cancelled) {
+Response sendHTTP(const Request& req,const Sink& sink,const std::atomic_bool& cancelled) {
+    if(req.localChat) {
+        if(req.method!="POST"||!req.proxy.empty()||!local::matches(req.url,true,true))
+            return {0,0,"endpoint",{}};
+    } else if(req.url.compare(0,8,"https://")!=0)return {0,0,"endpoint",{}};
     std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> handle(curl_easy_init(),curl_easy_cleanup);
     if (!handle) return {0,0,"network",{}};
     bool configured=true;
@@ -83,7 +95,8 @@ Response WindowsHost::request(const Request& req,const Sink& sink,const std::ato
     headers.add("Expect:");
     headers.add("Accept-Encoding: identity");
     set(CURLOPT_URL,req.url.c_str());
-    set(CURLOPT_PROTOCOLS_STR,"https");
+    set(CURLOPT_PROTOCOLS_STR,req.localChat&&req.url.compare(0,7,"http://")==0?"http":"https");
+    if(req.localChat)set(CURLOPT_IPRESOLVE,static_cast<long>(CURL_IPRESOLVE_V4));
     set(CURLOPT_FOLLOWLOCATION,0L);
     // .netrc support is compiled out. Its setter is also absent in that build.
     set(CURLOPT_HTTPHEADER,headers.list);
@@ -92,7 +105,7 @@ Response WindowsHost::request(const Request& req,const Sink& sink,const std::ato
     set(CURLOPT_SSL_VERIFYPEER,1L);
     set(CURLOPT_SSL_VERIFYHOST,2L);
     set(CURLOPT_PROXY,req.proxy.c_str());
-    set(CURLOPT_NOPROXY,"");
+    set(CURLOPT_NOPROXY,req.localChat?"*":"");
     if (!req.proxy.empty()) {
         set(CURLOPT_PROXYTYPE,static_cast<long>(CURLPROXY_HTTPS));
         set(CURLOPT_PROXYAUTH,static_cast<long>(CURLAUTH_BASIC));
@@ -128,7 +141,7 @@ Response WindowsHost::request(const Request& req,const Sink& sink,const std::ato
         auto next=req;
         next.url=std::move(tx.redirect);
         handle.reset();
-        return request(next,sink,cancelled);
+        return sendHTTP(next,sink,cancelled);
     }
     std::string error;
     if (status==CURLE_PEER_FAILED_VERIFICATION || status==CURLE_SSL_CONNECT_ERROR) error="tls";
@@ -137,4 +150,9 @@ Response WindowsHost::request(const Request& req,const Sink& sink,const std::ato
     else if (status!=CURLE_OK) error="network";
     return {static_cast<int>(code),static_cast<int>(proxy),error,tx.session};
 }
+#ifdef _WIN32
+Response WindowsHost::request(const Request& req,const Sink& sink,const std::atomic_bool& cancelled) {
+    return sendHTTP(req,sink,cancelled);
+}
+#endif
 } // namespace vey::windows

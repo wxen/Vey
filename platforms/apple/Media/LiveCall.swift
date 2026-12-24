@@ -41,6 +41,7 @@ final class LiveCall: ObservableObject {
 
     /// Returns once the provider is ready and the audio graph is running.
     func start(route: ServiceRoute) async throws {
+        try Task.checkCancellation()
         stop()
         let ticket = generation
         let previous = cleanup
@@ -104,6 +105,14 @@ final class LiveCall: ObservableObject {
     func sendJPEG(_ image: Data, ticket: LiveImageTicket) async throws {
         guard status == "active", imageTicket == ticket, let session else { throw VeyFault.unavailable }
         try await session.sendJPEG(image)
+    }
+
+    /// A route change revokes capture and pending writes immediately. Do not
+    /// wait for the graceful end-of-call cleanup or retain the former captions.
+    func revoke() {
+        monitoring?.cancel()
+        stop()
+        transcript = ""
     }
 
     func stop() {

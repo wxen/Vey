@@ -109,6 +109,8 @@ struct ChatPage: View {
                     } label: {
                         if app.selected?.id == s.id {
                             Label(s.title, systemImage: "checkmark")
+                        } else if s.isLocalChat {
+                            Label(s.title, systemImage: "lock")
                         } else {
                             Text(s.title)
                         }
@@ -119,6 +121,10 @@ struct ChatPage: View {
                 Button(L("Manage services"), systemImage: "square.stack.3d.up") { app.panel = .services }
             } label: {
                 HStack(spacing: 6) {
+                    if app.localChatOnly {
+                        Image(systemName: "lock.fill").font(.caption).foregroundStyle(.tint)
+                            .accessibilityLabel(L("On this device"))
+                    }
                     Text(app.selected?.title ?? "Vey").lineLimit(1).font(
                         .system(size: Platform.desktop ? 16 : 17, weight: .semibold))
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(

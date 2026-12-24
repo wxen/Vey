@@ -1,0 +1,403 @@
+{
+  "gates": {
+    "fresh-improvement": true,
+    "fresh-vs-japanese": true,
+    "fresh-vs-original": true,
+    "previous-improvement": true,
+    "previous-vs-japanese": true,
+    "previous-vs-original": true,
+    "prior": true,
+    "seen_support": true
+  },
+  "groups": {
+    "fresh": {
+      "combined": {
+        "all": {
+          "cases": 30,
+          "exact": 29,
+          "extra": 2,
+          "first": 24,
+          "gold": 24,
+          "included": 24,
+          "initial_ms": 0.239,
+          "median_ms": 0.203,
+          "p95_ms": 0.252
+        },
+        "by_language": {
+          "en": {
+            "cases": 10,
+            "exact": 10,
+            "extra": 0,
+            "first": 8,
+            "gold": 8,
+            "included": 8,
+            "initial_ms": 0.22,
+            "median_ms": 0.192,
+            "p95_ms": 0.266
+          },
+          "ja": {
+            "cases": 10,
+            "exact": 9,
+            "extra": 2,
+            "first": 8,
+            "gold": 8,
+            "included": 8,
+            "initial_ms": 0.242,
+            "median_ms": 0.222,
+            "p95_ms": 0.251
+          },
+          "zh": {
+            "cases": 10,
+            "exact": 10,
+            "extra": 0,
+            "first": 8,
+            "gold": 8,
+            "included": 8,
+            "initial_ms": 0.238,
+            "median_ms": 0.205,
+            "p95_ms": 0.252
+          }
+        },
+        "lost_targets": [],
+        "misses": [
+          "Q09-ja"
+        ]
+      },
+      "japanese": {
+        "all": {
+          "cases": 30,
+          "exact": 26,
+          "extra": 2,
+          "first": 24,
+          "gold": 24,
+          "included": 21,
+          "initial_ms": 0.233,
+          "median_ms": 0.208,
+          "p95_ms": 0.284
+        },
+        "by_language": {
+          "en": {
+            "cases": 10,
+            "exact": 10,
+            "extra": 0,
+            "first": 8,
+            "gold": 8,
+            "included": 8,
+            "initial_ms": 0.224,
+            "median_ms": 0.192,
+            "p95_ms": 0.307
+          },
+          "ja": {
+            "cases": 10,
+            "exact": 9,
+            "extra": 2,
+            "first": 8,
+            "gold": 8,
+            "included": 8,
+            "initial_ms": 0.241,
+            "median_ms": 0.219,
+            "p95_ms": 0.279
+          },
+          "zh": {
+            "cases": 10,
+            "exact": 7,
+            "extra": 0,
+            "first": 8,
+            "gold": 8,
+            "included": 5,
+            "initial_ms": 0.233,
+            "median_ms": 0.205,
+            "p95_ms": 0.284
+          }
+        },
+        "lost_targets": [
+          "Q01-zh",
+          "Q02-zh",
+          "Q04-zh"
+        ],
+        "misses": [
+          "Q01-zh",
+          "Q02-zh",
+          "Q04-zh",
+          "Q09-ja"
+        ]
+      },
+      "original": {
+        "all": {
+          "cases": 30,
+          "exact": 24,
+          "extra": 2,
+          "first": 24,
+          "gold": 24,
+          "included": 19,
+          "initial_ms": 0.267,
+          "median_ms": 0.23,
+          "p95_ms": 0.358
+        },
+        "by_language": {
+          "en": {
+            "cases": 10,
+            "exact": 10,
+            "extra": 0,
+            "first": 8,
+            "gold": 8,
+            "included": 8,
+            "initial_ms": 0.253,
+            "median_ms": 0.217,
+            "p95_ms": 0.394
+          },
+          "ja": {
+            "cases": 10,
+            "exact": 7,
+            "extra": 2,
+            "first": 8,
+            "gold": 8,
+            "included": 6,
+            "initial_ms": 0.288,
+            "median_ms": 0.238,
+            "p95_ms": 0.358
+          },
+          "zh": {
+            "cases": 10,
+            "exact": 7,
+            "extra": 0,
+            "first": 8,
+            "gold": 8,
+            "included": 5,
+            "initial_ms": 0.267,
+            "median_ms": 0.235,
+            "p95_ms": 0.353
+          }
+        },
+        "lost_targets": [
+          "Q01-zh",
+          "Q02-zh",
+          "Q02-ja",
+          "Q03-ja",
+          "Q04-zh"
+        ],
+        "misses": [
+          "Q01-zh",
+          "Q02-zh",
+          "Q02-ja",
+          "Q03-ja",
+          "Q04-zh",
+          "Q09-ja"
+        ]
+      }
+    },
+    "previous": {
+      "combined": {
+        "all": {
+          "cases": 36,
+          "exact": 32,
+          "extra": 4,
+          "first": 30,
+          "gold": 30,
+          "included": 30,
+          "initial_ms": 0.215,
+          "median_ms": 0.191,
+          "p95_ms": 0.216
+        },
+        "by_language": {
+          "en": {
+            "cases": 12,
+            "exact": 12,
+            "extra": 0,
+            "first": 10,
+            "gold": 10,
+            "included": 10,
+            "initial_ms": 0.195,
+            "median_ms": 0.169,
+            "p95_ms": 0.202
+          },
+          "ja": {
+            "cases": 12,
+            "exact": 10,
+            "extra": 2,
+            "first": 10,
+            "gold": 10,
+            "included": 10,
+            "initial_ms": 0.233,
+            "median_ms": 0.203,
+            "p95_ms": 0.248
+          },
+          "zh": {
+            "cases": 12,
+            "exact": 10,
+            "extra": 2,
+            "first": 10,
+            "gold": 10,
+            "included": 10,
+            "initial_ms": 0.214,
+            "median_ms": 0.185,
+            "p95_ms": 0.211
+          }
+        },
+        "lost_targets": [],
+        "misses": [
+          "P07-zh",
+          "P07-ja",
+          "P08-ja",
+          "P12-zh"
+        ]
+      },
+      "japanese": {
+        "all": {
+          "cases": 36,
+          "exact": 30,
+          "extra": 4,
+          "first": 30,
+          "gold": 30,
+          "included": 28,
+          "initial_ms": 0.214,
+          "median_ms": 0.189,
+          "p95_ms": 0.231
+        },
+        "by_language": {
+          "en": {
+            "cases": 12,
+            "exact": 12,
+            "extra": 0,
+            "first": 10,
+            "gold": 10,
+            "included": 10,
+            "initial_ms": 0.2,
+            "median_ms": 0.17,
+            "p95_ms": 0.209
+          },
+          "ja": {
+            "cases": 12,
+            "exact": 10,
+            "extra": 2,
+            "first": 10,
+            "gold": 10,
+            "included": 10,
+            "initial_ms": 0.239,
+            "median_ms": 0.203,
+            "p95_ms": 0.246
+          },
+          "zh": {
+            "cases": 12,
+            "exact": 8,
+            "extra": 2,
+            "first": 10,
+            "gold": 10,
+            "included": 8,
+            "initial_ms": 0.202,
+            "median_ms": 0.183,
+            "p95_ms": 0.215
+          }
+        },
+        "lost_targets": [
+          "P03-zh",
+          "P11-zh"
+        ],
+        "misses": [
+          "P03-zh",
+          "P07-zh",
+          "P07-ja",
+          "P08-ja",
+          "P11-zh",
+          "P12-zh"
+        ]
+      },
+      "original": {
+        "all": {
+          "cases": 36,
+          "exact": 26,
+          "extra": 4,
+          "first": 28,
+          "gold": 30,
+          "included": 24,
+          "initial_ms": 0.227,
+          "median_ms": 0.19,
+          "p95_ms": 0.234
+        },
+        "by_language": {
+          "en": {
+            "cases": 12,
+            "exact": 12,
+            "extra": 0,
+            "first": 10,
+            "gold": 10,
+            "included": 10,
+            "initial_ms": 0.217,
+            "median_ms": 0.173,
+            "p95_ms": 0.231
+          },
+          "ja": {
+            "cases": 12,
+            "exact": 6,
+            "extra": 2,
+            "first": 8,
+            "gold": 10,
+            "included": 6,
+            "initial_ms": 0.244,
+            "median_ms": 0.2,
+            "p95_ms": 0.253
+          },
+          "zh": {
+            "cases": 12,
+            "exact": 8,
+            "extra": 2,
+            "first": 10,
+            "gold": 10,
+            "included": 8,
+            "initial_ms": 0.228,
+            "median_ms": 0.189,
+            "p95_ms": 0.219
+          }
+        },
+        "lost_targets": [
+          "P01-ja",
+          "P02-ja",
+          "P03-zh",
+          "P03-ja",
+          "P05-ja",
+          "P11-zh"
+        ],
+        "misses": [
+          "P01-ja",
+          "P02-ja",
+          "P03-zh",
+          "P03-ja",
+          "P05-ja",
+          "P07-zh",
+          "P07-ja",
+          "P08-ja",
+          "P11-zh",
+          "P12-zh"
+        ]
+      }
+    }
+  },
+  "known_H": {
+    "combined": 12,
+    "japanese": 12,
+    "original": 9
+  },
+  "prior": {
+    "challenge": {
+      "changed": [],
+      "checks": 156
+    },
+    "development": {
+      "changed": [],
+      "checks": 48
+    },
+    "replication": {
+      "changed": [],
+      "checks": 102
+    },
+    "symmetry": {
+      "changed": [],
+      "checks": 96
+    }
+  },
+  "sdk": {
+    "combined": "1118 agent checks passed",
+    "japanese": "1088 agent checks passed",
+    "original": "1037 agent checks passed"
+  }
+}

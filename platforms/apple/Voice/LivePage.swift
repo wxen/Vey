@@ -77,6 +77,18 @@ private struct LivePhotoReview: View {
 }
 
 @MainActor
+private final class NativeJobs {
+    var opening: Task<Void, Never>?
+    var image: Task<Void, Never>?
+    func cancel() {
+        opening?.cancel()
+        opening = nil
+        image?.cancel()
+        image = nil
+    }
+}
+
+@MainActor
 struct LivePage: View {
     @Environment(Session.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -86,8 +98,8 @@ struct LivePage: View {
     @State private var mode = VoiceMode.native
     @State private var turns = VoiceTurns()
     @StateObject private var call = LiveCall()
-    @State private var job: Task<Void, Never>?
-    @State private var imageJob: Task<Void, Never>?
+    @State private var jobs = NativeJobs()
+    @State private var ownerRevision: UInt64?
     @State private var selectedID = ""
     @State private var transcriptOwner: String?
     @State private var active: Service?
@@ -106,10 +118,14 @@ struct LivePage: View {
         @StateObject private var screen = LiveWindowPicker()
     #endif
 
-    private var nativeTranscript: String { transcriptOwner == app.current.id ? call.transcript : "" }
+    private var localOnly: Bool { app.localChatOnly || app.selected?.isLocalChat == true }
+    private var currentScope: Bool {
+        !localOnly && transcriptOwner == app.current.id && ownerRevision == app.voiceBoundary.revision
+    }
+    private var nativeTranscript: String { currentScope ? call.transcript : "" }
     private var live: Bool { call.status == "active" }
     private var starting: Bool { call.status == "connecting" }
-    private var services: [Service] { app.prefs.ordered(.duplex) }
+    private var services: [Service] { localOnly ? [] : app.chatPreferences.ordered(.duplex) }
     private var destination: Service? {
         if live || starting { return active }
         return services.first(where: { $0.id == selectedID }) ?? services.first
@@ -117,7 +133,7 @@ struct LivePage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !live && !starting && !turns.active {
+            if !localOnly && !live && !starting && !turns.active {
                 Picker(L("Call mode"), selection: $mode) {
                     Text(L("Live model")).tag(VoiceMode.native)
                     Text(L("Voice turns")).tag(VoiceMode.turns)
@@ -127,13 +143,12 @@ struct LivePage: View {
                 .padding(.top, 10)
                 .accessibilityIdentifier("voice-mode")
             }
-            if mode == .native { liveSurface } else { VoiceTurnsView(call: turns) }
+            if !localOnly && mode == .native { liveSurface } else { VoiceTurnsView(call: turns) }
         }
         .onChange(of: mode) { _, _ in end() }
-        .onChange(of: app.current.id) { _, _ in
-            transcriptOwner = nil
-            end()
-        }
+        .onChange(of: app.current.id) { _, _ in revoke() }
+        .onChange(of: localOnly) { _, _ in revoke() }
+        .onChange(of: app.voiceBoundary.revision) { _, _ in revoke() }
         .onChange(of: scene) { _, phase in if phase == .background { end() } }
     }
 
@@ -264,6 +279,7 @@ struct LivePage: View {
             }
             if !live, !starting, !nativeTranscript.isEmpty {
                 Button(L("Use transcript")) {
+                    guard currentScope, !nativeTranscript.isEmpty else { return }
                     app.draft += (app.draft.isEmpty ? "" : "\n\n") + nativeTranscript
                     dismiss()
                 }
@@ -302,6 +318,7 @@ struct LivePage: View {
     @ViewBuilder
     private func imageButtons(_ ticket: LiveImageTicket) -> some View {
         Button(L("Share image"), systemImage: "photo") {
+            guard currentScope, ticket == call.imageTicket else { return }
             photoTicket = ticket
             choosing = true
         }
@@ -317,19 +334,28 @@ struct LivePage: View {
     }
 
     private func start() {
-        job?.cancel()
+        guard !localOnly else { revoke(); return }
+        jobs.cancel()
+        let boundary = app.voiceBoundary
+        let revision = boundary.revision
+        boundary.observe(jobs) { $0.cancel() }
+        boundary.observe(call) { $0.revoke() }
         error = nil
         notice = nil
         started = nil
-        let settings = app.prefs
+        let settings = app.chatPreferences
         let owner = app.current.id
         let needsReview = app.current.privateMode || settings.confirmEveryTime
         let routes = settings.ordered(.duplex, preferred: selectedID)
-        job = Task {
+        jobs.opening = Task {
+            guard !Task.isCancelled, !localOnly, revision == boundary.revision, owner == app.current.id else {
+                return
+            }
             VoiceReader.shared.stop()
             var recovery = LiveSetupRecovery()
             for (index, service) in routes.enumerated() {
-                guard !Task.isCancelled, owner == app.current.id, app.prefs.services == settings.services,
+                guard !Task.isCancelled, !localOnly, revision == boundary.revision, owner == app.current.id,
+                    app.prefs.services == settings.services,
                     app.prefs.proxies == settings.proxies, app.prefs.autoFallback == settings.autoFallback,
                     needsReview == (app.current.privateMode || app.prefs.confirmEveryTime)
                 else { return }
@@ -353,12 +379,16 @@ struct LivePage: View {
                     }
                     attempted = route
                     active = service
-                    transcriptOwner = app.current.id
+                    transcriptOwner = owner
+                    ownerRevision = revision
+                    guard currentScope else { return }
                     try await call.start(route: route)
-                    if !Task.isCancelled { started = .now }
+                    if !Task.isCancelled && currentScope { started = .now }
                     return
                 } catch {
-                    guard !Task.isCancelled, !(error is CancellationError) else { return }
+                    guard !Task.isCancelled, !localOnly, revision == boundary.revision,
+                        !(error is CancellationError)
+                    else { return }
                     if error as? VeyFault == .permission {
                         self.error = L("Allow microphone access in system settings to start a call.")
                         return
@@ -382,18 +412,28 @@ struct LivePage: View {
         }
     }
 
+    private func revoke() {
+        transcriptOwner = nil
+        ownerRevision = nil
+        active = nil
+        error = nil
+        end()
+        call.revoke()
+    }
+
     private func end() {
         turns.end()
-        job?.cancel()
-        job = nil
+        app.voiceBoundary.remove(jobs)
+        app.voiceBoundary.remove(call)
+        jobs.cancel()
         clearImage()
         call.stop()
         started = nil
     }
 
     private func clearImage() {
-        imageJob?.cancel()
-        imageJob = nil
+        jobs.image?.cancel()
+        jobs.image = nil
         preview = nil
         notice = nil
         choosing = false
@@ -409,12 +449,12 @@ struct LivePage: View {
     }
 
     private func prepare(_ ticket: LiveImageTicket, load: @escaping @Sendable () async throws -> Data) {
-        guard ticket == call.imageTicket, let active, active.id == ticket.serviceID else { return }
-        imageJob?.cancel()
+        guard currentScope, ticket == call.imageTicket, let active, active.id == ticket.serviceID else { return }
+        jobs.image?.cancel()
         error = nil
         notice = nil
         imageBusy = true
-        imageJob = Task {
+        jobs.image = Task {
             defer { if !Task.isCancelled && ticket == call.imageTicket { imageBusy = false } }
             do {
                 let jpeg = try await load()
@@ -431,12 +471,13 @@ struct LivePage: View {
     }
 
     private func send(_ image: LivePhoto) {
-        guard !imageBusy, preview?.id == image.id, image.ticket == call.imageTicket else { return }
+        guard currentScope, !imageBusy, preview?.id == image.id, image.ticket == call.imageTicket else { return }
         preview = nil
         imageBusy = true
-        imageJob = Task {
+        jobs.image = Task {
             defer { if !Task.isCancelled && image.ticket == call.imageTicket { imageBusy = false } }
             do {
+                guard !Task.isCancelled, currentScope else { return }
                 try await call.sendJPEG(image.jpeg, ticket: image.ticket)
                 if image.ticket == call.imageTicket { notice = L("One image shared with this call.") }
             } catch {
@@ -447,8 +488,10 @@ struct LivePage: View {
 
     #if os(iOS)
         private func requestCamera(_ ticket: LiveImageTicket) {
+            guard currentScope, ticket == call.imageTicket else { return }
             imageBusy = true
-            imageJob = Task {
+            jobs.image = Task {
+                guard !Task.isCancelled, currentScope else { return }
                 let granted = await AVCaptureDevice.requestAccess(for: .video)
                 guard !Task.isCancelled, call.imageTicket == ticket else { return }
                 imageBusy = false
@@ -469,6 +512,7 @@ struct LivePage: View {
         }
     #else
         private func chooseScreen(_ ticket: LiveImageTicket) {
+            guard currentScope, ticket == call.imageTicket else { return }
             imageBusy = true
             notice = nil
             error = nil

@@ -79,4 +79,5 @@ def notices(directory: Path) -> None:
         shutil.copy2(SDK_ROOT/name/"LICENSE",directory/(name+".txt"))
     shutil.copy2(ROOT/"vendor/nlohmann/LICENSE.MIT",directory/"json.txt")
     shutil.copy2(BRAND/"NOTICE.md",directory/"brand.txt")
+    shutil.copy2(SHARED/"native/Unicode.txt",directory/"Unicode.txt")
     shutil.copy2(ROOT/"LICENSE",directory/"Vey.txt")

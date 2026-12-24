@@ -46,12 +46,19 @@ def compile_host(root, output, build, env):
     sources = list(HOST)
     for name in ["Agent","Storage","Network","Localization"]:
         sources += [p.relative_to(root).as_posix() for p in sorted((root/"platforms/apple"/name).glob("*.swift"))]
-    save(output, snapshot(root,sources+NATIVE))
+    native = NATIVE.copy()
+    catalog = "core/src/Catalog.cpp"
+    headers = []
+    if (root / catalog).exists():
+        native.append(catalog)
+        headers = ["platforms/shared/native/" + name for name in
+                   ("catalog.h", "catalog-characters.h", "catalog-offline.h")]
+    save(output, snapshot(root, sources + native + headers))
     cxx = ["xcrun","clang++","-std=c++17","-O1","-g0","-mmacosx-version-min=14.0",*FLAGS]
     objects = []
     def invoke(cmd):
         subprocess.run(cmd, cwd=root, env=env, check=True)
-    for source in NATIVE:
+    for source in native:
         obj=build/(Path(source).name+".o")
         invoke([*cxx,"-c",source,"-o",obj])
         objects.append(obj)

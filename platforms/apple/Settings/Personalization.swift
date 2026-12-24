@@ -5,6 +5,10 @@ struct ThemePage: View {
     @Environment(Session.self) var app
     @State private var item: PhotosPickerItem?
     @State private var icon = Platform.icon
+    #if os(iOS)
+        @Environment(\.scenePhase) private var scene
+        @State private var permitsIconChange = UIApplication.shared.supportsAlternateIcons
+    #endif
     @State private var importFile = false
     @State private var changePending = false
     var body: some View {
@@ -31,12 +35,17 @@ struct ThemePage: View {
                 }.padding(15).background(theme.paper.color, in: RoundedRectangle(cornerRadius: 21))
             }
             #if os(iOS)
-                if UIApplication.shared.supportsAlternateIcons {
+                if permitsIconChange && UIApplication.shared.supportsAlternateIcons {
                     Section(L("App icon")) {
                         HStack {
                             ForEach(["Script", "Fold", "Bloom"], id: \.self) { name in
                                 Button {
                                     guard !changePending, icon != name else { return }
+                                    guard UIApplication.shared.supportsAlternateIcons else {
+                                        permitsIconChange = false
+                                        icon = "Script"
+                                        return
+                                    }
                                     changePending = true
                                     UIApplication.shared.setAlternateIconName(name == "Script" ? nil : name) {
                                         error in
@@ -152,6 +161,14 @@ struct ThemePage: View {
             }
         }.formStyle(.grouped)
             .onAppear { icon = Platform.icon }
+            #if os(iOS)
+                .onChange(of: scene) { _, value in
+                    if value == .active {
+                        permitsIconChange = UIApplication.shared.supportsAlternateIcons
+                        icon = Platform.icon
+                    }
+                }
+            #endif
             .fileImporter(isPresented: $importFile, allowedContentTypes: [.json, .plainText]) { result in
                 guard case .success(let url) = result else { return }
                 let access = url.startAccessingSecurityScopedResource()

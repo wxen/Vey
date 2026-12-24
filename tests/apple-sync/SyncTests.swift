@@ -278,6 +278,12 @@ struct SyncTests {
             _ = try await original.nearbyExport(NearbySelection(chat: privateChat.id), appearance: nil)
             throw Failure(name: "private chat exported")
         } catch NearbyFault.restricted {}
+        privateChat = Conversation(title: "Local only", deviceOnly: true)
+        try await original.persist(privateChat, messages: [Message(role: "user", text: "Local")])
+        do {
+            _ = try await original.nearbyExport(NearbySelection(chat: privateChat.id), appearance: nil)
+            throw Failure(name: "device-only chat exported")
+        } catch NearbyFault.restricted {}
         privateChat = Conversation(title: "Attachment")
         try await original.persist(
             privateChat,

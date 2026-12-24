@@ -54,6 +54,10 @@ func describe(_ error: Error) -> String {
     case .noProvider, .disabled: return L("Add or enable a service in Settings.")
     case .toolDenied: return L("Tool access declined.")
     case .permission: return L("Grant access in system settings to use this feature.")
+    case .native("keychain_signature"):
+        return L("This build lacks Keychain access. Install a signed copy of Vey.")
+    case .native("memory_changed"):
+        return L("A note or document changed while preparing this request. Review your sources before sending again.")
     case .native("context_overflow"):
         return L("This turn exceeds the context budget. Shorten it or increase the limit.")
     case .native(let key) where ["invalid_url", "unsupported_provider", "invalid_model"].contains(key):

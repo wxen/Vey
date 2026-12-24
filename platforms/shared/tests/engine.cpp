@@ -139,9 +139,7 @@ void policies() {
         sink(R"({"schema":1,"plugins":[{"kind":"model-provider","adapter":"sub2api","id":"sub2api","name":"Mystery","version":"1.0.0","url":"https://untrusted.example","command":"unsafe"}]})");
         return Response{200,0,{},{}};
     };
-    auto entries=m.call({{"op","catalog"},{"url","https://repo.example/index.json"}});
-    assert(entries.size()==1 && entries[0]["name"]=="Sub2API" && !entries[0].contains("url") &&
-           !entries[0].contains("command"));
+    m.call({{"op","catalog"},{"url","https://repo.example/index.json"}},"catalog");
 }
 void localLoop() {
     Mock m;
@@ -317,7 +315,7 @@ void privateRegistries() {
         assert(!req.headers.contains("X-GitHub-Api-Version"));
         if(anonymous)assert(!req.headers.contains("Authorization"));
         else assert(req.headers.at("Authorization")=="Bearer syntheticSecretMirror");
-        sink(R"({"schema":1,"plugins":[{"kind":"model-provider","adapter":"sub2api","id":"sub2api","version":"1.0.0"}]})");
+        sink(R"({"schema":1,"plugins":[{"kind":"model-provider","adapter":"sub2api","id":"sub2api","name":"Sub2API","version":"1.0.0","description":{"en":"Gateway","zh":"网关","ja":"ゲートウェイ"}}]})");
         return Response{200,0,{},{}};
     };
     Json query={{"op","registry.check"},{"serviceId","catalog"}};
@@ -351,6 +349,7 @@ void memoryContext() {
     auto payload=chat();
     Json included{{"id","local-only-id"},{"text","NoteBodyMarker"},{"updated",123},{"pinned",true}};
     Json blocked{{"id","blocked_record"},{"text","DoNotSend"},{"pinned",true}};
+    payload["memoryRevision"]=0;
     auto& memory=payload["memories"]=Json::array({included});
     for(const auto flag:{"private","privateMode","temporary","restricted","disabled","expired","deleted"}) {
         auto entry=blocked;
@@ -725,7 +724,84 @@ void researchPlanChecks() {
     m.call(q,"context");
     assert(m.requests.empty());
 }
+void sourceIsolation() {
+    Mock m;
+    auto primary=Json{{"id","book"},{"provider","registry"},{"name","Test catalog"},
+        {"baseURL","https://first.example/index.json"},{"apiKey","syntheticSecretPrimary"},
+        {"mirrorURL","https://second.example/index.json"},{"mirrorKey","syntheticSecretMirror"}};
+    auto save=[&](const Json& item,const std::string& error="") {
+        return m.call({{"op","service.save"},{"value",item}},error);
+    };
+    auto config=save(primary);
+    auto source=config["services"][0]["sourceId"];
+    bool reflect=false,move=false;
+    m.transport=[&](const Request& req,const Sink& sink) {
+        assert(req.url=="https://first.example/index.json");
+        assert(req.headers.at("Authorization")=="Bearer syntheticSecretPrimary");
+        if(move) {
+            auto edit=primary;
+            edit["baseURL"]="https://move.example/index.json";
+            edit["apiKey"]="syntheticSecretNew";
+            edit["mirrorKey"]="syntheticSecretMirrorNew";
+            save(edit);
+        }
+        if(reflect) {
+            // JSON-escaped key reflection must not enter an encrypted catalog snapshot.
+            sink(R"({"schema":1,"plugins":[{"id":"shared","kind":"model-provider","name":"synthetic\u0053ecretPrimary","adapter":"openai","version":"1.0.0","description":{"en":"Test","zh":"示例","ja":"例"}}]})");
+        } else {
+            sink(R"({"schema":1,"plugins":[{"id":"shared","kind":"model-provider","name":"Local test","adapter":"openai","version":"1.0.0","description":{"en":"Test","zh":"示例","ja":"例"}}]})");
+        }
+        return Response{200,0,{},{}};
+    };
+    auto catalog=Json{{"op","catalog.refresh"},{"sourceId",source},{"revision",config.at("revision")}};
+    auto manifest=m.call(catalog).at("items").at(0);
+    auto install=Json{{"op","plugin.install"},{"revision",config["revision"]},
+        {"sourceId",source},{"pluginId","shared"},{"entry",manifest}};
+    config=m.call(install);
+    auto service=demoService();
+    service["binding"]={{"sourceId",source},{"id","shared"},{"adapter","openai"}};
+    config=save(service);
+    auto protectedModel=Json::parse(m.data.at("services")).at("services").at(1);
+    auto stale=service;
+    stale["apiKey"]="";
+    stale["baseURL"]="https://other.example/v1";
+    save(stale,"replace_key");
+    stale=service;
+    stale["binding"]["sourceId"]="official";
+    stale["apiKey"]="";
+    save(stale,"catalog_changed");
+    stale=service;
+    stale.erase("binding");
+    save(stale,"catalog_changed");
+    auto second=primary;
+    second["name"]="Renamed";
+    second["apiKey"]="";second["mirrorKey"]="";
+    config=save(second);
+    assert(config.at("services").at(0).at("sourceId")==source);
+    auto moved=second;
+    moved["baseURL"]="https://different.example/index.json";
+    moved["apiKey"]="syntheticSecretOther";
+    save(moved,"replace_key");
+    catalog["revision"]=config["revision"];
+    reflect=true;m.call(catalog,"catalog");
+    assert(m.data.at("catalog-"+source.get<std::string>()).find("syntheticSecret")==std::string::npos);
+    reflect=false;move=true;
+    m.call(catalog,"catalog_changed");
+    config=m.call({{"op","config"}});
+    auto newer=config.at("services").at(0).at("sourceId");
+    assert(newer!=source&&config.at("installations").at(0).at("sourceId")==source);
+    assert(!m.data.count("catalog-"+source.get<std::string>()));
+    moved["baseURL"]="https://move.example/index.json";
+    moved["apiKey"]="syntheticSecretOther";
+    moved["mirrorKey"]="";
+    config=save(moved);
+    assert(config.at("services").at(0).at("sourceId")!=newer);
+    assert(Json::parse(m.data.at("services")).at("services").at(1)==protectedModel);
+    assert(m.requests.size()==3);
+}
+
 int main() {
+    sourceIsolation();
     researchPlanChecks();
     effortContext();
     researchContext();

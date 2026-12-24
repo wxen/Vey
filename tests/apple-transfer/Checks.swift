@@ -103,6 +103,13 @@ import Foundation
         try await first.persist(closed)
         let privateCopy = try? await first.portableExport(select)
         precondition(privateCopy == nil)
+        closed.privateMode = false
+        closed.deviceOnly = true
+        try await first.persist(closed)
+        let localCopy = try? await first.portableExport(select)
+        precondition(localCopy == nil)
+        let sealedCopy = try? await first.portableSeal(select, reviewed: preview)
+        precondition(sealedCopy == nil)
         try await first.persist(thread)
         var restrict = brief
         for name in ["disabled", "scoped", "expired", "edited"] {

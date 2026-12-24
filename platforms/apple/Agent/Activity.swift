@@ -25,6 +25,7 @@ enum ToolOutcome: Equatable, Sendable {
 struct ToolDelivery {
     let message: Object
     let outcome: ToolOutcome
+    var evidence = RequestEvidence()
 }
 
 /// A new tool round supersedes its predecessor. A streamed answer supersedes any caption.

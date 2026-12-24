@@ -84,7 +84,11 @@ struct MessageCell: View {
                     if !message.text.isEmpty {
                         Button {
                             VoiceReader.shared.say(
-                                message.text, prefs: app.prefs, forceLocal: app.current.privateMode)
+                                message.text, prefs: app.chatPreferences,
+                                forceLocal: app.current.privateMode || app.localChatOnly
+                            ) {
+                                app.error = L("No installed system voice is available for this language.")
+                            }
                         } label: {
                             Image(systemName: "speaker.wave.2")
                         }.accessibilityLabel(L("Read aloud"))

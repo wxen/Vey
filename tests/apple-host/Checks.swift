@@ -4,6 +4,9 @@ import Foundation
 @main struct Checks {
     static func main() async throws {
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
+        try await catalogChecks(path)
+        try await localChatChecks(path)
+        try await queueChecks()
         try await activityChecks(path)
         try await discoveryChecks()
         try await researchChecks(path)

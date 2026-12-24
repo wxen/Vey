@@ -52,7 +52,7 @@ def main():
         if args.staging:
             shutil.copy2(HERE.parents[1]/"shared/tests/transfer-device.js",assets/"transfer-device.js")
         subprocess.run(["keytool","-genkeypair","-keyalg","RSA","-keysize","2048","-alias","tls",
-            "-validity","2","-ext","SAN=IP:127.0.0.1","-dname","CN=localhost","-storetype","PKCS12",
+            "-validity","2","-ext","SAN=IP:127.0.0.1,DNS:qa.vey.invalid","-dname","CN=localhost","-storetype","PKCS12",
             "-storepass","loopback-fixture","-J-Dkeystore.pkcs12.legacy","-keystore",assets/"fixture.p12"],check=True)
         manifest=root/"AndroidManifest.xml"
         manifest.write_text((TEST/"AndroidManifest.xml").read_text().replace('android:targetPackage="'+APP+'"',

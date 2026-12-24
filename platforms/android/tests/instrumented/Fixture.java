@@ -69,7 +69,10 @@ final class Fixture implements AutoCloseable {
         accept.start();
     }
 
-    String endpoint() {return "https://127.0.0.1:"+listener.getLocalPort()+"/v1";}
+    volatile boolean externalProfile=false;
+    final String localKey=java.util.UUID.randomUUID().toString();
+    String modelHost() {return externalProfile?"qa.vey.invalid":"127.0.0.1";}
+    String endpoint() {return "https://"+modelHost()+":"+listener.getLocalPort()+"/v1";}
     String proxy() {return "https://fixture:temporary@127.0.0.1:"+listener.getLocalPort();}
 
     @Override public void close() {
@@ -136,15 +139,17 @@ final class Fixture implements AutoCloseable {
             } else {
                 registryMirror.incrementAndGet();
                 String result="{\"schema\":1,\"plugins\":[{\"kind\":\"model-provider\",\"adapter\":\"sub2api\","+
-                        "\"id\":\"sub2api\",\"version\":\"1.0.0\"}]}";
+                        "\"id\":\"sub2api\",\"name\":\"Sub2API\",\"version\":\"1.0.0\","+
+                        "\"description\":{\"en\":\"Gateway\",\"zh\":\"网关\",\"ja\":\"ゲートウェイ\"}}]}";
                 write(out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+
-                    result.length()+"\r\nConnection: close\r\n\r\n"+result);
+                    result.getBytes(StandardCharsets.UTF_8).length+"\r\nConnection: close\r\n\r\n"+result);
             }
             return;
         }
-        if(!authorization.isEmpty())throw new IllegalStateException("Unexpected credential");
+        String expected=!externalProfile&&start.startsWith("POST /v1/chat/completions ")? "Bearer "+localKey:"";
+        if(!authorization.equals(expected))throw new IllegalStateException("Incorrect credential scope");
         if (start.startsWith("CONNECT ")) {
-            if (!proxyAuth || !start.equals("CONNECT 127.0.0.1:"+listener.getLocalPort()+" HTTP/1.1"))
+            if (!proxyAuth || !start.equals("CONNECT "+modelHost()+":"+listener.getLocalPort()+" HTTP/1.1"))
                 throw new IllegalStateException("Proxy route mismatch");
             connects.incrementAndGet();
             write(out,"HTTP/1.1 407 Denied\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");

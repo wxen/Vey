@@ -75,7 +75,7 @@ const defaults = {
   language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",hold:false,
-  confirmEvery:true,plugin:null,repositories:[],registryProxy:""
+  confirmEvery:true,registryProxy:""
 };
 let preferences={...defaults}, config={services:[],proxies:[]}, notes=[], index={items:[],last:""};
 let selectedImage=null, picking=false, confirming=false;
@@ -91,6 +91,8 @@ const compatibilityErrors={
 };
 const errorMap = {
   ...compatibilityErrors,
+  memory_revoked:"memoryRevoked",local_route:"localRoute",local_key:"localKey",local_conversation:"localConversation",
+  catalog_changed:"catalogChanged",adapter_changed:"adapterChanged",local_unavailable:"localUnavailable",
   research_plan:"researchPlanInvalid",researchLimit:"researchLimit",noteChanged:"noteChanged",transferInvalid:"transferInvalid",transferAuth:"transferAuth",transferLarge:"transferLarge",
   transferSecret:"transferSecret",transferRecordLimit:"transferRecordLimit",transferConflict:"transferConflict",
   transferNoteLimit:"transferNoteLimit",transferRecovery:"transferRecovery",transferUnavailable:"transferUnavailable",
@@ -176,24 +178,44 @@ function receive(e) {
   if (response.ok) slot.resolve(response.value);
   else slot.reject(response);
 }
-let pendingWrites=Promise.resolve();
+let pendingWrites=Promise.resolve(),memoryRevision=0;
+// Read the note list and its generation in one native operation. The same
+// path handles imports and rollback. Ordinary records keep their old shape.
+async function recordRPC(op,data) {
+  const memory=data.record==="memory";
+  if(!memory&&!(data.record==="prefs"&&op!=="read"))return rpc(op,data);
+  const receipt=await rpc(op,{...data,withRevision:true,
+    memoryRevision:memory&&op!=="read"?memoryRevision:undefined});
+  if(!Number.isSafeInteger(receipt?.revision))return receipt;
+  if(memory||receipt.previous===memoryRevision)memoryRevision=receipt.revision;
+  return receipt.value;
+}
+function revokeActiveNotes() {
+  invalidateApprovals();
+  if(!running?.usesNotes||running.cancelled)return;
+  running.revoked=true;
+  running.partialText="";
+  replace($("output"));
+  for(const id of running.requests)inbox.get(id)?.prompt?.cancel?.();
+  void stopRunning();
+}
 function writeRecord(record,value) {
   // Capture now and preserve the order of multi-record snapshots.
   const snapshot = JSON.parse(JSON.stringify(value));
-  const next = pendingWrites.then(()=>rpc("write",{record,value:snapshot}));
+  const next = pendingWrites.then(()=>recordRPC("write",{record,value:snapshot}));
   pendingWrites=next.catch(report);
   return next;
 }
-const readRecord=async record=>{await pendingWrites;return rpc("read",{record});};
+const readRecord=async record=>{await pendingWrites;return recordRPC("read",{record});};
 const savePrefs=()=>writeRecord("prefs",preferences);
 const saveIndex=()=>writeRecord("index",index);
 const saveNotes=(next=notes)=>{
   // Publish the new in-memory list only after the encrypted store succeeds.
   const previous=notes;
-  invalidateApprovals();
+  revokeActiveNotes();
   const transaction=pendingWrites.then(async()=>{
     if(notes!==previous)throw {error:"noteChanged"};
-    await rpc("write",{record:"memory",value:next});
+    await recordRPC("write",{record:"memory",value:next});
     notes=next;
     invalidateApprovals();
   });
@@ -213,6 +235,8 @@ function applySettings() {
   rpc("bars",{dark}).catch(()=>{});
 }
 function normalize() {
+  // The native store has already committed any 1.2 migration atomically.
+  if(Array.isArray(config.installations)){delete preferences.plugin;delete preferences.repositories;}
   preferences.model=service()?.id||"";
   if (!validConnector(preferences.mcpId,"mcp")) preferences.mcpId="";
   if (!validConnector(preferences.searchId,"exa")) preferences.searchId="";
@@ -344,6 +368,7 @@ function toggle(key,enabled,fn,hint="") {
   return dom("label",{class:"toggle"},dom("div",{},dom("span",{},t(key)),hint?muted(hint):null),box);
 }
 const switchPref=(key,hint="",option=key)=>toggle(key,!!preferences[option],async value=>{
+  if(option==="notes"&&!value)revokeActiveNotes();
   preferences[option]=value;
   applySettings();
   renderControls();
@@ -377,7 +402,7 @@ const formats={
 // Transfer imports serialize with normal chat writes. Never select or send the new copy.
 async function importTransfer(value) {
   const transaction=pendingWrites.then(async()=>{
-    const result=await VeyTransferUI.writeCopies(value,{rpc,uuid,title:readableTitle});
+    const result=await VeyTransferUI.writeCopies(value,{rpc:recordRPC,uuid,title:readableTitle});
     if(result.index)index=result.index;
     if(result.notes){notes=result.notes;invalidateApprovals();}
     if(result.appearance) {
@@ -423,7 +448,7 @@ function settings() {
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.2.0 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.3.0 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -432,27 +457,36 @@ function services(up=settings) {
   const addGroup=(key,items)=>{
     if (!items.length) return;
     children.push(heading(key),group(...items.map(s=>item(s.provider==="mcp"?"plug":s.provider==="exa"?"network":"model",
-      s.name,()=>serviceEditor(s,here),[s.model||formats[s.provider][0],proxyName(s.proxyId)].join(" · "),false))));
+      s.name,()=>serviceEditor(s,here),[s.model||formats[s.provider][0],proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),false))));
   };
   addGroup("models",models());
   addGroup("connectors",config.services.filter(s=>["mcp","exa"].includes(s.provider)));
   children.push(action(t("addModel"),()=>serviceEditor({},here),"primary stretch","plus"));
   children.push(action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plug"));
-  if (preferences.plugin) children.push(action("Sub2API",()=>serviceEditor({plugin:"sub2api"},here),"secondary stretch","plus"));
+  if(installedPlugins().length)children.push(item("plus",t("installed"),()=>plugins(here),String(installedPlugins().length)));
   page(t("services"),children,up);
 }
 function proxyOptions() {return [["",t("direct")],...config.proxies.map(p=>[p.id,p.name])];}
 function serviceEditor(previous={},up=()=>services(settings)) {
-  const plugin=previous.plugin==="sub2api";
+  const plugin=previous.binding?installedPlugins().find(p=>sameBinding(previous.binding,p)):null;
+  if(previous.binding&&!plugin)throw {error:"catalog_changed"};
+  if(plugin&&!supportedInstall(plugin))throw {error:"local_unavailable"};
   const connector=["mcp","exa"].includes(previous.provider);
-  const supported=connector?["mcp","exa"]:plugin?["openai","anthropic"]:["openai","openai-responses","anthropic","google","deepseek"];
+  const supported=connector?["mcp","exa"]:plugin?plugin.entry.adapter==="sub2api"?
+    ["openai","openai-responses","anthropic"]:[plugin.entry.adapter]:
+    ["openai","openai-responses","anthropic","google","deepseek"];
   const type=previous.provider||supported[0];
+  const officialLocal=localTextPin(plugin);
+  // Only this reviewed source/ID has a client-owned default. No catalog
+  // address, prompt or token can populate a model connection.
+  const preset=officialLocal&&config.localHTTP&&platform.platform==="windows"?"http://127.0.0.1:19648/v1":"";
   const choices=select(supported.map(k=>[k,formats[k][0]]),type);
-  const name=input(previous.name||"",plugin?"Sub2API":formats[type][0],{maxLength:110});
-  const url=input(previous.baseURL||(plugin?"":formats[type][1]),"https://…"+(connector?"":"/v1"),
+  const name=input(previous.name||"",plugin?plugin.entry.name:formats[type][0],{maxLength:160});
+  const url=input(previous.baseURL||(plugin?preset:formats[type][1]),
+      officialLocal?"https://127.0.0.1:port/v1":"https://…"+(connector?"":"/v1"),
       {type:"url",required:true,maxLength:1024,autocapitalize:"off"});
   const key=input("",previous.hasKey?t("keySaved"):t("optional"),{type:"password",autocomplete:"new-password",maxLength:4096});
-  const model=input(previous.model||"",t("modelId"),{required:!connector,maxLength:180,autocapitalize:"off"});
+  const model=input(previous.model||(officialLocal?"vey-local":""),t("modelId"),{required:!connector,maxLength:180,autocapitalize:"off"});
   const route=select(proxyOptions(),previous.proxyId||"");
   let stream=previous.stream!==false, legacy=previous.legacy===true, fallback=previous.fallback===true, clearKey=false;
   const clear=previous.hasKey?toggle("clearKey",false,v=>{clearKey=v;key.disabled=v;if(v)key.value="";}):null;
@@ -465,10 +499,11 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   const photoFlag=toggle("allowImages",images,v=>images=v,"allowImagesNote");
   photoFlag.id="modelImages";
   photoFlag.hidden=connector||!visionProvider(type);
-  const formatNote=dom("p",{class:"muted"},plugin?t("catalogNote"):t("serviceNote"));
+  const formatNote=dom("p",{class:"muted"},plugin?
+    [sourceLabel(plugin.sourceId,plugin.publisher),plugin.entry.id,plugin.entry.adapter,t("catalogNote")].join(" · "):t("serviceNote"));
   choices.addEventListener("change",()=>{
     const next=choices.value;
-    name.placeholder=plugin?"Sub2API":formats[next][0];
+    name.placeholder=plugin?plugin.entry.name:formats[next][0];
     url.value=plugin?url.value:formats[next][1];
     model.value="";
     key.value="";
@@ -477,25 +512,45 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     images=false;
     photoFlag.querySelector("input").checked=false;
   });
+  const nearby=()=>!!(officialLocal||previous.localOnly||/^https?:\/\/127\.0\.0\.1(?::|\/|$)/.test(url.value.trim()));
+  const localNote=dom("div",{class:"local-note"},muted(localHostNote()),muted("localBoundary"),muted("localKey"));
+  const syncRoute=()=>{
+    const local=nearby();
+    localNote.hidden=!local;
+    route.disabled=local;
+    if(local) {
+      route.value="";
+      fallback=false;fallbackField.querySelector("input").checked=false;fallbackField.hidden=true;
+      images=false;photoFlag.querySelector("input").checked=false;
+    }
+    key.required=local&&!previous.hasKey;
+    photoFlag.hidden=local||connector||!visionProvider(choices.value);
+  };
+  url.addEventListener("input",syncRoute);
+  choices.addEventListener("change",syncRoute);
+  syncRoute();
   const buttons=[];
   if(previous.id) buttons.push(action(t("delete"),async()=>{
     if(!await ask(previous.name,[muted("deleteNote")],t("delete"),t("cancel"),true)) return;
     config=await rpc("service.delete",{value:{id:previous.id}});
+    invalidateApprovals();
     normalize();
     await savePrefs();
     renderControls();
     up();
   },"danger"));
-  const fields=[formatNote,field(t("format"),choices),field(t("name"),name),field(t("url"),url),
+  const fields=[formatNote,localNote,field(t("format"),choices),field(t("name"),name),field(t("url"),url),
     field(t("api"),key),clear,connector?null:field(t("modelId"),model),field(t("proxy"),route),fallbackField,
     connector?legacyField:toggle("stream",stream,v=>stream=v),photoFlag];
   const editor=form(fields,async()=>{
+    syncRoute();
     const provider=choices.value,id=previous.id||uuid();
     const value={id,provider,name:name.value.trim()||name.placeholder,baseURL:url.value.trim(),
       apiKey:key.value.trim(),clearKey,model:connector?"":model.value.trim(),proxyId:route.value,
-      stream,legacy,fallback,images:visionProvider(provider)&&images,plugin:plugin?"sub2api":""};
+      stream,legacy,fallback,images:visionProvider(provider)&&images,binding:plugin?bindingFor(plugin):undefined};
     validation(value.name&&value.baseURL&&(connector||value.model));
     config=await rpc("service.save",{value});
+    invalidateApprovals();
     key.value="";
     if (!connector) preferences.model=id;
     normalize();
@@ -505,7 +560,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     notify(t("saved"));
   },buttons);
   const elements=[editor];
-  if (previous.id && previous.provider!=="exa") {
+  if (previous.id && previous.provider!=="exa"&&!previous.localOnly&&!officialLocal) {
     const results=dom("div",{class:"rows"});
     const check=action(t("verify"),async()=>{
       check.disabled=true;
@@ -528,7 +583,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     },"secondary stretch","retry");
     elements.push(check,results);
   }
-  page(plugin?"Sub2API":previous.id?t("edit"):connector?t("addConnector"):t("addModel"),elements,up);
+  page(plugin?plugin.entry.name:previous.id?t("edit"):connector?t("addConnector"):t("addModel"),elements,up);
 }
 function selectModel() {
   const available=models();
@@ -536,11 +591,12 @@ function selectModel() {
   const current=service()?.id;
   page(t("model"),[
     group(...available.map(s=>item("model",s.name,async()=>{
+      if(running||listening||confirming||picking)throw {error:"busy"};
       preferences.model=s.id;
       await savePrefs();
       closePanel();
       renderControls();
-    },[s.model,proxyName(s.proxyId)].join(" · "),current===s.id))),
+    },[s.model,proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),current===s.id))),
     action(t("addModel"),()=>serviceEditor({},selectModel),"secondary stretch","plus"),
     action(t("services"),()=>services(selectModel),"secondary stretch","settings")
   ]);
@@ -552,7 +608,7 @@ function proxies(up) {
     dom("p",{},p.requests+" "+t("requests")+" · "+formatBytes(p.bytes)+" · "+p.fallbacks+" "+t("fallbacks"))));
   page(t("proxies"),[muted("proxiesNote"),...cards,
     action(t("addProxy"),()=>proxyEditor({},here),"primary stretch","plus"),
-    config.services.length?action(t("routes"),()=>routes(here),"secondary stretch","sliders"):null,
+    config.services.some(s=>!s.localOnly)?action(t("routes"),()=>routes(here),"secondary stretch","sliders"):null,
     cards.length?muted("usageNote"):null],up);
   rpc("config").then(value=>{
     if (panel.open && panel.querySelector("h2")?.textContent===t("proxies") && JSON.stringify(value)!==JSON.stringify(config)) {
@@ -596,6 +652,7 @@ function routes(up) {
     list.querySelectorAll("input").forEach(el=>{el.checked=value;el.dispatchEvent(new Event("change"));});
   });
   for(const s of config.services) {
+    if(s.localOnly)continue;
     const row=toggle(s.name,false,v=>{if(v) selected.add(s.id);else selected.delete(s.id);});
     row.querySelector("div").append(dom("p",{},proxyName(s.proxyId)));
     list.append(row);
@@ -680,7 +737,7 @@ function depth(up=null) {
     action(t("done"),commit,"primary stretch")],up);
   const chosen=service(),revision=panelRevision;
   if(chosen)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
-    tools:!research&&!!(preferences.searchId||preferences.mcpId)}).then(data=>{
+    tools:!chosen.localOnly&&!research&&!!(preferences.searchId||preferences.mcpId)}).then(data=>{
     if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
   }).catch(()=>{});
 }
@@ -949,6 +1006,7 @@ function hasPrivateContext(message) {
   return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
 }
 async function shareVisible(thread,op) {
+  if(thread.localOnly&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t(op)))return false;
   const sensitive=thread.messages.some(m=>m?.initialContext?.notes?.length ||
     m?.info?.memories?.length || m?.info?.recovered);
   if(sensitive&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t(op)))return false;
@@ -999,76 +1057,146 @@ const official=[
   "https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json",
   "https://gitee.com/wxever/vey-plugins/raw/main/index.json"
 ];
-// Offline snapshot of the same declarative adapter at wxen/vey-plugins.
-// The bundled adapter contains no origin, key or executable plugin payload.
-const builtInCatalog = [{
-  id:"sub2api",name:"Sub2API",version:"1.0.0",source:"builtIn",
-  description:{en:"Use your own Sub2API gateway. Check usage and choose models.",
-    zh:"接入自己的 Sub2API 网关，查看用量并选择模型。",
-    ja:"自分の Sub2API ゲートウェイに接続し、使用量を確認してモデルを選択します。"}
-}];
-let catalog=[...builtInCatalog];
+const installedPlugins=()=>config.installations||[];
+const pairKey=(source,id)=>source+"/"+id;
+const pinKey=pin=>pairKey(pin.sourceId,pin.entry.id);
+const bindingFor=pin=>({sourceId:pin.sourceId,id:pin.entry.id,adapter:pin.entry.adapter});
+const sameBinding=(binding,pin)=>binding?.sourceId===pin.sourceId&&binding.id===pin.entry.id&&
+    binding.adapter===pin.entry.adapter;
+const localTextPin=pin=>pin?.sourceId==="official"&&pin.entry.id==="local-text";
+const supportedInstall=pin=>!localTextPin(pin)||pin.entry.adapter==="openai";
+const localChat=()=>!!(state?.localOnly||service()?.localOnly);
+const localHostNote=()=>config.localHTTP&&platform.platform==="windows"?"localWindows":"localAndroid";
+function sources() {
+  return [{sourceId:"official",display:t("official")},
+    ...(config.publicCatalogs||[]).map(s=>({sourceId:s.sourceId,display:s.baseURL})),
+    ...registryServices().map(s=>({sourceId:s.sourceId,display:registryLabel(s,false)}))];
+}
+function sourceLabel(sourceId,publisher="") {
+  if(sourceId==="official")return t("official");
+  if(sourceId==="legacy")return t("legacyInstall");
+  const active=sources().find(s=>s.sourceId===sourceId);
+  return [active?.display||publisher,!active?t("detachedCatalog"):"",sourceId].filter(Boolean).join(" · ");
+}
+function serviceOrigin(service) {
+  const b=service.binding;
+  return b?sourceLabel(b.sourceId)+" · "+b.id:"";
+}
+function configurePlugin(pin,up) {
+  if(!supportedInstall(pin))throw {error:"local_unavailable"};
+  serviceEditor({binding:bindingFor(pin)},up);
+}
+function catalogRequest(op,sourceId) {
+  return rpc(op,{sourceId,revision:config.revision||0,proxyId:preferences.registryProxy||""});
+}
+async function catalogMutation(op,pin) {
+  config=await rpc(op,{sourceId:pin.sourceId,pluginId:pin.entry.id,entry:pin.entry,revision:config.revision||0});
+  invalidateApprovals();
+}
+function laterVersion(left,right) {
+  const a=left.split(".").map(Number),b=right.split(".").map(Number);
+  for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];
+  return false;
+}
 function plugins(up) {
   const here=()=>plugins(up);
-  const repoPage=()=>repositories(here);
-  const results=group();
+  const results=dom("div",{class:"catalog-results"});
+  const status=dom("div",{class:"catalog-status","aria-live":"polite"});
   const search=input("",t("searchPlugins"),{type:"search",class:"text-field","aria-label":t("searchPlugins")});
+  const profiles=new Map(),warnings=new Map();
+  const ticket=panelRevision+1;
+  const active=()=>panel.open&&panelRevision===ticket;
+  let busy=false,limit=40,installedOnly=false;
   const redraw=()=>{
-    const query=search.value.toLowerCase().trim();
+    if(!active())return;
+    const available=new Map();
+    for(const [sourceId,profile] of profiles)for(const entry of profile.items)
+      available.set(pairKey(sourceId,entry.id),{sourceId,entry});
+    const pinned=new Map(installedPlugins().map(pin=>[pinKey(pin),pin]));
+    const entries=new Map([...pinned,...[...available].filter(([key])=>!pinned.has(key))]);
+    const query=search.value.trim().toLowerCase();
     const rows=[];
-    for (const p of catalog) {
-      const desc=p.description[languages[locale]]||p.description.en||"";
-      if (!(p.name+" "+desc+" "+p.source).toLowerCase().includes(query)) continue;
-      const selected=preferences.plugin?.id===p.id && preferences.plugin?.registryId===p.registryId;
-      const button=action(selected?t("uninstall"):t("install"),async()=>{
-        if (selected && config.services.some(s=>s.plugin===p.id)) throw {error:"pluginInUse"};
-        preferences.plugin=selected?null:p;
-        await savePrefs();redraw();
-      },selected?"secondary danger":"secondary",selected?"trash":"download");
-      rows.push(dom("div",{class:"card"},dom("h3",{},p.name+" · "+p.version),dom("p",{},desc),
-        dom("p",{},p.source==="official"||p.source==="builtIn"?t(p.source):p.source),
-        dom("div",{class:"inline-actions"},button,selected?action(t("configure"),
-        ()=>serviceEditor({plugin:p.id},here),"primary","settings"):null)));
-    }
-    replace(results,...rows,(!rows.length&&catalog.length)?muted("none"):null);
-  };
-  if(!catalog.length) catalog=[...builtInCatalog];
-  search.addEventListener("input",redraw);
-  redraw();
-  const refresh=action(t("refresh"),async()=>{
-    refresh.disabled=true;
-    replace(results,muted("loading"));
-    const entries=[];
-    let remoteOfficial=false,lookupIssue="";
-    for(const endpoints of [official,...preferences.repositories.map(url=>[url])]) {
-      for(const url of endpoints) {
+    let more=false;
+    for(const [key,pin] of entries) {
+      const selected=pinned.has(key);
+      if(installedOnly&&!selected)continue;
+      const incoming=available.get(key),entry=pin.entry;
+      const {sourceId}=pin,profile=profiles.get(sourceId);
+      const source=sourceLabel(sourceId,pin.publisher);
+      const desc=entry.description[languages[locale]];
+      if(![entry.name,entry.id,desc,entry.adapter,source].join(" ").toLowerCase().includes(query))continue;
+      if(rows.length>=limit){more=true;break;}
+      const change=async(op,record=pin)=>{
+        if(busy||!active())return;
+        busy=true;
         try {
-          const data=await rpc("catalog",{url,proxyId:preferences.registryProxy});
-          if(endpoints===official)remoteOfficial=true;
-          for(const item of data) if(!entries.some(e=>e.id===item.id))
-            entries.push({...item,source:endpoints===official?"official":new URL(url).hostname});
-          break;
-        } catch (e) { if (e?.error==="dns") lookupIssue="errorDNS"; }
+          if(op==="plugin.remove"&&config.services.some(s=>sameBinding(s,pin)))throw {error:"pluginInUse"};
+          if(op==="plugin.install"&&selected) {
+            const note=record.entry;
+            if(!await ask(t("reviewUpdate"),[dom("strong",{},source),
+              dom("p",{},entry.name+" · "+entry.version+" → "+note.name+" · "+note.version),
+              dom("p",{},note.description[languages[locale]]),muted("catalogNote")],t("updatePlugin")))return;
+          }
+          if(active())await catalogMutation(op,record);
+        } finally {busy=false;redraw();}
+      };
+      const mismatch=incoming&&incoming.entry.adapter!==entry.adapter;
+      const newer=selected&&incoming&&!mismatch&&laterVersion(incoming.entry.version,entry.version);
+      const older=selected&&incoming&&!mismatch&&laterVersion(entry.version,incoming.entry.version);
+      const drift=selected&&incoming&&!mismatch&&!newer&&!older&&
+        (entry.name!==incoming.entry.name||languages.some(l=>entry.description[l]!==incoming.entry.description[l]));
+      const remove=action(t(selected?"uninstall":"install"),()=>change(selected?"plugin.remove":"plugin.install"),
+        selected?"secondary danger":"secondary",selected?"trash":"download");
+      remove.disabled=busy;
+      const confirm=newer?action(t("updatePlugin")+" · "+incoming.entry.version,
+        ()=>change("plugin.install",incoming),"secondary","retry"):null;
+      if(confirm)confirm.disabled=busy;
+      const setup=selected&&supportedInstall(pin)?action(t("configure"),()=>configurePlugin(pin,here),"primary","settings"):null;
+      if(setup)setup.disabled=busy;
+      const flags=[selected?t("installed"):"",profile?.bundled?t("builtIn"):"",
+        profile?.cached?t("cachedIndex"):"",profile?.mirror?t("usingMirror"):""].filter(Boolean);
+      rows.push(dom("section",{class:"card catalog-entry","data-source":sourceId,"data-plugin":entry.id},
+        dom("h3",{dir:"auto"},entry.name+" · "+entry.version),
+        dom("p",{class:"publisher"},source),
+        dom("p",{dir:"ltr",class:"catalog-id"},entry.id+" · "+entry.adapter),
+        dom("p",{dir:"auto"},desc),flags.length?dom("p",{class:"catalog-state"},flags.join(" · ")):null,
+        !supportedInstall(pin)?muted("localUnavailable"):localTextPin(pin)?muted(localHostNote()):null,
+        mismatch?muted("adapterChanged"):older?muted("olderPlugin"):drift?muted("pluginDrift"):
+          selected&&!incoming&&sourceId!=="legacy"?muted("pinRetained"):null,
+        dom("div",{class:"inline-actions"},remove,confirm,setup)));
+    }
+    replace(results,...rows,!rows.length&&!busy?muted("none"):null,
+      more?action(t("morePlugins"),()=>{limit+=40;redraw();},"secondary stretch"):null);
+    replace(status,busy?muted("loading"):null,...[...warnings].map(([id,message])=>
+        dom("p",{class:"error"},sourceLabel(id)+" · "+message)));
+    refresh.disabled=busy;
+  };
+  const load=async online=>{
+    if(busy||!active())return;
+    busy=true;redraw();
+    try {
+      for(const {sourceId} of sources()) {
+        if(!active())return;
+        try {
+          const profile=await catalogRequest(online?"catalog.refresh":"catalog.read",sourceId);
+          if(!active())return;
+          profiles.set(sourceId,{...profile,cached:!online&&!profile.bundled});
+          warnings.delete(sourceId);
+        } catch(error) {
+          if(!active())return;
+          const prior=profiles.get(sourceId);
+          if(prior&&!prior.bundled)prior.cached=true;
+          warnings.set(sourceId,reason(error));
+        }
       }
-      if (endpoints===official && !remoteOfficial) entries.push(...builtInCatalog);
-    }
-    const failures=[];
-    for (const service of registryServices()) {
-      try {
-        const data=await rpc("registry.check",{serviceId:service.id});
-        for (const item of data.items)entries.push({...item,registryId:service.id,source:registryLabel(service,data.mirror)});
-      } catch (e) {failures.push(service.name+" · "+reason(e));}
-    }
-    if(preferences.plugin&&!entries.some(p=>p.id===preferences.plugin.id&&p.registryId===preferences.plugin.registryId))
-      entries.push(preferences.plugin);
-    catalog=entries;
-    refresh.disabled=false;redraw();
-    if(!remoteOfficial) results.prepend(muted(lookupIssue||"errorCatalog"),muted("offlineIndex"));
-    else if(!entries.length) results.append(muted("unavailable"));
-    for (const failure of failures)results.append(dom("p",{class:"error"},failure));
-  },"primary stretch","retry");
-  page(t("plugins"),[muted("catalogNote"),refresh,search,results,
-    action(t("repositories"),repoPage,"secondary stretch","settings")],up);
+    } finally {busy=false;redraw();}
+  };
+  const refresh=action(t("refresh"),()=>load(true),"primary stretch","retry");
+  search.addEventListener("input",()=>{limit=40;redraw();});
+  page(t("plugins"),[muted("catalogNote"),refresh,search,
+    toggle("installedOnly",false,value=>{installedOnly=value;limit=40;redraw();}),
+    status,results,action(t("repositories"),()=>repositories(here),"secondary stretch","settings")],up);
+  void load(false).catch(report);
 }
 function registryServices() {return config.services.filter(item=>item.provider==="registry");}
 function registryLabel(service,mirror) {
@@ -1090,20 +1218,16 @@ function registryEditor(old,up) {
   const direct=toggle("fallback",fallback,v=>fallback=v,"fallbackNote");
   direct.hidden=!route.value;
   route.addEventListener("change",()=>direct.hidden=!route.value);
-  const fields=[muted("registryPrivacy"),field(t("name"),name),field(t("indexURL"),primary,t("githubIndex")),
+  const fields=[muted("registryPrivacy"),old.id?muted("publisherChange"):null,field(t("name"),name),field(t("indexURL"),primary,t("githubIndex")),
     field(t("bearer"),token),
     old.hasKey?toggle("clearKey",false,v=>{clearKey=v;token.disabled=v;if(v)token.value="";}):null,
     field(t("mirrorURL"),mirror,t("mirrorNote")),field(t("mirrorKey"),backup),
     old.hasMirrorKey?toggle("clearMirrorKey",false,v=>{clearMirrorKey=v;backup.disabled=v;if(v)backup.value="";}):null,
     field(t("proxy"),route),direct];
   const buttons=old.id?[action(t("delete"),async()=>{
-    if(!await ask(old.name,[muted("deleteNote")],t("delete"),t("cancel"),true)) return;
+    if(!await ask(t("disconnectCatalog"),[dom("strong",{},old.name),muted("disconnectEffect")],t("delete"),t("cancel"),true))return;
     config=await rpc("service.delete",{value:{id:old.id}});
-    if(preferences.plugin?.registryId===old.id) {
-      preferences.plugin={...builtInCatalog[0]};
-      await savePrefs();
-    }
-    catalog=[...builtInCatalog];
+    invalidateApprovals();
     up();
   },"danger")]:[];
   const editor=form(fields,async()=>{
@@ -1113,7 +1237,7 @@ function registryEditor(old,up) {
       baseURL:primary.value.trim(),apiKey:token.value.trim(),clearKey,mirrorURL:mirror.value.trim(),
       mirrorKey:backup.value.trim(),clearMirrorKey,proxyId:route.value,fallback}});
     token.value=backup.value="";
-    catalog=[...builtInCatalog];
+    invalidateApprovals();
     up();
     notify(t("saved"));
   },buttons);
@@ -1121,11 +1245,11 @@ function registryEditor(old,up) {
 }
 function repositories(up) {
   const here=()=>repositories(up);
-  const list=preferences.repositories.map(address=>dom("div",{class:"card"},dom("p",{},address),
+  const list=(config.publicCatalogs||[]).map(source=>dom("div",{class:"card"},dom("p",{},source.baseURL),
     action(t("delete"),async()=>{
-      preferences.repositories=preferences.repositories.filter(x=>x!==address);
-      catalog=[...builtInCatalog];
-      await savePrefs();here();
+      if(!await ask(t("disconnectCatalog"),[muted("disconnectEffect")],t("delete"),t("cancel"),true))return;
+      config=await rpc("catalog.delete",{sourceId:source.sourceId,revision:config.revision||0});
+      invalidateApprovals();here();
     },"danger","trash")));
   const route=select(proxyOptions(),preferences.registryProxy,async v=>{
     preferences.registryProxy=v;await savePrefs();
@@ -1137,11 +1261,9 @@ function repositories(up) {
       status.hidden=false;
       status.textContent=t("loading");
       try {
-        const data=await rpc("registry.check",{serviceId:service.id});
+        const data=await catalogRequest("catalog.refresh",service.sourceId);
         const source=registryLabel(service,data.mirror);
         status.textContent=[t("connected"),source,...data.items.map(e=>e.name+" "+e.version)].join(" · ");
-        catalog=catalog.filter(e=>e.registryId!==service.id);
-        for(const item of data.items)catalog.push({...item,source,registryId:service.id});
       } catch(e) {status.textContent=reason(e);}
       finally {check.disabled=false;}
     },"secondary","retry");
@@ -1258,7 +1380,9 @@ async function branch(position,edit=false,send=false) {
   if(running||listening||picking||confirming)throw {error:"busy"};
   if(($("draft").value.trim()||selectedFile||selectedImage)&&!await ask(t("draftLost"),[])) return;
   const source=state;
+  if(send&&source.localOnly&&!service()?.localOnly)throw {error:"local_conversation"};
   const copy=newState(source.temporary);
+  if(source.localOnly)copy.localOnly=true;
   copy.messages=source.messages.slice(0,edit?position:position+1);
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
@@ -1342,9 +1466,10 @@ function renderControls() {
   if(research)modes.push(
     action(t("researchPlan")+" · "+researchTopics.length,editResearch,"control","sliders"),
     chip(t("research"),"research",()=>{research=false;researchTopics=null;renderControls();}));
-  if(!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
+  if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t("local")));
+  if(!localChat()&&!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
-  if(!research&&!running?.review&&preferences.searchId)modes.push(chip(t("webSearch"),"network",
+  if(!localChat()&&!research&&!running?.review&&preferences.searchId)modes.push(chip(t("webSearch"),"network",
       async()=>{preferences.searchId="";await savePrefs();renderControls();}));
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
@@ -1368,7 +1493,8 @@ function renderControls() {
   send.id="send";
   const mic=ico(listening?"stop":"mic",t(listening?"stop":"dictate"),()=>listening?stopListening(false):startListening(),
     listening?"current":"");
-  mic.disabled=!!running;
+  mic.disabled=!!running||localChat();
+  if(localChat())mic.title=t("localBoundary");
   replace($("actions"),ico("plus",t("more"),addMenu,"outline"),depthButton,spacer(),modelButton,mic,send);
   const extra=$("footnote");
   if(blank && !active) replace(extra,action(t("services"),()=>services(null),"","settings"),"·",
@@ -1377,6 +1503,7 @@ function renderControls() {
     action(t("attach"),attach,"control","attach"),action(t("research"),chooseResearch,"control","research"),
     action(t("tools"),()=>tools(null),"control","plug"));
   else replace(extra);
+  if(state.localOnly&&!active?.localOnly)extra.append(muted("localConversation"));
   if(active)extra.append(dom("button",{type:"button",class:"destination",title:t("sendPrivacy"),
       onclick:()=>privacy(null)},icon("shield",13),label(recipient(active)+" · "+proxyName(active.proxyId))));
   autoSize();
@@ -1475,14 +1602,16 @@ function turn(message,position) {
   if(message.text) controls.append(ico("copy",t("copy"),()=>copy(message.text)));
   if(user)controls.append(ico("new",t("edit"),()=>branch(position,true)));
   else if(message.text) {
-    controls.append(ico("talk",t("speak"),async()=>{
+    if(!localChat())controls.append(ico("talk",t("speak"),async()=>{
+      if(localChat())throw {error:"local_conversation"};
       await rpc("speak",{text:message.text,locale:locales[locale]});speaking=message;renderControls();
     }));
-    if(!state.temporary)controls.append(ico("memory",t("saveNote"),()=>noteEditor({text:message.text},closePanel)));
+    if(!state.temporary&&!state.localOnly)controls.append(ico("memory",t("saveNote"),()=>noteEditor({text:message.text},closePanel)));
   }
   if(!message.failure)controls.append(ico("branch",t("branch"),()=>branch(position)));
   if(!user && position>0)controls.append(ico("retry",t("retry"),()=>branch(position-1,true,true)));
   if(platform.platform==="android"&&message.text)controls.append(ico("share",t("share"),async()=>{
+    if(state.localOnly&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("share")))return;
     if(state.messages.some(hasPrivateContext)&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t("share")))return;
     await rpc("share",{text:message.text});
   }));
@@ -1533,10 +1662,10 @@ function photoPreview(value,remove=false) {
     remove?ico("close",t("discardImage"),discardImage):null);
 }
 function disclosure(model,plan=null) {
-  const routes=research?[model]:[model,...config.services.filter(s=>s.id===preferences.mcpId||s.id===preferences.searchId)];
+  const routes=research||model.localOnly?[model]:[model,...config.services.filter(s=>s.id===preferences.mcpId||s.id===preferences.searchId)];
   const details=routes.map(s=>dom("div",{class:"recipient"},
-    dom("strong",{},recipient(s)),
-    dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId)].join(" · ")),
+    dom("strong",{},s.localOnly?s.baseURL:recipient(s)),
+    dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · ")),
     s.fallback?dom("p",{class:"error"},t("fallbackNote")):null));
   const scope=[t("sendQuestion")];
   if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
@@ -1544,8 +1673,11 @@ function disclosure(model,plan=null) {
   if(!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
   if(!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
-  if(preferences.tools||(!research&&(preferences.mcpId||preferences.searchId)))scope.push(t("toolData"));
-  return [muted("sendNotice"),...details,dom("p",{class:"scope"},scope.join(" · ")),
+  if(preferences.tools||(!model.localOnly&&!research&&(preferences.mcpId||preferences.searchId)))scope.push(t("toolData"));
+  return [muted(model.localOnly?"localRisk":"sendNotice"),...details,
+    model.localOnly?muted("localBoundary"):null,
+    model.localOnly&&model.baseURL.startsWith("http://")?muted("localPlain"):null,
+    dom("p",{class:"scope"},scope.join(" · ")),
     selectedImage?photoPreview(selectedImage):null,selectedImage?muted("imageNotice"):null,
     ...(research?researchDisclosure(plan):[]),routes.length>1?muted("connectorConsent"):null];
 }
@@ -1561,7 +1693,7 @@ function privacy(up=null) {
 }
 async function approveSend(model,plan=null) {
   const key=permissionKey(model);
-  const oneTime=!!(selectedImage||selectedFile||research);
+  const oneTime=!!(model.localOnly||selectedImage||selectedFile||research);
   if(!oneTime&&!preferences.confirmEvery&&permissions.has(key))return true;
   const decision=await ask(t("sendToModel"),[...disclosure(model,plan),
     !oneTime&&!preferences.confirmEvery?muted("rememberApproval"):null],t("send"));
@@ -1586,6 +1718,7 @@ async function attachImage() {
   if(picking||running||confirming)throw {error:"busy"};
   const model=service();
   if(!model) {selectModel();return;}
+  if(localChat()) {notify(t("localBoundary"));return;}
   if(!model.images||!visionProvider(model.provider)) {
     page(t("image"),[muted("imageDisabled"),
       visionProvider(model.provider)?action(t("edit"),()=>serviceEditor(model,closePanel),"primary stretch","settings"):null,
@@ -1664,7 +1797,7 @@ async function researchPlan(text) {
   if(!validTopics(topics))throw {error:"research_plan"};
   const {jobs,parallelism}=await rpc("research",{query:text,topics,parallelism:topics.length,
     instructions:preferences.instructions,depth:preferences.depth,description:preferences.description,
-    budget:preferences.budget,tools:preferences.tools||!!preferences.searchId});
+    budget:preferences.budget,tools:preferences.tools||(!localChat()&&!!preferences.searchId)});
   if(!Array.isArray(jobs)||jobs.length!==topics.length||!Number.isInteger(parallelism)||
      parallelism<1||parallelism>jobs.length)throw {error:"research_plan"};
   return {jobs,parallelism,topics,query:text,searchId:""};
@@ -1678,6 +1811,7 @@ function researchDisclosure(plan) {
     dom("strong",{},t("researchPlannedCalls")+" · "+(plan.jobs.length+1))),
     ...plan.topics.map((name,index)=>dom("p",{dir:"auto"},(index+1)+" · "+topicLabel(name,index))),
     muted("researchTerms"),muted("researchBoundary"));
+  if(localChat())return rows;
   const search=config.services.find(s=>s.id===preferences.searchId&&s.provider==="exa");
   if(!search)return [...rows,muted("researchNoSearch")];
   rows.push(dom("div",{class:"card"},
@@ -1835,7 +1969,7 @@ async function chooseResearch() {
   else await editResearch();
 }
 function addMenu() {
-  const list=[item("image",t("attachImage"),attachImage),item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
+  const list=[localChat()?null:item("image",t("attachImage"),attachImage),item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
     item("plug",t("tools"),()=>tools(addMenu)),item("memory",t("memory"),()=>memories(addMenu)),
     item("temporary",t(state.temporary?"normal":"temporary"),()=>freshChat(!state.temporary)),
     item("settings",t("settings"),settings)];
@@ -1863,6 +1997,7 @@ async function paste(text) {
 }
 async function startListening() {
   if(listening||running)return;
+  if(localChat()){notify(t("localBoundary"));return;}
   if(!platform.dictation) {notify(t("errorDictation"));return;}
   const session={cancelled:false};
   listening=session;renderControls();
@@ -1906,7 +2041,7 @@ function setupInput() {
   });
   let hold=null;
   draft.addEventListener("pointerdown",e=>{
-    if(!preferences.hold||running||listening || !e.isPrimary || e.button!==0)return;
+    if(localChat()||!preferences.hold||running||listening || !e.isPrimary || e.button!==0)return;
     const item={start:e.clientY,active:false,cancel:false,id:e.pointerId};
     hold=item;
     item.timer=setTimeout(()=>{
@@ -1953,6 +2088,7 @@ function streamEvent(task,worker=false,stage=null) {
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
     if(stage)researchEvent(task.review,stage,event,value);
+    if(event==="prepared"&&!worker&&value?.memoryCount===0)task.usesNotes=false;
     if(event==="permission") {
       const details=dom("pre",{},JSON.stringify(value.arguments,null,2));
       const slot=inbox.get(id);
@@ -2220,6 +2356,8 @@ async function sendMessage() {
   }
   const model=service();
   if(!model){selectModel();return;}
+  if(state.localOnly&&!model.localOnly)throw {error:"local_conversation"};
+  if(model.localOnly&&selectedImage)throw {error:"unsupported_image"};
   if(selectedImage&&(!model.images||!visionProvider(model.provider)))throw {error:"unsupported_image"};
   if(selectedImage&&research){notify(t("imageResearch"));return;}
   const content=$("draft").value,file=selectedFile,image=selectedImage;
@@ -2244,6 +2382,7 @@ async function sendMessage() {
     review:plan?researchRun(plan,!!state.temporary):null};
   running=task;
   const started=performance.now();
+  if(model.localOnly)state.localOnly=true;
   const message={role:"user",text};
   if(selectedFile)message.hasAttachment=true;
   if(photo)message.photo={width:photo.width,height:photo.height,bytes:photo.bytes};
@@ -2254,10 +2393,12 @@ async function sendMessage() {
   const request={serviceId:model.id,approvedService:model.id,approvedRevision:config.revision||0,
     imageToken:photo?.token||"",approvedImage:photo?.token||"",depth:preferences.depth,description:preferences.description,
     instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
-    mcpId:plan?"":preferences.mcpId,searchId:plan?"":preferences.searchId,incremental:preferences.incremental,
+    approvedLocal:!!model.localOnly,mcpId:plan||model.localOnly?"":preferences.mcpId,
+    searchId:plan||model.localOnly?"":preferences.searchId,incremental:preferences.incremental,
     memories:[],temporary:!!state.temporary,research,
     ...boundedHistory(state.messages,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary)};
   const allowedNotes=preferences.notes&&!state.temporary?eligibleNotes():[];
+  const noteRevision=memoryRevision;
   research=false;researchTopics=null;
   let reply={role:"assistant",model:model.name,text:""};
   $("partial").hidden=false;
@@ -2280,6 +2421,10 @@ async function sendMessage() {
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
     request.memories=request.memories.filter(n=>usableNote(n));
+    if(request.memories.length) {
+      request.memoryRevision=noteRevision;
+      task.usesNotes=true;
+    }
     let result;
     try {
       result=await rpc("chat",request,streamEvent(task,false,task.review?.final),task.requests);
@@ -2294,9 +2439,10 @@ async function sendMessage() {
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
   } catch(e) {
-    reply.text=task.partialText;
+    const revoked=task.revoked||e?.error==="memory_revoked";
+    reply.text=revoked?"":task.partialText;
     const failure=known(errorMap,e?.error)?e.error:"internal";
-    reply.failure={error:task.cancelled?"cancelled":failure,
+    reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
   } finally {
     if (task.frame)cancelAnimationFrame(task.frame);

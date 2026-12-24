@@ -213,13 +213,23 @@ final class Transport implements AutoCloseable {
         URI proxy = spec.getString("proxy").isEmpty() ? null : new URI(spec.getString("proxy"));
         if (!"https".equals(origin.getScheme()) || origin.getRawUserInfo() != null ||
                 (proxy != null && !"https".equals(proxy.getScheme()))) throw new IOException();
+        final boolean localChat=spec.optBoolean("localChat",false);
+        if(localChat) {
+            int port=origin.getPort();
+            String expected="https://127.0.0.1:"+port+"/v1/chat/completions";
+            if(proxy!=null || port<1 || port>65535 || !expected.equals(origin.toString()) ||
+                    !"POST".equals(spec.getString("method")))throw new IOException();
+        }
         URI target = proxy == null ? origin : proxy;
         Socket raw = new Socket(Proxy.NO_PROXY);
         sockets.put(id, raw);
         ScheduledFuture<?> timeout = limits.schedule(() -> close(raw), 5, TimeUnit.MINUTES);
         try (Socket ignored = raw) {
             if (stream.cancelled()) throw new IOException();
-            raw.connect(new InetSocketAddress(target.getHost(), port(target)), 15000);
+            InetSocketAddress address=localChat
+                    ? new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),port(origin))
+                    : new InetSocketAddress(target.getHost(), port(target));
+            raw.connect(address,15000);
             raw.setSoTimeout(TIMEOUT);
             raw.setTcpNoDelay(true);
             try (SSLSocket outer = tls(raw, target)) {

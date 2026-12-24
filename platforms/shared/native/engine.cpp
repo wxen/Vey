@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "engine.h"
+#include "catalog.h"
+#include "local-model.h"
 #include "photo.h"
 #include <ai_providers.h>
 #include <vey/agents.h>
@@ -148,6 +150,9 @@ struct Quota {
 };
 
 std::mutex activeMutex, storageMutex, quotaMutex;
+// Each app process owns a single protected profile. Queued native work
+// cannot outlive that process. No version or receipt is stored in exports.
+std::atomic<int64_t> memoryRevision{0};
 std::map<std::string, std::shared_ptr<Work>> active;
 std::map<std::string, Quota> quotas;
 
@@ -191,8 +196,24 @@ Json readConfig(Host& host) {
     check(config.at("services").is_array() && config.at("proxies").is_array(), "vault");
     return config;
 }
-Json publicConfig(Json config) {
+bool localModel(const Json& service) {
+    auto provider=service.value("provider","");
+    if(provider=="registry"||provider=="mcp"||provider=="exa"||provider.empty())return false;
+    const auto binding=service.value("binding",Json());
+    if(binding.is_object()&&binding.value("sourceId","")=="official"&&binding.value("id","")=="local-text")return true;
+    return service.value("localOnly",false)||local::reserved(service.value("baseURL",""));
+}
+void checkLocal(const Json& service,bool http) {
+    check(service.value("provider","")=="openai" &&
+          local::matches(service.value("baseURL",""),http)&&service.value("proxyId","").empty()&&
+          !service.value("fallback",false)&&!service.value("images",false)&&
+          service.value("plugin","").empty()&&!service.value("legacy",false),"local_route");
+    check(!service.value("apiKey","").empty(),"local_key");
+}
+Json publicConfig(Json config,bool http) {
+    config["localHTTP"]=http;
     for (auto& s : config.at("services")) {
+        if(localModel(s))s["localOnly"]=true;
         s["hasKey"] = !s.value("apiKey","").empty();
         s.erase("apiKey");
         if(s.value("provider","")=="registry")s["hasMirrorKey"]=!s.value("mirrorKey","").empty();
@@ -201,10 +222,11 @@ Json publicConfig(Json config) {
     for (auto& p : config.at("proxies")) p.erase("url");
     return config;
 }
-auto locate(Json& list, const std::string& key) {
+template<class List>
+auto locate(List& list, const std::string& key) {
     return std::find_if(list.begin(),list.end(),[&](const Json& value){ return value.at("id") == key; });
 }
-Json get(Json& list, const std::string& key) {
+Json get(const Json& list, const std::string& key) {
     auto it = locate(list, key);
     check(it != list.end(), "missing");
     return *it;
@@ -216,10 +238,175 @@ std::string cleanBase(const Json& input) {
     return base;
 }
 
+// Installations are keyed by (sourceId, manifest id). Credentials stay in
+// independent service records. A mirror shares a source identity only while
+// the operator's configured pair of endpoints and access keys is unchanged.
+const std::string officialIndex="https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json";
+const std::string officialMirror="https://gitee.com/wxever/vey-plugins/raw/main/index.json";
+
+Json decodeCatalog(const Bytes& raw) {
+    auto rows=catalog::parse(raw);
+    check(rows.is_array(),"catalog");
+    return rows;
+}
+Json bundledCatalog() {
+    static const auto rows=decodeCatalog(catalog::offline);
+    return rows;
+}
+Json pluginBinding(const std::string& source,const Json& manifest) {
+    return {{"sourceId",source},{"id",manifest.at("id")},{"adapter",manifest.at("adapter")}};
+}
+bool localText(const Json& binding) {
+    return binding.is_object() && binding.value("sourceId","")=="official" && binding.value("id","")=="local-text";
+}
+
+bool migrateCatalog(Host& host,Json& config) {
+    if(config.contains("installations")) {
+        check(config.at("installations").is_array() && config.at("publicCatalogs").is_array(),"vault");
+        return false;
+    }
+    config["installations"]=Json::array();
+    config["publicCatalogs"]=Json::array();
+    auto bytes=host.read("data-prefs");
+    auto prefs=bytes.empty()?Json::object():decode(bytes,"vault");
+    check(prefs.is_object(),"vault");
+    bool legacy=false;
+    Json previous;
+    if(prefs.contains("plugin")&&prefs.at("plugin").is_object()) {
+        previous=prefs.at("plugin");
+        legacy=previous.value("id","")=="sub2api";
+    }
+    if(prefs.contains("repositories")&&prefs.at("repositories").is_array()) {
+        std::set<std::string> seen;
+        for(const auto& url:prefs.at("repositories")) {
+            if(!url.is_string())continue;
+            auto text=url.get<std::string>();
+            try {endpoint(text);}catch(const Failure&) {continue;}
+            if(text==officialIndex||text==officialMirror||!seen.insert(text).second)continue;
+            auto source="public-"+std::to_string(config["publicCatalogs"].size()+1);
+            config["publicCatalogs"].push_back({{"sourceId",source},{"baseURL",text}});
+        }
+    }
+    unsigned registry=0;
+    for(auto& service:config["services"]) {
+        if(service.value("provider","")=="registry") {
+            service["sourceId"]="migrated-"+std::to_string(++registry);
+        } else if(service.value("plugin","")=="sub2api") {
+            // The old service had no source. Never infer it from the last
+            // selected repository, even if the plugin name happens to match.
+            legacy=true;
+            service["binding"]={{"sourceId","legacy"},{"id","sub2api"},{"adapter","sub2api"}};
+        }
+    }
+    if(legacy) {
+        auto descriptor=get(bundledCatalog(),"sub2api");
+        if(previous.is_object()) {
+            auto migrated=descriptor;
+            for(auto key:{"name","version","description"})if(previous.contains(key))migrated[key]=previous.at(key);
+            if(catalog::entry(migrated))descriptor=std::move(migrated);
+        }
+        config["installations"].push_back({{"sourceId","legacy"},{"entry",std::move(descriptor)}});
+    }
+    return legacy||registry||!config["publicCatalogs"].empty();
+}
+
+const Json* catalogSource(const Json& config,const std::string& source) {
+    if(source=="official")return nullptr;
+    for(const auto& item:config.at("publicCatalogs"))if(item.at("sourceId")==source)return &item;
+    for(const auto& item:config.at("services"))
+        if(item.at("provider")=="registry"&&item.at("sourceId")==source)return &item;
+    fail("catalog_changed");
+}
+auto findInstall(Json& config,const std::string& source,const std::string& name) {
+    auto& pins=config["installations"];
+    return std::find_if(pins.begin(),pins.end(),[&](const auto& pin){
+        return pin.at("sourceId")==source&&pin.at("entry").at("id")==name;
+    });
+}
+Json cachedCatalog(Host& host,const std::string& source,bool& bundled) {
+    auto raw=host.read("catalog-"+source);
+    bundled=source=="official"&&raw.empty();
+    if(bundled)return bundledCatalog();
+    return raw.empty()?Json::array():decodeCatalog(raw);
+}
+void bindPlugin(Json& config,const Json& data,const Json& old,Json& item) {
+    auto binding=data.value("binding",Json());
+    const auto previous=old.value("binding",Json());
+    if(!old.empty())check(previous==binding,"catalog_changed");
+    item["plugin"]="";
+    if(binding.is_null()) {
+        check(data.value("plugin","").empty(),"catalog_changed");
+        return;
+    }
+    check(binding.is_object()&&binding.size()==3,"catalog_changed");
+    auto source=id(binding,"sourceId"),name=field(binding,"id",64);
+    auto pin=findInstall(config,source,name);
+    check(pin!=config["installations"].end()&&binding==pluginBinding(source,pin->at("entry")),"catalog_changed");
+    const auto adapter=field(binding,"adapter",32);
+    check(catalog::format(adapter,item.at("provider").get<std::string>()),"catalog_changed");
+    if(localText(binding))check(local::matches(item.value("baseURL",""),true),"local_route");
+    item["binding"]=std::move(binding);
+    if(adapter=="sub2api")item["plugin"]="sub2api";
+}
+std::string updatePlugin(Host& host,Json& config,const Json& input,const std::string& op) {
+    check(input.value("revision",int64_t(-1))==config.value("revision",int64_t(0)),"catalog_changed");
+    const auto source=id(input,"sourceId");
+    if(op=="catalog.delete") {
+        auto& urls=config.at("publicCatalogs");
+        auto it=std::find_if(urls.begin(),urls.end(),[&](const auto& v){return v.at("sourceId")==source;});
+        check(it!=urls.end(),"catalog_changed");
+        urls.erase(it);
+        return source;
+    }
+    auto name=field(input,"pluginId",64);
+    check(catalog::identifier(name),"catalog");
+    auto pin=findInstall(config,source,name);
+    auto& installed=config["installations"];
+    if(op=="plugin.remove") {
+        check(pin!=installed.end(),"catalog_changed");
+        auto binding=pluginBinding(source,pin->at("entry"));
+        for(const auto& service:config.at("services"))
+            check(service.value("binding",Json())!=binding,"pluginInUse");
+        installed.erase(pin);
+        return {};
+    }
+    const auto* publisher=catalogSource(config,source);
+    bool bundled=false;
+    const auto available=cachedCatalog(host,source,bundled);
+    const auto manifest=get(available,name);
+    // The exact reviewed manifest must still be the last validated one.
+    check(input.contains("entry")&&input.at("entry")==manifest,"catalog_changed");
+    check(!localText(pluginBinding(source,manifest))||manifest.at("adapter")=="openai","catalog");
+    if(pin!=installed.end()) {
+        const auto& before=pin->at("entry");
+        check(before.at("adapter")==manifest.at("adapter"),"adapter_changed");
+        catalog::Version prior{},next{};
+        check(catalog::version(before.at("version").get<std::string>(),prior)&&
+              catalog::version(manifest.at("version").get<std::string>(),next)&&next>prior,"catalog_changed");
+        pin->at("entry")=manifest;
+    } else {
+        check(installed.size()<512,"large");
+        Json saved{{"sourceId",source},{"entry",manifest}};
+        if(publisher)saved["publisher"]=publisher->value("name",origin(publisher->at("baseURL").get<std::string>()));
+        installed.push_back(std::move(saved));
+    }
+    return {};
+}
+
 Json update(Host& host, const Json& input, const std::string& op) {
     Lock guard(storageMutex);
     auto config = readConfig(host);
-    if (op == "config") return publicConfig(config);
+    const bool migrated=migrateCatalog(host,config);
+    auto publish=[&](const std::string& discard=std::string{}) {
+        config["revision"]=config.value("revision",int64_t(0))+1;
+        host.write("services",config.dump());
+        if(!discard.empty())host.erase("catalog-"+discard);
+        return publicConfig(config,host.localHTTP());
+    };
+    if(op=="config")return migrated?publish():publicConfig(config,host.localHTTP());
+    if(op=="plugin.install"||op=="plugin.remove"||op=="catalog.delete")
+        return publish(updatePlugin(host,config,input,op));
+    std::string discard;
     bool network = op == "proxy.save" || op == "proxy.delete";
     auto& list = config[network ? "proxies" : "services"];
     const auto& data = input.at("value");
@@ -232,7 +419,10 @@ Json update(Host& host, const Json& input, const std::string& op) {
         if (network) {
             for (const auto& s : config.at("services")) check(s.value("proxyId","") != key, "in_use");
         }
-        if (exists) list.erase(it);
+        if (exists) {
+            if(!network&&old.value("provider","")=="registry")discard=old.at("sourceId").get<std::string>();
+            list.erase(it);
+        }
     } else if (op == "routes") {
         auto proxy = field(data, "proxyId", 64, true);
         if (!proxy.empty()) get(config["proxies"], proxy);
@@ -240,11 +430,12 @@ Json update(Host& host, const Json& input, const std::string& op) {
         for (const auto& s : data.at("ids")) {
             auto match = locate(list, s.get<std::string>());
             check(match != list.end(), "missing");
+            if(localModel(*match))check(proxy.empty()&&!data.value("fallback",false),"local_route");
             match->at("proxyId") = proxy;
             match->at("fallback") = !proxy.empty() && data.value("fallback",false);
         }
     } else {
-        item["name"] = field(data, "name", 128);
+        item["name"] = field(data, "name", 384);
         if (network) {
             auto url = field(data, "url", 1024, true);
             item["url"] = credential(url.empty() ? old.value("url","") : url);
@@ -259,8 +450,18 @@ Json update(Host& host, const Json& input, const std::string& op) {
                 "openai","openai-responses","anthropic","google","deepseek","mcp","exa","registry"
             };
             check(names.count(providerName) > 0);
+            if(exists)check((old.value("provider","")=="registry")==(providerName=="registry"),"catalog_changed");
             item["provider"] = providerName;
-            auto base = cleanBase(data);
+            auto raw=field(data,"baseURL",1024);
+            const bool model=providerName!="mcp"&&providerName!="exa"&&providerName!="registry";
+            const bool loop=model&&local::reserved(raw);
+            if(exists)check(loop==localModel(old),"local_route");
+            if(loop) {
+                check(local::matches(raw,host.localHTTP())&&providerName=="openai","local_route");
+                if(raw.find('/',raw.find("://")+3)==std::string::npos)raw+="/v1";
+                item["localOnly"]=true;
+            }
+            auto base=loop?raw:cleanBase(data);
             auto apiKey = field(data, "apiKey",4096,true);
             if (apiKey.empty() && !data.value("clearKey",false)) {
                 apiKey = old.value("apiKey","");
@@ -288,6 +489,18 @@ Json update(Host& host, const Json& input, const std::string& op) {
                 }
                 item["mirrorURL"]=mirrorURL;
                 item["mirrorKey"]=token;
+                const bool moved=exists&&(base!=old.value("baseURL","")||mirrorURL!=old.value("mirrorURL",""));
+                if(moved) {
+                    // No inherited secrets across a change of publisher. A
+                    // user may explicitly supply or clear each protected slot.
+                    for(auto k:{"apiKey","mirrorKey"})
+                        check(old.value(k,"").empty()||!data.value(k,"").empty()||
+                            data.value(std::string(k)=="apiKey"?"clearKey":"clearMirrorKey",false),"replace_key");
+                }
+                const bool fresh=!exists||moved||apiKey!=old.value("apiKey","")||token!=old.value("mirrorKey","");
+                item["sourceId"]=fresh?"custom-"+std::to_string(config.value("revision",int64_t(0))+1):
+                    old.at("sourceId").get<std::string>();
+                if(fresh&&exists)discard=old.at("sourceId").get<std::string>();
             }
             auto proxy = field(data,"proxyId",64,true);
             if (!proxy.empty()) get(config["proxies"],proxy);
@@ -297,8 +510,25 @@ Json update(Host& host, const Json& input, const std::string& op) {
             item["stream"] = data.value("stream",true);
             item["images"] = data.value("images",false) && (providerName=="openai" ||
                 providerName=="openai-responses" || providerName=="google" || providerName=="anthropic");
-            item["plugin"] = data.value("plugin","") == "sub2api" ? "sub2api" : "";
+            bindPlugin(config,data,old,item);
             item["legacy"] = data.value("legacy",false);
+            if(loop) {
+                // Never carry an operator key to a different target, or let a
+                // protected remote credential become a local service token.
+                check(!data.value("fallback",false)&&!data.value("images",false),"local_route");
+                checkLocal(item,host.localHTTP());
+                if(exists&&base!=old.value("baseURL",""))check(apiKey!=old.value("apiKey",""),"local_key");
+            }
+            for(const auto& other:list) {
+                if(other.at("id")==key)continue;
+                const bool nearby=localModel(other);
+                if(nearby==loop&&(!loop||other.value("baseURL","")==base))continue;
+                for(auto field:{"apiKey","mirrorKey"}) {
+                    const auto existing=other.value(field,"");
+                    if(!existing.empty())
+                        check(existing!=apiKey&&existing!=item.value("mirrorKey",""),"local_key");
+                }
+            }
         }
         if (exists) *it = item;
         else {
@@ -306,9 +536,7 @@ Json update(Host& host, const Json& input, const std::string& op) {
             list.push_back(item);
         }
     }
-    config["revision"] = config.value("revision",int64_t(0))+1;
-    host.write("services",config.dump());
-    return publicConfig(config);
+    return publish(discard);
 }
 struct Route {
     Json service;
@@ -376,8 +604,35 @@ struct Task {
     std::string requestId;
     std::shared_ptr<Work> work;
     bool research=false;
+    int64_t authorizedMemory=-1;
+    double noteDeadline=0;
 
-    void live() const { if (work->cancelled) fail("cancelled"); }
+    void live() const {
+        if(work->cancelled)fail("cancelled");
+        if(authorizedMemory<0)return;
+        check(memoryRevision.load()==authorizedMemory,"memory_revoked");
+        if(noteDeadline>0) {
+            auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            check(static_cast<double>(now)<noteDeadline,"memory_revoked");
+        }
+    }
+    void trackNotes(const Json& input,const Json& selected) {
+        if(selected.empty())return;
+        check(input.contains("memoryRevision")&&input.at("memoryRevision").is_number_integer(),"memory_revoked");
+        authorizedMemory=input.at("memoryRevision").get<int64_t>();
+        check(authorizedMemory>=0,"memory_revoked");
+        std::set<std::string> ids;
+        for(const auto& ref:selected)ids.insert(ref.at("id").get<std::string>());
+        for(const auto& note:input.at("memories")) {
+            if(!note.is_object()||!note.contains("id")||!note.at("id").is_string()||
+               !note.contains("expiresAt")||!note.at("expiresAt").is_number()||
+               !ids.count(note.at("id").get_ref<const std::string&>()))continue;
+            auto deadline=note.at("expiresAt").get<double>();
+            if(!noteDeadline||deadline<noteDeadline)noteDeadline=deadline;
+        }
+        live();
+    }
     void progress(const char* kind, Json data) {
         live();
         host.emit({{"id",requestId},{"event",kind},{"value",std::move(data)}});
@@ -405,7 +660,15 @@ struct Task {
         live();
         req.id = requestId;
         check(req.method == "POST" || req.method == "GET", "network");
-        check(origin(req.url) == origin(route.service.at("baseURL").get<std::string>()), "endpoint");
+        if(localModel(route.service)) {
+            checkLocal(route.service,host.localHTTP());
+            auto base=route.service.at("baseURL").get<std::string>();
+            check(req.method=="POST"&&route.proxy.empty()&&req.proxy.empty()&&
+                  local::matches(req.url,host.localHTTP(),true)&&req.url==base+"/chat/completions","local_route");
+            req.localChat=true;
+        } else {
+            check(origin(req.url)==origin(route.service.at("baseURL").get<std::string>()),"endpoint");
+        }
         check(req.headers.is_object() && req.headers.size() <= 40, "network");
         for (auto& h : req.headers.items()) {
             auto key = h.key();
@@ -434,6 +697,10 @@ struct Task {
         // They describe work attempted, never a promise about billing.
         const auto dispatch=[&]() {
             if(research)progress("requestAttempt",route.service.value("provider","")=="exa"?"search":"model");
+            // Recheck every handoff after any permission wait, including
+            // the explicit proxy retry. Order it with protected note writes
+            // without holding the storage lock during network I/O.
+            if(authorizedMemory>=0) {Lock guard(storageMutex);live();}
             return host.request(req,sink,work->cancelled);
         };
         auto reply = dispatch();
@@ -484,35 +751,20 @@ struct Task {
         return decodeCatalog(raw);
     }
 
-    Json decodeCatalog(const Bytes& raw) {
-        auto payload = decode(raw,"catalog");
-        check(payload.value("schema",0)==1 && payload.at("plugins").is_array() &&
-              payload.at("plugins").size() <= 512, "catalog");
-        Json items = Json::array();
-        for (const auto& item : payload.at("plugins")) {
-            if (item.value("kind","") != "model-provider" || item.value("adapter","") != "sub2api" ||
-                item.value("id","") != "sub2api") continue;
-            Json desc = Json::object();
-            for (auto lang : {"en","zh","ja"}) {
-                auto d = item.value("description",Json::object());
-                if (d.is_object()) desc[lang] = field(d,lang,2048,true);
-            }
-            // Never import addresses, permissions, code or credentials from a catalog.
-            items.push_back({{"id","sub2api"},{"name","Sub2API"},{"version",field(item,"version",64)},
-                             {"description",desc}});
-        }
-        return items;
+    static bool unavailable(const Failure& e) {
+        return e.code=="network"||e.code=="dns"||e.code=="timeout"||
+               (e.code=="http"&&(e.status==404||(e.status>=500&&e.status<=599)));
     }
 
     Json privateCatalog(const Json& input) {
-        auto route=resolve(host,id(input,"serviceId"));
+        auto route=resolve(host,id(input,"serviceId"),input.value("revision",int64_t(-1)));
         const auto& saved=route.service;
         check(saved.value("provider","")=="registry","catalog");
         auto fetch=[&](bool mirror) {
             auto url=saved.at(mirror?"mirrorURL":"baseURL").get<std::string>();
             auto key=saved.value(mirror?"mirrorKey":"apiKey","");
             endpoint(url);
-            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.2.0"}};
+            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.3.0"}};
             if(origin(url)=="https://api.github.com") {
                 headers["Accept"]="application/vnd.github.raw+json";
                 headers["X-GitHub-Api-Version"]="2026-03-10";
@@ -523,22 +775,88 @@ struct Task {
             Route target{{{"name",saved.at("name")},{"baseURL",url},
                           {"fallback",saved.value("fallback",false)}},route.proxy};
             auto raw=buffer(target,{"","GET",url,std::move(headers),{},{}},512*1024);
-            check(key.size()<8 || raw.find(key)==std::string::npos,"catalog");
-            return Json{{"items",decodeCatalog(raw)},{"mirror",mirror}};
+            auto items=decodeCatalog(raw);
+            // Reject accidental reflection, including JSON escape sequences
+            // that would not be caught by checking only the original bytes.
+            auto containsSecret=[&](const Json& text,const std::string& secret) {
+                const auto& value=text.get_ref<const std::string&>();
+                return value==secret || (secret.size()>=6 && value.find(secret)!=std::string::npos);
+            };
+            for(auto k:{"apiKey","mirrorKey"}) {
+                auto secret=saved.value(k,"");
+                if(secret.empty())continue;
+                for(const auto& row:items) {
+                    for(auto name:{"name","id","version"})check(!containsSecret(row.at(name),secret),"catalog");
+                    for(const auto& value:row.at("description"))check(!containsSecret(value,secret),"catalog");
+                }
+            }
+            return Json{{"items",std::move(items)},{"mirror",mirror}};
         };
         try {return fetch(false);}
         catch(const Failure& e) {
             live();
-            const bool available=e.code=="network" || e.code=="dns" || e.code=="timeout" ||
-                (e.code=="http" && (e.status==404 || (e.status>=500 && e.status<=599)));
-            if (!available || saved.value("mirrorURL","").empty()) throw;
+            if (!unavailable(e) || saved.value("mirrorURL","").empty()) throw;
         }
         return fetch(true);
+    }
+
+    // Cached profiles use private host records that the general-purpose
+    // record bridge cannot overwrite. Invalid or incomplete replies never
+    // replace a valid cached profile or an installed descriptor.
+    Json catalogProfile(const Json& input,bool refresh) {
+        const auto source=id(input,"sourceId");
+        auto revision=input.value("revision",int64_t(-1));
+        Json publisher;
+        {
+            Lock guard(storageMutex);
+            const auto cfg=readConfig(host);
+            check(revision==cfg.value("revision",int64_t(0)),"catalog_changed");
+            const auto* row=catalogSource(cfg,source);
+            if(row)publisher=*row;
+            if(!refresh) {
+                bool bundled=false;
+                auto rows=cachedCatalog(host,source,bundled);
+                return {{"sourceId",source},{"items",std::move(rows)},{"bundled",bundled}};
+            }
+        }
+        Json result;
+        if(publisher.is_object()&&publisher.contains("id")) {
+            result=privateCatalog({{"serviceId",publisher.at("id")},{"revision",revision}});
+        } else {
+            auto load=[&](const std::string& address){
+                return plugins({{"url",address},{"proxyId",field(input,"proxyId",64,true)}});
+            };
+            const bool builtIn=source=="official";
+            const auto url=builtIn?officialIndex:publisher.at("baseURL").get<std::string>();
+            try {result={{"items",load(url)},{"mirror",false}};}
+            catch(const Failure& e) {
+                live();
+                if(!builtIn||!unavailable(e))throw;
+                result={{"items",load(officialMirror)},{"mirror",true}};
+            }
+        }
+        auto& items=result.at("items");
+        if(source=="official")for(const auto& entry:items) {
+            if(entry["id"]=="local-text")check(entry["adapter"]=="openai","catalog");
+            if(entry["id"]=="sub2api")check(entry["adapter"]=="sub2api","catalog");
+        }
+        auto content=Json{{"schema",1},{"plugins",items}}.dump();
+        check(content.size()<=catalog::maxBytes,"catalog");
+        {
+            Lock guard(storageMutex);
+            auto cfg=readConfig(host);
+            check(revision==cfg.value("revision",int64_t(0)),"catalog_changed");
+            catalogSource(cfg,source);
+            host.write("catalog-"+source,content);
+        }
+        result["sourceId"]=source;
+        return result;
     }
 
     Json probe(const Json& input) {
         auto route = resolve(host,id(input,"serviceId"));
         auto& s = route.service;
+        check(!localModel(s),"local_route");
         auto q = s;
         q["op"] = "models";
         auto p = provider(q);
@@ -846,12 +1164,14 @@ struct Task {
         Json input{{"op","request"},{"provider",mode},{"baseURL",service.at("baseURL")},
             {"model",service.at("model")},{"effort",depth},
             {"messages",Json::array({{{"role","user"},{"content","Preview"}}})}};
+        if(localModel(service))input["allowLocalHTTP"]=true;
         if(tools)input["tools"]=Json::array({{{"name","preview"},{"description","Preview tool support."},
             {"inputSchema",{{"type","object"},{"properties",Json::object()}}}}});
         return provider(input);
     }
     Json previewEffort(const Json& input) {
         const auto route=resolve(host,id(input,"serviceId"),input.value("revision",int64_t(-1)));
+        if(localModel(route.service))checkLocal(route.service,host.localHTTP());
         auto preview=Json::object();
         for(const auto level:{"auto","low","medium","high","max"}) {
             const auto request=previewRequest(route.service,level,input.value("tools",false));
@@ -942,6 +1262,14 @@ struct Task {
         const auto& s = route.service;
         auto mode = s.value("provider","");
         check(mode != "mcp" && mode != "exa" && mode!="registry","provider");
+        const bool loop=localModel(s);
+        if(loop) {
+            checkLocal(s,host.localHTTP());
+            check(input.value("approvedLocal",false)&&route.proxy.empty()&&
+                field(input,"mcpId",64,true).empty()&&field(input,"searchId",64,true).empty()&&
+                field(input,"approvedResearchSearch",64,true).empty()&&field(input,"imageToken",64,true).empty()&&
+                field(input,"approvedImage",64,true).empty(),"local_route");
+        } else check(!input.value("approvedLocal",false),"local_route");
         auto token=field(input,"imageToken",64,true);
         std::string picture;
         if (!token.empty()) {
@@ -1009,6 +1337,7 @@ struct Task {
             requested["retrieval_query"]=input.at("retrievalQuery");
         auto plan = isolated?agent(requested):prepareConversation(std::move(requested),input);
         auto references=isolated?Json::array():initialNotes(plan,versions);
+        trackNotes(input,references);
         Json info{{"depth",plan.at("depth")},
             {"omitted",plan.at("omitted_messages")},{"estimated",plan.at("estimated_tokens")},
             {"recovered",plan.value("recovered_turns",Json::array()).size()},
@@ -1045,7 +1374,7 @@ struct Task {
             auto request = codec({{"op","request"},{"provider",mode},{"scope",scope},
                 {"baseURL",s.at("baseURL")},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
                 {"messages",messages},{"system",plan.at("system")},{"tools",schemas},
-                {"effort",plan.at("depth")},{"stream",stream}});
+                {"effort",plan.at("depth")},{"stream",stream},{"allowLocalHTTP",loop}});
             checkCompatibility(request);
             if(round==0) {
                 auto effort=effortMetadata(request,input.value("depth","auto"));
@@ -1222,21 +1551,34 @@ struct Task {
         if (op=="read" || op=="write" || op=="erase") {
             auto name = recordName(input);
             Lock guard(storageMutex);
-            if (op == "read") {
-                auto raw = host.read(name);
-                return raw.empty() ? Json() : decode(raw,"vault");
+            const auto before=memoryRevision.load();
+            const bool notes=name=="data-memory",prefs=name=="data-prefs";
+            auto receipt=[&](Json value) {
+                if(!(notes||prefs)||!input.value("withRevision",false))return value;
+                return Json{{"revision",memoryRevision.load()},{"previous",before},{"value",std::move(value)}};
+            };
+            if(op=="read") {
+                auto raw=host.read(name);
+                return receipt(raw.empty()?Json():decode(raw,"vault"));
             }
-            if (op == "write") {
-                auto raw = input.at("value").dump();
-                check(raw.size() <= 10*1024*1024, "large");
+            if(notes&&input.contains("memoryRevision"))
+                check(input.at("memoryRevision").is_number_integer()&&input.at("memoryRevision")==before,"memory_revoked");
+            const bool revoke=notes||(prefs&&(op=="erase"||!input.at("value").is_object()||
+                !input.at("value").contains("notes")||input.at("value").at("notes")!=true));
+            if(op=="write") {
+                auto raw=input.at("value").dump();
+                check(raw.size()<=10*1024*1024,"large");
                 host.write(name,raw);
             } else host.erase(name);
-            return true;
+            if(revoke)++memoryRevision;
+            return receipt(true);
         }
         if (op=="image.clear") {photo::discard(id(input,"token"));return true;}
         if (op=="effort.preview") return previewEffort(input);
         if (op=="chat") return chat(input);
         if (op=="catalog") return plugins(input);
+        if (op=="catalog.read"||op=="catalog.refresh")return catalogProfile(input,op=="catalog.refresh");
+        if (op=="plugin.install"||op=="plugin.remove"||op=="catalog.delete")return update(host,input,op);
         if (op=="registry.check") return privateCatalog(input);
         if (op=="probe") return probe(input);
         if (op=="mcp") {

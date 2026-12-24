@@ -1,5 +1,7 @@
 # Move a copy between devices
 
+Local-only conversations and their branches are excluded from this transfer profile starting in 1.3. A recipient running an older version cannot enforce that restriction. Explicit copying and ordinary file exports can still disclose conversation text.
+
 Use **Settings → Encrypted transfer** on Apple devices or **Settings → Transfer between devices** on Android and Windows. This is a one-time file exchange. You can carry the file on removable media or use an operating-system file transfer over a local network or Bluetooth where supported. Vey does not require a public relay or a Vey account. The file location or external sharing service you choose can have its own sync or retention policy.
 
 ## On the sending device

@@ -1,6 +1,14 @@
-# Cross-platform verification · 1.2.0
+# Cross-platform verification · 1.3.0
 
 The Windows and Android builds share the native coordinator, provider codecs and local UI. A browser layout preview, a loopback test and an authenticated provider call answer different questions. Keep their evidence separate.
+
+## 1.3.0 verification
+
+- Checked Windows x64 and ARM64 1.3.0.0 with the Microsoft MSIX SDK and independent archive checks. Both bundle members matched their respective MSIX files. Each portable ZIP matched 19 MSIX payload files, including the Unicode notice. Verified the reserved identity, three UI languages, tile and executable icon sizes, loader architecture and package block maps.
+- An authorized Windows 11 x64 host matched 31 file digests, covering the 19 portable files, x64 MSIX and 11 isolated QA inputs. Three offline WebView2 fixtures exited successfully. They used the packaged UI and production coordinator objects with in-memory test adapters. The catalog fixture read three synthetic indexes and retained independent same-ID installations. Encrypted transfer passed in three languages. The image and older-history fixture completed five model requests per locale.
+- Verified the Android development APK 1.3.0 (7) on ARM64 hardware running API 31. Upgrading from 1.2.0 (6) preserved the signing certificate, UID, original installation time and sole Script launcher. The installed digest matched the release APK. Both APK signature schemes v2 and v3 and 16 KiB alignment passed for all three ABI slices. The isolated staging build matched the shipping ARM64 library and all packaged web assets. Android cleartext stayed disabled. Only staging used a synthetic DNS alias for remote-service tests.
+- In English, Chinese and Japanese on each host, the context fixture counted 24 ordinary synthetic model attempts, nine local-model replies, three pending note revocations and three individually authorized searches. It exercised distinct catalog entries, local-only conversations, blocked external continuation, parameter reporting, note correction and deletion, research assignments and source labels. Separate Android tests covered encrypted file transfer, proxy failure and direct retry policy, nested TLS and private catalog routing.
+- Windows ARM64 execution, Windows Store installation and certification, real Android 13+ icon switching, microphone use and paid provider behavior were outside this run. Windows device tests used offline transport. A separate host-side test used the same curl sender with a real loopback listener. The production Android profile was not opened by the test harness.
 
 ## Capabilities by host
 

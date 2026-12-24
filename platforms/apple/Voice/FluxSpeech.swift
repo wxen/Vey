@@ -158,6 +158,8 @@ actor FluxSpeech: DictationSource {
         receiver = Task { [weak self] in
             do { try await self?.read() } catch { await self?.fail(error) }
         }
+        if let sender { gate.track(sender) }
+        if let receiver { gate.track(receiver) }
     }
 
     private func send(_ frames: MicrophoneFrames) async throws {
@@ -240,6 +242,7 @@ actor FluxSpeech: DictationSource {
     func close() async {
         guard !closed else { return }
         closed = true
+        gate.invalidate()
         resume.continuation.finish()
         onUpdate = nil
         sender?.cancel()

@@ -12,6 +12,10 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
 
 These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
 
+## New in 1.3
+
+Use multiple plugin directories side by side. [Connect a model on this device](docs/local-chat.md) with a dedicated key and start a separate chat when returning to an online service. If you change or withdraw a saved note while a turn is waiting, Vey checks again before continuing. See the [retrieval tests](tests/apple-recall/localized/followup/README.md) and [in-flight changes](tests/apple-evidence/README.md).
+
 ## New in 1.2
 
 Set one to three questions for a research run and inspect the excerpts that were supplied. Open an answer's saved notes to make a correction or turn off a note. The effort slider previews native settings on supported models. See [how icon selection works](docs/icons.md), the [three-language retrieval study](docs/recall-precision.md) and the [latest blinded client trial](docs/initiative-trial.md). The test results include mistakes and limits.

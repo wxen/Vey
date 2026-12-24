@@ -28,6 +28,7 @@ class WindowsHost final : public Host {
 public:
     using Callback = std::function<void(std::string)>;
     explicit WindowsHost(Callback send) : send(std::move(send)) {}
+    bool localHTTP() const override {return true;}
     Bytes read(const std::string& name) override;
     void write(const std::string& name, const Bytes& bytes) override;
     void erase(const std::string& name) override;
