@@ -512,7 +512,7 @@ struct Task {
             auto url=saved.at(mirror?"mirrorURL":"baseURL").get<std::string>();
             auto key=saved.value(mirror?"mirrorKey":"apiKey","");
             endpoint(url);
-            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.1.0"}};
+            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.2.0"}};
             if(origin(url)=="https://api.github.com") {
                 headers["Accept"]="application/vnd.github.raw+json";
                 headers["X-GitHub-Api-Version"]="2026-03-10";
