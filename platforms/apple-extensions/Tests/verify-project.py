@@ -61,3 +61,25 @@ for host, extension, bundle, family, scheme in [
         assert config["SWIFT_OBJC_BRIDGING_HEADER"] == ""
         assert ("VEY_INTERNAL" in config.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS", "")) == (host=="VeyInternal")
     print(f"{host} embeds only {extension}.appex with isolated widget sources and localization resources")
+
+# The public phone and tablet share one target. Neither the widgets nor the
+# desktop package should contain hidden alternatives to the primary mark.
+for host in ("Vey", "VeyInternal", "VeyMac", "VeyWidgets", "VeyInternalWidgets"):
+    paths = {Path(ref.get("path", "")).name for ref in members(host, "PBXResourcesBuildPhase")}
+    selectable = host in ("Vey", "VeyInternal")
+    assert ("PhoneIcons.xcassets" in paths) == selectable, (host, paths)
+    for cfg in settings(host):
+        names = cfg.get("ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES", "")
+        if isinstance(names, str):
+            names = names.split()
+        assert set(names) == ({"Fold", "Bloom"} if selectable else set()), (host, names)
+        if selectable:
+            assert cfg["ASSETCATALOG_COMPILER_APPICON_NAME"] == "AppIcon"
+        if host == "VeyMac":
+            assert cfg["ASSETCATALOG_COMPILER_APPICON_NAME"] == "MacIcon"
+catalog = root / "platforms/apple"
+assert {f.name for f in (catalog / "PhoneIcons.xcassets").iterdir() if f.is_dir()} == {
+    "Fold.appiconset", "Bloom.appiconset", "PreviewFold.imageset", "PreviewBloom.imageset"}
+assert not any("Fold" in f.name or "Bloom" in f.name for f in (catalog / "Assets.xcassets").rglob("*"))
+assert (catalog / "Assets.xcassets/AppIcon.appiconset/icon.png").read_bytes() == (root / "brand/Icon.png").read_bytes()
+print("Script is the primary mark. Only phone and tablet app targets include Fold and Bloom.")

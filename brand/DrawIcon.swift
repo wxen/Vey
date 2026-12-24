@@ -108,6 +108,7 @@ let variants: [Int: (name: String, bg: Int, ink: Int)] = [
     22: ("Bloom", 0xF25133, 0xFFFCF6),
 ]
 let assets = "platforms/apple/Assets.xcassets"
+let phoneAssets = "platforms/apple/PhoneIcons.xcassets"
 func catalog(_ path: String, _ images: [[String: String]]? = nil) throws {
     var fields: [String: Any] = ["info": ["author": "xcode", "version": 1]]
     if let images { fields["images"] = images }
@@ -117,14 +118,16 @@ func catalog(_ path: String, _ images: [[String: String]]? = nil) throws {
     try data.write(to: URL(fileURLWithPath: path + "/Contents.json"))
 }
 try catalog(assets)
+try catalog(phoneAssets)
 for i in variants.keys.sorted() {
     let name = variants[i]!.name
+    let target = i == 20 ? assets : phoneAssets
     render(i, 1024, true, "brand/" + (i == 20 ? "Icon" : name) + ".png")
     render(i, 1024, false, "brand/" + (i == 20 ? "" : name) + "Mark.png")
-    let icon = assets + "/" + (i == 20 ? "AppIcon" : name) + ".appiconset"
+    let icon = target + "/" + (i == 20 ? "AppIcon" : name) + ".appiconset"
     render(i, 1024, true, icon + "/icon.png")
     try catalog(icon, [["filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"]])
-    let mark = assets + "/Preview" + name + ".imageset"
+    let mark = target + "/Preview" + name + ".imageset"
     var imgs = [[String: String]]()
     for scale in 1...3 {
         let file = "Mark@" + String(scale) + "x.png"

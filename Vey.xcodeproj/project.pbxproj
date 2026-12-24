@@ -51,6 +51,7 @@
 		22B3419F47361387794F54B7 /* OfficeArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C84F9FAB1F5638EA81854170 /* OfficeArchive.swift */; };
 		22C11F99B8BBF25843804B43 /* Agent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18FF9C3EAF2E456DE3FE8C6E /* Agent.swift */; };
 		239DAEA560A7FA81AD56CDEC /* CanvasPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A7755DA48EBEAF27D9F164 /* CanvasPage.swift */; };
+		23A7D48E303C38EC9C38D9F9 /* PhoneIcons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E90F25F9A56A586917A72A40 /* PhoneIcons.xcassets */; };
 		248371CEC3B83AB33D9C6C88 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D187168C768670943AE5DC5F /* PrivacyInfo.xcprivacy */; };
 		24F9D78998203EED966E3CB6 /* ScriptMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B1848240AA84BD50F91D16 /* ScriptMark.swift */; };
 		2500A3F18BC5E844E2EAE160 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEB76605F81B50C75D0801BF /* Wire.swift */; };
@@ -234,6 +235,7 @@
 		B724D31C1E42236D7EDD5B9D /* Smoke.swift in Sources */ = {isa = PBXBuildFile; fileRef = E662E4B31238D8EE3009B1F6 /* Smoke.swift */; };
 		B8232B7482425ECABBF55E37 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE07CD8EFBC2DCF1335CE179 /* Language.swift */; };
 		BA0F94363743E107CC6AFA1D /* FluxSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = E955126CC7A8A88081325325 /* FluxSpeech.swift */; };
+		BB1D9806D007F9B2A933C519 /* PhoneIcons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E90F25F9A56A586917A72A40 /* PhoneIcons.xcassets */; };
 		BB612CC2A5F6E72A3D7748A6 /* Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04B56467576824112EA77A5 /* Tasks.swift */; };
 		BB93CEDF2CA05D65C3F3D3C9 /* Nearby.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 0E16F9E59024F24C606A69EB /* Nearby.tsv */; };
 		BBB2D565082169DA0C37AF06 /* Language.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 6F59C23EAF4B1EE312F32B74 /* Language.tsv */; };
@@ -478,6 +480,7 @@
 		E61E0D79AEB998075877FAC6 /* Live.tsv */ = {isa = PBXFileReference; path = Live.tsv; sourceTree = "<group>"; };
 		E662E4B31238D8EE3009B1F6 /* Smoke.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Smoke.swift; sourceTree = "<group>"; };
 		E6EC9D7145A1E4697935065A /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		E90F25F9A56A586917A72A40 /* PhoneIcons.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = PhoneIcons.xcassets; sourceTree = "<group>"; };
 		E955126CC7A8A88081325325 /* FluxSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FluxSpeech.swift; sourceTree = "<group>"; };
 		EF21924760D667802923586F /* MessageDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageDelivery.swift; sourceTree = "<group>"; };
 		EF28AAD1B281509A4AED369A /* Activity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Activity.swift; sourceTree = "<group>"; };
@@ -888,6 +891,7 @@
 				69EE7FD9EC9410E01AA7D360 /* UI */,
 				0329A8C727EE8C372391F6F4 /* Voice */,
 				D028B3FCDEA19D9610D65702 /* Assets.xcassets */,
+				E90F25F9A56A586917A72A40 /* PhoneIcons.xcassets */,
 				55C312B48BF72E074710D285 /* VeyBridge.h */,
 			);
 			path = apple;
@@ -1143,6 +1147,7 @@
 				A4341EE49C99833EAEB132BF /* Messaging.tsv in Resources */,
 				BB93CEDF2CA05D65C3F3D3C9 /* Nearby.tsv in Resources */,
 				901781C031770AEBD3662FC4 /* OfficialCatalog.json in Resources */,
+				BB1D9806D007F9B2A933C519 /* PhoneIcons.xcassets in Resources */,
 				7775ECB312848F903273E4CE /* PrivacyInfo.xcprivacy in Resources */,
 				14341246BCC6F3DDCF57877F /* ServicesMenu.strings in Resources */,
 				4892411A234C323BEDE67244 /* ShareIn.tsv in Resources */,
@@ -1162,6 +1167,7 @@
 				826EA1EBAED245593873E165 /* Messaging.tsv in Resources */,
 				CB85C5E8BF519CA42C478E82 /* Nearby.tsv in Resources */,
 				5CE9840086410EFDB082CBA9 /* OfficialCatalog.json in Resources */,
+				23A7D48E303C38EC9C38D9F9 /* PhoneIcons.xcassets in Resources */,
 				248371CEC3B83AB33D9C6C88 /* PrivacyInfo.xcprivacy in Resources */,
 				5010762829C18BA690B100DE /* ServicesMenu.strings in Resources */,
 				54A990FE0ECB6E382620CEE8 /* ShareIn.tsv in Resources */,
