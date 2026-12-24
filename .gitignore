@@ -54,3 +54,9 @@ local.properties
 
 .scratch/
 .replay.*/
+
+# Operator-built model assets
+*.gguf
+*.dylib
+.venv/
+*.access-key

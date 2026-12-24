@@ -12,3 +12,7 @@ The Sub2API connector speaks a public service protocol. It does not bundle the S
 ## Optional local voice companion
 
 The optional [voice integration](examples/local-voice/README.md) does not bundle services or model weights in Vey. Its operator-installed dependencies include [Pipecat](https://github.com/pipecat-ai/pipecat), [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Keep the upstream license notices when distributing their binaries or models. The [speech measurements](examples/local-voice/measurements/README.md) attribute the CC BY 4.0 FLEURS data and describe the transformations applied.
+
+## Optional local text service
+
+The [Mac text example](examples/local-text/README.md) downloads a separately licensed [llama.cpp release](https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf) and [Qwen3 0.6B weights](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/23749fefcc72300e3a2ad315e1317431b06b590a) only when an operator starts a build. Their original licenses, including the model's [Apache 2.0 terms](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/LICENSE), remain applicable. The Python environment uses [aiohttp](https://github.com/aio-libs/aiohttp) with its own dependencies. The published source checkout and signed Vey applications contain no model weights or inference engine binary.

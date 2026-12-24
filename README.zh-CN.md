@@ -41,6 +41,8 @@ Apple 客户端还提供本地文档解析、图片文字识别、附近设备�
 
 可选的 [Whisper 与 Pipecat 本地语音组件](examples/local-voice/README.md)可单独运行在自己的电脑上。[语音识别对照](examples/local-voice/measurements/README.md)列出了两档模型的实测延迟、占用与错误率。macOS 本机服务还可选简体中文显示。可查看[转换前后的识别对照](examples/local-voice/measurements/zh-hans/README.md)。
 
+可选的[本机文字服务](examples/local-text/README.md)可在一台 Apple Silicon Mac 上运行 Qwen3 0.6B，需另行下载和设置独立密钥。请先看[笔记检索与实际作答结果](examples/local-text/measurements/README.md)，了解小模型的能力边界。
+
 ## 构建
 
 用 Xcode 打开 [Vey.xcodeproj](Vey.xcodeproj)。iPhone 与 iPad 选择 Vey，Mac 选择 VeyMac。真机构建请指定自己的签名团队。公开版构建不依赖任何私有预设。SDK 源码版本锁定在 [vendor](vendor/sources.json)。其他平台请参考 [Windows 构建说明](platforms/windows/README.md)和 [Android 构建说明](platforms/android/README.md)。

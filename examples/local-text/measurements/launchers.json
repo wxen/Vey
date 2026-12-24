@@ -1,0 +1,26 @@
+[
+  {
+    "mode": "metal",
+    "startMs": 7901,
+    "visibleCases": 14,
+    "completed": 14,
+    "exact": 10,
+    "targetPresence": 14,
+    "oneCalculatorDispatchPerToolTest": true,
+    "duplicatePrevented": true,
+    "untrustedKeyRejected": true,
+    "recordedSpeechToTextChat": true,
+    "speechOutputRequested": false
+  },
+  {
+    "mode": "cpu",
+    "startMs": 993,
+    "visibleCases": 14,
+    "completed": 14,
+    "exact": 8,
+    "targetPresence": 14,
+    "oneCalculatorDispatchPerToolTest": true,
+    "duplicatePrevented": true,
+    "untrustedKeyRejected": true
+  }
+]

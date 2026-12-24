@@ -1,0 +1,644 @@
+{
+  "holdout-auto": {
+    "inline": {
+      "exact": 2,
+      "targetPresent": 12,
+      "complete": 18,
+      "truncated": 0,
+      "input": 6873,
+      "output": 275,
+      "included": 0,
+      "high": 5,
+      "medianMs": 279.5,
+      "medianPrepareUs": 1057.5,
+      "byLanguage": {
+        "zh": 1,
+        "en": 0,
+        "ja": 1
+      },
+      "answerable": [
+        1,
+        12
+      ],
+      "absent": [
+        1,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 4,
+      "targetPresent": 12,
+      "complete": 18,
+      "truncated": 0,
+      "input": 2129,
+      "output": 149,
+      "included": 13,
+      "high": 0,
+      "medianMs": 95.0,
+      "medianPrepareUs": 1233.0,
+      "byLanguage": {
+        "zh": 2,
+        "en": 0,
+        "ja": 2
+      },
+      "answerable": [
+        2,
+        12
+      ],
+      "absent": [
+        2,
+        6
+      ],
+      "missingEvidence": [
+        "H03",
+        "H08",
+        "H17"
+      ]
+    },
+    "gains": [
+      "H06",
+      "H07"
+    ],
+    "losses": [],
+    "ties": 16
+  },
+  "holdout-low": {
+    "inline": {
+      "exact": 8,
+      "targetPresent": 10,
+      "complete": 18,
+      "truncated": 0,
+      "input": 6216,
+      "output": 67,
+      "included": 0,
+      "high": 0,
+      "medianMs": 183.5,
+      "medianPrepareUs": 994.5,
+      "byLanguage": {
+        "zh": 2,
+        "en": 2,
+        "ja": 4
+      },
+      "answerable": [
+        4,
+        12
+      ],
+      "absent": [
+        4,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 8,
+      "targetPresent": 9,
+      "complete": 18,
+      "truncated": 0,
+      "input": 1574,
+      "output": 85,
+      "included": 11,
+      "high": 0,
+      "medianMs": 73.5,
+      "medianPrepareUs": 1193.5,
+      "byLanguage": {
+        "zh": 3,
+        "en": 3,
+        "ja": 2
+      },
+      "answerable": [
+        5,
+        12
+      ],
+      "absent": [
+        3,
+        6
+      ],
+      "missingEvidence": [
+        "H03",
+        "H07",
+        "H08",
+        "H17"
+      ]
+    },
+    "gains": [
+      "H01",
+      "H05",
+      "H09"
+    ],
+    "losses": [
+      "H08",
+      "H12",
+      "H17"
+    ],
+    "ties": 12
+  },
+  "holdout-medium": {
+    "inline": {
+      "exact": 3,
+      "targetPresent": 11,
+      "complete": 18,
+      "truncated": 0,
+      "input": 6738,
+      "output": 192,
+      "included": 0,
+      "high": 0,
+      "medianMs": 263.0,
+      "medianPrepareUs": 1055.0,
+      "byLanguage": {
+        "zh": 1,
+        "en": 1,
+        "ja": 1
+      },
+      "answerable": [
+        2,
+        12
+      ],
+      "absent": [
+        1,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 4,
+      "targetPresent": 12,
+      "complete": 18,
+      "truncated": 0,
+      "input": 2129,
+      "output": 149,
+      "included": 13,
+      "high": 0,
+      "medianMs": 94.5,
+      "medianPrepareUs": 1235.0,
+      "byLanguage": {
+        "zh": 2,
+        "en": 0,
+        "ja": 2
+      },
+      "answerable": [
+        2,
+        12
+      ],
+      "absent": [
+        2,
+        6
+      ],
+      "missingEvidence": [
+        "H03",
+        "H08",
+        "H17"
+      ]
+    },
+    "gains": [
+      "H06",
+      "H07"
+    ],
+    "losses": [
+      "H04"
+    ],
+    "ties": 15
+  },
+  "holdout-high": {
+    "inline": {
+      "exact": 2,
+      "targetPresent": 13,
+      "complete": 18,
+      "truncated": 0,
+      "input": 7224,
+      "output": 292,
+      "included": 0,
+      "high": 18,
+      "medianMs": 292.5,
+      "medianPrepareUs": 988.5,
+      "byLanguage": {
+        "zh": 0,
+        "en": 0,
+        "ja": 2
+      },
+      "answerable": [
+        0,
+        12
+      ],
+      "absent": [
+        2,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 2,
+      "targetPresent": 12,
+      "complete": 18,
+      "truncated": 0,
+      "input": 2615,
+      "output": 229,
+      "included": 13,
+      "high": 18,
+      "medianMs": 189.5,
+      "medianPrepareUs": 1175.5,
+      "byLanguage": {
+        "zh": 0,
+        "en": 0,
+        "ja": 2
+      },
+      "answerable": [
+        0,
+        12
+      ],
+      "absent": [
+        2,
+        6
+      ],
+      "missingEvidence": [
+        "H03",
+        "H08",
+        "H17"
+      ]
+    },
+    "gains": [],
+    "losses": [],
+    "ties": 18
+  },
+  "holdout-max": {
+    "inline": {
+      "exact": 2,
+      "targetPresent": 12,
+      "complete": 18,
+      "truncated": 0,
+      "input": 7566,
+      "output": 296,
+      "included": 0,
+      "high": 0,
+      "medianMs": 305.5,
+      "medianPrepareUs": 1020.5,
+      "byLanguage": {
+        "zh": 0,
+        "en": 0,
+        "ja": 2
+      },
+      "answerable": [
+        0,
+        12
+      ],
+      "absent": [
+        2,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 2,
+      "targetPresent": 13,
+      "complete": 18,
+      "truncated": 0,
+      "input": 2957,
+      "output": 246,
+      "included": 13,
+      "high": 0,
+      "medianMs": 202.0,
+      "medianPrepareUs": 1174.0,
+      "byLanguage": {
+        "zh": 0,
+        "en": 0,
+        "ja": 2
+      },
+      "answerable": [
+        0,
+        12
+      ],
+      "absent": [
+        2,
+        6
+      ],
+      "missingEvidence": [
+        "H03",
+        "H08",
+        "H17"
+      ]
+    },
+    "gains": [],
+    "losses": [],
+    "ties": 18
+  },
+  "long-auto": {
+    "inline": {
+      "exact": 4,
+      "targetPresent": 18,
+      "complete": 20,
+      "truncated": 7,
+      "input": 69465,
+      "output": 763,
+      "included": 0,
+      "high": 18,
+      "medianMs": 1638,
+      "medianPrepareUs": 2084,
+      "byLanguage": {
+        "zh": 4,
+        "en": 0,
+        "ja": 0
+      },
+      "answerable": [
+        4,
+        27
+      ],
+      "absent": [
+        0,
+        0
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 9,
+      "targetPresent": 27,
+      "complete": 27,
+      "truncated": 0,
+      "input": 3222,
+      "output": 513,
+      "included": 27,
+      "high": 0,
+      "medianMs": 214,
+      "medianPrepareUs": 6513,
+      "byLanguage": {
+        "zh": 9,
+        "en": 0,
+        "ja": 0
+      },
+      "answerable": [
+        9,
+        27
+      ],
+      "absent": [
+        0,
+        0
+      ],
+      "missingEvidence": []
+    },
+    "gains": [
+      "T06",
+      "T14",
+      "T15",
+      "T23",
+      "T24"
+    ],
+    "losses": [],
+    "ties": 22
+  },
+  "long-medium": {
+    "inline": {
+      "exact": 4,
+      "targetPresent": 19,
+      "complete": 24,
+      "truncated": 3,
+      "input": 68979,
+      "output": 595,
+      "included": 0,
+      "high": 0,
+      "medianMs": 1163,
+      "medianPrepareUs": 2065,
+      "byLanguage": {
+        "zh": 4,
+        "en": 0,
+        "ja": 0
+      },
+      "answerable": [
+        4,
+        27
+      ],
+      "absent": [
+        0,
+        0
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 9,
+      "targetPresent": 27,
+      "complete": 27,
+      "truncated": 0,
+      "input": 3222,
+      "output": 513,
+      "included": 27,
+      "high": 0,
+      "medianMs": 214,
+      "medianPrepareUs": 7775,
+      "byLanguage": {
+        "zh": 9,
+        "en": 0,
+        "ja": 0
+      },
+      "answerable": [
+        9,
+        27
+      ],
+      "absent": [
+        0,
+        0
+      ],
+      "missingEvidence": []
+    },
+    "gains": [
+      "T06",
+      "T14",
+      "T15",
+      "T23",
+      "T24"
+    ],
+    "losses": [],
+    "ties": 22
+  },
+  "qwen-recheck": {
+    "inline": {
+      "exact": 2,
+      "targetPresent": 12,
+      "complete": 18,
+      "truncated": 0,
+      "input": 6873,
+      "output": 275,
+      "included": 0,
+      "high": 5,
+      "medianMs": 277.5,
+      "medianPrepareUs": 1004.5,
+      "byLanguage": {
+        "zh": 1,
+        "en": 0,
+        "ja": 1
+      },
+      "answerable": [
+        1,
+        12
+      ],
+      "absent": [
+        1,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 3,
+      "targetPresent": 15,
+      "complete": 18,
+      "truncated": 0,
+      "input": 2331,
+      "output": 186,
+      "included": 18,
+      "high": 0,
+      "medianMs": 134.0,
+      "medianPrepareUs": 1282.0,
+      "byLanguage": {
+        "zh": 2,
+        "en": 0,
+        "ja": 1
+      },
+      "answerable": [
+        2,
+        12
+      ],
+      "absent": [
+        1,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "gains": [
+      "H07"
+    ],
+    "losses": [],
+    "ties": 17
+  },
+  "astra-control": {
+    "inline": {
+      "exact": 18,
+      "targetPresent": 18,
+      "complete": 18,
+      "truncated": 0,
+      "input": 7313,
+      "output": 146,
+      "included": 0,
+      "high": 5,
+      "medianMs": 2012.0,
+      "medianPrepareUs": 2202.5,
+      "byLanguage": {
+        "zh": 6,
+        "en": 6,
+        "ja": 6
+      },
+      "answerable": [
+        12,
+        12
+      ],
+      "absent": [
+        6,
+        6
+      ],
+      "missingEvidence": []
+    },
+    "retrieved": {
+      "exact": 15,
+      "targetPresent": 15,
+      "complete": 18,
+      "truncated": 0,
+      "input": 2027,
+      "output": 118,
+      "included": 13,
+      "high": 0,
+      "medianMs": 2102.0,
+      "medianPrepareUs": 2946.0,
+      "byLanguage": {
+        "zh": 6,
+        "en": 6,
+        "ja": 3
+      },
+      "answerable": [
+        9,
+        12
+      ],
+      "absent": [
+        6,
+        6
+      ],
+      "missingEvidence": [
+        "H03",
+        "H08",
+        "H17"
+      ]
+    },
+    "gains": [],
+    "losses": [
+      "H03",
+      "H08",
+      "H17"
+    ],
+    "ties": 15
+  },
+  "astra-recheck": {
+    "new": [
+      "H03",
+      "H06",
+      "H08",
+      "H17"
+    ],
+    "reused": 14,
+    "exactNew": 4,
+    "combinedExact": 18,
+    "newInput": 595,
+    "newOutput": 25,
+    "gains": [
+      "H03",
+      "H08",
+      "H17"
+    ],
+    "losses": []
+  },
+  "bare-reference": {
+    "24": {
+      "exact": 4,
+      "present": 6,
+      "medianMs": 225
+    },
+    "115": {
+      "exact": 5,
+      "present": 7,
+      "medianMs": 1004
+    },
+    "315": {
+      "exact": 4,
+      "present": 4,
+      "medianMs": 3746
+    }
+  },
+  "bare-q8": {
+    "24": {
+      "exact": 4,
+      "present": 6,
+      "medianMs": 255
+    },
+    "115": {
+      "exact": 5,
+      "present": 7,
+      "medianMs": 1087
+    },
+    "315": {
+      "exact": 4,
+      "present": 4,
+      "medianMs": 4048
+    }
+  },
+  "bare-cpu": {
+    "24": {
+      "exact": 4,
+      "present": 6,
+      "medianMs": 1439
+    },
+    "115": {
+      "exact": 6,
+      "present": 8,
+      "medianMs": 7575
+    },
+    "315": {
+      "exact": 4,
+      "present": 5,
+      "medianMs": 31545
+    }
+  }
+}

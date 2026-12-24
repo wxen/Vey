@@ -41,6 +41,8 @@ Apple 版では端末上の文書解析、文字認識、近くの端末との�
 
 必要に応じて [Whisper と Pipecat のローカル音声サービス](examples/local-voice/README.md)を自分のコンピュータで実行できます。[音声認識の測定結果](examples/local-voice/measurements/README.md)には両モデルの処理時間、メモリ使用量、誤り率を掲載しています。macOS のローカル認識では簡体字への変換も選べます。[変換前後の測定結果](examples/local-voice/measurements/zh-hans/README.md)を掲載しています。
 
+Apple Silicon Mac では別途ダウンロードする[ローカルテキストサービス](examples/local-text/README.md)で Qwen3 0.6B を使えます。専用キーが必要です。[メモリ検索と実際の応答の比較](examples/local-text/measurements/README.md)もご確認ください。
+
 ## ビルド
 
 Xcode で [Vey.xcodeproj](Vey.xcodeproj) を開き、iPhone と iPad では Vey、Mac では VeyMac を選びます。実機ではご自身の署名チームを指定します。公開版のビルドに非公開のプリセットは不要です。SDK のリビジョンは [vendor](vendor/sources.json) に記録しています。[Windows](platforms/windows/README.md) と [Android](platforms/android/README.md) の手順もご用意しています。

@@ -41,6 +41,8 @@ The Apple client also includes local document and image recognition, peer sharin
 
 For optional self-hosted voice, see the [local Whisper and Pipecat companion](examples/local-voice/README.md) and [recognition measurements](examples/local-voice/measurements/README.md). It runs separately from the application. For Simplified Chinese on macOS, compare [the original and converted transcripts](examples/local-voice/measurements/zh-hans/README.md).
 
+An optional [local text service](examples/local-text/README.md) runs Qwen3 0.6B on one Apple Silicon Mac. It uses a separate download and credential. See the [actual notebook answers and limits](examples/local-text/measurements/README.md).
+
 ## Build
 
 Open [Vey.xcodeproj](Vey.xcodeproj) in Xcode and choose Vey for iPhone and iPad, or VeyMac for macOS. Select your own signing team for a physical device. The public schemes build without a private preset. Source snapshots are pinned in [vendor](vendor/sources.json). See [Windows](platforms/windows/README.md) and [Android](platforms/android/README.md) for platform builds.

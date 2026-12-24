@@ -1,0 +1,122 @@
+[
+  {
+    "profile": "metal-control",
+    "bootMs": 1382,
+    "samples": 38,
+    "modelRSSMiB": 1663.23,
+    "adapterRSSMiB": 40.69,
+    "exact": 10,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 70.5,
+    "markup": 0
+  },
+  {
+    "profile": "cpu-control",
+    "bootMs": 948,
+    "samples": 61,
+    "modelRSSMiB": 2251.36,
+    "adapterRSSMiB": 40.44,
+    "exact": 8,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 163.0,
+    "markup": 0
+  },
+  {
+    "profile": "metal-compact",
+    "bootMs": 733,
+    "samples": 30,
+    "modelRSSMiB": 1660.83,
+    "adapterRSSMiB": 40.72,
+    "exact": 10,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 73.0,
+    "markup": 0
+  },
+  {
+    "profile": "cpu-compact",
+    "bootMs": 604,
+    "samples": 88,
+    "modelRSSMiB": 1658.56,
+    "adapterRSSMiB": 40.89,
+    "exact": 8,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 289.5,
+    "markup": 0
+  },
+  {
+    "profile": "metal-half",
+    "bootMs": 591,
+    "samples": 28,
+    "modelRSSMiB": 1210.84,
+    "adapterRSSMiB": 40.94,
+    "exact": 10,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 75.0,
+    "markup": 0
+  },
+  {
+    "profile": "cpu-half",
+    "bootMs": 607,
+    "samples": 88,
+    "modelRSSMiB": 1209.91,
+    "adapterRSSMiB": 40.66,
+    "exact": 8,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 290.5,
+    "markup": 0
+  },
+  {
+    "profile": "metal-cache",
+    "bootMs": 606,
+    "samples": 29,
+    "modelRSSMiB": 1245.77,
+    "adapterRSSMiB": 40.66,
+    "exact": 10,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 76.0,
+    "markup": 0
+  },
+  {
+    "profile": "cpu-cache",
+    "bootMs": 614,
+    "samples": 93,
+    "modelRSSMiB": 1243.59,
+    "adapterRSSMiB": 40.94,
+    "exact": 8,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 315.0,
+    "markup": 0
+  },
+  {
+    "profile": "metal-mixed",
+    "bootMs": 772,
+    "samples": 81,
+    "modelRSSMiB": 1133.12,
+    "adapterRSSMiB": 40.92,
+    "exact": 10,
+    "targetPresent": 14,
+    "complete": 14,
+    "medianMs": 193.5,
+    "markup": 0
+  },
+  {
+    "profile": "metal-q4",
+    "bootMs": 1275,
+    "samples": 209,
+    "modelRSSMiB": 1043.69,
+    "adapterRSSMiB": 40.52,
+    "exact": 0,
+    "targetPresent": 0,
+    "complete": 4,
+    "medianMs": 1704.0,
+    "markup": 10
+  }
+]

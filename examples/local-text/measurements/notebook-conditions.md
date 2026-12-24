@@ -1,0 +1,5 @@
+# Local notebook sampling
+
+Qwen3-0.6B-Q8_0.gguf (9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031) via llama.cpp v1.2.0 7b923e60af99239b876f33c192b736623ab573cf. Metal, cache K and V Q8_0, prompt caching off, one slot, 8192 context, temperature zero, output limit 64 tokens. Vey 1.2.0 code under 255203b86772785e0c573791795f99a93779906f. Adapter connected through 127.0.0.1, no secret provided to a third party.
+Study first. H01 to H18 in order, inline then retrieval on odd numbers and retrieval then inline on even numbers. Auto. No regeneration. Verify completion, prompt tokens, preparation time, wall time through completed response, literal trimmed match, and separately literal substring. Skip the target-in-prompt criterion for UNKNOWN.
+The earlier long lookup inputs are a diagnostic, run T01 through T27 under Auto with the same assignments after the new holdout. If any arms differ in planned effort, also report one fixed medium run of that entire set to isolate the difference. Do not use this fixed-effort analysis to change the primary outcome.
