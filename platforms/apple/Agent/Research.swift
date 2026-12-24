@@ -61,10 +61,14 @@ struct Research {
 
     static func passages(
         _ documents: [Recall], question: String, attachedID: String?, scope: String,
-        selected: ((String, Int) -> Void)? = nil
+        required: Set<Int> = [], selected: ((String, Int) -> Void)? = nil
     ) throws -> [(String, String)] {
         var sources = [(String, String)]()
-        for (index, doc) in documents.enumerated() where doc.available(in: scope) {
+        let order = required.sorted() + documents.indices.filter { !required.contains($0) }
+        for index in order {
+            guard documents.indices.contains(index) else { throw VeyFault.config }
+            let doc = documents[index]
+            guard doc.available(in: scope) else { continue }
             let snippet: String
             if doc.id == attachedID {
                 // Only the current, explicitly selected attachment can be read without a lexical match.
@@ -75,12 +79,16 @@ struct Research {
                     "arguments": ["query": question.prefixString(1000), "text": doc.text, "limit": 3] as Object,
                     "max_bytes": 3200,
                 ])
-                guard !v.objects("passages").isEmpty else { continue }
-                snippet = v.string("text")
+                if !v.objects("passages").isEmpty {
+                    snippet = v.string("text")
+                } else if required.contains(index) {
+                    // A follow-up may refer to a hand-picked document without repeating its name.
+                    snippet = ResearchDraft.excerpt(doc.text, maxBytes: 3200)
+                } else { continue }
             }
             guard !snippet.isEmpty else { continue }
             let title = doc.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            let label = title.isEmpty ? "Document \(sources.count + 1)" : title.prefixString(256)
+            let label = title.isEmpty ? "Document \(sources.count + 1)" : title.prefixString(256).trimmingCharacters(in: .whitespaces)
             var name = label
             var suffix = 2
             while sources.contains(where: { $0.0 == name }) {
@@ -89,9 +97,42 @@ struct Research {
             }
             sources.append((name, snippet))
             selected?(name, index)
-            if sources.count == 8 { break }
+            if sources.count == max(8, required.count) { break }
         }
         return sources
+    }
+
+    /// Reserve selected documents and the current explicit attachment before older attachments.
+    /// Slice locally, then check that the fitted source labels still cover every chosen record.
+    static func localInputs(
+        documents: [Recall], question: String, attachedID: String?, scope: String,
+        attachmentCount: Int, selected: [ResearchDocument]?, jobs: [Object], budget: Int
+    ) throws -> (candidates: [(String, String)], origins: [String: Int], required: Set<Int>) {
+        var required = Set<Int>()
+        if let selected {
+            guard attachmentCount <= documents.count, attachmentCount >= 0,
+                documents.dropFirst(attachmentCount).map(\.id) == selected.map(\.id) else {
+                throw VeyFault.native("memory_changed")
+            }
+            required.formUnion(attachmentCount..<documents.count)
+            if let attachedID, let index = documents.prefix(attachmentCount).firstIndex(where: { $0.id == attachedID }) {
+                required.insert(index)
+            }
+        }
+        var origins = [String: Int]()
+        let candidates = try passages(
+            documents, question: question, attachedID: attachedID, scope: scope, required: required
+        ) { label, index in
+            let key = label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if origins[key] == nil { origins[key] = index }
+        }
+        if !required.isEmpty {
+            let fitted = try fit(candidates, jobs: jobs, budget: budget, web: [])
+            guard required.isSubset(of: Set(fitted.labels.compactMap { origins[$0] })) else {
+                throw VeyFault.native("research_selection_limit")
+            }
+        }
+        return (candidates, origins, required)
     }
 
     func collect(
@@ -100,7 +141,14 @@ struct Research {
     ) async throws
         -> ResearchDraft
     {
+        let worker = try ResearchWorkerReceipt(plan.worker, for: service)
         let jobs = try plan.jobs(question: question)
+        let local = try Self.localInputs(
+            documents: documents, question: question, attachedID: attachedID, scope: scope,
+            attachmentCount: attachmentCount, selected: prefs.useDocuments ? plan.documents : nil,
+            jobs: jobs, budget: prefs.contextBudget)
+        var candidates = local.candidates
+        let origins = local.origins
         var web = [Object]()
         if plan.search, let search = prefs.ordered(.search).first {
             let request = Decision(
@@ -119,18 +167,11 @@ struct Research {
             }
         }
         try Task.checkCancellation()
-        var origins = [String: Int]()
-        var candidates = try Self.passages(documents, question: question, attachedID: attachedID, scope: scope) {
-            label, index in
-            // Match evidence() normalization even if title clipping ended on a space.
-            let key = label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if origins[key] == nil { origins[key] = index }
-        }
         var webKeys = Set<String>()
         let localNames = Set(candidates.map { $0.0 })
         for (index, item) in web.enumerated() {
             let key = item.string("url")
-            let excerpt = (item["highlights"] as? [String] ?? []).joined(separator: "\n")
+            let excerpt = WebEvidence.excerpt(item)
             let title = item.string("title").prefixString(256)
             guard !title.isEmpty || !excerpt.isEmpty else { continue }
             let body = title + "\n" + excerpt.prefixString(1800)
@@ -144,7 +185,11 @@ struct Research {
                 candidates.append((host + " · " + String(index + 1), body))
             }
         }
-        let data = try Self.fit(candidates, jobs: jobs, budget: prefs.contextBudget, web: webKeys)
+        var data = try Self.fit(candidates, jobs: jobs, budget: prefs.contextBudget, web: webKeys)
+        if !local.required.isSubset(of: Set(data.labels.compactMap { origins[$0] })) {
+            data = try Self.fit(local.candidates, jobs: jobs, budget: prefs.contextBudget, web: [])
+            await events(.notice(L("Search results were omitted to keep the selected documents.")))
+        }
         let sources = data.materials.map { "[" + $0.id + "]" }, evidence = data.text
         let records = RequestEvidence(documents: data.labels.compactMap { label in
             guard let index = origins[label], index >= attachmentCount else { return nil }
@@ -167,25 +212,30 @@ struct Research {
                         try await validate?()
                         let text = try await ChatTransport.short(
                             service, prefs: prefs, system: system,
-                            messages: [["role": "user", "content": body]], effort: "medium", limit: 2048,
+                            messages: [["role": "user", "content": body]],
+                            effort: worker.mode.effort, limit: worker.mode.limit, researchWorker: true,
                             validate: validate,
                             onUsage: { input, output, cached in await events(.usage(input, output, cached)) })
                         return ["id": id, "text": text]
                     } catch is CancellationError { throw CancellationError() }
                     catch VeyFault.native("memory_changed") { throw VeyFault.native("memory_changed") }
+                    catch VeyFault.native("worker_length") { return ["id": id, "failure": "length"] }
+                    catch VeyFault.native("provider_refused") { return ["id": id, "failure": "refused"] }
                     catch { return ["id": id] }
                 }
             }
             for try await item in group {
                 reports.append(item)
-                if item["text"] == nil {
+                if item["failure"] == "refused" {
+                    await events(.notice(L("The provider declined one analysis. It was left out of synthesis.")))
+                } else if item["text"] == nil {
                     await events(.notice(L("An incomplete or unavailable analysis was left out.")))
                 }
                 await events(.phase("\(reports.count)/\(min(3,jobs.count)) · " + L("Research passes complete")))
             }
         }
         try Task.checkCancellation()
-        guard reports.contains(where: { $0["text"] != nil }) else { throw VeyFault.unavailable }
+        try Self.requireReport(reports)
         await events(.phase(L("Checking findings against the question")))
         let finished = jobs.map { job in
             reports.contains { $0["id"] == job.string("id") && $0["text"] != nil }
@@ -198,6 +248,15 @@ struct Research {
         return ResearchDraft(
             question: question, reports: reports, sources: sources, materials: data.materials, evidence: records)
     }
+    static func requireReport(_ reports: [[String: String]]) throws {
+        if reports.contains(where: { $0["text"] != nil }) { return }
+        if reports.contains(where: { $0["failure"] == "refused" }) { throw VeyFault.native("provider_refused") }
+        if !reports.isEmpty, reports.allSatisfy({ $0["failure"] == "length" }) {
+            throw VeyFault.native("research_output_limit")
+        }
+        throw VeyFault.unavailable
+    }
+
     static func fit(_ candidates: [(String, String)], jobs: [Object], budget: Int, web: Set<String>)
         throws -> (labels: [String], text: String, materials: [ResearchExcerpt], reduced: Bool)
     {

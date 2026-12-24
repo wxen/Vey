@@ -66,3 +66,9 @@ The [six-case scheduling comparison](../tests/research-schedules/README.md) sepa
 The [document preflight](../tests/apple-research-inputs/README.md) and [precision check](../tests/apple-research-inputs/precision/README.md) distinguish missing documents from unrelated additions. Expanded matching has a usable role in a local picker, but it adds unrelated documents if used automatically. Both checks measure input coverage before generation. The sensitivity checks include deliberately ambiguous notebooks and cannot estimate how frequently this occurs in the field.
 
 The [capability backlog](capability-research.md) separates proposed web, document and artifact work from verified behavior.
+
+## Development verification for 1.3.1
+
+- [Worker settings and exact library scope](../tests/apple-research-modes/README.md) cover approval changes and actual provider bodies with synthetic data. Six new invalidations blocked a dispatch, including a change that kept the same time stamp. Disabling the knowledge library does not clear the user's narrower selection.
+- [Web evidence tests](../tests/apple-host/WebEvidenceChecks.swift) verify partial-page signaling at a UTF-8 byte limit, result normalization and complete JSON under heavy escaping. The [shared native test](../platforms/shared/tests/engine.cpp) failed when a highlights-only response yielded no text. It then passed for regular chat, temporary chat and both research contexts. No external search credits were consumed by those tests.
+- [Excerpt selection](../tests/research-excerpts/README.md) covers 4,320 synthetic reports in three languages and two formats. The 25,920 policy projections were replayed through 21,266 unique in-memory requests after removing duplicates within each report. The results measure text retention and local input-size estimates.

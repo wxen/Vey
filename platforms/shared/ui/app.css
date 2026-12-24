@@ -376,6 +376,8 @@ dialog header .ico+h2 { padding-left:0; }
 .effort-summary pre {max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font-size:13px;}
 .effort-summary p {margin-top:5px;}
 .research-editor {display:grid;gap:12px;}
+.research-editor > *, .research-worker {min-width:0;overflow-wrap:anywhere;}
+#confirm .research-worker pre {padding:0;}
 .research-editor textarea {resize:vertical;min-height:60px;}
 .research-editor .field[hidden] {display:none;}
 .research-context .material-preview summary {cursor:pointer;overflow-wrap:anywhere;min-height:40px;}

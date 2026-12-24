@@ -49,7 +49,11 @@ struct Agent {
                 notes = try await store.matching(false, query: turn.query, thread: scope)
             }
             if prefs.useDocuments {
-                files = try await store.matching(true, query: turn.query, thread: scope)
+                if turn.research, let selected = turn.researchPlan.documents {
+                    files = try await store.selectedDocuments(selected, thread: scope)
+                } else {
+                    files = try await store.matching(true, query: turn.query, thread: scope)
+                }
             }
             if notes.limited || files.limited {
                 await events(
@@ -70,6 +74,7 @@ struct Agent {
             exchangeID: exchangeID, privateMode: turn.conversation.privateMode, scope: turn.conversation.id)
         bench.hasNotes = notes.hasEligibleRecords
         bench.hasFiles = files.hasEligibleRecords
+        bench.restrictedDocuments = turn.research && turn.researchPlan.documents != nil
         bench.attachmentCount = attachments.count
         if prefs.enabledTools && (first.useTools || (prefs.autoFallback && routes.contains(where: { $0.useTools })))
         {

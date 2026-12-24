@@ -1156,22 +1156,101 @@ struct Task {
         }
         return result;
     }
+    // Compatibility inherits the conversation effort and SDK defaults exactly.
+    // Presets affect only model requests from independent research workers.
+    static void applyWorkerMode(Json& input,const std::string& mode) {
+        if(mode=="standard")return;
+        check(mode=="extended"||mode=="fast","consent");
+        input["maxTokens"]=mode=="fast"?2048:8192;
+        input["effort"]=mode=="fast"?"none":"medium";
+    }
     // Encode a minimal local example without a key, conversation, note, file
     // or network operation. The final request must still pass the same check.
-    static Json previewRequest(const Json& service,const std::string& depth,bool tools) {
+    static Json previewRequest(const Json& service,const std::string& depth,bool tools,
+                               const std::string& workerMode={}) {
         const auto mode=service.value("provider","");
         check(mode!="exa" && mode!="mcp" && mode!="registry","provider");
         Json input{{"op","request"},{"provider",mode},{"baseURL",service.at("baseURL")},
             {"model",service.at("model")},{"effort",depth},
             {"messages",Json::array({{{"role","user"},{"content","Preview"}}})}};
         if(localModel(service))input["allowLocalHTTP"]=true;
+        if(!workerMode.empty()) {
+            input["stream"]=service.value("stream",true);
+            applyWorkerMode(input,workerMode);
+        }
         if(tools)input["tools"]=Json::array({{{"name","preview"},{"description","Preview tool support."},
             {"inputSchema",{{"type","object"},{"properties",Json::object()}}}}});
         return provider(input);
     }
+    // Only finished, allowlisted wire settings can cross the preview boundary.
+    // A missing limit means the provider decides. Never infer 2048 from Apple.
+    static Json workerSettings(const Json& request,const std::string& effort) {
+        auto info=effortMetadata(request,effort);
+        const auto& body=request.at("body");
+        auto record=[&](const Json& object,const char* name,const char* field) {
+            if(!object.contains(name))return;
+            const auto& n=object.at(name);
+            check(n.is_number_integer()&&n>0&&n<=16777216&&!info.contains("outputField"),"invalid_output_limit");
+            info["outputField"]=field;
+            info["outputLimit"]=n;
+        };
+        for(auto name:{"max_tokens","max_completion_tokens","max_output_tokens"})record(body,name,name);
+        if(body.contains("generationConfig"))
+            record(body.at("generationConfig"),"maxOutputTokens","generationConfig.maxOutputTokens");
+        return info;
+    }
+    static bool customWorkerLimit(const Json& item) {
+        auto has=[](const Json& value) {
+            return value.contains("maxTokens")||value.contains("maxOutputTokens")||
+                value.contains("max_tokens")||value.contains("max_output_tokens")||
+                value.contains("max_completion_tokens")||(value.contains("generationConfig")&&
+                value.at("generationConfig").contains("maxOutputTokens"));
+        };
+        // Shared services have no custom parameter editor today. Do not let
+        // an imported or future override silently acquire a preset.
+        return has(item)||(item.contains("params")&&has(item.at("params")))||
+            (item.contains("extra")&&!item.at("extra").empty());
+    }
+    static Json workerOptions(const Json& service,const std::string& depth) {
+        // Ask the same planner to resolve automatic research effort.
+        auto resolved=agent({{"op","prepare"},{"research",true},{"depth",depth},
+            {"messages",Json::array({{{"role","user"},{"content","Preview"}}})}}).at("depth").get<std::string>();
+        auto standard=previewRequest(service,resolved,false,"standard");
+        checkCompatibility(standard);
+        auto settings=workerSettings(standard,resolved);
+        Json options{{"standard",settings}};
+        static const std::map<std::string,std::string> roots{
+            {"openai","https://api.openai.com/v1"},{"openai-responses","https://api.openai.com/v1"},
+            {"anthropic","https://api.anthropic.com/v1"},{"google","https://generativelanguage.googleapis.com/v1beta"},
+            {"deepseek","https://api.deepseek.com"}};
+        const auto type=service.value("provider","");
+        const auto root=roots.find(type);
+        if(localModel(service))options["restriction"]="local";
+        else if(customWorkerLimit(service))options["restriction"]="custom";
+        else if(root==roots.end()||service.at("baseURL")!=root->second)options["restriction"]="endpoint";
+        else if(!settings.contains("effortField"))options["restriction"]="unmapped";
+        else {
+            auto candidate=previewRequest(service,resolved,false,"extended");
+            auto extended=workerSettings(candidate,"medium");
+            if(compatibilityIssue(candidate).empty()&&extended.contains("effortField")&&
+               extended.value("outputLimit",0)==8192&&candidate.at("body")!=standard.at("body"))
+                options["extended"]=std::move(extended);
+            else options["restriction"]=candidate.at("body")==standard.at("body")?"standard":"unmapped";
+            const auto model=service.value("model","");
+            if(type=="deepseek"&&(model=="deepseek-flash"||model=="deepseek-v4-flash")) {
+                auto packet=previewRequest(service,resolved,false,"fast");
+                auto fast=workerSettings(packet,"none");
+                if(compatibilityIssue(packet).empty()&&fast.value("outputLimit",0)==2048&&
+                   fast.value("thinkingType","")=="disabled"&&!packet.at("body").contains("reasoning_effort"))
+                    options["fast"]=std::move(fast);
+            }
+        }
+        return options;
+    }
     Json previewEffort(const Json& input) {
         const auto route=resolve(host,id(input,"serviceId"),input.value("revision",int64_t(-1)));
         if(localModel(route.service))checkLocal(route.service,host.localHTTP());
+        if(input.value("researchWorker",false))return workerOptions(route.service,input.value("depth","auto"));
         auto preview=Json::object();
         for(const auto level:{"auto","low","medium","high","max"}) {
             const auto request=previewRequest(route.service,level,input.value("tools",false));
@@ -1216,6 +1295,58 @@ struct Task {
         return plan;
     }
 
+    // Input has already passed UTF-8 validation. Move both cuts inward so
+    // neither excerpt starts or ends inside a code point.
+    static void retainEnds(std::string& text,size_t end,size_t suffix,const char* divider) {
+        size_t tail=text.size()-suffix;
+        while(end&&(static_cast<unsigned char>(text[end])&0xC0)==0x80)--end;
+        while(tail<text.size()&&(static_cast<unsigned char>(text[tail])&0xC0)==0x80)++tail;
+        text=text.substr(0,end)+divider+text.substr(tail);
+    }
+
+    // Fit completed reports before the SDK takes a prefix. Only the report
+    // body changes. The SDK still owns validation, attribution and ordering.
+    static Json mergeResearch(Json& input) {
+        constexpr size_t limit=4096;
+        constexpr char divider[]="\n[excerpt shortened locally]\n";
+        constexpr size_t room=limit-(sizeof(divider)-1);
+        auto reports=input.find("reports");
+        if(reports==input.end()||!reports->is_array())return agent(input);
+        Json shortened=Json::array();
+        for(size_t i=0;i<reports->size();++i) {
+            auto& report=reports->at(i);
+            if(report.contains("failed")&&report.at("failed")!=false)continue;
+            auto body=report.find("text");
+            if(body==report.end()||!body->is_string())continue;
+            auto& text=body->get_ref<std::string&>();
+            if(text.size()<=limit)continue;
+            retainEnds(text,room/2,room-room/2,divider);
+            shortened.push_back(i);
+        }
+        auto merged=agent(input);
+        if(!shortened.empty())merged["shortened"]=std::move(shortened);
+        return merged;
+    }
+
+    // Exa returns an array of highlights by default. Normalize it once for both
+    // ordinary and research turns. Blank or malformed entries cannot hide usable text.
+    static std::string webExcerpt(const Json& hit) {
+        std::string text;
+        auto highlights=hit.find("highlights");
+        if(highlights!=hit.end()&&highlights->is_array()) {
+            for(const auto& item:*highlights) {
+                if(!item.is_string())continue;
+                const auto& part=item.get_ref<const std::string&>();
+                if(part.find_first_not_of(" \t\r\n")==std::string::npos)continue;
+                if(!text.empty())text+='\n';
+                text+=part;
+            }
+        }
+        if(text.empty()&&hit.contains("text")&&hit.at("text").is_string())
+            text=hit.at("text").get_ref<const std::string&>();
+        return text;
+    }
+
     // Label precisely the excerpt supplied to the reviewer. Assign interleaved
     // IDs before dispatch so parallel responses can never change a citation.
     struct ResearchMaterials {
@@ -1227,24 +1358,16 @@ struct Task {
             const auto label=start+rows.size()*stride;
             if(label>12) {reduced=true;clean.clear();return;}
             std::string text=hit.contains("title")&&hit.at("title").is_string()?hit.at("title").get<std::string>():"";
-            if(hit.contains("highlights") && hit.at("highlights").is_array()) {
-                for(const auto& item:hit.at("highlights")) {
-                    if(!item.is_string()||item.empty())continue;
-                    if(!text.empty())text+='\n';
-                    text+=item.get_ref<const std::string&>();
-                }
-            } else if(hit.contains("text")&&hit.at("text").is_string()) {
+            auto excerpt=webExcerpt(hit);
+            if(!excerpt.empty()) {
                 if(!text.empty())text+='\n';
-                text+=hit.at("text").get_ref<const std::string&>();
+                text+=excerpt;
             }
             if(text.empty())return;
             // Stay under 24 KiB of excerpt bodies and addresses per run.
             const bool shortened=text.size()>1320;
             if(shortened) {
-                size_t end=880,tail=text.size()-430;
-                while(end&&(static_cast<unsigned char>(text[end])&0xC0)==0x80)--end;
-                while(tail<text.size()&&(static_cast<unsigned char>(text[tail])&0xC0)==0x80)++tail;
-                text=text.substr(0,end)+"\n...\n"+text.substr(tail);
+                retainEnds(text,880,430,"\n...\n");
                 reduced=true;
             }
             const auto mark=std::string("S")+std::to_string(label);
@@ -1270,6 +1393,12 @@ struct Task {
                 field(input,"approvedResearchSearch",64,true).empty()&&field(input,"imageToken",64,true).empty()&&
                 field(input,"approvedImage",64,true).empty(),"local_route");
         } else check(!input.value("approvedLocal",false),"local_route");
+        research=input.value("research",false);
+        const bool worker=input.value("researchWorker",false);
+        const auto workerMode=input.value("workerMode","standard");
+        const bool reviewed=input.contains("workerMode")||input.contains("approvedWorker");
+        check(!worker||research,"consent");
+        check(!reviewed||(worker&&input.contains("workerMode")&&input.contains("approvedWorker")),"consent");
         auto token=field(input,"imageToken",64,true);
         std::string picture;
         if (!token.empty()) {
@@ -1290,17 +1419,25 @@ struct Task {
         Peer peer{};
         auto mcp = field(input,"mcpId",64,true);
         auto exa = field(input,"searchId",64,true);
-        research=input.value("research",false);
-        const bool worker=input.value("researchWorker",false);
         ResearchMaterials materials;
         if(worker) {
             materials.start=input.value("reviewPosition",size_t(1));
             materials.stride=input.value("reviewCount",size_t(1));
             check(materials.start>=1&&materials.start<=materials.stride&&materials.stride<=3,"research_plan");
+            if(reviewed) {
+                const auto& approval=input.at("approvedWorker");
+                check(approval.is_object()&&approval.value("mode","")==workerMode&&approval.contains("settings")&&
+                    approval.contains("count")&&approval.at("count").is_number_integer()&&
+                    approval.at("count")==materials.stride,"consent");
+                if(workerMode!="standard") {
+                    check((workerMode=="extended"||workerMode=="fast")&&!customWorkerLimit(input),"consent");
+                    auto options=workerOptions(s,input.value("depth","auto"));
+                    check(options.contains(workerMode)&&options.at(workerMode)==approval.at("settings"),"consent");
+                }
+            }
         }
         // No general connector discovery during research. A named search
         // service may be offered only to a reviewer, never to synthesis.
-        check(!worker || research,"consent");
         if(research) {
             check(mcp.empty() && (exa.empty() || (worker &&
                 field(input,"approvedResearchSearch",64,true)==exa)),"consent");
@@ -1371,13 +1508,20 @@ struct Task {
             live();
             bool stream = s.value("stream",true);
             bool incremental = input.value("incremental",false);
-            auto request = codec({{"op","request"},{"provider",mode},{"scope",scope},
+            Json parameters{{"op","request"},{"provider",mode},{"scope",scope},
                 {"baseURL",s.at("baseURL")},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
                 {"messages",messages},{"system",plan.at("system")},{"tools",schemas},
-                {"effort",plan.at("depth")},{"stream",stream},{"allowLocalHTTP",loop}});
+                {"effort",plan.at("depth")},{"stream",stream},{"allowLocalHTTP",loop}};
+            if(worker)applyWorkerMode(parameters,workerMode);
+            const auto requestedEffort=parameters.value("effort","");
+            auto request = codec(parameters);
+            parameters.clear(); // Release the extra message and image copies before transport.
             checkCompatibility(request);
+            // Tool continuations must use the same reviewed settings, too.
+            if(reviewed)check(workerSettings(request,requestedEffort)==
+                input.at("approvedWorker").at("settings"),"consent");
             if(round==0) {
-                auto effort=effortMetadata(request,input.value("depth","auto"));
+                auto effort=effortMetadata(request,workerMode=="standard"?input.value("depth","auto"):requestedEffort);
                 if(!effort.empty())info["effort"]=std::move(effort);
             }
             progress("step", round == 0 ? "request" : "continue");
@@ -1387,7 +1531,7 @@ struct Task {
             auto flush = [&](){
                 if (!pending.empty()) { progress("delta",pending); pending.clear(); last = Clock::now(); }
             };
-            bool done = false;
+            bool done = false,refused=false,incomplete=false,outputLimit=false;
             Json calls = Json::array(),roundUsage=Json::object();
             std::map<std::string,Json> results;
             auto execute = [&](const Json& call, bool early) {
@@ -1435,7 +1579,7 @@ struct Task {
                             if(returned>=5)break;
                             ++returned;
                             Json clean = Json::object();
-                            for (auto k : {"title","url","publishedDate","text"}) {
+                            for (auto k : {"title","url","publishedDate"}) {
                                 if (hit.contains(k) && hit[k].is_string()) {
                                     auto str = hit[k].get<std::string>();
                                     if(research && k==std::string_view("url")) {
@@ -1450,7 +1594,16 @@ struct Task {
                                     clean[k] = str;
                                 }
                             }
-                            if(worker&&!temporary)materials.include(hit,clean);
+                            if(worker&&!temporary) {
+                                materials.include(hit,clean);
+                            } else {
+                                auto text=webExcerpt(hit);
+                                if(text.size()>3000) {
+                                    retainEnds(text,2000,995,"\n...\n");
+                                    clean["shortened"]=true;
+                                }
+                                if(!text.empty())clean["text"]=std::move(text);
+                            }
                             if(!clean.empty())hits.push_back(std::move(clean));
                         }
                         if(research)progress("searchResults",{{"count",returned},{"sources",std::move(sources)}});
@@ -1464,8 +1617,15 @@ struct Task {
             auto consume = [&](const Json& fragment) {
                 auto chunk = fragment.value("text","");
                 text += chunk;
-                pending += chunk;
-                if (Clock::now() - last > 40ms || pending.size() > 8192) flush();
+                if(worker) {
+                    refused|=fragment.value("refused",false);
+                    incomplete|=fragment.value("truncated",false);
+                    const auto reason=fragment.value("finishReason","");
+                    outputLimit|=reason=="length"||reason=="max_tokens"||reason=="MAX_TOKENS";
+                } else {
+                    pending += chunk;
+                    if (Clock::now() - last > 40ms || pending.size() > 8192) flush();
+                }
                 if (fragment.contains("usage") && fragment["usage"].is_object())
                     roundUsage.update(fragment["usage"]);
                 if (fragment.contains("calls")) for (const auto& call : fragment.at("calls")) {
@@ -1491,7 +1651,13 @@ struct Task {
                 push(nullptr,0,1);
             } else {
                 auto bytes = buffer(route,std::move(req),8*1024*1024);
-                consume(codec({{"op","parse"},{"provider",mode},{"scope",scope},{"data",decode(bytes,"provider")}}));
+                auto data=decode(bytes,"provider");
+                // Responses SSE reports only "incomplete" through the SDK.
+                // Do not guess the cause when the raw terminal reason is unavailable.
+                if(worker&&mode=="openai-responses"&&data.value("status","")=="incomplete"&&
+                   data.contains("incomplete_details")&&data.at("incomplete_details").is_object())
+                    outputLimit=data.at("incomplete_details").value("reason","")=="max_output_tokens";
+                consume(codec({{"op","parse"},{"provider",mode},{"scope",scope},{"data",std::move(data)}}));
             }
             flush();
             check(done,"truncated");
@@ -1510,6 +1676,11 @@ struct Task {
                 reported[name]=delta;
             }
             if(research && !reported.empty())progress("modelUsage",std::move(reported));
+            if(worker) {
+                live();
+                check(!refused,"worker_refused");
+                check(!incomplete,outputLimit?"worker_length":"truncated");
+            }
             if (calls.empty()) {
                 check(!text.empty(),"empty");
                 info["usage"] = usage;
@@ -1544,7 +1715,7 @@ struct Task {
         fail("loop");
     }
 
-    Json handle(const Json& input) {
+    Json handle(Json& input) {
         auto op = field(input,"op",40);
         if (op=="config" || op=="proxy.save" || op=="service.save" || op=="routes" ||
             op=="proxy.delete" || op=="service.delete") return update(host,input,op);
@@ -1589,7 +1760,8 @@ struct Task {
             return {{"tools",names}};
         }
         if (op=="research") return planResearch(input);
-        if (op=="merge" || op=="retrieve" || op=="topic") return agent(input);
+        if (op=="merge") return mergeResearch(input);
+        if (op=="retrieve" || op=="topic") return agent(input);
         fail("invalid");
     }
 };

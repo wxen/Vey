@@ -29,6 +29,7 @@ struct ToolBench {
     var scope = ""
     var hasNotes = false
     var hasFiles = false
+    var restrictedDocuments = false
     var attachmentCount = 0
     var peers = [String: MCPPeer]()
     var selected = [Object]()
@@ -180,11 +181,17 @@ struct ToolBench {
             let q = args.string("query")
             var hits = [String]()
             var candidates = documents
-            if !privateMode && prefs.useDocuments {
+            if !privateMode && prefs.useDocuments && !restrictedDocuments {
                 let saved = try await store.matching(true, query: q, thread: scope)
                 candidates = Array(documents.prefix(attachmentCount)) + saved.items
             }
-            for (index, doc) in candidates.enumerated().filter({ $0.element.available(in: scope) }).prefix(50) {
+            var order = Array(candidates.indices)
+            if restrictedDocuments {
+                order = Array(candidates.indices.dropFirst(attachmentCount)) + Array(candidates.indices.prefix(attachmentCount))
+            }
+            for index in order.prefix(50) {
+                let doc = candidates[index]
+                guard doc.available(in: scope) else { continue }
                 let v = try Native.tools([
                     "op": "local", "name": name, "arguments": ["query": q, "text": doc.text, "limit": 3] as Object,
                     "max_bytes": 3000,
@@ -202,7 +209,9 @@ struct ToolBench {
         case "web_search":
             if let s = prefs.ordered(.search).first {
                 let hits = try await Connectors.search(args.string("query"), route: prefs.route(s))
-                return (try Native.json(hits), .found(hits.count))
+                let result = try WebEvidence.search(hits)
+                if result.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
+                return (result.body, .found(result.count))
             }
             guard prefs.builtInSearch else { throw VeyFault.noProvider }
             var link = URLComponents(string: "https://html.duckduckgo.com/html/")!
@@ -260,10 +269,9 @@ struct ToolBench {
         request.setValue("text/html,text/plain", forHTTPHeaderField: "Accept")
         let data = try await Connectors.fetch(request, route: route, limit: 1_400_000)
         guard let html = String(data: data, encoding: .utf8) else { throw VeyFault.invalidFile }
-        let text = try Native.tools([
-            "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": 12000,
-        ]).string("text")
-        if !search { return text }
+        let parsed = try WebEvidence.page(html)
+        if parsed.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
+        if !search { return parsed.text }
         let matches = try NSRegularExpression(pattern: #"href="([^"]+)""#).matches(
             in: html, range: NSRange(html.startIndex..., in: html))
         var links = [String]()
@@ -273,12 +281,74 @@ struct ToolBench {
             let target =
                 URLComponents(string: value)?.queryItems?.first(where: { $0.name == "uddg" })?.value ?? value
             if target.hasPrefix("https://"), !target.contains("duckduckgo.com"), !links.contains(target) {
-                links.append(String(target.prefix(512)))
+                if target.utf8.count <= 512 { links.append(target) }
             }
             if links.count >= 8 { break }
         }
         guard !links.isEmpty else { throw VeyFault.unavailable }
-        return links.joined(separator: "\n") + "\n" + text
+        let addresses = links.joined(separator: "\n")
+        let available = max(0, 16_000 - addresses.utf8.count - 1)
+        let text = parsed.text.utf8.count <= available ? parsed.text :
+            "[Search page shortened]\n" + HistoryNotes.clipped(parsed.text, bytes: max(0, available - 32))
+        return addresses + "\n" + text
     }
 }
 extension String { func prefixString(_ n: Int) -> String { String(prefix(n)) } }
+
+/// Normalize supported web fields locally. Never cut a JSON string or a source URL in half.
+enum WebEvidence {
+    static func excerpt(_ result: Object) -> String {
+        let values = (result["highlights"] as? [Any] ?? []).compactMap { $0 as? String }.filter {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return values.isEmpty ? result.string("text") : values.joined(separator: "\n")
+    }
+
+    /// The tool envelope permits 16,000 characters. Reserve room for all five result objects,
+    /// including JSON escaping, even when the first excerpt is very long.
+    static func search(_ hits: [Object]) throws -> (body: String, count: Int, shortened: Bool) {
+        var records = [Object]()
+        var reduced = hits.count > 5
+        for item in hits.prefix(5) {
+            let body = excerpt(item)
+            let title = item.string("title")
+            let address = item.string("url")
+            let date = item.string("publishedDate")
+            var row: Object = [:]
+            if !title.isEmpty { row["title"] = HistoryNotes.clipped(title, bytes: 360) }
+            if !date.isEmpty, date.utf8.count <= 64 { row["publishedDate"] = date }
+            if !address.isEmpty, address.utf8.count <= 2048, let parsed = URLComponents(string: address),
+                ["https", "http"].contains(parsed.scheme?.lowercased() ?? ""),
+                parsed.host?.isEmpty == false, parsed.user == nil, parsed.password == nil
+            {
+                row["url"] = address
+            }
+            if try Native.json(row).utf8.count > 2750 { row.removeValue(forKey: "url") }
+            var limit = 3000
+            while true {
+                if !body.isEmpty { row["text"] = ResearchDraft.excerpt(body, maxBytes: limit) }
+                if title.utf8.count > 360 || body.utf8.count > limit || date.utf8.count > 64
+                    || (!address.isEmpty && row["url"] == nil) || hits.count > 5
+                {
+                    row["shortened"] = true
+                    reduced = true
+                }
+                let bytes = try Native.json(row).utf8.count
+                if bytes <= 3150 { break }
+                guard limit > 24 else { throw VeyFault.malformed }
+                limit /= 2
+            }
+            if !row.isEmpty { records.append(row) }
+        }
+        return (try Native.json(records), records.count, reduced)
+    }
+
+    static func page(_ html: String) throws -> (text: String, shortened: Bool) {
+        let result = try Native.tools([
+            "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": 12000,
+        ])
+        let text = result.string("text")
+        guard result.flag("truncated") else { return (text, false) }
+        return ("[Only a partial page was read. The ending may be missing.]\n" + text, true)
+    }
+}

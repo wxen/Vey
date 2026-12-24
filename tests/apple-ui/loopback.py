@@ -37,7 +37,7 @@ class Fixture(BaseHTTPRequestHandler):
             deltas=([{"role":"assistant"}, {"content":"Local chat confirmed"}],"stop")
         elif last.get("role")=="user" and "Which door for Ember Theatre?" in last.get("content",""):
             content=last["content"]
-            if request.get("tools") or "north service door" not in content:
+            if request.get("tools") or "north service door" not in content or "east side annex" in content:
                 self.send_error(422); return
             if not request.get("stream"):
                 if "[S1] Ember Theatre" not in content:

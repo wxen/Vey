@@ -222,6 +222,27 @@ private struct Checks {
         }
     }
 
+    static func workerOutcomes() async throws {
+        var service = Service.preset(.chat, "deepseek")
+        for (id, expected) in [
+            ("empty", VeyFault.native("worker_length")), ("partial", .native("worker_length")),
+            ("declined", .native("provider_refused")), ("refused-at-limit", .native("provider_refused")),
+            ("context", .unavailable), ("call", .unavailable),
+        ] {
+            let count = await Fixture.shared.requests
+            service.id = id
+            do {
+                _ = try await ChatTransport.short(
+                    service, prefs: Preferences(), system: "", messages: [["role": "user", "content": "Test"]],
+                    effort: "medium", limit: 2048, researchWorker: true)
+                throw Failure(description: "Incomplete worker report accepted")
+            } catch let fault as VeyFault {
+                try check(fault == expected, id)
+            }
+            try check(await Fixture.shared.requests == count + 1, "worker must not retry")
+        }
+    }
+
     static func main() async {
         do { try await suite() } catch let issue as Failure {
             FileHandle.standardError.write(Data((issue.description + "\n").utf8))
@@ -247,5 +268,6 @@ private struct Checks {
         }
         try await failures()
         try check(await Fixture.shared.requests == profiles.count * 10 + 9, "unexpected retry or missing call")
+        try await workerOutcomes()
     }
 }

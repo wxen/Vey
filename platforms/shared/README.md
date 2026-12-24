@@ -32,10 +32,26 @@ The WebView gets a small preview and a single-use reference. The full image stay
 
 - The coordinator builds a model request from visible text and explicit preferences. It keeps provider-specific continuity data in a task-scoped SDK context. That state is discarded after the turn. No hidden model state is written into progress updates or exports.
 - Notes are optional and relevance-ranked. They can leave the device as part of the selected request when enabled. Temporary chats bypass both notes and transcript persistence. System-level clipboard, file export, sharing, speech engines and configured network services have their own data handling.
-- Switching models is manual. Research runs three scoped reviews and sends the resulting reports for synthesis. Enabling research increases API usage. Without an authorized search connector, the reviews use the model's own available context. The UI marks partial reviews and never presents a failed review as evidence.
+- Switching models is manual. Research runs one to three independent analyses, with three selected initially. Without an authorized search connector, the analyses use the model's own available context. The UI marks partial reviews and excludes failed reports from synthesis.
 - The host exposes time and a four-operation calculator only when relevant. Early dispatch is opt-in for completed, validated local calls. Remote tools always require explicit per-call approval. The model cannot add a connector or choose a proxy.
 - HTTPS MCP supports the modern discovery flow and an explicit legacy initialization option. Limits are eight catalog pages, 256 candidates, eight exposed tools, six model rounds and sixteen executed calls per task. Large responses fail closed. Connector schemas remain untrusted input, even after validation.
 - The common UI displays the latest 60 messages initially. Earlier display pages are loaded on demand. An individual encrypted transcript record is limited to 10 MiB. Very long chats should be exported and branched before this limit.
+
+## Research settings for one turn
+
+Open **Research → Research plan** to choose the angles and analysis mode. Before sending, review the destination, planned model requests, output limit and reasoning parameters. Each analysis starts one model request. If any analysis completes, synthesis starts one more. Tool rounds, approved searches and proxy fallback can add requests and charges. The output limit applies to each model request. Actual token usage and cost depend on the provider.
+
+| Mode | Settings for independent analyses |
+|---|---|
+| Compatibility | Uses the conversation's reasoning preference and the existing SDK defaults. On Windows and Android, the provider normally determines the output limit. The Anthropic adapter sends 8192. Apple uses a separate default of 2048. |
+| Fixed limit · 8192 | Requests up to 8192 output tokens and the model's mapping of medium effort. Time and cost may change. The option is hidden if the resulting request already matches Compatibility. |
+| Fast · thinking off | Requests up to 2048 output tokens with thinking disabled. Available only for `deepseek-flash` and `deepseek-v4-flash` at the official DeepSeek endpoint. |
+
+Presets require the matching official API root and a supported reasoning setting. On-device services, gateways and custom output limits keep Compatibility. The native coordinator checks the approved settings on each model round. Changing models clears the preset and keeps the selected angles. Leaving research or switching chats discards the plan. Research always requires fresh confirmation. Search starts off and each query still needs permission. The selected mode does not change ordinary replies or synthesis.
+
+Refused and incomplete analyses are excluded without automatic retries. The local merge keeps up to 4096 UTF-8 bytes per completed report. For longer reports, Vey keeps the beginning and end, marks the omitted middle and identifies the shortened analysis in Research details. A correction in the middle can still be lost. See the [offline checks](../../docs/shared-research-merge.md).
+
+If no report completes, Vey skips synthesis. It reports an output-limit failure only when every analysis has an explicit limit signal. The current SDK can report incomplete Responses streams without a specific cause. Vey leaves those failures unclassified.
 
 ## Long conversations and older evidence
 
@@ -80,6 +96,9 @@ Run the dependency-free UI and history checks with Node after building the nativ
 ~~~sh
 sh platforms/shared/tests/transfer.sh
 node platforms/shared/tests/controls.cjs
+node platforms/shared/tests/context.cjs
+node platforms/shared/tests/catalog.cjs
+node platforms/shared/tests/revocation.cjs
 node platforms/shared/tests/history.cjs --large
 python3 platforms/android/tests/launcher.py
 ~~~

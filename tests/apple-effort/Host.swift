@@ -55,7 +55,7 @@ actor Fixture {
             ]
         default:
             var part: Object = ["role": "assistant", "content": "ok"]
-            if route.id == "declined" { part = ["refusal": "declined"] }
+            if ["declined", "refused-at-limit"].contains(route.id) { part = ["refusal": "declined"] }
             if route.id == "empty" { part = ["content": ""] }
             if route.id == "call" {
                 part["tool_calls"] = [
@@ -68,7 +68,8 @@ actor Fixture {
             let terminal =
                 route.id == "call"
                 ? "tool_calls"
-                : ["partial", "empty"].contains(route.id) ? "length" : "stop"
+                : route.id == "context" ? "model_context_window_exceeded"
+                : ["partial", "empty", "refused-at-limit"].contains(route.id) ? "length" : "stop"
             packet = [
                 "choices": [["message": part, "finish_reason": terminal]],
                 "usage": ["completion_tokens_details": ["reasoning_tokens": 9]],

@@ -181,7 +181,7 @@ struct Composer: View {
         .onChange(of: app.current.id) { _, _ in clearMic() }
         .onChange(of: app.voiceBoundary.revision) { _, _ in clearMic() }
         .sheet(isPresented: $researchEditor) {
-            ResearchEditor(plan: app.activeResearchPlan, thread: app.current.id)
+            ResearchEditor(plan: app.researchPlan, thread: app.current.id)
         }
         .onChange(of: scene) { _, phase in if phase == .background { clearMic() } }
         .onChange(of: mic.failure) { _, text in if let text { app.error = text; mic.failure = nil } }

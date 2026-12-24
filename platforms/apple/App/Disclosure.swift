@@ -23,12 +23,13 @@ struct DeliveryReview: Identifiable {
     let privateMode: Bool
     let local: Bool
     let research: ResearchPlan?
+    let worker: ResearchWorkerReceipt?
 }
 
 /// Informed permission is tied to the actual destinations, including optional routes.
 /// No credentials, chat contents, files or user names enter the saved authorization.
 extension Session {
-    func disclosure(_ action: Composition) -> DeliveryReview? {
+    func disclosure(_ action: Composition) throws -> DeliveryReview? {
         guard let kind = action.kind else { return nil }
         let plan = action == .research ? activeResearchPlan : nil
         let prefs = settings(for: action)
@@ -74,7 +75,9 @@ extension Session {
                     data.append(L("Relevant earlier requests from this chat"))
                 }
                 if prefs.useMemory { data.append(L("Selected saved notes")) }
-                if prefs.useDocuments { data.append(L("Relevant document passages")) }
+                if prefs.useDocuments {
+                    data.append(plan?.documents == nil ? L("Relevant document passages") : L("Only selected library documents"))
+                }
                 if prefs.autoRemember && prefs.useMemory {
                     include(candidates.first(where: { $0.id == prefs.memoryModel }), "Memory model")
                 }
@@ -113,7 +116,9 @@ extension Session {
         }
         if services.isEmpty { return nil }
         keys.insert(action.rawValue, at: 0)
-        if let plan {
+        let worker = try plan.map { try ResearchWorkerReceipt($0.worker, for: first) }
+        if let plan, let worker {
+            keys.append(worker.fingerprint)
             keys.append("passes-\(plan.count)")
             keys.append(plan.search ? "search-enabled" : "no-search")
         }
@@ -125,15 +130,44 @@ extension Session {
         return DeliveryReview(
             turnID: current.id, draft: draft, attachmentID: attachment?.id, action: action, recipients: services,
             data: data, fingerprint: keys.joined(separator: "\u{1f}"), privateMode: current.privateMode,
-            local: first.isLocalChat, research: plan)
+            local: first.isLocalChat, research: plan, worker: worker)
     }
+    private func stillMatches(_ review: DeliveryReview) -> Bool {
+        !running && !preparing && current.id == review.turnID && current.privateMode == review.privateMode
+            && draft == review.draft && attachment?.id == review.attachmentID && mode == review.action
+            && (try? disclosure(mode))?.fingerprint == review.fingerprint
+            && review.research == (mode == .research ? activeResearchPlan : nil)
+    }
+
     func approve(_ review: DeliveryReview, remember: Bool) {
         delivery = nil
-        guard !running, current.id == review.turnID, draft == review.draft, attachment?.id == review.attachmentID,
-            mode == review.action, disclosure(mode)?.fingerprint == review.fingerprint,
-            review.research == (mode == .research ? activeResearchPlan : nil)
-        else { return }
-        if remember && !review.privateMode && review.research?.hasCustomAngle != true {
+        guard reviewingLibrary == nil, stillMatches(review) else { return }
+        if let plan = review.research, let documents = plan.documents {
+            // A change in the library must not consume the user's draft, file or one-turn settings.
+            let ticket = uuid()
+            reviewingLibrary = ticket
+            let activeStore = store
+            let budget = prefs.contextBudget
+            let attachmentText = attachment?.text
+            Task { @MainActor [weak self] in
+                do {
+                    try await activeStore.reviewDocuments(
+                        documents, thread: review.turnID, draft: review.draft, attachment: attachmentText,
+                        plan: plan, budget: budget)
+                } catch {
+                    guard let self, self.reviewingLibrary == ticket else { return }
+                    self.reviewingLibrary = nil
+                    if self.stillMatches(review) { self.fail(error) }
+                    return
+                }
+                guard let self, self.reviewingLibrary == ticket else { return }
+                self.reviewingLibrary = nil
+                guard self.stillMatches(review), self.prefs.contextBudget == budget else { return }
+                self.send(approved: review.fingerprint)
+            }
+            return
+        }
+        if remember && !review.privateMode && review.research?.requiresReview != true {
             var approvals = prefs.approvals
             approvals.removeAll { $0 == review.fingerprint }
             approvals.append(review.fingerprint)
@@ -175,8 +209,16 @@ struct ApprovalSheet: View {
                         Text(L("The services listed here may process and retain what you send. Their own privacy policies and fees apply."))
                     }
                 }
-                if let plan = review.research {
+                if let plan = review.research, let worker = review.worker {
                     Section(L("Research plan")) {
+                        Text(verbatim: worker.summary(count: plan.count))
+                            .accessibilityIdentifier("research-worker-receipt")
+                        if plan.knowledge, let picks = plan.documents, !review.privateMode {
+                            ForEach(picks) { doc in
+                                Label { Text(verbatim: doc.title) } icon: { Image(systemName: "doc.text") }
+                                    .accessibilityIdentifier("approved-document-" + doc.id)
+                            }
+                        }
                         ForEach(plan.topics.indices, id: \.self) { i in
                             Text(verbatim: "\(i + 1). " + plan.displayTopic(i))
                         }
@@ -184,7 +226,7 @@ struct ApprovalSheet: View {
                     }
                 }
                 if !review.privateMode && review.attachmentID == nil && !app.prefs.confirmEveryTime
-                    && review.research?.hasCustomAngle != true
+                    && review.research?.requiresReview != true
                 {
                     Toggle(L("Remember this choice for these routes"), isOn: $remember)
                 }

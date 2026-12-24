@@ -354,6 +354,54 @@ final class Smoke: XCTestCase {
         shot("Reference after deletion")
         press("close-included-notes")
     }
+    /// Save an uncredentialed built-in preset in an isolated test profile.
+    /// Stop at review. This case never approves a model request.
+    func testResearchReviewOnly() throws {
+        app.launch()
+        guard find("connect-model").waitForExistence(timeout: 12) else {
+            throw XCTSkip("An empty test profile is required.")
+        }
+        press("connect-model")
+        let deepseek = app.buttons["DeepSeek"].firstMatch
+        XCTAssertTrue(deepseek.waitForExistence(timeout: 7))
+        deepseek.tap()
+        XCTAssertTrue(find("endpoint").waitForExistence(timeout: 6))
+        XCTAssertEqual(find("model-id").value as? String, "deepseek-flash")
+        press("save-service")
+        XCTAssertTrue(find("add-service").waitForExistence(timeout: 6))
+        press("done-panel")
+        press("compose-options")
+        press("compose-research")
+        press("edit-research-plan")
+        let summary = find("research-worker-settings")
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertTrue(summary.label.contains("2048") && summary.label.contains("reasoning_effort = high"))
+        for (option, field) in [("Extended", "8192"), ("Fast", "thinking.type = disabled")] {
+            press("research-worker-mode")
+            let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", option)).firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            choice.tap()
+            let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", field), evaluatedWith: summary)
+            wait(for: [changed], timeout: 5)
+            shot("Analysis " + option)
+        }
+        let settings = summary.label
+        press("save-research-plan")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Compare two ways to organize a reading list.")
+        press("send-Send")
+        let receipt = find("research-worker-receipt")
+        XCTAssertTrue(receipt.waitForExistence(timeout: 6))
+        XCTAssertEqual(receipt.label, settings)
+        XCTAssertFalse(app.switches["Remember this choice for these routes"].exists)
+        shot("One-turn analysis confirmation")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue((field.value as? String ?? "").contains("reading list"))
+    }
+
     func testResearchChoice() throws {
         try connectToFixture()
         press("chat-actions")
@@ -374,9 +422,20 @@ final class Smoke: XCTestCase {
         entry.typeText("Ember Theatre uses the north service door.")
         app.buttons["Save"].firstMatch.tap()
         XCTAssertTrue(find("notebook-query").waitForExistence(timeout: 6))
+        press("new-notebook-entry")
+        title.tap()
+        title.typeText("Additional access log")
+        entry.tap()
+        entry.typeText("Ember Theatre has an unrelated east side annex.")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(find("notebook-query").waitForExistence(timeout: 6))
         press("done-panel")
         press("compose-options")
         press("compose-research")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Which door for Ember Theatre?")
         press("edit-research-plan")
         let two = app.buttons["2"].firstMatch
         XCTAssertTrue(two.waitForExistence(timeout: 6))
@@ -384,18 +443,49 @@ final class Smoke: XCTestCase {
         XCTAssertFalse(find("research-permit-web").exists)
         let label = "This research uses only the local model and permitted local sources."
         XCTAssertTrue(app.staticTexts[label].firstMatch.waitForExistence(timeout: 6))
+        let choose = find("research-choose-documents")
+        for _ in 0..<3 where !choose.isHittable { app.swipeUp() }
+        press("research-choose-documents")
+        let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "research-document-"))
+        XCTAssertTrue(options.element(boundBy: 1).waitForExistence(timeout: 8))
+        XCTAssertEqual(options.count, 2)
+        let accept = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "research-apply-documents", "Apply")
+        ).firstMatch
+        XCTAssertTrue(accept.waitForExistence(timeout: 5))
+        shot("Empty document selection")
+        let inactive = expectation(for: NSPredicate(format: "enabled == false"), evaluatedWith: accept)
+        wait(for: [inactive], timeout: 4)
+        XCTAssertFalse(accept.isEnabled)
+        let row = options.matching(NSPredicate(format: "label CONTAINS %@", "north service door")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let active = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: accept)
+        wait(for: [active], timeout: 4)
+        XCTAssertTrue(accept.isEnabled)
+        shot("Local document selection")
+        accept.tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 6))
+        XCTAssertTrue(choose.label.contains("1"))
+        let automatic = find("research-auto-documents")
+        for _ in 0..<2 where !automatic.isHittable { app.swipeUp() }
+        XCTAssertTrue(automatic.waitForExistence(timeout: 6))
+        shot("Selected library scope")
         let angle = find("research-angle-0")
         for _ in 0..<2 where !angle.isHittable { app.swipeDown() }
         angle.tap()
         angle.typeText("Check the doors")
         shot("Two analyses")
         press("save-research-plan")
-        let field = find("composer")
-        XCTAssertTrue(field.waitForExistence(timeout: 6))
-        field.tap()
-        field.typeText("Which door for Ember Theatre?")
         press("send-Send")
         XCTAssertTrue(app.staticTexts["1. Check the doors"].waitForExistence(timeout: 6))
+        let approved = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "approved-document-"))
+        // SwiftUI may assign one label's identifier to both its image and its text.
+        let selectedIDs = Set(approved.allElementsBoundByIndex.map(\.identifier))
+        XCTAssertEqual(selectedIDs.count, 1)
+        XCTAssertTrue(app.staticTexts["Ember Theatre"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Additional access log"].firstMatch.exists)
+        shot("Review chosen documents")
         press("approve-transfer")
         if !find("review-research").waitForExistence(timeout: 14) { shot("Unexpected research result") }
         press("review-research")

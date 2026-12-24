@@ -40,6 +40,7 @@ function create(src) {
     "history:typeof boundedHistory==='function'?boundedHistory:null,",
     "rank:typeof boundedNotes==='function'?boundedNotes:null,",
     "research:runResearch,",
+    "workerStrings:[...Object.values(workerLabels),...Object.values(workerRestrictions),...Object.values(errorMap)],",
     "};",
   ].join("");
   vm.runInContext(words,ctx);
@@ -52,6 +53,7 @@ async function audit(base){
   const summary={};
   const keys=Object.keys(api.lexicon);
   assert(keys.every(key=>api.lexicon[key].length===3&&api.lexicon[key].every(s=>typeof s==="string"&&s.trim())));
+  for(const key of api.workerStrings)assert(api.lexicon[key],key);
   for (const match of js.matchAll(/\b(?:t|muted|heading)\("([a-zA-Z]+)"\)/g))assert(api.lexicon[match[1]],match[1]);
   summary.translationRows=keys.length;
   const buttons=()=>ids.panel.walk().filter(x=>x.classList.contains("launcher"));

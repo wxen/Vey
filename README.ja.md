@@ -12,6 +12,10 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
 
 Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
 
+## 1.3.1 開発版
+
+調査を始める前に、分析ごとの出力上限、推論設定、予定リクエスト数を確認できます。Apple デバイスでは、ライブラリの文書を最大 8 件まで選択し、その後のライブラリ検索も選んだ文書だけに限定できます。[調査計画の使い方](docs/research-plans.md) · [統合指示の比較](tests/research-attribution/README.md)
+
 ## 1.3 の新機能
 
 複数のプラグインカタログを併用できます。専用キーで[端末内のテキストモデルに接続](docs/local-chat.md)できます。ローカルチャットとその分岐からオンラインのモデルに切り替える場合は、新しいチャットを開始してください。待機中にメモを変更または無効化すると、次の送信前に再確認します。[日中両言語の検索テスト](tests/apple-recall/localized/followup/README.md)と[処理中の変更テスト](tests/apple-evidence/README.md)もご覧ください。

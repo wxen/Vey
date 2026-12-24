@@ -93,6 +93,7 @@ const errorMap = {
   ...compatibilityErrors,
   memory_revoked:"memoryRevoked",local_route:"localRoute",local_key:"localKey",local_conversation:"localConversation",
   catalog_changed:"catalogChanged",adapter_changed:"adapterChanged",local_unavailable:"localUnavailable",
+  worker_refused:"workerRefused",worker_length:"workerLength",research_output_limit:"researchOutputLimit",
   research_plan:"researchPlanInvalid",researchLimit:"researchLimit",noteChanged:"noteChanged",transferInvalid:"transferInvalid",transferAuth:"transferAuth",transferLarge:"transferLarge",
   transferSecret:"transferSecret",transferRecordLimit:"transferRecordLimit",transferConflict:"transferConflict",
   transferNoteLimit:"transferNoteLimit",transferRecovery:"transferRecovery",transferUnavailable:"transferUnavailable",
@@ -674,8 +675,8 @@ const effortKinds={native:"effortNative",mapped:"effortMapped",custom:"effortCus
 const effortLevels={auto:"effortMissing",none:"effortOff",minimal:"effortMinimal",low:"low",medium:"medium",
   high:"high",xhigh:"effortXHigh",max:"max",budget:"effortBudget"};
 const known=(table,key)=>typeof key==="string"&&Object.prototype.hasOwnProperty.call(table,key);
-function publicEffort(raw) {
-  if(!depthSteps.includes(raw?.selected)||!known(effortKinds,raw.effortSource)||
+function publicEffort(raw,worker=false) {
+  if(!(depthSteps.includes(raw?.selected)||(worker&&raw?.selected==="none"))||!known(effortKinds,raw.effortSource)||
      !known(effortLevels,raw.appliedEffort))return null;
   const data={selected:raw.selected,appliedEffort:raw.appliedEffort,effortSource:raw.effortSource};
   const field=raw.effortField,value=raw.effortValue;
@@ -691,15 +692,19 @@ function publicEffort(raw) {
   if(Number.isSafeInteger(raw.outputLimit)&&raw.outputLimit>0&&raw.outputLimit<=16777216)data.outputLimit=raw.outputLimit;
   return data;
 }
+function effortCode(effort) {
+  const code=[];
+  if(effort.effortField)code.push(effort.effortField+" = "+effort.effortValue);
+  if(effort.thinkingType&&effort.effortField!=="thinking.type")code.push("thinking.type = "+effort.thinkingType);
+  return code;
+}
 function effortCard(record,planned,preview=false) {
   const effort=publicEffort(record);
   if(preview&&known(compatibilityErrors,record?.compatibilityIssue))
     return dom("p",{class:"error"},reason({error:record.compatibilityIssue}));
   if(!effort)return null;
   if(preview&&effort.selected==="auto")return muted("effortAutomatic");
-  const code=[];
-  if(effort.effortField)code.push(effort.effortField+" = "+effort.effortValue);
-  if(effort.thinkingType&&effort.effortField!=="thinking.type")code.push("thinking.type = "+effort.thinkingType);
+  const code=effortCode(effort);
   const choice=[t("effortSelected")+" · "+t(effort.selected)];
   if(!preview&&depthSteps.includes(planned))choice.push(t("effortResolved")+" · "+t(planned));
   return dom("section",{class:"card effort-summary"},
@@ -1351,13 +1356,13 @@ async function canLeave() {
   return true;
 }
 function switchThread(next,draft="") {
-  researchRuns.clear();researchTopics=null;
+  researchRuns.clear();clearResearch();
   state=next;
   closePanel();
   sidebarIfNarrow();
   selectedFile="";
   if(selectedImage)discardImage();
-  research=false;historyOffset=60;
+  historyOffset=60;
   $("draft").value=draft;
   if(speaking) void stopSpeaking();
   render();
@@ -1463,9 +1468,12 @@ function renderControls() {
   const modes=[];
   const chip=(name,sym,fn)=>dom("button",{type:"button",class:"control",onclick:safe(fn)},icon(sym,15),
     label(name),icon("close",13));
-  if(research)modes.push(
-    action(t("researchPlan")+" · "+researchTopics.length,editResearch,"control","sliders"),
-    chip(t("research"),"research",()=>{research=false;researchTopics=null;renderControls();}));
+  if(research) {
+    const worker=currentWorkerMode();
+    const title=t("researchPlan")+" · "+researchTopics.length+(worker==="standard"?"":" · "+t(workerLabels[worker]));
+    modes.push(action(title,editResearch,"control","sliders"),
+      chip(t("research"),"research",()=>{clearResearch();renderControls();}));
+  }
   if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t("local")));
   if(!localChat()&&!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
@@ -1748,7 +1756,61 @@ async function attachImage() {
 const researchDefaults=["researchScope","researchAlternatives","researchFeasibility"];
 const topicDefault=index=>lexicon[researchDefaults[index]][0];
 const topicLabel=(text,index)=>text===topicDefault(index)?t(researchDefaults[index]):text;
-let researchTopics=null;
+let researchTopics=null,workerChoice=null,loadingWorkers=false;
+const workerLabels={standard:"workerStandard",extended:"workerExtended",fast:"workerFast"};
+const workerRestrictions={local:"workerLocal",custom:"workerCustom",endpoint:"workerEndpoint",
+  unmapped:"workerUnmapped",standard:"workerSame"};
+function clearResearch() {
+  research=false;researchTopics=null;workerChoice=null;
+}
+function workerScope() {
+  const model=service();
+  return JSON.stringify([state.id,!!state.localOnly,model?.id,model?.provider,model?.model,model?.baseURL,
+    config.revision||0,preferences.depth]);
+}
+function currentWorkerMode() {
+  // Only reset the one-turn preset. Keep angles, local-only state and connector restrictions intact.
+  if(workerChoice&&workerChoice.scope!==workerScope())workerChoice=null;
+  return workerChoice?.mode||"standard";
+}
+async function workerOptions() {
+  const model=service();
+  if(!model)return null;
+  if(state.localOnly&&!model.localOnly)throw {error:"local_conversation"};
+  const raw=await rpc("effort.preview",{serviceId:model.id,revision:config.revision||0,
+    researchWorker:true,depth:preferences.depth});
+  const choices={};
+  for(const mode of Object.keys(workerLabels)) {
+    const data=raw?.[mode];
+    if(!data||typeof data!=="object"||Array.isArray(data))continue;
+    const settings=publicEffort(data,true)||{};
+    if(["max_tokens","max_completion_tokens","max_output_tokens","generationConfig.maxOutputTokens"].includes(data.outputField)
+      &&Number.isSafeInteger(data.outputLimit)&&data.outputLimit>0&&data.outputLimit<=16777216) {
+      settings.outputField=data.outputField;
+      settings.outputLimit=data.outputLimit;
+    }
+    if(mode!=="standard"&&(model.localOnly||model.baseURL!==formats[model.provider]?.[1]||
+      !settings.effortField||!settings.outputField||
+      settings.outputLimit!==(mode==="fast"?2048:8192)))continue;
+    if(mode==="fast"&&(model.provider!=="deepseek"||!["deepseek-flash","deepseek-v4-flash"].includes(model.model)||
+       settings.effortField!=="thinking.type"||settings.effortValue!=="disabled"))continue;
+    choices[mode]={mode,settings};
+  }
+  if(!choices.standard)throw {error:"consent"};
+  return {choices,restriction:known(workerRestrictions,raw.restriction)?workerRestrictions[raw.restriction]:null};
+}
+function workerCard({mode,settings}) {
+  const fields=effortCode(settings);
+  const cap=settings.outputField?settings.outputField+" = "+settings.outputLimit:t("effortDefault");
+  return dom("section",{class:"card effort-summary research-worker"},
+    dom("strong",{},t("workerMode")+" · "+t(workerLabels[mode])),
+    dom("p",{},t("workerOutput")+" · "+cap),
+    fields.length?dom("pre",{dir:"ltr"},fields.join("\n")):muted(settings.selected?"effortMissing":"workerUnknown"),
+    mode==="extended"?muted("workerExtendedNote"):mode==="fast"?muted("workerFastNote"):null);
+}
+function currentResearchPlan(plan) {
+  return !plan||(plan.scope===workerScope()&&plan.topics===researchTopics&&plan.worker.mode===currentWorkerMode());
+}
 function validTopics(topics) {
   const encoder=new TextEncoder();
   return Array.isArray(topics)&&topics.length>=1&&topics.length<=3&&
@@ -1756,9 +1818,19 @@ function validTopics(topics) {
     new Set(topics.map(s=>s.trim().normalize("NFC").toLowerCase())).size===topics.length;
 }
 async function editResearch() {
-  if(confirming||running||selectedImage)return;
-  const thread=state.id,prior=researchTopics||[];
+  if(confirming||running||selectedImage||loadingWorkers)return;
+  const scope=workerScope(),prior=researchTopics||[];
+  const live=()=>scope===workerScope()&&!document.hidden&&!running&&!confirming&&!selectedImage;
+  let options;
+  loadingWorkers=true;
+  try {options=await workerOptions();}
+  finally {loadingWorkers=false;}
+  if(!live())return;
   const count=select([1,2,3].map(n=>[String(n),String(n)]),String(prior.length||3));
+  const modes=Object.keys(options?.choices||{}),selected=currentWorkerMode();
+  const mode=select(modes.map(key=>[key,t(workerLabels[key])]),modes.includes(selected)?selected:"standard");
+  const preview=dom("div",{"aria-live":"polite"});
+  let previewMode="";
   const inputs=researchDefaults.map((_,i)=>dom("textarea",{rows:2,maxLength:2048,autocomplete:"off",spellcheck:false,
       value:prior[i]&&prior[i]!==topicDefault(i)?prior[i]:"",placeholder:t("researchCustom")}));
   const rows=inputs.map((box,i)=>field((i+1)+" · "+t(researchDefaults[i]),box));
@@ -1770,19 +1842,27 @@ async function editResearch() {
     const n=Number(count.value),valid=validTopics(topics());
     rows.forEach((row,i)=>{row.hidden=i>=n;});
     estimate.textContent=t("researchPlannedCalls")+" · "+(n+1);
+    if(options&&mode.value!==previewMode&&modes.includes(mode.value)) {
+      previewMode=mode.value;
+      replace(preview,workerCard(options.choices[previewMode]));
+    }
     warning.hidden=valid;
     if(proceed)proceed.disabled=!valid;
   };
   count.addEventListener("change",refresh);
+  mode.addEventListener("change",refresh);
   for(const box of inputs)box.addEventListener("input",refresh);
   const reset=action(t("researchReset"),()=>{
-    count.value="3";inputs.forEach(box=>{box.value="";});refresh();
+    count.value="3";mode.value="standard";inputs.forEach(box=>{box.value="";});refresh();
   });
   const editor=dom("div",{class:"research-editor"},
-    field(t("researchCount"),count),estimate,muted("researchTerms"),...rows,warning,reset);
-  const gate={live:()=>state.id===thread&&!running&&!confirming,install:button=>{proceed=button;refresh();}};
+    field(t("researchCount"),count),estimate,muted("researchTerms"),
+    modes.length>1?field(t("workerMode"),mode,t("workerScope")):null,
+    options?preview:null,options?.restriction?muted(options.restriction):null,...rows,warning,reset);
+  const gate={live,install:button=>{proceed=button;refresh();}};
   if(!await ask(t("researchPlan"),[muted("researchNote"),editor],t("yes"),t("cancel"),false,gate))return;
-  if(!gate.live()||!validTopics(topics()))return;
+  if(!gate.live()||!validTopics(topics())||(options&&!modes.includes(mode.value)))return;
+  workerChoice=options&&mode.value!=="standard"?{mode:mode.value,scope}:null;
   researchTopics=topics();
   research=true;
   renderControls();
@@ -1793,14 +1873,16 @@ async function editResearch() {
 // search permission and is discarded on cancel, completion or failure.
 async function researchPlan(text) {
   if(new TextEncoder().encode(text).length>65536)throw {error:"researchLimit"};
-  const topics=researchTopics;
+  const topics=researchTopics,scope=workerScope(),mode=currentWorkerMode();
   if(!validTopics(topics))throw {error:"research_plan"};
+  const worker=(await workerOptions())?.choices[mode];
+  if(!worker||scope!==workerScope())throw {error:"consent"};
   const {jobs,parallelism}=await rpc("research",{query:text,topics,parallelism:topics.length,
     instructions:preferences.instructions,depth:preferences.depth,description:preferences.description,
     budget:preferences.budget,tools:preferences.tools||(!localChat()&&!!preferences.searchId)});
   if(!Array.isArray(jobs)||jobs.length!==topics.length||!Number.isInteger(parallelism)||
      parallelism<1||parallelism>jobs.length)throw {error:"research_plan"};
-  return {jobs,parallelism,topics,query:text,searchId:""};
+  return {jobs,parallelism,topics,query:text,searchId:"",scope,worker:{...worker,count:jobs.length}};
 }
 function researchDisclosure(plan) {
   const rows=[muted("researchNote")];
@@ -1809,8 +1891,9 @@ function researchDisclosure(plan) {
     dom("strong",{},t("worker")+" · "+plan.jobs.length),
     dom("span",{},t("researchParallel")+" · "+plan.parallelism),
     dom("strong",{},t("researchPlannedCalls")+" · "+(plan.jobs.length+1))),
+    workerCard(plan.worker),muted("workerScope"),
     ...plan.topics.map((name,index)=>dom("p",{dir:"auto"},(index+1)+" · "+topicLabel(name,index))),
-    muted("researchTerms"),muted("researchBoundary"));
+    muted("researchTerms"),muted("workerMergeLimit"),muted("researchBoundary"));
   if(localChat())return rows;
   const search=config.services.find(s=>s.id===preferences.searchId&&s.provider==="exa");
   if(!search)return [...rows,muted("researchNoSearch")];
@@ -1830,7 +1913,7 @@ function researchStage() {
   return {status:"researchAwaiting",model:0,search:0,declined:0,results:0,reported:0,usage:{},sources:[],labels:[]};
 }
 function researchRun(plan,temporary) {
-  return {workers:plan.jobs.map(researchStage),parallelism:plan.parallelism,
+  return {workers:plan.jobs.map(researchStage),parallelism:plan.parallelism,worker:plan.worker,
     merge:researchStage(),final:researchStage(),temporary,allowed:!!plan.searchId,
     topics:temporary?[]:plan.topics,materials:new Map(),unmatched:new Set()};
 }
@@ -1940,6 +2023,7 @@ function showResearch(message) {
       dom("h3",{},label+" · "+t(stage.status)),
       run.topics[index]?dom("p",{dir:"auto"},topicLabel(run.topics[index],index)):null,
       stage.error?dom("p",{class:"error"},reason({error:stage.error})):null,
+      stage.shortened?muted("workerShortened"):null,
       metrics.length?dom("div",{class:"research-stats"},...metrics):null,
       sources.length?heading("researchSources"):null,...sources);
   };
@@ -1947,6 +2031,7 @@ function showResearch(message) {
   const count=key=>all.reduce((sum,r)=>sum+r[key],0);
   const summary=[t("researchAttempts")+" · "+count("model"),t("researchQueries")+" · "+count("search")];
   page(t("researchDetails"),[dom("strong",{},summary.join("  /  ")),muted("researchQuota"),
+    workerCard(run.worker),
     muted("researchSession"),run.temporary?muted("researchPrivate"):run.allowed?muted("researchSourceNote"):null,
     ...run.workers.map((stage,i)=>row(t("researchReview")+" "+(i+1),stage,i)),
     row(t("researchMerge"),run.merge),row(t("researchSynthesis"),run.final),
@@ -1965,7 +2050,7 @@ async function chooseResearch() {
   if(confirming||running) {notify(t("errorBusy"));return;}
   if(selectedImage) {notify(t("imageResearch"));return;}
   closePanel();
-  if(research){research=false;researchTopics=null;renderControls();}
+  if(research){clearResearch();renderControls();}
   else await editResearch();
 }
 function addMenu() {
@@ -2313,16 +2398,20 @@ async function runResearch(task,request,plan) {
     while(!task.cancelled&&cursor<jobs.length) {
       const i=cursor++,job=jobs[i],stage=run.workers[i];
       const worker={...request,memories:[],researchWorker:true,mcpId:"",searchId,approvedResearchSearch:searchId,
+        workerMode:plan.worker.mode,approvedWorker:plan.worker,
         reviewPosition:i+1,reviewCount:jobs.length,instructions:job.system,messages:job.messages,
         historyOffset:0,historyEvidence:[],recoverHistory:false,retrievalQuery:""};
       try {
         const result=await rpc("chat",worker,streamEvent(task,true,stage),task.requests);
         if(task.cancelled)throw {error:"cancelled"};
+        if(result?.refused)throw {error:"worker_refused"};
+        if(result?.truncated||result?.incomplete)throw {error:"truncated"};
         if(typeof result?.text!=="string"||!result.text.trim())throw {error:"empty"};
         acceptMaterials(run,i,result);
         reports[i]={id:job.id,text:result.text,sources:stage.labels.length?stage.labels:stage.sources};
         stage.status="researchComplete";
       } catch(e) {
+        if(e?.error==="cancelled"&&!task.cancelled&&running===task)await stopRunning();
         reports[i]={id:job.id,failed:true};
         failStage(stage,task.cancelled?{error:"cancelled"}:e);
       }
@@ -2332,6 +2421,8 @@ async function runResearch(task,request,plan) {
   await Promise.all(Array.from({length:parallelism},lane));
   if(task.cancelled)throw {error:"cancelled"};
   if(reports.every(r=>r.failed)) {
+    if(run.workers.some(r=>r.error==="worker_refused"))throw {error:"worker_refused"};
+    if(run.workers.every(r=>r.error==="worker_length"))throw {error:"research_output_limit"};
     const first=run.workers[0].error;
     const same=known(compatibilityErrors,first)&&run.workers.every(r=>r.error===first);
     throw {error:same?first:"provider"};
@@ -2340,6 +2431,7 @@ async function runResearch(task,request,plan) {
   try {
     const merged=await rpc("merge",{query,reports});
     if(task.cancelled)throw {error:"cancelled"};
+    for(const i of merged.shortened||[])run.workers[i].shortened=true;
     task.partial=merged.failed.length!==0;
     request.retrievalQuery=historyQuery(query);
     const cite=run.materials.size?"Cite only listed [S#] source labels. Never invent labels.":"";
@@ -2369,9 +2461,9 @@ async function sendMessage() {
   try {
     await pendingWrites;
     if(mode)plan=await researchPlan(text);
-    if(research!==mode||service()?.id!==model.id)throw {error:"consent"};
+    if(research!==mode||service()?.id!==model.id||!currentResearchPlan(plan))throw {error:"consent"};
     if(!await approveSend(model,plan))return;
-    if(research!==mode||$("draft").value!==content||selectedFile!==file||selectedImage!==image)
+    if(research!==mode||!currentResearchPlan(plan)||$("draft").value!==content||selectedFile!==file||selectedImage!==image)
       throw {error:"consent"};
   }
   finally {confirming=false;autoSize();}
@@ -2399,7 +2491,7 @@ async function sendMessage() {
     ...boundedHistory(state.messages,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary)};
   const allowedNotes=preferences.notes&&!state.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
-  research=false;researchTopics=null;
+  clearResearch();
   let reply={role:"assistant",model:model.name,text:""};
   $("partial").hidden=false;
   $("output").textContent="";

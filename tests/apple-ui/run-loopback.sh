@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 device=${1:?Specify the UDID of an existing, booted test simulator}
 scenario=${2:-testZStreaming}
 case "$scenario" in
-    testZStreaming|testIncludedNotes|testResearchChoice|testModelChange|testLocalThreadProtection|testOfficialProviders) ;;
-    *) echo "Choose testZStreaming, testIncludedNotes, testResearchChoice, testLocalThreadProtection, testOfficialProviders or testModelChange"; exit 2 ;;
+    testZStreaming|testIncludedNotes|testResearchChoice|testResearchReviewOnly|testModelChange|testLocalThreadProtection|testOfficialProviders) ;;
+    *) echo "Choose testZStreaming, testIncludedNotes, testResearchChoice, testResearchReviewOnly, testLocalThreadProtection, testOfficialProviders or testModelChange"; exit 2 ;;
 esac
 if [[ ! "$device" =~ ^[a-fA-F0-9-]{36}$ ]] || ! xcrun simctl list devices booted | grep -Fq "($device)"; then
     echo "Select a booted simulator. This test does not create or reset devices."
@@ -30,8 +30,13 @@ port="$(head -1 "$log")"
 [[ "$port" =~ ^[0-9]+$ ]] && ((port > 1024 && port <= 65535)) || exit 1
 TEST_RUNNER_VEY_UI_PORT="$port" xcodebuild test -project Vey.xcodeproj -scheme Vey \
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-  -maximum-parallel-testing-workers 1 -only-testing:VeyUITests/Smoke/"$scenario" \
+  -maximum-parallel-testing-workers 1 -collect-test-diagnostics never -only-testing:VeyUITests/Smoke/"$scenario" \
   -derivedDataPath "$PWD/.build/apple" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+if [[ "$scenario" = testResearchReviewOnly ]]; then
+    if grep -q '^POST attempt$' "$log"; then exit 1; fi
+    echo "Review-only scenario. No localhost model calls."
+    exit 0
+fi
 if [[ "$scenario" = testOfficialProviders ]]; then
     [[ "$(grep -c '^POST attempt$' "$log")" = 1 ]]
     [[ "$(grep -c '^received isolated local turn$' "$log")" = 1 ]]

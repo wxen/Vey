@@ -23,6 +23,7 @@ struct Answer {
     var usage = Object()
     var done = false
     var incomplete = false
+    var outputLimitReached = false
     var refused = false
     var effort = ""
     var effortReceipt: EffortReceipt?
@@ -45,7 +46,7 @@ enum ChatTransport {
     static func receive(
         _ exchange: Exchange, route: ServiceRoute, service: Service, system: String,
         messages: [Object], tools: [Object], effort: String, stream: Bool,
-        incremental: Bool = false, budget: Int = 8192, comparison: Bool = false,
+        incremental: Bool = false, budget: Int = 8192, comparison: Bool = false, researchWorker: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
         onDelta: (String) async -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
@@ -98,33 +99,47 @@ enum ChatTransport {
             try await drain(decoder.push(buffered, end: true), force: true)
         } else {
             let data = try await Connectors.fetch(request, route: route, limit: 12 * 1024 * 1024)
+            let raw = try Native.object(data)
             let reply = try exchange.run([
                 "op": "parse", "provider": route.provider, "baseURL": route.baseURL,
-                "model": route.model, "scope": route.id, "data": Native.object(data),
+                "model": route.model, "scope": route.id, "data": raw,
             ])
             answer.add(reply)
+            if researchWorker, answer.incomplete, !answer.refused {
+                // Only explicit output-limit signals justify advice to change the ceiling.
+                let reason = reply.string("finishReason")
+                answer.outputLimitReached = ["length", "max_tokens", "MAX_TOKENS"].contains(reason)
+                    || (route.provider == "openai-responses"
+                        && raw.object("incomplete_details").string("reason") == "max_output_tokens")
+            }
             if !answer.text.isEmpty { await onDelta(answer.text) }
         }
         guard answer.done else { throw NetworkFault.response }
         if answer.refused { answer.calls.removeAll() }
-        if answer.refused && answer.text.isEmpty && !comparison { throw VeyFault.native("provider_refused") }
-        // The lab can still report a refusal or an exhausted output budget without visible text.
-        if answer.calls.isEmpty && answer.text.isEmpty && !comparison { throw VeyFault.native("no_text") }
+        // Let the lab and research account for empty terminal responses, including their usage.
+        if !comparison && !researchWorker && answer.text.isEmpty {
+            if answer.refused { throw VeyFault.native("provider_refused") }
+            if answer.calls.isEmpty { throw VeyFault.native("no_text") }
+        }
         return answer
     }
 
     static func short(
         _ service: Service, prefs: Preferences, system: String, messages: [Object],
-        effort: String = "low", limit: Int = 768,
+        effort: String = "low", limit: Int = 768, researchWorker: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
         onUsage: @Sendable (Int, Int, Int) async -> Void = { _, _, _ in }
     ) async throws -> String {
         let route = try prefs.route(service)
         let reply = try await receive(
             Exchange(), route: route, service: service, system: system, messages: messages,
-            tools: [], effort: effort, stream: false, budget: limit, validate: validate)
+            tools: [], effort: effort, stream: false, budget: limit, researchWorker: researchWorker, validate: validate)
         let usage = reply.usage
         await onUsage(usage.integer("inputTokens"), usage.integer("outputTokens"), usage.integer("cachedTokens"))
+        if researchWorker {
+            if reply.refused { throw VeyFault.native("provider_refused") }
+            if reply.outputLimitReached { throw VeyFault.native("worker_length") }
+        }
         return try completeText(reply)
     }
 

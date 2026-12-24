@@ -3,6 +3,7 @@ import Foundation
 
 extension Checks {
     static func planChecks() throws {
+        try workerChecks()
         let question = "At which door should the audience enter?"
         var options = ResearchPlan()
         var prefs = Preferences()
@@ -121,5 +122,102 @@ extension Checks {
         print(
             "Research topics, request limits, source restrictions, allocation, retained evidence and eviction passed"
         )
+    }
+
+    static func workerChecks() throws {
+        var model = Service.preset(.chat, "deepseek")
+        model.keyID = "must-not-read"
+        let standard = try ResearchWorkerReceipt(.standard, for: model)
+        let extended = try ResearchWorkerReceipt(.extended, for: model)
+        let fast = try ResearchWorkerReceipt(.fast, for: model)
+        precondition(standard.choices == [.standard, .extended, .fast])
+        precondition(standard.limit == 2048 && standard.effort == "reasoning_effort = high")
+        precondition(standard.summary(count: 3).contains("thinking.type = enabled"))
+        precondition(fast.summary(count: 1).components(separatedBy: "thinking.type = disabled").count == 2)
+        precondition(extended.limit == 8192 && extended.effort == standard.effort)
+        precondition(fast.limit == 2048 && fast.effort == "thinking.type = disabled")
+        let keys = [standard, extended, fast].map(\.fingerprint)
+        precondition(Set(keys).count == 3 && !keys.joined().contains("must-not-read"))
+        precondition(extended.summary(count: 2).contains("8192") && extended.summary(count: 2).contains("· 2 ·"))
+        var plan = ResearchPlan()
+        precondition(plan.worker == .standard && !plan.requiresReview)
+        plan.worker = .fast
+        precondition(plan.requiresReview)
+        plan.search = false
+        plan.memory = false
+        plan.angles[0] = "Confidential angle"
+        plan.changeModel(from: model, to: model)
+        precondition(plan.worker == .fast)
+        var next = model
+        next.model = "deepseek-v4-pro"
+        plan.changeModel(from: model, to: next)
+        precondition(plan.worker == .standard && plan.angles[0] == "Confidential angle" && !plan.search && !plan.memory)
+        precondition(plan.requiresReview && (try? ResearchWorkerReceipt(.fast, for: next)) == nil)
+        let pro = try ResearchWorkerReceipt(.extended, for: next)
+        precondition(pro.choices == [.standard, .extended] && pro.restriction != nil)
+        next.model = "deepseek-v4-flash"
+        let v4 = try ResearchWorkerReceipt(.fast, for: next)
+        precondition(v4.effort == fast.effort && v4.limit == 2048)
+
+        for field in ["max_tokens", "max_completion_tokens"] {
+            var custom = model
+            custom.extra = "{\"\(field)\":3210}"
+            let original = try ResearchWorkerReceipt(.standard, for: custom)
+            precondition(original.limit == 3210 && original.choices == [.standard] && original.restriction != nil)
+            precondition((try? ResearchWorkerReceipt(.fast, for: custom)) == nil)
+            precondition((try? ResearchWorkerReceipt(.extended, for: custom)) == nil)
+            custom.extra = "{\"\(field)\":3211}"
+            let changed = try ResearchWorkerReceipt(.standard, for: custom)
+            precondition(original.fingerprint != changed.fingerprint && original.fingerprint != standard.fingerprint)
+        }
+        var changed = model
+        changed.extra = #"{"max_tokens":123,"max_completion_tokens":456}"#
+        precondition((try? ResearchWorkerReceipt(.standard, for: changed)) == nil)
+        changed.extra = #"{"temperature":0.3}"#
+        let sampling = try ResearchWorkerReceipt(.extended, for: changed)
+        precondition(sampling.limit == 8192 && changed.extra == #"{"temperature":0.3}"#)
+        changed.baseURL = "https://gateway.invalid/v1"
+        changed.extra = #"{"max_completion_tokens":2345}"#
+        let custom = try ResearchWorkerReceipt(.standard, for: changed)
+        let wire = custom.summary(count: 1)
+        precondition(custom.limit == nil && wire.contains("max_tokens = 2048") && wire.contains("max_completion_tokens = 2345"))
+        changed.extra = ""
+        var local = model
+        local.baseURL = "http://127.0.0.1:12345/v1"
+        var unknown = model
+        unknown.model = "deepseek-flash-private"
+        var connector = Service.preset(.chat, "openai")
+        connector.baseURL = Service.localRoot
+        connector.model = "vey-local"
+        connector.pluginID = "official:local-text"
+        for service in [local, connector, changed, unknown] {
+            let receipt = try ResearchWorkerReceipt(.standard, for: service)
+            precondition(receipt.limit == 2048 && receipt.choices == [.standard] && receipt.restriction != nil)
+            precondition((try? ResearchWorkerReceipt(.extended, for: service)) == nil)
+            precondition((try? ResearchWorkerReceipt(.fast, for: service)) == nil)
+        }
+        for provider in ["openai-responses", "anthropic", "google"] {
+            var other = Service.preset(.chat, provider)
+            if provider == "google" { other.model = "gemini-3.8-flash" }
+            let choice = try ResearchWorkerReceipt(.extended, for: other)
+            precondition(choice.limit == 8192 && choice.choices == [.standard, .extended])
+            precondition((try? ResearchWorkerReceipt(.fast, for: other)) == nil)
+        }
+        let clipped = ["failure": "length"]
+        let refused = ["failure": "refused"]
+        let missing = ["id": "missing"]
+        try Research.requireReport([clipped, ["text": "complete"]])
+        for (reports, fault) in [
+            ([clipped, clipped], VeyFault.native("research_output_limit")),
+            ([clipped, refused], .native("provider_refused")),
+            ([refused, missing], .native("provider_refused")),
+            ([clipped, missing], .unavailable), ([], .unavailable),
+        ] {
+            do {
+                try Research.requireReport(reports)
+                preconditionFailure("An incomplete run must stop before synthesis")
+            } catch let error as VeyFault { precondition(error == fault) }
+        }
+        print("Worker limits, approved settings, model switches, local restrictions and failure classification passed")
     }
 }

@@ -5,6 +5,7 @@ struct ResearchEditor: View {
     @Environment(Session.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State var plan: ResearchPlan
+    @State private var choosingDocuments = false
     let thread: String
     private var service: Service? { app.chatPreferences.ordered(.search).first }
 
@@ -15,9 +16,15 @@ struct ResearchEditor: View {
                     Picker(L("Independent analyses"), selection: $plan.count) {
                         ForEach(1...3, id: \.self) { n in Text("\(n)").tag(n) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("research-count")
-                    Text(plan.costSummary).font(.callout).foregroundStyle(.secondary)
+                    if let model = app.selected {
+                        AnalysisControls(model: model, count: plan.count, mode: $plan.worker)
+                    } else {
+                        Text(L("Add or enable a service in Settings.")).foregroundStyle(.secondary)
+                    }
                 } header: {
                     Text(L("Independent analyses"))
+                } footer: {
+                    Text(plan.costSummary)
                 }
                 Section {
                     ForEach(0..<plan.count, id: \.self) { index in
@@ -55,6 +62,35 @@ struct ResearchEditor: View {
                     if !app.current.privateMode && app.prefs.useDocuments {
                         Toggle(L("Use knowledge in chats"), isOn: $plan.knowledge)
                             .accessibilityIdentifier("research-library")
+                        if plan.knowledge {
+                            Button {
+                                choosingDocuments = true
+                            } label: {
+                                LabeledContent {
+                                    HStack {
+                                        if let items = plan.documents { Text(verbatim: String(items.count)) }
+                                        Image(systemName: "chevron.right").font(.footnote)
+                                    }
+                                } label: {
+                                    Label(L("Choose documents"), systemImage: "doc.text.magnifyingglass")
+                                }
+                            }
+                            .accessibilityIdentifier("research-choose-documents")
+                            .disabled(app.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            if let picks = plan.documents {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(L("Only selected library documents")).font(.subheadline.weight(.medium))
+                                    ForEach(picks) { item in
+                                        Text(verbatim: item.title).font(.callout).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Button(L("Use automatic document search")) { plan.documents = nil }
+                                    .accessibilityIdentifier("research-auto-documents")
+                            } else if app.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(L("Type your question before choosing documents."))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     if !app.current.privateMode && app.prefs.useMemory {
                         Toggle(L("Use cross-chat memory"), isOn: $plan.memory)
@@ -91,6 +127,169 @@ struct ResearchEditor: View {
             .frame(width: 560, height: 620)
         #endif
         .onChange(of: app.current.id) { _, _ in dismiss() }
+        .onChange(of: app.selected) { previous, next in plan.changeModel(from: previous, to: next) }
+        .sheet(isPresented: $choosingDocuments) {
+            if !app.current.privateMode, app.current.id == thread, app.prefs.useDocuments, plan.knowledge {
+                ResearchDocumentPicker(store: app.store, thread: thread, question: app.draft, selected: $plan.documents)
+                    .onChange(of: app.notebookRevision) { _, _ in choosingDocuments = false }
+                    .onChange(of: app.draft) { _, _ in choosingDocuments = false }
+            }
+        }
+        .onChange(of: app.prefs.useDocuments) { _, enabled in
+            if !enabled { choosingDocuments = false }
+        }
+    }
+}
+
+/// Keep provider projection independent from edits to the question and research angles.
+private struct AnalysisControls: View {
+    let model: Service
+    let count: Int
+    @Binding var mode: ResearchWorkerMode
+
+    var body: some View {
+        switch Result(catching: { try ResearchWorkerReceipt(mode, for: model) }) {
+        case .success(let receipt):
+            if receipt.choices.count > 1 {
+                Picker(L("Analysis mode"), selection: $mode) {
+                    ForEach(receipt.choices, id: \.self) { item in
+                        Text(item.title).tag(item)
+                    }
+                }.accessibilityIdentifier("research-worker-mode")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent(L("Output token limit per analysis"), value: receipt.limitLabel)
+                    .font(.callout).monospacedDigit()
+                Text(verbatim: receipt.apiLabel)
+                    .font(.footnote.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                if mode != .standard {
+                    Text(L("This mode applies to the next research request only. Synthesis stays unchanged."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let restriction = receipt.restriction {
+                    Text(restriction).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(verbatim: receipt.summary(count: count)))
+            .accessibilityIdentifier("research-worker-settings")
+        case .failure(let error):
+            Text(describe(error)).foregroundStyle(.red)
+        }
+    }
+}
+
+private struct ResearchDocumentPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let store: LocalStore
+    let thread: String
+    let question: String
+    @Binding var selected: [ResearchDocument]?
+    @State private var matches: ResearchMatches?
+    @State private var included = Set<String>()
+    @State private var issue: String?
+
+    private var picked: [ResearchDocument] {
+        matches?.candidates.compactMap { included.contains($0.id) ? $0.document : nil } ?? []
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(verbatim: question).lineLimit(3)
+                    Text(L("Choose up to eight documents. Search tools will stay within this set for library lookups."))
+                        .font(.callout).foregroundStyle(.secondary)
+                } header: {
+                    Text(L("Selected") + " · " + String(included.count) + " / 8")
+                }
+                if let matches {
+                    if matches.limited {
+                        Text(L("The local search reached its size limit. Some older records may be missing."))
+                            .foregroundStyle(.secondary)
+                    }
+                    if matches.candidates.isEmpty {
+                        Text(L("No matching entries")).foregroundStyle(.secondary)
+                    }
+                    documentSection(matches, related: false)
+                    documentSection(matches, related: true)
+                } else if let issue {
+                    Text(verbatim: issue).foregroundStyle(.red)
+                } else {
+                    ProgressView()
+                }
+            }
+            .privacySensitive()
+            .navigationTitle(L("Library"))
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Apply")) {
+                        let chosen = picked
+                        guard (1...8).contains(chosen.count) else { return }
+                        selected = chosen
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!(1...8).contains(picked.count))
+                    .accessibilityIdentifier("research-apply-documents")
+                }
+            }
+        }
+        #if os(macOS)
+            .frame(width: 540, height: 540)
+        #endif
+        .task {
+            do {
+                let result = try await store.researchMatches(query: question, thread: thread)
+                try Task.checkCancellation()
+                // Revised records are never preselected solely by ID.
+                included = Set(result.candidates.filter { selected?.contains($0.document) == true }.map(\.id))
+                matches = result
+            } catch is CancellationError {
+                return
+            } catch { issue = describe(error) }
+        }
+    }
+
+    @ViewBuilder private func documentSection(_ matches: ResearchMatches, related: Bool) -> some View {
+        let options = matches.candidates.filter { $0.related == related }
+        if !options.isEmpty {
+            Section {
+                ForEach(options) { item in
+                    let isPicked = included.contains(item.id)
+                    Button {
+                        if isPicked { included.remove(item.id) }
+                        else if included.count < 8 { included.insert(item.id) }
+                    } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(isPicked ? Color.accentColor : Color.secondary)
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(verbatim: item.document.title).font(.headline)
+                                    if item.pinned { Image(systemName: "pin.fill").accessibilityLabel(L("Pinned")) }
+                                }
+                                Text(verbatim: item.preview).font(.callout).lineLimit(5).foregroundStyle(.secondary)
+                            }
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("research-document-" + item.id)
+                    .accessibilityAddTraits(isPicked ? .isSelected : [])
+                    .disabled(!isPicked && included.count >= 8)
+                }
+            } header: {
+                Text(related ? L("Possible name matches") : L("Matching documents"))
+            } footer: {
+                Text(related
+                    ? L("A shared name can match unrelated material. Include only documents you recognize.")
+                    : L("Excerpts are previews. Other passages from selected documents may be used. Attachments and chat history are separate."))
+            }
+        }
     }
 }
 

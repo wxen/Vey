@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import Foundation
+import CryptoKit
 
 struct ModelHistory: Sendable {
     var rows: [Message]
@@ -83,7 +84,64 @@ enum HistoryNotes {
 struct RecallWindow: Sendable {
     var items = [Recall]()
     var hasEligibleRecords = false
+    var suggestions = Set<String>()
     var limited = false
+}
+
+/// A written subject can fall outside the SDK's twelve sorted hints on a long question.
+/// Corroborate the literal in document bodies, never in tags or titles alone.
+private struct SharedSubject {
+    let text: String
+    let boundary: NSRegularExpression
+    static let names = try? NSRegularExpression(
+        pattern: #"[「『《“"]([\p{L}]{2,24}(?: [\p{L}]{2,20})?)[」』》”"]|(?<![ァ-ヺー])([ァ-ヺー]{3,24})(?![ァ-ヺー])|(?<![a-zA-Z0-9_-])([A-Z][a-z]{4,31})(?![a-zA-Z0-9_-])"#)
+
+    // A shared section heading is weak evidence, including Markdown and CJK headings.
+    static func heading(_ literal: String) -> NSRegularExpression? {
+        try? NSRegularExpression(
+            pattern: #"(?m)^[^\p{L}\p{N}\r\n]{0,16}\#(literal)\h*(?:[:：|｜–—-]|$)"#, options: .caseInsensitive)
+    }
+
+    static let dates: Set<String> = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        return Set(calendar.weekdaySymbols + calendar.monthSymbols)
+    }()
+
+    func occurs(in body: String) -> Bool {
+        boundary.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)) != nil
+    }
+
+    static func find(in query: String, terms: [String], rows: [Recall]) -> Self? {
+        guard let names, terms.count == 12, (2..<8).contains(rows.count) else { return nil }
+        let bodies = Set(rows.map { $0.text.prefixString(4096) })
+        guard bodies.count >= 2 else { return nil }
+        // Formatting, revision numbers and appended export text are weak corroboration.
+        let wording = bodies.map { $0.lowercased().filter(\.isLetter) }
+        guard let longest = wording.max(by: { $0.utf8.count < $1.utf8.count }),
+            wording.contains(where: { !longest.contains($0) }) else { return nil }
+        let range = NSRange(query.startIndex..., in: query)
+        for match in names.matches(in: query, range: range).prefix(8) {
+            guard let group = (1...3).first(where: { match.range(at: $0).location != NSNotFound }),
+                let span = Range(match.range(at: group), in: query)
+            else { continue }
+            let name = String(query[span]), folded = query[span].lowercased()
+            guard name.utf8.count <= 96, !dates.contains(name),
+                !terms.contains(where: { $0.utf8.count >= 2 && folded.contains($0) }) else { continue }
+            let literal = NSRegularExpression.escapedPattern(for: name)
+            let kana = group == 2 || name.range(of: #"^[ァ-ヺー]+$"#, options: .regularExpression) != nil
+            let chars = kana ? "ァ-ヺー" : #"\p{Latin}\p{M}0-9_-"#
+            guard let boundary = try? NSRegularExpression(
+                pattern: "(?<![\(chars)])\(literal)(?![\(chars)])", options: .caseInsensitive)
+            else { continue }
+            let hint = Self(text: name, boundary: boundary)
+            guard bodies.allSatisfy({ hint.occurs(in: $0) }), let label = heading(literal),
+                bodies.contains(where: { label.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) == nil })
+            else { continue }
+            return hint
+        }
+        return nil
+    }
 }
 
 typealias EvidenceValidation = @Sendable () async throws -> Void
@@ -126,17 +184,126 @@ extension LocalStore {
     }
 
     /// A UI page must not decide which notes a later question can use.
-    func matching(_ documents: Bool, query: String, thread: String, at time: Date = .now) throws -> RecallWindow {
-        let hint = try Native.agent(["op": "topic", "query": query.prefixString(1500), "topics": [Object]()])
+    func matching(
+        _ documents: Bool, query: String, thread: String, at time: Date = .now, offerRelated: Bool = false
+    ) throws -> RecallWindow {
+        let question = query.prefixString(1500)
+        let hint = try Native.agent(["op": "topic", "query": question, "topics": [Object]()])
         let terms = hint["keywords"] as? [String] ?? []
-        let packet = try request([
+        var requestData: Object = [
             "op": "recall", "kind": documents ? "document" : "memory", "parent": thread,
             "terms": terms, "reference_seconds": time.timeIntervalSinceReferenceDate,
-        ])
-        let rows = try packet.objects("records").map { try Encode.read(Recall.self, $0) }
-            .filter { $0.available(in: thread, at: time) }
-        return RecallWindow(
-            items: rows, hasEligibleRecords: packet.integer("eligible") > 0,
-            limited: packet.flag("limited"))
+        ]
+        func available(_ packet: Object) throws -> [Recall] {
+            try packet.objects("records").map { try Encode.read(Recall.self, $0) }
+                .filter { $0.available(in: thread, at: time) }
+        }
+        let packet = try request(requestData)
+        var result = RecallWindow(items: try available(packet), hasEligibleRecords: packet.integer("eligible") > 0,
+                                  limited: packet.flag("limited"))
+        let rows = result.items
+        if offerRelated, documents, !result.limited, packet.integer("eligible") > rows.count,
+            let name = SharedSubject.find(in: question, terms: terms, rows: rows)
+        {
+            // Keep the initial order, hard IDs and the original combined record budget.
+            requestData["terms"] = terms + [name.text]
+            let widened = try request(requestData)
+            result.limited = widened.flag("limited")
+            // A subject that overflows the eight research passages may be shared boilerplate.
+            if !result.limited, widened.objects("records").count <= 8 {
+                let pool = try available(widened)
+                let existing = Set(rows.map(\.id))
+                if rows.allSatisfy({ pool.contains($0) }) {
+                    let extra = pool.filter { !existing.contains($0.id) && name.occurs(in: $0.text) }
+                    result.suggestions = Set(extra.map(\.id))
+                    result.items += extra
+                }
+            }
+        }
+        return result
+    }
+}
+
+/// Ephemeral revision binding for a hand-picked library. Do not serialize it with the chat,
+/// route approvals, exports or device state. A timestamp alone does not identify an edit.
+struct ResearchDocument: Identifiable, Sendable, Equatable {
+    let id: String
+    let title: String
+    private let revision: Data
+
+    init(_ record: Recall) throws {
+        guard InitialNote.valid(record.id) else { throw VeyFault.malformed }
+        id = record.id
+        let clean = record.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        title = clean.isEmpty ? L("Untitled") : clean.prefixString(256)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        revision = Data(SHA256.hash(data: try encoder.encode(record)))
+    }
+}
+
+struct ResearchCandidate: Identifiable, Sendable {
+    let document: ResearchDocument
+    let preview: String
+    let related: Bool
+    let pinned: Bool
+    var id: String { document.id }
+}
+
+struct ResearchMatches: Sendable {
+    var candidates = [ResearchCandidate]()
+    var limited = false
+}
+
+extension LocalStore {
+    /// Expanded retrieval is confined to a user-opened local chooser. It is never
+    /// used by the automatic chat path, the document tool or a research dispatch.
+    func researchMatches(query: String, thread: String) throws -> ResearchMatches {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, InitialNote.valid(thread) else { throw VeyFault.config }
+        let window = try matching(true, query: text, thread: thread, offerRelated: true)
+        var result = ResearchMatches(limited: window.limited)
+        for row in window.items where row.available(in: thread) {
+            try Task.checkCancellation()
+            guard let snippet = try Research.passages([row], question: text, attachedID: nil, scope: thread).first
+            else { continue }
+            result.candidates.append(ResearchCandidate(
+                document: try ResearchDocument(row), preview: snippet.1, related: window.suggestions.contains(row.id),
+                pinned: row.pinned))
+        }
+        return result
+    }
+
+    func reviewDocuments(
+        _ selected: [ResearchDocument], thread: String, draft: String, attachment: String?,
+        plan: ResearchPlan, budget: Int
+    ) throws {
+        let chosen = try selectedDocuments(selected, thread: thread)
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = trimmed.isEmpty ? L("Describe the attached file.") : trimmed
+        var files = [Recall]()
+        if let attachment, !attachment.isEmpty { files.append(Recall(text: attachment)) }
+        _ = try Research.localInputs(
+            documents: files + chosen.items, question: question, attachedID: files.first?.id, scope: thread,
+            attachmentCount: files.count, selected: selected, jobs: plan.jobs(question: question), budget: budget)
+    }
+
+    /// A stale selection must never revert to automatic retrieval. Read only the
+    /// chosen records and require the complete version displayed in the chooser.
+    func selectedDocuments(_ selected: [ResearchDocument], thread: String) throws -> RecallWindow {
+        guard InitialNote.valid(thread), (1...8).contains(selected.count),
+            selected.count == Set(selected.map(\.id)).count
+        else { throw VeyFault.config }
+        var items = [Recall]()
+        for ref in selected {
+            try Task.checkCancellation()
+            let page = try request(["op": "list", "kind": "document", "id": ref.id, "limit": 1])
+            guard let row = page.objects("records").first, row.string("id") == ref.id,
+                let value = try? Encode.read(Recall.self, row.object("data")),
+                value.available(in: thread), try ResearchDocument(value) == ref
+            else { throw VeyFault.native("memory_changed") }
+            items.append(value)
+        }
+        return RecallWindow(items: items, hasEligibleRecords: !items.isEmpty)
     }
 }

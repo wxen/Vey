@@ -410,7 +410,10 @@ async function localConnection(platform,lang) {
   check(!requests.some(q=>q.op==="export"),"external copy requires an explicit decision");
   const optIn=api.shareVisible(local,"export");await decide("export");await optIn;
   check(requests.filter(q=>q.op==="export").length===1,"explicit local export available");
-  const research=api.chooseResearch();await decide("yes");await research;
+  const research=api.chooseResearch();await wait(()=>app.confirm.open);await decide("yes",dialog=>{
+    check(dialog.textContent.includes(t("workerLocal"))&&dialog.walk().filter(e=>e.kind==="select").length===1,
+      "on-device analysis cannot select a preset");
+  });await research;
   ids.draft.value="Investigate locally";
   sending=api.sendMessage();await wait(()=>app.confirm.open);await decide("send",dialog=>{
     inspect(dialog);
@@ -438,9 +441,104 @@ async function localConnection(platform,lang) {
     "new chat restores ordinary configured route without changing user preferences");
 }
 
+async function analysisModes(platform,lang) {
+  await run("fixture.seed",{records:{}});
+  for(const [id,model] of [["flash","deepseek-v4-flash"],["pro","deepseek-v4-pro"]])
+    await run("service.save",{value:{id,name:id,model,provider:"deepseek",baseURL:"https://api.deepseek.com",stream:false}});
+  const app=await appFor(platform,lang);
+  const {api,t,ids,requests,decide,button,confirm,panel}=app;
+  const prefs=api.scope().preferences;
+  prefs.confirmEvery=false;
+  api.permissions.add(api.permissionKey(api.service()));
+  const setting=dialog=>dialog.walk().find(e=>e.kind==="select"&&e.attrs["aria-label"]===t("workerMode"));
+  const change=(box,value)=>{box.value=value;box.events.change();};
+  const editor=async(inspect,commit=true)=>{
+    const pending=api.scope().research?api.editResearch():api.chooseResearch();
+    await wait(()=>confirm.open);
+    await decide(commit?"yes":"cancel",inspect);
+    await pending;
+  };
+  const hold=async(inspect,send=true)=>{
+    const pending=api.sendMessage();
+    await wait(()=>confirm.open);
+    await decide(send?"send":"cancel",inspect);
+    await pending;
+  };
+  await editor(dialog=>{
+    const mode=setting(dialog);
+    check(mode.value==="standard"&&mode.children.length===3&&dialog.textContent.includes(t("effortDefault")),
+      "official Flash starts with inherited settings");
+    change(mode,"extended");
+    check(dialog.textContent.includes("max_tokens = 8192")&&dialog.textContent.includes("reasoning_effort = high")&&
+      dialog.textContent.includes(t("workerExtendedNote")),"fixed limit and mapped effort disclosed");
+    change(mode,"fast");
+    check(dialog.textContent.includes("thinking.type = disabled")&&dialog.textContent.includes("max_tokens = 2048")&&
+      !dialog.textContent.includes("reasoning_effort")&&dialog.textContent.includes(t("workerFastNote")),"fast preview");
+    button("researchReset",dialog).click();
+    check(mode.value==="standard","reset restores compatibility");
+    change(dialog.querySelector("select"),"2");change(mode,"fast");
+    dialog.querySelector("textarea").value="Angle retained";
+  });
+  check(!(await trace()).length&&ids.modes.textContent.includes(t("workerFast")),"preview never dispatches");
+  prefs.model="pro";api.renderControls();
+  await editor(dialog=>{
+    check(setting(dialog).value==="standard"&&setting(dialog).children.length===2&&
+      dialog.querySelector("textarea").value==="Angle retained"&&dialog.querySelector("select").value==="2",
+      "model change clears only the preset");
+  },false);
+  prefs.model="flash";api.renderControls();
+  await editor(dialog=>{
+    check(setting(dialog).value==="standard","switching back does not revive stale consent");
+    change(setting(dialog),"fast");
+  });
+  const inspect=dialog=>{
+    check(dialog.textContent.includes(t("workerFast"))&&dialog.textContent.includes(t("workerScope"))&&
+      dialog.textContent.includes("thinking.type = disabled")&&dialog.textContent.includes("max_tokens = 2048")&&
+      dialog.textContent.includes(t("researchPlannedCalls")+" · 3")&&dialog.textContent.includes(t("researchTerms"))&&
+      !dialog.textContent.includes(t("rememberApproval")),"one-turn mode and price disclosure");
+  };
+  ids.draft.value="Compare options";
+  await hold(inspect,false);
+  check(ids.draft.value==="Compare options"&&!(await trace()).length,"cancel leaves the draft unsent");
+  await hold(inspect);
+  const chats=requests.filter(q=>q.op==="chat");
+  check(chats.length===3&&chats.slice(0,2).every(q=>q.workerMode==="fast"&&q.approvedWorker.count===2&&
+    q.approvedWorker.settings.outputLimit===2048)&&!chats.at(-1).approvedWorker&&!chats.at(-1).workerMode&&
+    (await trace()).length===3,"two approved reviews and unchanged synthesis");
+  const result=api.scope().state.messages.at(-1);
+  check(!result.failure&&!JSON.stringify(await run("read",{record:"thread-current"})).includes("thinking.type"),
+    "worker settings stay out of transcripts");
+  await api.turn(result,1).querySelector(".research-button").click();
+  check(panel.textContent.includes(t("workerFast"))&&panel.textContent.includes("thinking.type = disabled"),
+    "session details show the approved settings");
+  api.closePanel();
+  await editor(dialog=>{
+    check(setting(dialog).value==="standard","next turn begins in compatibility mode");
+    change(setting(dialog),"extended");
+  });
+  await api.chooseResearch();
+  await editor(dialog=>{
+    check(setting(dialog).value==="standard","leaving research discards the preset");
+    change(setting(dialog),"fast");
+  });
+  await api.freshChat();
+  await editor(dialog=>{
+    check(setting(dialog).value==="standard","new chat discards the preset");
+    change(setting(dialog),"extended");
+  });
+  ids.draft.value="Unsent draft";
+  let blocked="";
+  try {await hold(()=>{prefs.depth="low";});} catch(e) {blocked=e.error;}
+  check(blocked==="consent"&&ids.draft.value==="Unsent draft"&&(await trace()).length===3,
+    "a setting change invalidates displayed consent before any dispatch");
+  check(requests.filter(q=>q.op==="effort.preview").every(q=>q.researchWorker&&!q.messages&&!q.apiKey&&!q.memories),
+    "no conversation or credentials in analysis previews");
+}
+
 async function main() {
   await cacheIntegrity();
   for(const p of ["android","windows"])for(let i=0;i<3;i++) {
+    await analysisModes(p,i);
     await localConnection(p,i);
     await scenario(p,i);
     await adapters(p,i);

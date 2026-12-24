@@ -24,6 +24,7 @@ jobs:
       - run: python3 -IB tests/decision-study/score.py
       - run: python3 -IB tests/research-schedules/verify.py
       - run: python3 -IB tests/research-attribution/verify.py
+      - run: bash tests/research-excerpts/run.sh
       - run: python3 -B tests/apple-research-inputs/verify.py
       - run: python3 -B tests/apple-research-inputs/precision/score.py
       - run: scripts/test-store.sh
@@ -55,6 +56,7 @@ jobs:
       - run: tests/apple-transfer/run.sh
       - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh
+      - run: bash tests/apple-research-modes/run.sh
       - run: python3 -B tests/apple-evidence/run.py . "$RUNNER_TEMP/vey-evidence.json" --cost
       - run: tests/apple-media/run.sh
       - run: tests/apple-messaging/run.sh

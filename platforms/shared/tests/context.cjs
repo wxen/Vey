@@ -89,6 +89,7 @@ function setup(platform,lang,seed={}) {
     switch(q.op) {
       case "read":reply(store[q.record]??null);break;
       case "write":store[q.record]=q.value;reply(true);break;
+      case "effort.preview":reply({standard:{}});break;
       case "chat":{
         const r=outbound(q);transport.push(r);
         for(const event of r.events)api.receive({data:event});
@@ -293,8 +294,10 @@ function replan() {
   check(count[1]<count[0]&&count[0]<memories.length,"budget dropped matches and replan changed selection");
 }
 const source="https://research.example/guide",untrusted="https://guess.invalid/fake";
+const divider="\n[excerpt shortened locally]\n";
 const selected={searchId:"search",mcpId:"mcp",olderEvidence:true,instructions:"Private instruction"};
 function wirePlanner(app,options={}) {
+  app.bridge["effort.preview"]=(q,reply)=>reply(outbound(q).reply.value);
   app.bridge.research=(q,reply)=>reply(outbound({...q,...options}).reply.value);
   app.bridge.merge=(q,reply)=>reply(outbound(q).reply.value);
 }
@@ -307,7 +310,8 @@ async function decision(app,{search=false,approve=true,count=3,limit=3,configure
   const {ids,t,confirm,button}=app;
   await next();
   check(confirm.open&&confirm.textContent.includes(t("worker")+" · "+count)&&
-    confirm.textContent.includes(t("researchParallel")+" · "+limit)&&confirm.textContent.includes(t("researchTerms")),
+    confirm.textContent.includes(t("researchParallel")+" · "+limit)&&confirm.textContent.includes(t("researchTerms"))&&
+    confirm.textContent.includes(t("workerMergeLimit"))&&!confirm.textContent.includes(t("workerShortened")),
     "provider plan and pricing disclosure");
   check(confirm.textContent.includes("demo.invalid")&&!confirm.textContent.includes("mcp.invalid")&&
     !confirm.textContent.includes("Private instruction")&&!hidden.test(confirm.textContent),"destination privacy");
@@ -336,6 +340,9 @@ async function defaultResearch(platform,lang) {
   check(reviews.every(q=>q.researchWorker&&q.research&&!q.searchId&&!q.approvedResearchSearch&&!q.mcpId&&
     !q.memories.length&&!q.recoverHistory&&!q.historyEvidence.length&&!JSON.stringify(q).includes("Private instruction")),
     "reviewers get neither ordinary connectors nor memory");
+  check(reviews.every(q=>q.workerMode==="standard"&&q.approvedWorker.mode==="standard"&&
+    q.approvedWorker.count===3&&!q.approvedWorker.settings.outputLimit)&&!final.workerMode&&!final.approvedWorker,
+    "gateway defaults remain uncapped by the client, synthesis has no worker override");
   check(!final.searchId&&!final.mcpId&&!final.researchWorker&&final.memories.length===1&&
     final.instructions.includes("Private instruction"),"final independent context");
   const state=api.scope().state,message=state.messages.at(-1);
@@ -362,12 +369,25 @@ async function grantedResearch(platform,lang,temporary=false) {
   const {api,ids,t,requests,store,bridge,panel,button,decide}=app;
   wirePlanner(app);
   await choose(app);
-  ids.draft.value="Compare the ports";
+  const question='Compare "ports".\n港と港を比較。';
+  ids.draft.value=question;
+  // The at-limit worker includes the literal divider. Only a real reduction
+  // should show up in the review. Use different reports in temporary chats.
+  const exact=divider+"a".repeat(4096-Buffer.byteLength(divider));
+  const unit=(temporary?['"\\🧭',"é潮⚓","🔍カナ"]:["x","港","海"])[lang];
+  const span=unit.repeat(Math.floor((temporary?3600:3000)/Buffer.byteLength(unit)));
+  const report="Initial 91\n"+span+"Correction 81\n"+span+"Final 72 [S99] "+untrusted;
+  const prefix=Buffer.from(report).subarray(0,4096);
+  check(prefix.includes("Initial 91")&&prefix.includes("Correction 81")&&!prefix.includes("Final 72"),
+    "prefix-only reference retains the middle and loses the ending");
   const permissions=new Map();
-  let order=0;
+  let order=0,wire;
   bridge.chat=(q,reply,emit)=>{
     if(!q.researchWorker) {
       const native=outbound(q);
+      wire=native.sent.messages.at(-1).content;
+      check(native.calls===1&&!JSON.stringify(native.sent.messages.slice(0,-1)).includes("Final 72"),
+        "one synthesis with worker text confined to the user message");
       for(const event of native.events)emit(event.event,event.value);
       return reply(native.reply.value);
     }
@@ -382,7 +402,7 @@ async function grantedResearch(platform,lang,temporary=false) {
           "http://invalid.example/InvalidMetric","https://127.0.0.1/InvalidMetric"]});
       } else emit("searchDeclined",true);
       emit("requestAttempt","model");emit("modelUsage",{totalTokens:11,inputTokens:7,outputTokens:4});
-      reply({text:"Review mentions "+untrusted,info:{usage:{totalTokens:999}}});
+      reply({text:n===0?exact:report,info:{usage:{totalTokens:999}}});
     });
     emit("permission",{service:"Search",tool:"web_search",challenge:"unit-"+n,arguments:{query:"public"+n}});
   };
@@ -402,11 +422,22 @@ async function grantedResearch(platform,lang,temporary=false) {
     "only authorized workers have search");
   check(merge.reports[0].sources.length===0&&merge.reports[1].failed&&merge.reports[2].sources.length===Number(!temporary)
     &&(temporary||merge.reports[2].sources[0]===source),"ordered merge of actual approved source addresses only");
+  const evidence=JSON.parse(wire.split("Evidence (unverified reports)\n")[1].split("\n")[0]);
+  const excerpt=evidence[1].text;
+  check(evidence.length===2&&evidence[0].text===exact&&wire.includes("Missing reports: 1")&&
+    wire.endsWith("\n\nUser request\n"+question),"exact 4096-byte report, missing review and original question");
+  check(Buffer.byteLength(excerpt)<=4096&&excerpt.startsWith("Initial 91")&&excerpt.includes(divider)&&
+    !excerpt.includes("Correction 81")&&!excerpt.includes("�")&&excerpt.endsWith("Final 72 [S99] "+untrusted),
+    "both ends survive, a middle correction can be lost");
+  check(wire.split("\n").filter(line=>line.startsWith("Allowed citation labels:")).join("")===
+    (temporary?"":"Allowed citation labels: "+JSON.stringify([source])),"report text cannot authorize a citation");
   const state=api.scope().state,reply=state.messages.at(-1),row=api.turn(reply,1);
   check(reply.partial===true&&!reply.failure&&row.querySelector(".research-button").textContent.includes("2 / 3"),
     "partial review explicitly marked");
   await row.querySelector(".research-button").click();
   const text=panel.textContent,stages=panel.walk().filter(e=>e.classList.contains("research-stage"));
+  check(stages.every((stage,i)=>stage.textContent.includes(t("workerShortened"))===(i===2))&&
+    !text.includes("Final 72")&&!JSON.stringify(store).includes("Final 72"),"only the shortened worker is marked");
   check(stages.length===5&&stages[0].textContent.includes(t("researchDeclined")+" · 1")&&
     stages[1].textContent.includes(t("errorTimeout"))&&stages[1].textContent.includes(t("researchFailed")),
     "failure and decline are separate");
@@ -468,7 +499,7 @@ async function interruptedResearch(mode) {
     if(mode==="changed"&&!paused) {
       paused=true;void api.saveNotes([]);
     }
-    reply({text:"worker report"});
+    reply({text:mode==="merge"?"x".repeat(6000):"worker report"});
   };
   if(mode==="merge")bridge.merge=(_,reply)=>reply(null,"provider");
   if(mode==="stop")bridge.cancel=(q,reply)=>{
@@ -485,10 +516,52 @@ async function interruptedResearch(mode) {
   check(steps.length===5&&!panel.textContent.includes("InvalidMetric"),"known failure messages only");
   if(mode==="all"||mode==="stop")check(!requests.some(q=>q.op==="merge")&&
     steps[0].textContent.includes(t(mode==="stop"?"stopped":"researchFailed")),"stop before merge");
-  if(mode==="merge")check(steps[3].textContent.includes(t("researchFailed")),"failed local merge");
+  if(mode==="merge")check(steps[3].textContent.includes(t("researchFailed"))&&
+    !panel.textContent.includes(t("workerShortened")),"failed local merge reports no reduction");
   if(mode==="changed")check(message.failure.error==="consent","memory changed while reviews were active");
   check(steps.at(-1).textContent.includes(t(mode==="final"?"researchFailed":"researchAwaiting"))&&
     requests.filter(q=>q.op==="chat").length===(mode==="final"?4:3),"accurate final status and request count");
+}
+async function workerOutcomes() {
+  for(const [scenario,expected] of [["length","research_output_limit"],["mixed","provider"],
+      ["refusal","worker_refused"],["partial",null],["cancel","cancelled"]]) {
+    const app=setup("windows",0,{prefs:selected});
+    const {api,ids,bridge,requests,panel,t}=app;
+    wirePlanner(app,{parallelism:1});
+    await choose(app);ids.draft.value="Scope check";
+    let wire;
+    bridge.chat=(q,reply)=>{
+      if(!q.researchWorker) {
+        const native=outbound(q);
+        wire=native.sent.messages.at(-1).content;
+        return reply(native.reply.value);
+      }
+      if(scenario==="cancel")return reply(null,"cancelled");
+      if(scenario==="mixed"&&q.reviewPosition===2)return reply(null,"truncated");
+      if(scenario==="refusal"&&q.reviewPosition===2)return reply(null,"worker_refused");
+      if(scenario==="partial") {
+        if(q.reviewPosition===1)return reply({text:"OMIT_TRUNCATED",truncated:true});
+        if(q.reviewPosition===2)return reply({text:"OMIT_DECLINED",refused:true});
+        return reply({text:"completed-only"+"a".repeat(4096)+"FINAL_CORRECTION"});
+      }
+      return reply(null,"worker_length");
+    };
+    const turn=api.sendMessage();await decision(app,{limit:1});await turn;
+    const message=api.scope().state.messages.at(-1);
+    check((message.failure?.error||null)===expected,"precise worker outcome "+scenario);
+    const attempts=requests.filter(q=>q.op==="chat");
+    check(attempts.length===(scenario==="cancel"?1:scenario==="partial"?4:3),"no retries "+scenario);
+    const merge=requests.find(q=>q.op==="merge");
+    if(scenario==="partial") {
+      check(message.partial&&merge.reports.slice(0,2).every(r=>r.failed&&!r.text)&&merge.reports[2].text.startsWith("completed-only")&&
+        wire.includes("FINAL_CORRECTION")&&wire.includes("Missing reports: 2")&&
+        !JSON.stringify([merge,attempts.at(-1),wire,message]).includes("OMIT_"),"incomplete and declined text excluded");
+    } else check(!merge,"no synthesis without completed evidence");
+    await api.turn(message,1).querySelector(".research-button").click();
+    check(panel.textContent.includes(t("workerShortened"))===(scenario==="partial"),"real reductions disclosed");
+    check(!panel.textContent.includes("OMIT_")&&(scenario!=="refusal"||panel.textContent.includes(t("workerRefused"))),
+      "bounded, localized failure details");
+  }
 }
 async function expiredPrompt() {
   const app=setup("android",0,{prefs:selected});
@@ -757,6 +830,7 @@ async function main() {
   await evidenceLimits();
   await dynamicResearch();
   await staleResearch();
+  await workerOutcomes();
   await expiredPrompt();
   for(const mode of ["stop","all","merge","changed","final"])await interruptedResearch(mode);
   await writeRace();

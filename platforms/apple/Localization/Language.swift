@@ -62,6 +62,10 @@ func describe(_ error: Error) -> String {
         return L("This turn exceeds the context budget. Shorten it or increase the limit.")
     case .native(let key) where ["invalid_url", "unsupported_provider", "invalid_model"].contains(key):
         return L("Check the service format, model and API root.")
+    case .native("research_selection_limit"):
+        return L("The selected documents do not fit. Choose fewer documents or increase the context budget.")
+    case .native("research_output_limit"):
+        return L("Every analysis reached its output limit. Narrow the questions in Research plan or choose a higher limit if available.")
     case .native("no_text"):
         return L("The model returned no displayable content. Try a different model or a larger output budget.")
     case .native("responses_required"):

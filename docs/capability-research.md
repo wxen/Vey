@@ -2,6 +2,8 @@
 
 This is a research backlog. It records open questions separately from the [implemented platform matrix](platforms.md).
 
+[Web operations and providers](web-capabilities.md) compares service capabilities and fallback behavior. [Documents and interactive outputs](on-device-documents.md) covers editing, local execution, previews, animation, licensing and mobile limits. Both studies distinguish the development tree from future work.
+
 ## Web and document tools
 
 Design the actions around a user's task. A model should see one small operation for each job and receive the same result fields across compatible implementations. The service picker should let the user choose a different default for each operation. Preserve the service, permission, proxy, fallback and usage records for each actual network request.

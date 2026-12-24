@@ -12,6 +12,10 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
 
 以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
 
+## 1.3.1 开发版
+
+研究前可以核对每项分析的输出上限、思考参数和计划请求数。在 Apple 设备上，还可以为研究计划选择最多 8 份知识库文档，后续查库也只使用这些文档。[研究计划说明](docs/research-plans.md) · [汇总措辞测试](tests/research-attribution/README.md)
+
 ## 1.3 新功能
 
 现在可以并用多个插件目录。用独立密钥[接入这台设备上的文字模型](docs/local-chat.md)，本机对话和分支不会自动切换到联网模型。要回到联网服务，请新开对话。等待期间修改或撤回笔记，Vey 会在继续请求前复核。详见[中日文检索测试](tests/apple-recall/localized/followup/README.md)和[请求中的笔记变更](tests/apple-evidence/README.md)。

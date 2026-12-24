@@ -577,3 +577,31 @@ This build lacks Keychain access. Install a signed copy of Vey.	此构建没有�
 entry	项	件
 Vey connects to this device. A local server can still make its own network requests.	Vey 只连接本机。本机服务本身仍可能访问网络。	Vey の接続先はこの端末内です。ローカルサービス自体はネットワークに接続する場合があります。
 Licenses and notices	许可与声明	ライセンスと表示
+Analysis mode	分析模式	分析モード
+Compatibility	兼容	互換
+Extended	加大上限	上限を拡大
+Fast · thinking off	快速 · 关闭思考	高速 · 推論オフ
+Output token limit per analysis	每项分析的输出令牌上限	分析ごとの出力トークン上限
+This mode applies to the next research request only. Synthesis stays unchanged.	此模式仅对下一次研究有效，不改变最终汇总的设置。	このモードは次の調査にだけ適用されます。最終的な統合の設定は変わりません。
+A higher output limit can increase time and cost for each analysis.	提高输出上限可能增加每项分析的耗时和费用。	出力上限を増やすと、各分析の時間と費用が増える場合があります。
+Local services keep their existing analysis limits.	本机服务沿用现有的分析上限。	ローカルサービスでは現在の分析上限を維持します。
+Custom output limits in Services disable analysis presets.	「服务」中已自定义输出上限，无法另选分析模式。	「サービス」で出力上限を指定しているため、分析モードは選択できません。
+Analysis presets require a recognized provider endpoint.	使用已适配的服务商官方地址时可选择分析模式。	分析モードは対応する提供元の公式エンドポイントで選択できます。
+Vey has no reasoning setting for this model.	Vey 尚未适配此模型的思考参数。	Vey はこのモデルの推論設定に対応していません。
+Fast mode is available only for DeepSeek Flash.	快速模式仅适用于 DeepSeek Flash。	高速モードは DeepSeek Flash でのみ利用できます。
+Every analysis reached its output limit. Narrow the questions in Research plan or choose a higher limit if available.	所有分析均已达到输出上限。请在「研究计划」中缩小问题范围，或在可用时选择更高上限。	すべての分析が出力上限に達しました。「調査計画」で質問の範囲を絞るか、選択できる場合は上限を増やしてください。
+The service decides which output limit applies.	实际采用哪个输出上限由服务端决定。	どの出力上限を適用するかはサービス側で決まります。
+The provider declined one analysis. It was left out of synthesis.	服务方拒绝了一项分析，汇总时已排除该项。	提供元が 1 件の分析を拒否したため、統合から除外しました。
+Only selected library documents	仅使用选定的知识库文档	選択したライブラリの文書のみ
+Choose documents	选择文档	文書を選択
+Use automatic document search	恢复自动检索文档	文書の自動検索に戻す
+Type your question before choosing documents.	先输入问题，再选择相关文档。	質問を入力してから関連する文書を選択してください。
+Choose up to eight documents. Search tools will stay within this set for library lookups.	最多选择 8 份文档。工具在知识库中只会查询选定的文档。	文書は 8 件まで選択できます。ツールはライブラリ内で選択した文書だけを検索します。
+Possible name matches	可能同名的文档	名前が一致する候補
+Matching documents	匹配的文档	一致する文書
+A shared name can match unrelated material. Include only documents you recognize.	同名资料可能与问题无关，请核对后选择。	同じ名前でも無関係な場合があります。内容を確認して選択してください。
+Excerpts are previews. Other passages from selected documents may be used. Attachments and chat history are separate.	摘录仅供预览。模型也可能收到所选文档中的其他段落。附件和会话历史另行处理。	抜粋はプレビューです。選択した文書のほかの箇所も使われることがあります。添付ファイルと会話履歴は別に扱われます。
+The selected documents do not fit. Choose fewer documents or increase the context budget.	当前上下文放不下全部选定文档，请减少所选文档或提高上下文上限。	選択した文書をすべて含められません。文書数を減らすか、コンテキストの上限を増やしてください。
+Search results were omitted to keep the selected documents.	为保留全部选定文档，本次未加入网络搜索结果。	選択した文書を優先するため、検索結果を省きました。
+Some search excerpts were shortened.	部分搜索摘录已缩短。	検索結果の一部を短縮しました。
+The page was shortened. Its ending may be missing.	网页内容已截短，可能缺少末尾部分。	ページが短縮され、末尾が含まれていない可能性があります。

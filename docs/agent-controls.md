@@ -2,6 +2,8 @@
 
 Use **Settings → Developer** to select the amount of reasoning, progress style, tool policy and approximate input budget. The active provider decides the actual inference limit. The [format adapters](https://github.com/wxen/ai-providers-sdk/blob/main/docs/providers.md) document known controls. Start with one model for a focused question.
 
+[Research plans](research-plans.md) explains per-analysis limits, one-turn confirmation and optional selection of library documents on Apple devices.
+
 ## Decide how much work to request
 
 The default chat sends one conversational turn and may use authorized tools. Research defaults to three separate analyses and a synthesis. It can also query an explicitly configured search service. The original user request controls note retrieval and remains present in the final request. Model-reported input, output and cached input from completed research calls contribute to the visible token counters. These are approximate usage figures. They exclude unreported provider activity, separate optional description or memory work and external tool charges.
@@ -14,7 +16,7 @@ Open **Review research** on an answer to see which analyses completed and the ex
 
 In [two measured tasks](research-quality.md), parallel execution was faster than running the same three jobs in sequence. The complete workflow was slower and consumed more tokens than a single high-effort answer. The application therefore leaves research under user control.
 
-- Workers receive the current question, independent assignments and a bounded set of original sources. The local allocator reserves space for each accepted source before using the remaining budget for longer excerpts. A saved document must supply a matching passage. The file deliberately attached to the current question may contribute an initial excerpt even when the user only says “summarize this.” No relevant source means the worker is told to avoid citations.
+- Workers receive the current question, independent assignments and a bounded set of original sources. The local allocator reserves space for each accepted source before using the remaining budget for longer excerpts. Automatic search requires a matching passage. Explicitly chosen documents can provide a bounded excerpt on follow-up questions. The file deliberately attached to the current question may contribute an initial excerpt even when the user only says “summarize this.” No relevant source means the worker is told to avoid citations.
 - An empty, unfinished, refused or tool-dependent worker reply cannot serve as completed evidence. Failed jobs are identified in the merge. If every job fails, the turn reports the failure. A failed transfer does not silently replay the same research call.
 - The host checks the synthesis request against the actual preparation SDK, including its chat instructions and estimated history budget. If necessary, it shortens each report on this device and retains both ends, marks the omission and retries only the local projection. The user question is preserved. If even the smallest useful form cannot fit, increase the budget or shorten the request.
 - Read the original sources before relying on the synthesis. Several analyses may repeat the same mistake or misread the same document.

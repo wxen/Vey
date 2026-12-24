@@ -75,6 +75,11 @@ final class Session {
                 }
                 delivery = nil
             }
+            if routesChanged || prefs.selectedChat != oldValue.selectedChat {
+                let previous = oldValue.ordered(.chat, preferred: current.modelID ?? oldValue.selectedChat).first
+                researchPlan.changeModel(from: previous, to: selected)
+                if previous != selected { delivery = nil }
+            }
             if routesChanged || prefs.selectedChat != oldValue.selectedChat
                 || prefs.speechMode != oldValue.speechMode || prefs.voiceLanguage != oldValue.voiceLanguage
                 || prefs.voiceGesture != oldValue.voiceGesture
@@ -110,6 +115,7 @@ final class Session {
     var responseModel = ""
     var running = false
     var preparing = false
+    var reviewingLibrary: String?
     var confirmNew = false
     var delivery: DeliveryReview?
     var fileTicket = uuid()
@@ -152,6 +158,7 @@ final class Session {
     }
     var activeResearchPlan: ResearchPlan {
         var result = researchPlan
+        if current.privateMode || !prefs.useDocuments || !result.knowledge { result.documents = nil }
         if localChatOnly { result.search = false; result.followUpTools = false }
         return result
     }
@@ -166,7 +173,7 @@ final class Session {
         VoiceReader.shared.stop()
     }
     var maySend: Bool {
-        !running && !preparing
+        !running && !preparing && reviewingLibrary == nil
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachment != nil)
     }
     init() {
@@ -257,6 +264,7 @@ final class Session {
         pending?.resume(returning: allowed)
     }
     private func resetTurn() {
+        reviewingLibrary = nil
         #if os(iOS)
             LiveStatus.shared.finish(id: token, phase: .stopped)
         #endif
@@ -396,6 +404,7 @@ final class Session {
             return
         }
         if current.modelID != id { stopVoice(); delivery = nil }
+        researchPlan.changeModel(from: selected, to: choice)
         prefs.selectedChat = id
         current.modelID = id
         if choice.isLocalChat && !messages.isEmpty { current.deviceOnly = true }
@@ -482,14 +491,16 @@ final class Session {
             error = L("Use distinct angles of up to 512 bytes each.")
             return
         }
-        guard text.utf8.count <= 200_000 else { fail(NetworkFault.tooLarge); return }
+        guard text.utf8.count <= (action == .research ? 65_536 : 200_000) else { fail(NetworkFault.tooLarge); return }
         if TransferMarker.contains(text) || attach?.text.map(TransferMarker.contains) == true {
             error = L("Use the transfer option in Settings to import this file.")
             return
         }
-        if let review = disclosure(action), approved != review.fingerprint,
+        let review: DeliveryReview?
+        do { review = try disclosure(action) } catch { fail(error); return }
+        if let review, approved != review.fingerprint,
             (attach != nil || current.privateMode || prefs.confirmEveryTime
-                || review.research?.hasCustomAngle == true
+                || review.research?.requiresReview == true
                 || (action.kind == .chat && current.reviewNextModel == true)
                 || !prefs.approvals.contains(review.fingerprint))
         {
@@ -518,6 +529,7 @@ final class Session {
         let thread = current
         let selectedPlan = activeResearchPlan
         let snapshot = settings(for: action)
+        if action == .research { researchPlan.worker = .standard }
         let visible = messages
         running = true; draft = ""; attachment = nil; phase = L("Preparing your request")
         #if os(iOS)
