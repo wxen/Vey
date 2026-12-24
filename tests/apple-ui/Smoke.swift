@@ -38,6 +38,43 @@ final class Smoke: XCTestCase {
         shot("Service list")
         press("done-panel")
     }
+    func testNotebookSearch() throws {
+        app.launch()
+        press("chat-actions")
+        let open = app.buttons["Search chats"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        open.tap()
+        press("destination-memory")
+        press("new-notebook-entry")
+        let name = "QA" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
+        let title = find("notebook-title")
+        XCTAssertTrue(title.waitForExistence(timeout: 4))
+        title.tap()
+        title.typeText(name)
+        let note = find("notebook-body")
+        XCTAssertTrue(note.waitForExistence(timeout: 4))
+        note.tap()
+        note.typeText("A local reference about a lighthouse.")
+        app.buttons["Save"].firstMatch.tap()
+        let query = find("notebook-query")
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.tap()
+        query.typeText(name)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        shot("Filtered notebook")
+        let deletions = app.buttons.matching(identifier: "Delete")
+        let erase = deletions.firstMatch
+        guard deletions.count == 1, erase.exists,
+            row.label.contains(name)
+        else { return XCTFail("Cannot identify the filtered test article") }
+        erase.tap()
+        let confirm = app.alerts.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["No matching entries"].waitForExistence(timeout: 5))
+        press("done-panel")
+    }
     func testZStreaming() throws {
         guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
         else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }

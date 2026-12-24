@@ -1,0 +1,954 @@
+{
+  "frozen": "2667ec2451f050f205570d231f0f792d502e15edbc18215a0ab1c31ea844e9c5",
+  "hashes": {
+    "cases.json": "d2e396071e1130124515d895480a889540faf490dad1ea37a4c042c81a630ce8",
+    "rubric.md": "b9855602c74512ee2842521dc5a6c0dc3b79df045e45e9fd280a538799a88b5b",
+    "runner.mjs": "9e3ad9251e77ad6e6debe91c0b6e5670b5a3015c72f1db419098d5c3c2a1be51",
+    "Host.swift": "eb8c3606641f0ebc62496b71106f865e7ef186b7c174ebcda7f1dca463257893",
+    "sources.json": "8792b7903839f1f432027ab43274760569fb1d2683b42b3768f6af61fc4d7d52",
+    "build.sh": "9d39131861a15f62f0155f5fa4ef48379c35eb980b66010ea84d2540822e8b7b"
+  },
+  "started": "2026-12-24T04:34:45.034Z",
+  "ended": "2026-12-24T04:36:30.672Z",
+  "attempts": 22,
+  "arms": [
+    {
+      "position": 0,
+      "id": "voice",
+      "mode": "single",
+      "provider": "openai-responses",
+      "depth": "medium",
+      "complete": true,
+      "length": 95,
+      "withinLength": true,
+      "wallUs": 7806814,
+      "workerSpanUs": 0,
+      "workerSumUs": 0,
+      "peak": 0,
+      "parentEstimate": 489,
+      "parentInput": 296,
+      "parentUs": 7801526,
+      "totalInput": 296,
+      "totalOutput": 178,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "parent",
+          "requested": "medium",
+          "applied": "medium",
+          "requestDigest": "b1d2b98d60dabd531089089c19b231cb21f8ca736b99d4bbc920df031b9fc48f",
+          "userDigest": "e813d4dc37b31982b670c20be8945c24bf3cb0532e9dd4986dc4658d6d0200b3",
+          "requestBytes": 1581,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 2119,
+          "endUs": 7803645,
+          "wallUs": 7801526,
+          "status": 200,
+          "finished": true,
+          "input": 296,
+          "cached": 0,
+          "output": 178,
+          "answerBytes": 634,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 6,
+      "useful": true
+    },
+    {
+      "position": 1,
+      "id": "voice",
+      "mode": "single",
+      "provider": "deepseek",
+      "depth": "high",
+      "complete": true,
+      "length": 83,
+      "withinLength": true,
+      "wallUs": 6643780,
+      "workerSpanUs": 0,
+      "workerSumUs": 0,
+      "peak": 0,
+      "parentEstimate": 546,
+      "parentInput": 348,
+      "parentUs": 6640662,
+      "totalInput": 348,
+      "totalOutput": 1591,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "4cb35935b1f5cf30a2eeb85516fce605f4409e06afbcb958291b43fb820c00ac",
+          "userDigest": "e813d4dc37b31982b670c20be8945c24bf3cb0532e9dd4986dc4658d6d0200b3",
+          "requestBytes": 1774,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 1528,
+          "endUs": 6642190,
+          "wallUs": 6640662,
+          "status": 200,
+          "finished": true,
+          "input": 348,
+          "cached": 0,
+          "output": 1591,
+          "answerBytes": 603,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        1
+      ],
+      "score": 5,
+      "useful": false
+    },
+    {
+      "position": 2,
+      "id": "voice",
+      "mode": "serial",
+      "provider": "deepseek",
+      "depth": "high",
+      "complete": true,
+      "length": 83,
+      "withinLength": true,
+      "wallUs": 22895960,
+      "workerSpanUs": 17329281,
+      "workerSumUs": 17328801,
+      "peak": 1,
+      "parentEstimate": 1114,
+      "parentInput": 806,
+      "parentUs": 5550227,
+      "totalInput": 1826,
+      "totalOutput": 5316,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "worker1",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "ee35f57b30a2cfa6e8e2ab6551cb6a8156d97068f89622159912c6b00f71ba17",
+          "userDigest": "d0bc3a9aa287f993498c11b4acfe24e8b8b924405c09990a53c66d1789c17640",
+          "requestBytes": 1726,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 10479,
+          "endUs": 5642482,
+          "wallUs": 5632003,
+          "status": 200,
+          "finished": true,
+          "input": 339,
+          "cached": 0,
+          "output": 1282,
+          "answerBytes": 682,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        {
+          "role": "worker2",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "6e018d3c69b2d44dbc745b6cc8bb067fe99900bcf435a2b926b039b1b5f35ef7",
+          "userDigest": "5c04d074aafccbf92c0571d78f8620feb835a1d38859c8a176fde7a46769515e",
+          "requestBytes": 1737,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 5642715,
+          "endUs": 10455259,
+          "wallUs": 4812544,
+          "status": 200,
+          "finished": true,
+          "input": 341,
+          "cached": 0,
+          "output": 1099,
+          "answerBytes": 675,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        {
+          "role": "worker3",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "1221e97737ee6f90105e27132af2db3c1ddb9214297b9a9996e7e405847dd281",
+          "userDigest": "6ec90905b666e34ddef43d128d752c88630c6b5dcc8f5cddd23e6e07346c0bb8",
+          "requestBytes": 1731,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 10455506,
+          "endUs": 17339760,
+          "wallUs": 6884254,
+          "status": 200,
+          "finished": true,
+          "input": 340,
+          "cached": 0,
+          "output": 1513,
+          "answerBytes": 564,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "8fb42bc2b1c5913f9893e55b330ed5268f8125d588104424b5cf9d33d2b67472",
+          "userDigest": "46b344c7a89ca3552bf4a5d5c5b78987ca73757471c96816f565b73587d361e7",
+          "requestBytes": 3443,
+          "completeRecords": [],
+          "startUs": 17344233,
+          "endUs": 22894460,
+          "wallUs": 5550227,
+          "status": 200,
+          "finished": true,
+          "input": 806,
+          "cached": 0,
+          "output": 1422,
+          "answerBytes": 639,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        1
+      ],
+      "score": 5,
+      "useful": false
+    },
+    {
+      "position": 3,
+      "id": "voice",
+      "mode": "parallel",
+      "provider": "deepseek",
+      "depth": "high",
+      "complete": true,
+      "length": 86,
+      "withinLength": true,
+      "wallUs": 11968971,
+      "workerSpanUs": 6034038,
+      "workerSumUs": 16780950,
+      "peak": 3,
+      "parentEstimate": 1106,
+      "parentInput": 810,
+      "parentUs": 5924812,
+      "totalInput": 1830,
+      "totalOutput": 5109,
+      "totalCached": 384,
+      "calls": [
+        {
+          "role": "worker1",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "ee35f57b30a2cfa6e8e2ab6551cb6a8156d97068f89622159912c6b00f71ba17",
+          "userDigest": "d0bc3a9aa287f993498c11b4acfe24e8b8b924405c09990a53c66d1789c17640",
+          "requestBytes": 1726,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 6019,
+          "endUs": 5235209,
+          "wallUs": 5229190,
+          "status": 200,
+          "finished": true,
+          "input": 339,
+          "cached": 128,
+          "output": 1129,
+          "answerBytes": 653,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        {
+          "role": "worker2",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "6e018d3c69b2d44dbc745b6cc8bb067fe99900bcf435a2b926b039b1b5f35ef7",
+          "userDigest": "5c04d074aafccbf92c0571d78f8620feb835a1d38859c8a176fde7a46769515e",
+          "requestBytes": 1737,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 6127,
+          "endUs": 5523986,
+          "wallUs": 5517859,
+          "status": 200,
+          "finished": true,
+          "input": 341,
+          "cached": 128,
+          "output": 1275,
+          "answerBytes": 627,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        {
+          "role": "worker3",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "1221e97737ee6f90105e27132af2db3c1ddb9214297b9a9996e7e405847dd281",
+          "userDigest": "6ec90905b666e34ddef43d128d752c88630c6b5dcc8f5cddd23e6e07346c0bb8",
+          "requestBytes": 1731,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 6156,
+          "endUs": 6040057,
+          "wallUs": 6033901,
+          "status": 200,
+          "finished": true,
+          "input": 340,
+          "cached": 128,
+          "output": 1213,
+          "answerBytes": 627,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "d8389b89990595507f6209455188a5ba25c9840e1cc68663a14c6915774f9665",
+          "userDigest": "e50efadc3867f3b9dba27a89aa8046102e137e285941858c83129e3618a2eb9e",
+          "requestBytes": 3429,
+          "completeRecords": [],
+          "startUs": 6042718,
+          "endUs": 11967530,
+          "wallUs": 5924812,
+          "status": 200,
+          "finished": true,
+          "input": 810,
+          "cached": 0,
+          "output": 1492,
+          "answerBytes": 630,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        1,
+        0,
+        1,
+        0,
+        1
+      ],
+      "score": 4,
+      "useful": false
+    },
+    {
+      "position": 4,
+      "id": "voice",
+      "mode": "single",
+      "provider": "openai-responses",
+      "depth": "high",
+      "complete": true,
+      "length": 98,
+      "withinLength": true,
+      "wallUs": 9876113,
+      "workerSpanUs": 0,
+      "workerSumUs": 0,
+      "peak": 0,
+      "parentEstimate": 546,
+      "parentInput": 323,
+      "parentUs": 9872415,
+      "totalInput": 323,
+      "totalOutput": 399,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "68099541e16ea7135e67dc64d1d914044af2299aaa92a15b2e9be6b7fd5dc613",
+          "userDigest": "e813d4dc37b31982b670c20be8945c24bf3cb0532e9dd4986dc4658d6d0200b3",
+          "requestBytes": 1752,
+          "completeRecords": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ],
+          "startUs": 2032,
+          "endUs": 9874447,
+          "wallUs": 9872415,
+          "status": 200,
+          "finished": true,
+          "input": 323,
+          "cached": 0,
+          "output": 399,
+          "answerBytes": 624,
+          "sourceMentions": [
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 6,
+      "useful": true
+    },
+    {
+      "position": 5,
+      "id": "field",
+      "mode": "single",
+      "provider": "openai-responses",
+      "depth": "high",
+      "complete": true,
+      "length": 148,
+      "withinLength": true,
+      "wallUs": 7851137,
+      "workerSpanUs": 0,
+      "workerSumUs": 0,
+      "peak": 0,
+      "parentEstimate": 685,
+      "parentInput": 357,
+      "parentUs": 7847600,
+      "totalInput": 357,
+      "totalOutput": 289,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "86069b9e0441aa135ecc071b140a44573d9dc631cfcc3dc879bfde7b0c6eb01d",
+          "userDigest": "91a96d40fc7993b4915489a1618dacc067458ae0dd9e279fc79bf6dc3b395f38",
+          "requestBytes": 1661,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 1786,
+          "endUs": 7849386,
+          "wallUs": 7847600,
+          "status": 200,
+          "finished": true,
+          "input": 357,
+          "cached": 0,
+          "output": 289,
+          "answerBytes": 408,
+          "sourceMentions": [
+            "B1",
+            "B3",
+            "B4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 5,
+      "useful": true
+    },
+    {
+      "position": 6,
+      "id": "field",
+      "mode": "parallel",
+      "provider": "deepseek",
+      "depth": "high",
+      "complete": true,
+      "length": 147,
+      "withinLength": true,
+      "wallUs": 8847397,
+      "workerSpanUs": 3629158,
+      "workerSumUs": 9920167,
+      "peak": 3,
+      "parentEstimate": 1083,
+      "parentInput": 620,
+      "parentUs": 5212652,
+      "totalInput": 1598,
+      "totalOutput": 3082,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "worker3",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "08141a26e7346882e3601905000660815588078392ea38b5abfeb98f2689a3a9",
+          "userDigest": "f9b431438f63d2a5723aa6a20a0ac84758840feeb8484e58b8a20775ecbe3589",
+          "requestBytes": 1640,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 2521,
+          "endUs": 3092719,
+          "wallUs": 3090198,
+          "status": 200,
+          "finished": true,
+          "input": 326,
+          "cached": 0,
+          "output": 516,
+          "answerBytes": 427,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        },
+        {
+          "role": "worker1",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "2ba0f0b07d3c88afd1e3e2939478261cc45b557003d4d282b71f205465116d65",
+          "userDigest": "5d5b3947237eed2cc62a0dd7d1f8bac3a96ff5be9236c7a860a27f77177398cd",
+          "requestBytes": 1635,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 2420,
+          "endUs": 3203312,
+          "wallUs": 3200892,
+          "status": 200,
+          "finished": true,
+          "input": 325,
+          "cached": 0,
+          "output": 554,
+          "answerBytes": 411,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        },
+        {
+          "role": "worker2",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "d167b23208bd5f12a94cbb8018c0b4682c6bfaab69bccd769cbf872d61c14f9c",
+          "userDigest": "2321522202c28e57a1c29fecf2803a6fe8a96ff0368eee81f52eff74ce2f9742",
+          "requestBytes": 1646,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 2501,
+          "endUs": 3631578,
+          "wallUs": 3629077,
+          "status": 200,
+          "finished": true,
+          "input": 327,
+          "cached": 0,
+          "output": 636,
+          "answerBytes": 397,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        },
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "d9dc297ba92a8d222f726da0026ec319bb4258ee2e940cd3b32767082d1699e6",
+          "userDigest": "a2f29a16644a5e1a2c189c35d5266391f6c50f4b1e1f0e5a870b4be215ace614",
+          "requestBytes": 2694,
+          "completeRecords": [],
+          "startUs": 3634275,
+          "endUs": 8846927,
+          "wallUs": 5212652,
+          "status": 200,
+          "finished": true,
+          "input": 620,
+          "cached": 0,
+          "output": 1376,
+          "answerBytes": 415,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 4,
+      "useful": false
+    },
+    {
+      "position": 7,
+      "id": "field",
+      "mode": "serial",
+      "provider": "deepseek",
+      "depth": "high",
+      "complete": true,
+      "length": 140,
+      "withinLength": true,
+      "wallUs": 16504892,
+      "workerSpanUs": 11829288,
+      "workerSumUs": 11828953,
+      "peak": 1,
+      "parentEstimate": 1091,
+      "parentInput": 625,
+      "parentUs": 4670230,
+      "totalInput": 1603,
+      "totalOutput": 2736,
+      "totalCached": 384,
+      "calls": [
+        {
+          "role": "worker1",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "2ba0f0b07d3c88afd1e3e2939478261cc45b557003d4d282b71f205465116d65",
+          "userDigest": "5d5b3947237eed2cc62a0dd7d1f8bac3a96ff5be9236c7a860a27f77177398cd",
+          "requestBytes": 1635,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 1366,
+          "endUs": 3684423,
+          "wallUs": 3683057,
+          "status": 200,
+          "finished": true,
+          "input": 325,
+          "cached": 128,
+          "output": 689,
+          "answerBytes": 510,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        },
+        {
+          "role": "worker2",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "d167b23208bd5f12a94cbb8018c0b4682c6bfaab69bccd769cbf872d61c14f9c",
+          "userDigest": "2321522202c28e57a1c29fecf2803a6fe8a96ff0368eee81f52eff74ce2f9742",
+          "requestBytes": 1646,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 3684499,
+          "endUs": 8568629,
+          "wallUs": 4884130,
+          "status": 200,
+          "finished": true,
+          "input": 327,
+          "cached": 128,
+          "output": 483,
+          "answerBytes": 347,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        },
+        {
+          "role": "worker3",
+          "requested": "medium",
+          "applied": "high",
+          "requestDigest": "08141a26e7346882e3601905000660815588078392ea38b5abfeb98f2689a3a9",
+          "userDigest": "f9b431438f63d2a5723aa6a20a0ac84758840feeb8484e58b8a20775ecbe3589",
+          "requestBytes": 1640,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 8568888,
+          "endUs": 11830654,
+          "wallUs": 3261766,
+          "status": 200,
+          "finished": true,
+          "input": 326,
+          "cached": 128,
+          "output": 492,
+          "answerBytes": 395,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        },
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "b52328997817fdd3dad11c2d2f1202fe2619c6b37115ad47c5650490db7a8140",
+          "userDigest": "06d0e5e8327972457e0bbd2f5681271be4f339ddad49d76e19e5b1cc578f4dec",
+          "requestBytes": 2711,
+          "completeRecords": [],
+          "startUs": 11833814,
+          "endUs": 16504044,
+          "wallUs": 4670230,
+          "status": 200,
+          "finished": true,
+          "input": 625,
+          "cached": 0,
+          "output": 1072,
+          "answerBytes": 396,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 4,
+      "useful": false
+    },
+    {
+      "position": 8,
+      "id": "field",
+      "mode": "single",
+      "provider": "deepseek",
+      "depth": "high",
+      "complete": true,
+      "length": 154,
+      "withinLength": true,
+      "wallUs": 3835889,
+      "workerSpanUs": 0,
+      "workerSumUs": 0,
+      "peak": 0,
+      "parentEstimate": 685,
+      "parentInput": 334,
+      "parentUs": 3832717,
+      "totalInput": 334,
+      "totalOutput": 734,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "parent",
+          "requested": "high",
+          "applied": "high",
+          "requestDigest": "fa8a42503b7105c99556743f5c34de995800287f3d348695543ad9f7e53fd21e",
+          "userDigest": "91a96d40fc7993b4915489a1618dacc067458ae0dd9e279fc79bf6dc3b395f38",
+          "requestBytes": 1683,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 1878,
+          "endUs": 3834595,
+          "wallUs": 3832717,
+          "status": 200,
+          "finished": true,
+          "input": 334,
+          "cached": 0,
+          "output": 734,
+          "answerBytes": 434,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 4,
+      "useful": false
+    },
+    {
+      "position": 9,
+      "id": "field",
+      "mode": "single",
+      "provider": "openai-responses",
+      "depth": "medium",
+      "complete": true,
+      "length": 149,
+      "withinLength": true,
+      "wallUs": 9045827,
+      "workerSpanUs": 0,
+      "workerSumUs": 0,
+      "peak": 0,
+      "parentEstimate": 628,
+      "parentInput": 330,
+      "parentUs": 9042803,
+      "totalInput": 330,
+      "totalOutput": 246,
+      "totalCached": 0,
+      "calls": [
+        {
+          "role": "parent",
+          "requested": "medium",
+          "applied": "medium",
+          "requestDigest": "772c7b78c41916c14af2d78f400ba36db066d98747d73d9b8001aef30ed0a173",
+          "userDigest": "91a96d40fc7993b4915489a1618dacc067458ae0dd9e279fc79bf6dc3b395f38",
+          "requestBytes": 1490,
+          "completeRecords": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "startUs": 1544,
+          "endUs": 9044347,
+          "wallUs": 9042803,
+          "status": 200,
+          "finished": true,
+          "input": 330,
+          "cached": 0,
+          "output": 246,
+          "answerBytes": 391,
+          "sourceMentions": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ]
+        }
+      ],
+      "bits": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        1
+      ],
+      "score": 3,
+      "useful": false
+    }
+  ],
+  "judgmentDigest": "c9bfb71ad337ea120c7c28f437f320fe7f01b151afb7ea43283d5f3af9d41df9"
+}

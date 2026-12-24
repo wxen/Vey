@@ -28,32 +28,43 @@ struct Agent {
                 thread: turn.conversation.id, endingAt: last.id, budget: prefs.contextBudget,
                 includeEarlier: false, query: turn.query)
         }
-        var memories = [Recall](), documents = [Recall]()
+        var notes = RecallWindow(), files = RecallWindow()
+        let scope = turn.conversation.id
         if !turn.conversation.privateMode {
             if prefs.useMemory {
-                memories = try await store.recalls().filter { $0.available(in: turn.conversation.id) }
+                notes = try await store.matching(false, query: turn.query, thread: scope)
             }
             if prefs.useDocuments {
-                documents = try await store.recalls(true).filter { $0.available(in: turn.conversation.id) }
+                files = try await store.matching(true, query: turn.query, thread: scope)
+            }
+            if notes.limited || files.limited {
+                await events(
+                    .notice(L("The local search reached its size limit. Some older records may be missing.")))
             }
         }
+        let memories = notes.items
+        var attachments = [Recall]()
         for msg in context.rows.suffix(12) {
             if let text = msg.attachmentExcerpt, !text.isEmpty {
-                documents.insert(Recall(title: msg.filename ?? "Attachment", text: text), at: 0)
+                attachments.insert(Recall(id: msg.id, title: msg.filename ?? "Attachment", text: text), at: 0)
             }
         }
+        let documents = attachments + files.items
         let exchangeID = turn.history.last?.id ?? uuid()
         var bench = ToolBench(
             prefs: prefs, store: store, memories: memories, documents: documents, events: events, allow: allow,
             exchangeID: exchangeID, privateMode: turn.conversation.privateMode, scope: turn.conversation.id)
+        bench.hasNotes = notes.hasEligibleRecords
+        bench.hasFiles = files.hasEligibleRecords
+        bench.attachmentCount = attachments.count
         if prefs.enabledTools && (first.useTools || (prefs.autoFallback && routes.contains(where: { $0.useTools })))
         {
-            if !prefs.ordered(.mcp).isEmpty { await events(.phase(L("Finding relevant tools"))) }
+            if !prefs.toolServers(for: turn.query).isEmpty { await events(.phase(L("Finding relevant tools"))) }
             try await bench.setup(turn.query, research: turn.research)
         }
         var sendable = context.rows.filter { $0.complete && !$0.promptText.isEmpty }
         while sendable.first?.role == "assistant" { sendable.removeFirst() }
-        var history: [Object] = sendable.map {
+        let history: [Object] = sendable.map {
             let text =
                 $0.attachmentExcerpt == nil
                 ? $0.text
@@ -62,16 +73,19 @@ struct Agent {
             return ["role": $0.role, "content": text]
         }
         guard history.last?.string("role") == "user" else { throw VeyFault.malformed }
+        var researchDraft: ResearchDraft?
         if turn.research {
             let research = Research(prefs: prefs, service: first, events: events, authorize: allow)
-            let draft = try await research.collect(question: turn.query, documents: documents)
-            history[history.count - 1]["content"] = draft
+            researchDraft = try await research.collect(
+                question: turn.query, documents: documents,
+                attachedID: turn.history.last?.attachmentExcerpt == nil ? nil : turn.history.last?.id,
+                scope: turn.conversation.id)
         }
         let instructions = [prefs.instructions, turn.conversation.instructions].filter { !$0.isEmpty }.joined(
             separator: "\n")
         let localContext = HistoryNotes.passages(
             context, checkpoint: turn.conversation.checkpoint, budget: prefs.contextBudget)
-        let sharedNotes = try memories.prefix(350).map { try Encode.object($0) }
+        let sharedNotes = try memories.map { try Encode.object($0) }
         var input: Object = [
             "op": "prepare", "scope": turn.conversation.id, "messages": history, "instructions": instructions,
             "depth": prefs.effort,
@@ -79,8 +93,16 @@ struct Agent {
             "checkpoint": context.truncated ? "" : turn.conversation.checkpoint, "tools": !bench.selected.isEmpty,
             "memories": localContext + sharedNotes,
         ]
+        if turn.research { input["retrieval_query"] = turn.query }
         if turn.conversation.privateMode { input["memory_enabled"] = false }
-        var prep = try Native.agent(input)
+        var prep: Object
+        if let draft = researchDraft {
+            let (projection, reduced) = try draft.prepare(&input)
+            prep = projection
+            if reduced { await events(.notice(L("Research excerpts were shortened to fit the selected context."))) }
+        } else {
+            prep = try Native.agent(input)
+        }
         // The SDK can compact a page that already fits the storage byte cap.
         // Search only the older portion and only in the selected ongoing chat.
         let omitted = prep.integer("omitted_messages")
@@ -151,12 +173,21 @@ struct Agent {
             var messages = base
             do {
                 let exchange = try Exchange()
+                var lastReview: ActivityReview?
                 for round in 0...prefs.maxRounds {
                     try Task.checkCancellation()
-                    await events(
-                        .phase(round == 0 ? L("Connecting to") + " " + service.title : L("Reading tool results")))
-                    var started = [String: Task<Object, Error>]()
-                    defer { for task in started.values { task.cancel() } }
+                    var reporter: Task<Void, Never>?
+                    if let review = lastReview {
+                        await events(.review(review))
+                        reporter = startReporter(review, privateMode: turn.conversation.privateMode)
+                    } else {
+                        await events(.phase(L("Connecting to") + " " + service.title))
+                    }
+                    var started = [String: Task<ToolDelivery, Error>]()
+                    defer {
+                        reporter?.cancel()
+                        for task in started.values { task.cancel() }
+                    }
                     let available = service.useTools && round < prefs.maxRounds ? bench.selected : []
                     let selection = bench
                     let answer = try await ChatTransport.receive(
@@ -165,10 +196,12 @@ struct Agent {
                         incremental: prefs.incremental,
                         budget: ["high", "max"].contains(prep.string("depth")) ? 16384 : 8192,
                         onDelta: { value in
+                            reporter?.cancel()
                             hasStarted = true
                             await events(.delta(value))
                         },
                         onCall: { call in
+                            reporter?.cancel()
                             let key = call.string("id")
                             if !available.isEmpty && selection.canBegin(call) && !key.isEmpty && started[key] == nil
                                 && started.count < 8
@@ -177,6 +210,7 @@ struct Agent {
                                 started[key] = Task { try await selection.run(call) }
                             }
                         })
+                    reporter?.cancel()
                     let u = answer.usage
                     await events(
                         .usage(u.integer("inputTokens"), u.integer("outputTokens"), u.integer("cachedTokens")))
@@ -189,20 +223,20 @@ struct Agent {
                         "op": "advance", "messages": messages, "round_limit": prefs.maxRounds, "call_limit": 24,
                     ])
                     guard next.string("action") == "tools" else { throw VeyFault.native("limit") }
+                    var outcomes = [ToolOutcome]()
                     for call in next.objects("pending") {
                         try Task.checkCancellation()
-                        let result: Object
+                        let result: ToolDelivery
                         if let job = started[call.string("id")] {
                             result = try await job.value
                         } else {
                             result = try await bench.run(call)
                         }
-                        messages.append(result)
+                        messages.append(result.message)
+                        outcomes.append(result.outcome)
                     }
                     if !answer.text.isEmpty { await events(.delta("\n\n")) }
-                    if prefs.description == "delegate" && !turn.conversation.privateMode {
-                        await summarize(answer.calls)
-                    }
+                    lastReview = ActivityReview(outcomes)
                 }
                 throw VeyFault.native("limit")
             } catch {
@@ -224,24 +258,22 @@ struct Agent {
         }
         throw VeyFault.noProvider
     }
-    private func summarize(_ calls: [Object]) async {
-        guard let selected = prefs.narrator,
-            let s = prefs.ordered(.chat).first(where: { $0.id == selected })
-        else { return }
-        // Only activity descriptors cross this boundary. Arguments and results stay in the exchange.
-        let facts =
-            calls.map {
-                [
-                    "type": "result", "label": $0.string("name").prefixString(80),
-                    "summary": L("Tool response received"),
-                ]
-            }
-            + [["type": "start", "label": L("Reading tool results")]]
-        guard let args = try? Native.agent(["op": "progress", "events": facts, "locale": Language.code]),
-            !args.string("system").isEmpty
-        else { return }
-        let text = try? await ChatTransport.short(
-            s, prefs: prefs, system: args.string("system"), messages: args.objects("messages"), limit: 150)
-        if let text, !text.isEmpty { await events(.phase(text.prefixString(300))) }
+    func startReporter(_ review: ActivityReview, privateMode: Bool) -> Task<Void, Never>? {
+        guard !privateMode, prefs.description == "delegate", prefs.theme.showToolActivity,
+            let selected = prefs.narrator,
+            let narrator = prefs.ordered(.chat).first(where: { $0.id == selected })
+        else { return nil }
+        let settings = prefs
+        let locale = Language.code
+        return review.describeWhenNeeded(
+            { item in
+                let args = try item.request(locale: locale)
+                guard !args.string("system").isEmpty else { return "" }
+                var service = narrator
+                service.timeout = min(service.timeout, 8)
+                return try await ChatTransport.short(
+                    service, prefs: settings, system: args.string("system"),
+                    messages: args.objects("messages"), limit: 150)
+            }, events: events)
     }
 }

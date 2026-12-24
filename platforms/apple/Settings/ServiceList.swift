@@ -256,6 +256,21 @@ struct ServiceEditor: View {
                     }
                 }
                 Section {
+                    if value.kind == .mcp {
+                        TextField(
+                            L("Discovery keywords"),
+                            text: Binding(
+                                get: { value.discoveryTerms ?? "" },
+                                set: { value.discoveryTerms = $0.isEmpty ? nil : $0 }), axis: .vertical
+                        )
+                        .lineLimit(1...4).autocorrectionDisabled()
+                        Text(
+                            L(
+                                "Separate terms with commas. Leave empty to check this server for every request with tools."
+                            )
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
+                    }
                     Stepper(L("Priority") + "   \(value.priority)", value: $value.priority, in: 0...100)
                     Stepper(L("Concurrency") + "   \(value.concurrency)", value: $value.concurrency, in: 1...64)
                     Stepper(L("Timeout") + "   \(value.timeout) s", value: $value.timeout, in: 10...1800, step: 10)

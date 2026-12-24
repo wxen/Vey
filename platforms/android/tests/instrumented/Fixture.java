@@ -33,6 +33,8 @@ final class Fixture implements AutoCloseable {
     final AtomicInteger registryMirror = new AtomicInteger();
     volatile boolean denyPrimary;
     final AtomicInteger turns = new AtomicInteger();
+    final AtomicInteger historyChecks = new AtomicInteger();
+    volatile boolean expectEvidence=false;
     final AtomicInteger imageResults = new AtomicInteger();
     final AtomicInteger connects = new AtomicInteger();
     final AtomicInteger toolResults = new AtomicInteger();
@@ -200,6 +202,30 @@ final class Fixture implements AutoCloseable {
             return;
         }
         if (body.toString().contains("data:image/"))throw new IllegalStateException("Image replayed");
+        if (content.equals("Record the airport allocation.") ||
+                content.equals("Create a long unrelated section.") ||
+                content.endsWith("Which gate did we choose for LANTERN73?")) {
+            String answer;
+            if(content.equals("Record the airport allocation."))answer="The LANTERN73 gate is QUARTZ-9284.";
+            else if(content.equals("Create a long unrelated section.")) {
+                StringBuilder longText=new StringBuilder();
+                while(longText.length()<106000)longText.append("A later section on a different topic. ");
+                answer=longText.toString();
+            } else {
+                if (content.contains("QUARTZ-9284")!=expectEvidence)
+                    throw new IllegalStateException("Unexpected history selection");
+                for(int i=0;i<messages.length()-1;i++) {
+                    if(messages.getJSONObject(i).optString("content").contains("QUARTZ-9284"))
+                        throw new IllegalStateException("Evidence outside the active user message");
+                }
+                answer=expectEvidence?"Older evidence received.":"No older evidence.";
+                historyChecks.incrementAndGet();
+            }
+            write(out,event(new JSONObject().put("content",answer),null));
+            turns.incrementAndGet();
+            write(out,event(new JSONObject(),"stop")+"data: [DONE]\n\n");
+            return;
+        }
         if("user".equals(role) && content.contains("6 × 7")) {
             if (!body.optString("tools").contains("calculate")) throw new IllegalStateException("Tool not selected");
             String args="{\"a\":6,\"b\":7,\"operation\":\"multiply\"}";
@@ -224,7 +250,8 @@ final class Fixture implements AutoCloseable {
             return;
         } else {
             for (int i=0;i<messages.length();i++)
-                if (messages.getJSONObject(i).optString("content").contains("Unfinished response"))
+                if (messages.getJSONObject(i).optString("content").contains("Unfinished response") ||
+                        messages.getJSONObject(i).optString("content").equals("interrupt"))
                     throw new IllegalStateException("Incomplete output was replayed");
             write(out,event(new JSONObject().put("content","Ready."),null));
         }

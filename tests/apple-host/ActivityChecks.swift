@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+import Foundation
+
+private actor CaptionLog {
+    private(set) var captions = [String]()
+    private(set) var attempts = 0
+    private var waiters = [CheckedContinuation<Void, Never>]()
+    func started() {
+        attempts += 1
+        for waiter in waiters { waiter.resume() }
+        waiters = []
+    }
+    func waitForStart() async {
+        if attempts == 0 { await withCheckedContinuation { waiters.append($0) } }
+    }
+    func record(_ event: TurnEvent) {
+        if case .caption(_, let text) = event { captions.append(text) }
+    }
+}
+
+extension Checks {
+    static func activityChecks(_ path: URL) async throws {
+        // No provider is necessary for this suite. The visible status comes from typed outcomes.
+        let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "activity")
+        var prefs = Preferences()
+        prefs.services = [Service.preset(.chat, "deepseek")]
+        prefs.narrator = prefs.services.first?.id
+        prefs.description = "delegate"
+        prefs.theme.showToolActivity = true
+        let snapshot = CaptionLog()
+        let event: EventSink = { e in await snapshot.record(e) }
+        var bench = ToolBench(
+            prefs: prefs, store: store, memories: [],
+            documents: [Recall(title: "Confidential-local-fixture", text: "harbor crane")],
+            events: event, allow: { _ in false }, exchangeID: uuid())
+        try await bench.setup("Calculate 11 * 17 and find documents", research: false)
+        let call: Object = ["id": "private-call-id", "name": "calculate", "arguments": ["expression": "11 * 17"]]
+        let first = try await bench.run(call)
+        precondition(first.outcome == .completed && first.message.string("content") == "187")
+        let retry = try await bench.run(call)
+        precondition(retry.outcome == .duplicate)
+        let blocked = try await bench.run(["id": uuid(), "name": "secret-remote-tool", "arguments": Object()])
+        precondition(blocked.outcome == .declined)
+        let empty = try await bench.run([
+            "id": uuid(), "name": "document_find", "arguments": ["query": "quartz"],
+        ])
+        precondition(empty.outcome == .empty)
+        let found = try await bench.run([
+            "id": uuid(), "name": "document_find", "arguments": ["query": "harbor"],
+        ])
+        precondition(found.outcome == .matches(1))
+        let failed = try MCPPeer.delivery(["structuredContent": ["issue": "test"], "isError": true])
+        precondition(failed.failed && failed.text.contains("Tool error.") && failed.text.contains("test"))
+        let mixed = ActivityReview([first.outcome, retry.outcome, blocked.outcome, empty.outcome, found.outcome])
+        let denied = ActivityReview([blocked.outcome])
+        let serialized = try Native.json(mixed.request(locale: "en"))
+        for sentinel in [
+            "Confidential-local-fixture", "harbor", "187", "quartz", "secret-remote-tool", "private-call-id",
+        ] {
+            precondition(!serialized.contains(sentinel))
+        }
+        precondition(serialized.contains("2/5"))
+        let refusal = try Native.json(denied.request(locale: "zh"))
+        precondition(refusal.contains("error") && !refusal.contains("The tool returned a result"))
+        var cursor = ActivityCursor()
+        cursor.begin(mixed)
+        precondition(cursor.accepts(mixed.id))
+        cursor.begin(denied)
+        precondition(!cursor.accepts(mixed.id))
+        cursor.clear()
+        precondition(!cursor.accepts(denied.id))
+
+        let privateAgent = Agent(prefs: prefs, store: store, events: event, allow: { _ in false })
+        precondition(privateAgent.startReporter(mixed, privateMode: true) == nil)
+        prefs.description = "native"
+        let nativeAgent = Agent(prefs: prefs, store: store, events: event, allow: { _ in false })
+        precondition(nativeAgent.startReporter(mixed, privateMode: false) == nil)
+        prefs.description = "delegate"
+        prefs.theme.showToolActivity = false
+        let silent = Agent(prefs: prefs, store: store, events: event, allow: { _ in false })
+        precondition(silent.startReporter(mixed, privateMode: false) == nil)
+
+        let early = mixed.describeWhenNeeded(
+            delay: .seconds(60),
+            { _ in
+                await snapshot.started()
+                return "early"
+            }, events: event)
+        early.cancel()
+        await early.value
+        let attempts = await snapshot.attempts
+        precondition(attempts == 0)
+
+        let late = mixed.describeWhenNeeded(
+            delay: .zero,
+            { _ in
+                await snapshot.started()
+                try? await Task.sleep(for: .seconds(60))
+                return "stale"
+            }, events: event)
+        await snapshot.waitForStart()
+        late.cancel()
+        await late.value
+        await mixed.describeWhenNeeded(delay: .zero, { _ in throw VeyFault.unavailable }, events: event).value
+        await mixed.describeWhenNeeded(delay: .zero, { _ in String(repeating: "x", count: 301) }, events: event)
+            .value
+        await mixed.describeWhenNeeded(delay: .zero, { _ in "  usable\ncaption  " }, events: event).value
+        let captions = await snapshot.captions
+        precondition(captions == ["usable caption"])
+        print("Activity status, redaction, cancellation, supersession and delayed description checks passed")
+    }
+}

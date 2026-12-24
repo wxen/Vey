@@ -79,3 +79,26 @@ enum HistoryNotes {
         return values
     }
 }
+
+struct RecallWindow: Sendable {
+    var items = [Recall]()
+    var hasEligibleRecords = false
+    var limited = false
+}
+
+extension LocalStore {
+    /// A UI page must not decide which notes a later question can use.
+    func matching(_ documents: Bool, query: String, thread: String, at time: Date = .now) throws -> RecallWindow {
+        let hint = try Native.agent(["op": "topic", "query": query.prefixString(1500), "topics": [Object]()])
+        let terms = hint["keywords"] as? [String] ?? []
+        let packet = try request([
+            "op": "recall", "kind": documents ? "document" : "memory", "parent": thread,
+            "terms": terms, "reference_seconds": time.timeIntervalSinceReferenceDate,
+        ])
+        let rows = try packet.objects("records").map { try Encode.read(Recall.self, $0) }
+            .filter { $0.available(in: thread, at: time) }
+        return RecallWindow(
+            items: rows, hasEligibleRecords: packet.integer("eligible") > 0,
+            limited: packet.flag("limited"))
+    }
+}

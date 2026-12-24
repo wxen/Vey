@@ -286,7 +286,7 @@ J rpc(const J &j) {
     J params = j.value("params", J::object());
     if (!params.is_object()) reject("params", "Expected an object");
     J headers{{"Accept", "application/json, text/event-stream"}, {"Content-Type", "application/json"}};
-    const J client{{"name", "vey"}, {"version", "1.0.0"}};
+    const J client{{"name", "vey"}, {"version", "1.0.1"}};
     if (init)
         params = {{"clientInfo", client}, {"protocolVersion", version}, {"capabilities", J::object()}};
     if (method == "tools/list" && params.contains("cursor") && !params["cursor"].is_string())
@@ -401,6 +401,17 @@ J reply(const J &j) {
         }
         J out{{"tools", std::move(tools)}, {"skipped", std::move(skipped)}};
         if (result.contains("nextCursor")) out["nextCursor"] = field(result, "nextCursor");
+        // List freshness is advisory. Return a safe value even for legacy peers
+        // and keep all cache directives separate from model-facing definitions.
+        const auto ttl = result.find("ttlMs");
+        const auto scope = result.find("cacheScope");
+        out["ttlMs"] = 0;
+        out["cacheScope"] = "private";
+        if (scope != result.end() && (*scope == "public" || *scope == "private") &&
+            ttl != result.end() && ttl->is_number_integer() && *ttl > 0) {
+            out["ttlMs"] = std::min<uint64_t>(ttl->get<uint64_t>(), 300000);
+            out["cacheScope"] = *scope;
+        }
         return out;
     }
     if (method == "tools/call") {

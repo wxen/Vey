@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // English, Simplified Chinese, Japanese
 const lexicon = {
+  iconScript: ["Script","手写","手書き"],
+  iconFold: ["Fold","双片","折り"],
+  iconBloom: ["Bloom","花形","花"],
+  iconUnavailable: ["The launcher could not confirm the change. Icon selection is hidden for now.",
+    "桌面启动器未能确认图标变更，已暂时隐藏切换选项。",
+    "ランチャーが変更を確認できなかったため、アイコン設定を一時的に非表示にしました。"],
   customCatalogs: ["Your catalogs", "自定义仓库", "カスタムカタログ"],
   indexURL: ["Index URL", "索引地址", "インデックス URL"],
   bearer: ["Bearer token", "Bearer 令牌", "Bearer トークン"],
@@ -175,6 +181,12 @@ const lexicon = {
   holdNote: ["Release to finish. Slide up to cancel.", "松手结束，上滑取消。", "離すと終了し、上にスライドするとキャンセルします。"],
   diagnostics: ["Request details", "请求详情", "リクエスト詳細"],
   metrics: ["Show request details below replies", "在回复下显示请求详情", "回答の下にリクエスト詳細を表示"],
+  olderEvidence: ["Find earlier exchanges in this chat","查找当前对话的早期问答","このチャットの過去のやり取りを検索"],
+  olderEvidenceNote: ["Send up to two matching excerpts when older messages do not fit. Temporary chats skip this step.",
+    "较早消息超出上下文时，最多补充两段相关问答。临时对话不会启用此功能。",
+    "古いメッセージが収まらない場合、関連するやり取りを最大 2 件送信します。一時チャットでは使用しません。"],
+  olderRecoveredOne: ["earlier exchange included","段早期问答已补充","件の過去のやり取りを追加"],
+  olderRecovered: ["earlier exchanges included","段早期问答已补充","件の過去のやり取りを追加"],
   remembered: ["notes used", "条记忆", "件のメモを参照"],
   omitted: ["older messages omitted", "条旧消息未载入", "件の過去のメッセージを省略"],
   tokens: ["estimated input tokens", "预计输入词元", "推定入力トークン"],

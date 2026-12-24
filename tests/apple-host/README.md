@@ -7,3 +7,9 @@ For each scenario it writes 225 synthetic messages, opens a page with only 80 me
 The noise sweep inserts 0, 4, 24, 36, 92 and 100 additional user entries before the recent page for the English and Chinese charge questions. They share the topic name but concern unrelated activities. It verifies what the model can see before decoding, not the quality of an answer. A sufficiently repetitive topic, a missing keyword or evidence beyond the scan budget can still cause a miss. See [context integration observations](../../docs/history-recovery.md).
 
 The separate [observations.json](observations.json) records ten one-off streamed calls to a user-configured text service. It stores the synthetic integer target, the observed value, counters and completion flags. There is no automation to replay paid requests.
+
+## Development regression cases
+
+- [Research and notebook](ResearchChecks.swift) populates 710 notes and 74 documents. It checks older records outside the first page, tag and title searches, a scoped share picker, expiration, deletion and an unrelated document. It tests three scripts at each of three synthesis budgets, preserves the user question and both ends of each excerpt, and rejects incomplete or refused evidence.
+- [Activity](ActivityChecks.swift) covers a real calculation, a repeated dispatch, permission denial, empty and successful document matches and a structured MCP error. It exercises cancellation before the second model starts, a late callback, supersession, unavailable descriptions and private chats. The description uses an injected in-memory closure.
+- [Discovery](DiscoveryChecks.swift) exercises a stateless two-page MCP server, cache scope and invalidation, missing freshness, keyword selection in three languages, six available servers and a stalled seventh server. The fake transport handles real JSON-RPC requests without opening sockets.

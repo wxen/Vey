@@ -29,6 +29,9 @@
                 let profile = ProxyProfile(name: "Tokyo", secretID: try Vault.write(route), concurrency: 24)
                 written.append(profile.secretID)
                 p.proxies.append(profile)
+                for tool in WebTool.allCases where p.webRouting[tool.rawValue] == nil {
+                    p.bindProxy(tool.rawValue, proxy: profile.id)
+                }
                 func add(_ i: Int) throws -> String {
                     guard keys.indices.contains(i - 1) else { throw VeyFault.config }
                     let id = try Vault.write(keys[i - 1])

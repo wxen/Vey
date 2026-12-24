@@ -1,0 +1,40 @@
+# Research, notes and tools on Apple devices
+
+Use **Settings → Developer** to select the amount of reasoning, progress style, tool policy and approximate input budget. The active provider decides the actual inference limit. The [format adapters](https://github.com/wxen/ai-providers-sdk/blob/main/docs/providers.md) document known controls. Start with one model for a focused question.
+
+## Decide how much work to request
+
+The default chat sends one conversational turn and may use authorized tools. Research starts three separate analyses and requests a synthesis. It can also query an explicitly configured search service. The original user request controls note retrieval and remains present in the final request. Model-reported input, output and cached input from completed research calls contribute to the visible token counters. These are approximate usage figures. They exclude unreported provider activity, separate optional description or memory work and external tool charges.
+
+In [two measured tasks](research-quality.md), parallel execution was faster than running the same three jobs in sequence. The complete workflow was slower and consumed more tokens than a single high-effort answer. The application therefore leaves research under user control.
+
+- Workers receive the current question, independent assignments and a bounded set of original sources. A saved document must supply a matching passage. The file deliberately attached to the current question may contribute an initial excerpt even when the user only says “summarize this.” No relevant source means the worker is told to avoid citations.
+- An empty, unfinished, refused or tool-dependent worker reply cannot serve as completed evidence. Failed jobs are identified in the merge. If every job fails, the turn reports the failure. A failed transfer does not silently replay the same research call.
+- The host checks the synthesis request against the actual preparation SDK, including its chat instructions and estimated history budget. If necessary, it shortens each report on this device and retains both ends, marks the omission and retries only the local projection. The user question is preserved. If even the smallest useful form cannot fit, increase the budget or shorten the request.
+- Read the original sources before relying on the synthesis. Several analyses may repeat the same mistake or misread the same document.
+
+## Pick a progress style
+
+**Native** leaves short updates to the selected chat model. The client still shows confirmed tool and service events. **Explain milestones** asks for verified findings and their implications on longer tasks. **Separate model** requires a selected description model. It receives fixed public tool outcomes, match counts or aggregate counts and the current activity label. It receives no file names, remote tool names, call IDs, raw arguments, outputs, question text or private model state.
+
+The separate request is delayed by 600 ms. An immediate reply skips this request. The main answer continues without waiting for the description. A newer tool phase, answer text or cancellation invalidates late captions. Private conversations and hidden tool activity disable the separate request. A provider can charge for an already transmitted request even when it is cancelled. Generated descriptions are optional and can be inaccurate.
+
+## Choose what the model can look up
+
+Open **Memory** to inspect saved notes. Cross-chat memory and automatic extraction are independent settings and start off. The knowledge notebook is separate. Notes can be disabled, made specific to one conversation, pinned or given an expiry date. Expired notes remain editable. A pin cannot override a disabled, expired or differently scoped record.
+
+The entry list loads 24 items per page. Use search to find words in the body, title or tags. SQLite substring matching folds ASCII case. Open **Nearby devices** to choose individual unscoped notes for a transfer. Their selection is independent of model retrieval.
+
+Model preparation does a separate bounded local lookup. It scans recent eligible storage in each enabled notebook, up to 8,192 records or 16 MiB of encoded data. It keeps at most 96 notes or 16 documents and returns at most 1.5 MiB of records per notebook. The agent SDK then selects the final context. Tools can perform another local lookup using a more specific query after an initial response. The user sees a notice when the scan reaches a size limit. These lexical searches can miss synonyms, conflicting values and records far back in a large collection. The [ongoing-chat lookup](history-recovery.md) uses separate limits for earlier messages in the same chat.
+
+## Limit tool discovery and network paths
+
+Enter comma-separated **Discovery keywords** in an MCP service. A match anywhere in the first 6,000 characters of the current request makes that server eligible. The check is local and case-insensitive. A blank field keeps the server eligible whenever tools are enabled. At most eight eligible servers are queried in preference order, with three simultaneous discoveries and an eight-second deadline for the group. The local tool selector ranks the resulting schemas and offers at most ten. Inspect a server separately with **Check connection** when it needs a longer startup time.
+
+A validated, complete modern catalog can stay in process memory while every page remains fresh according to its [MCP caching hints](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching). The earliest page expiry wins and no list lives longer than five minutes. All lists are treated as private and separated by thread, endpoint and credential revisions. The host skips this reuse for private chats, legacy sessions, missing or malformed hints, partial traversals and servers that require list-change notifications. A call failure invalidates the cached definitions for the next turn. The host never replays the failed call. Empty caches refresh only on demand.
+
+Open **Settings → Proxies** to route built-in web search and page reading separately, including through the bulk editor. DuckDuckGo receives the query when built-in search is used. A reader contacts the approved site. Neither request carries a model key. An explicitly configured search provider uses its own profile. If the assigned proxy is missing, the request stops. A direct retry after rejected proxy authentication requires an explicit choice for that route. Direct requests follow the device network.
+
+## Offline regression checks
+
+Run `tests/apple-host/run.sh`, `tests/apple-settings/run.sh` and `scripts/test-store.sh`. The host fixtures cover scoped and expired notes, catalog isolation, paged lists, ignored and late descriptions, unavailable tools, incomplete worker responses and 4K, 8K and 24K synthesis projections. See the [local host harness](../tests/apple-host/README.md) for limitations and the frozen [1.0.2 evaluation](../tests/research-quality/README.md) for comparison. The live media path has a separate [readiness guide](media-readiness.md).

@@ -228,9 +228,10 @@ struct NearbyView: View {
                 }
                 if !live {
                     DisclosureGroup {
-                        let eligible = session.memory.filter { $0.scope.isEmpty }
-                        if eligible.isEmpty { Text(L("No saved memories")).foregroundStyle(.secondary) }
-                        ForEach(eligible) { item in
+                        NotebookRows(
+                            store: session.store, documents: false, revision: session.notebookRevision,
+                            unscoped: true
+                        ) { item in
                             Toggle(
                                 isOn: Binding(
                                     get: { notes.contains(item.id) },

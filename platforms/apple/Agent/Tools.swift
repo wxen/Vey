@@ -10,6 +10,7 @@ struct Decision: Identifiable, Sendable {
 enum TurnEvent: Sendable {
     case phase(String), delta(String), notice(String), route(String), detail(String), usage(Int, Int, Int)
     case media(String, String)
+    case review(ActivityReview), caption(String, String)
 }
 typealias EventSink = @Sendable (TurnEvent) async -> Void
 typealias Permission = @Sendable (Decision) async -> Bool
@@ -24,14 +25,17 @@ struct ToolBench {
     let exchangeID: String
     var privateMode = false
     var scope = ""
+    var hasNotes = false
+    var hasFiles = false
+    var attachmentCount = 0
     var peers = [String: MCPPeer]()
     var selected = [Object]()
     var bindings = Object()
     static let earlyNames: Set<String> = ["calculate", "document_find", "memory_search"]
     mutating func setup(_ query: String, research: Bool) async throws {
         var enabled: Set<String> = ["calculate", "calendar_list", "page_read"]
-        if !memories.isEmpty { enabled.insert("memory_search") }
-        if !documents.isEmpty { enabled.insert("document_find") }
+        if hasNotes || !memories.isEmpty { enabled.insert("memory_search") }
+        if hasFiles || !documents.isEmpty { enabled.insert("document_find") }
         if !prefs.ordered(.search).isEmpty || prefs.builtInSearch { enabled.insert("web_search") }
         if !prefs.ordered(.image).isEmpty { enabled.insert("image_generate") }
         if !prefs.ordered(.video).isEmpty { enabled.insert("video_generate") }
@@ -48,14 +52,17 @@ struct ToolBench {
                 entries[i]["pinned"] = true
             }
         }
-        for service in prefs.ordered(.mcp).prefix(8) {
-            try Task.checkCancellation()
-            do {
-                let peer = MCPPeer(try prefs.route(service))
-                let tools = try await peer.list()
-                entries += tools
-                peers[service.id] = peer
-            } catch {
+        let services = prefs.toolServers(for: query)
+        let settings = prefs
+        let discovery = try await ToolDiscovery.discover(
+            services, prefs: settings, thread: scope, privateMode: privateMode,
+            open: { service in MCPPeer(try settings.route(service)) })
+        try Task.checkCancellation()
+        for service in services {
+            if let item = discovery[service.id], let packet = try? Native.object(item.data) {
+                entries += packet.objects("tools")
+                peers[service.id] = item.peer
+            } else {
                 await events(.notice(service.title + " · " + L("Tool list unavailable")))
             }
         }
@@ -70,14 +77,17 @@ struct ToolBench {
         return Self.earlyNames.contains(name) && bindings.object(name).string("source").isEmpty
             && selected.contains { $0.string("name") == name }
     }
-    func run(_ call: Object) async throws -> Object {
+    func run(_ call: Object) async throws -> ToolDelivery {
         let name = call.string("name"), id = call.string("id")
         let binding = bindings.object(name)
         let source = binding.string("source")
         let origin = binding.string("name")
         let args = call.object("arguments")
-        func result(_ value: String) -> Object {
-            ["role": "tool", "tool_call_id": id, "name": name, "content": String(value.prefix(16000))]
+        func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
+            ToolDelivery(
+                message: [
+                    "role": "tool", "tool_call_id": id, "name": name, "content": String(value.prefix(16000)),
+                ], outcome: outcome)
         }
         do {
             try Task.checkCancellation()
@@ -86,7 +96,7 @@ struct ToolBench {
             let valid = try Native.tools(["op": "validate", "name": name, "arguments": args, "tools": [format]])
             if !privateMode {
                 guard try await store.claim(exchangeID + "/" + id) else {
-                    return result("Already dispatched. Do not repeat.")
+                    return result("Already dispatched. Do not repeat.", .duplicate)
                 }
             }
             let remote = prefs.services.first(where: { $0.id == source })
@@ -102,24 +112,30 @@ struct ToolBench {
             try Task.checkCancellation()
             await events(.phase(L("Running tool") + " · " + origin))
             let answer: String
+            var status = ToolOutcome.completed
             if !source.isEmpty {
                 guard let peer = peers[source] else { throw VeyFault.toolDenied }
-                answer = try await peer.call(name: origin, args: args)
+                let response = try await peer.call(name: origin, args: args)
+                answer = response.text
+                if response.failed { status = .unavailable }
             } else {
-                answer = try await local(origin, args: args)
+                (answer, status) = try await local(origin, args: args)
             }
             try Task.checkCancellation()
-            await events(.notice(origin + " · " + L("Completed")))
-            return result(answer)
+            await events(.notice(origin + " · " + (status == .completed ? L("Completed") : status.summary)))
+            return result(answer, status)
         } catch is CancellationError { throw CancellationError() } catch {
             await events(.notice(origin + " · " + describe(error)))
-            return result("Tool unavailable. " + describe(error))
+            let denied = (error as? VeyFault) == .toolDenied || (error as? VeyFault) == .permission
+            return result("Tool unavailable. " + describe(error), denied ? .declined : .unavailable)
         }
     }
     private func target(for name: String, args: Object) -> String {
         switch name {
-        case "web_search": return prefs.ordered(.search).first?.title ?? L("Direct web search")
-        case "page_read": return URL(string: args.string("url"))?.host ?? L("Web page")
+        case "web_search":
+            if let service = prefs.ordered(.search).first { return service.title }
+            return webDestination(.search, host: "html.duckduckgo.com")
+        case "page_read": return webDestination(.page, host: URL(string: args.string("url"))?.host ?? L("Web page"))
         case "calendar_list": return L("Calendar")
         case "image_generate": return prefs.ordered(.image).first?.title ?? L("Image generation")
         case "video_generate": return prefs.ordered(.video).first?.title ?? L("Video generation")
@@ -127,20 +143,36 @@ struct ToolBench {
         default: return L("On this device")
         }
     }
-    private func local(_ name: String, args: Object) async throws -> String {
+    private func webDestination(_ tool: WebTool, host: String) -> String {
+        let routing = prefs.webRouting[tool.rawValue] ?? WebRouting()
+        let profile = prefs.proxies.first { $0.id == routing.proxyID }
+        let route = profile?.name ?? (routing.proxyID == nil ? L("Direct") : L("Unavailable"))
+        let retry = routing.directOnProxyAuth ? " · " + L("Direct requests can disclose your source IP.") : ""
+        return host + " · " + route + retry
+    }
+
+    private func local(_ name: String, args: Object) async throws -> (String, ToolOutcome) {
         switch name {
         case "calculate":
-            return try Native.tools(["op": "local", "name": name, "arguments": args]).string("text")
+            return (try Native.tools(["op": "local", "name": name, "arguments": args]).string("text"), .completed)
         case "memory_search":
+            guard !privateMode, prefs.useMemory else { throw VeyFault.toolDenied }
+            let notes = try await store.matching(false, query: args.string("query"), thread: scope)
             let packet = try Native.agent([
                 "op": "retrieve", "scope": scope, "query": args.string("query"),
-                "memories": memories.filter { $0.available(in: scope) }.map { try Encode.object($0) },
+                "memories": notes.items.filter { $0.available(in: scope) }.map { try Encode.object($0) },
             ])
-            return packet.objects("records").map { $0.string("text") }.joined(separator: "\n").prefixString(8192)
+            let rows = packet.objects("records")
+            return (rows.map { $0.string("text") }.joined(separator: "\n").prefixString(8192), .found(rows.count))
         case "document_find":
             let q = args.string("query")
             var hits = [String]()
-            for doc in documents.filter({ $0.available(in: scope) }).prefix(50) {
+            var candidates = documents
+            if !privateMode && prefs.useDocuments {
+                let saved = try await store.matching(true, query: q, thread: scope)
+                candidates = Array(documents.prefix(attachmentCount)) + saved.items
+            }
+            for doc in candidates.filter({ $0.available(in: scope) }).prefix(50) {
                 let v = try Native.tools([
                     "op": "local", "name": name, "arguments": ["query": q, "text": doc.text, "limit": 3] as Object,
                     "max_bytes": 3000,
@@ -148,18 +180,18 @@ struct ToolBench {
                 if !v.objects("passages").isEmpty { hits.append("[\(doc.title)]\n" + v.string("text")) }
                 if hits.count >= 5 { break }
             }
-            return hits.isEmpty ? "No matching passages." : hits.joined(separator: "\n")
+            return (hits.isEmpty ? "No matching passages." : hits.joined(separator: "\n"), .found(hits.count))
         case "calendar_list": return try await calendar(args)
         case "web_search":
             if let s = prefs.ordered(.search).first {
                 let hits = try await Connectors.search(args.string("query"), route: prefs.route(s))
-                return try Native.json(hits)
+                return (try Native.json(hits), .found(hits.count))
             }
             guard prefs.builtInSearch else { throw VeyFault.noProvider }
             var link = URLComponents(string: "https://html.duckduckgo.com/html/")!
             link.queryItems = [URLQueryItem(name: "q", value: args.string("query"))]
-            return try await read(link.url, search: true)
-        case "page_read": return try await read(URL(string: args.string("url")), search: false)
+            return (try await read(link.url, search: true), .completed)
+        case "page_read": return (try await read(URL(string: args.string("url")), search: false), .completed)
         case "image_generate", "video_generate", "speech_synthesize":
             let kind: ServiceKind = name == "image_generate" ? .image : name == "video_generate" ? .video : .speech
             guard let s = prefs.ordered(kind).first else { throw VeyFault.noProvider }
@@ -167,7 +199,7 @@ struct ToolBench {
                 kind, prompt: args.string(kind == .speech ? "text" : "prompt"), image: nil, route: prefs.route(s),
                 temporary: privateMode)
             await events(.media(file, kind.rawValue))
-            return "The file is available in this chat."
+            return ("The file is available in this chat.", .completed)
         default: throw VeyFault.toolDenied
         }
     }
@@ -188,7 +220,7 @@ struct ToolBench {
         default: throw VeyFault.unavailable
         }
     }
-    private func calendar(_ args: Object) async throws -> String {
+    private func calendar(_ args: Object) async throws -> (String, ToolOutcome) {
         let iso = ISO8601DateFormatter()
         guard let start = iso.date(from: args.string("start")), let end = iso.date(from: args.string("end")),
             end > start, end.timeIntervalSince(start) <= 90 * 86400
@@ -199,16 +231,14 @@ struct ToolBench {
         let values = store.events(matching: predicate).prefix(100).map {
             ["title": $0.title ?? "", "start": iso.string(from: $0.startDate), "end": iso.string(from: $0.endDate)]
         }
-        return try Native.json(Array(values))
+        return (try Native.json(Array(values)), .found(values.count))
     }
     private func read(_ url: URL?, search: Bool) async throws -> String {
         guard let url, url.scheme == "https", Wire.accepts(url), let host = url.host?.lowercased(),
             host.contains("."), !host.hasSuffix(".local"), !host.hasSuffix(".localhost"), !host.contains(":"),
             !host.allSatisfy({ $0.isNumber || $0 == "." })
         else { throw NetworkFault.badEndpoint }
-        let route = ServiceRoute(
-            id: "public-pages", provider: "page", model: "", baseURL: "https://" + host,
-            apiKey: "", concurrency: 2, timeout: 20)
+        let route = try prefs.webRoute(search ? .search : .page, host: host)
         var request = URLRequest(url: url)
         request.setValue("text/html,text/plain", forHTTPHeaderField: "Accept")
         let data = try await Connectors.fetch(request, route: route, limit: 1_400_000)

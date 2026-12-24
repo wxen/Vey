@@ -359,7 +359,59 @@ private struct Checks {
         try check(early.status == "idle")
     }
 
+    @MainActor
+    static func startupRecovery() async throws {
+        let raw =
+            #"{"event_type":"error","error":{"code":"payment_required","message":"Project prepay credit is depleted."}}"#
+        let google = route("google-live", "gemini-live-duplex-1")
+        let sibling = route("google-live", "gemini-live-1")
+        let alternate = route("openai-live", "gpt-live-1.2")
+        let socket = MockSocket()
+        let audio = MockAudio()
+        let session = LiveCall(makeAudio: { audio }, makeTransport: { socket })
+        await socket.feed(raw)
+        do {
+            try await session.start(route: google)
+            throw CheckFailure(description: "A rejected setup cannot start audio")
+        } catch LiveSetupIssue.depletedPrepay {}
+        try check(session.status == "failed")
+        try check(await socket.closed)
+        try check(await socket.sent.count == 1)
+        try check(await audio.starts == 0)
+        var recovery = LiveSetupRecovery()
+        try check(recovery.decision(google, backup: false, enabled: false, review: true) == .connect)
+        // A regular timeout or failed connection must still require review before a new service.
+        for failure in [URLError(.timedOut), URLError(.cannotConnectToHost), URLError(.networkConnectionLost)] {
+            try check(LiveSetupRecovery.transient(failure))
+            try check(recovery.decision(alternate, backup: true, enabled: true, review: true) == .review)
+            try check(recovery.decision(alternate, backup: true, enabled: false, review: false) == .stop)
+        }
+        for failure in [URLError(.serverCertificateUntrusted), URLError(.badServerResponse)] {
+            try check(!LiveSetupRecovery.transient(failure))
+        }
+        for status in [401, 403, 407] {
+            try check(!LiveSetupRecovery.transient(NetworkFault.http(status)))
+        }
+        try check(LiveSetupRecovery.transient(NetworkFault.http(503)))
+        recovery.record(.depletedPrepay, route: google)
+        try check(recovery.decision(sibling, backup: true, enabled: true, review: false) == .skip)
+        try check(recovery.decision(alternate, backup: true, enabled: true, review: true) == .review)
+        try check(recovery.decision(alternate, backup: true, enabled: true, review: false) == .connect)
+        try check(recovery.decision(alternate, backup: true, enabled: false, review: false) == .stop)
+        do {
+            _ = try LiveCodec.decode("google-live", data: Data(raw.utf8))
+            throw CheckFailure(description: "An active session must not switch providers")
+        } catch VeyFault.native("provider_error") {}
+        let refusal: Object = [
+            "event_type": "error", "error": ["code": "policy", "message": "prepay credit depleted"],
+        ]
+        try check(LiveSetupIssue.parse(provider: "google-live", frame: refusal) == nil)
+        let unknown: Object = ["event_type": "error", "error": ["code": "other", "message": "other"]]
+        try check(LiveSetupIssue.parse(provider: "google-live", frame: unknown) == nil)
+    }
+
     static func main() async throws {
+        try await startupRecovery()
         try await media()
         try await live()
         print("Apple media HTTP, WebSocket, privacy, cancellation and state checks passed.")

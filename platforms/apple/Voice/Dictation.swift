@@ -80,7 +80,7 @@ final class Dictation {
                 selected = AppleSpeech(
                     mode: .local(
                         language: prefs.voiceLanguage == "auto" ? system : prefs.voiceLanguage,
-                        quality: prefs.speechMode == "quality"))
+                        quality: prefs.onDeviceSpeechQuality))
             }
             VoiceReader.shared.stop()
             begin(
@@ -257,4 +257,9 @@ final class Dictation {
             Task { await capture.close() }
         }
     }
+}
+
+extension Preferences {
+    /// Older presets used the long spelling. Network input is selected separately.
+    var onDeviceSpeechQuality: Bool { speechMode != "fast" && speechMode != "performance" }
 }

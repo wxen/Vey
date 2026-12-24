@@ -287,7 +287,7 @@ struct TranscriptView: View {
                             if !app.response.isEmpty {
                                 RichText(value: app.response, streaming: true)
                             }
-                            if app.response.isEmpty || !app.notices.isEmpty {
+                            if !app.phase.isEmpty {
                                 HStack(spacing: 9) {
                                     ProgressView().controlSize(.small)
                                     Text(app.phase).font(.callout).foregroundStyle(.secondary).lineLimit(3)

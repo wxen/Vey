@@ -31,6 +31,8 @@ Your conversation database stays local. Online providers receive the prompts and
 
 The Apple client also includes local document and image recognition, peer sharing, a canvas and optional voice and media services. Windows and Android share a C++ coordinator with a packaged WebView interface. See the [platform matrix](docs/platforms.md) for boundaries and OS requirements.
 
+[Agent controls](docs/agent-controls.md) explains how to search earlier notes, filter MCP discovery and choose progress updates on Apple devices. The [research comparison](docs/research-quality.md) measures latency, context size and answer quality separately.
+
 ## Build
 
 Open [Vey.xcodeproj](Vey.xcodeproj) in Xcode and choose Vey for iPhone and iPad, or VeyMac for macOS. Select your own signing team for a physical device. The public schemes build without a private preset. Source snapshots are pinned in [vendor](vendor/sources.json). See [Windows](platforms/windows/README.md) and [Android](platforms/android/README.md) for platform builds.

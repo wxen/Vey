@@ -90,11 +90,9 @@ struct Notebook: View {
     let documents: Bool
     @State private var item: Recall?
     @State private var file = false
-    @State private var question = ""
     @State private var progress = ""
     @State private var active = false
     @State private var remove: Recall?
-    private var records: [Recall] { documents ? app.documents : app.memory }
     var body: some View {
         @Bindable var app = app
         Form {
@@ -120,6 +118,7 @@ struct Notebook: View {
                     }
                 }
                 Button(L(documents ? "New document" : "New note"), systemImage: "plus") { item = Recall(text: "") }
+                    .accessibilityIdentifier("new-notebook-entry")
             } footer: {
                 Text(
                     L(
@@ -129,14 +128,7 @@ struct Notebook: View {
                     ))
             }
             Section {
-                TextField(L("Search"), text: $question)
-                if records.isEmpty { Text(L("Nothing saved yet.")).foregroundStyle(.secondary) }
-                ForEach(
-                    records.filter {
-                        question.isEmpty || $0.text.localizedCaseInsensitiveContains(question)
-                            || $0.title.localizedCaseInsensitiveContains(question)
-                    }
-                ) { v in
+                NotebookRows(store: app.store, documents: documents, revision: app.notebookRevision) { v in
                     HStack {
                         Button {
                             item = v
@@ -200,7 +192,7 @@ struct RecallEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(L("Title"), text: $item.title)
+                TextField(L("Title"), text: $item.title).accessibilityIdentifier("notebook-title")
                 Toggle(L("Enabled"), isOn: $item.enabled)
                 if !documents { Toggle(L("Prioritize this note"), isOn: $item.pinned) }
                 Picker(L("Use in"), selection: $item.scope) {
@@ -235,7 +227,8 @@ struct RecallEditor: View {
                     text: Binding(
                         get: { item.tags.joined(separator: ",") },
                         set: { item.tags = $0.components(separatedBy: ",") }))
-                TextEditor(text: $item.text).font(.body).frame(minHeight: 240)
+                TextEditor(text: $item.text).font(.body).frame(minHeight: 240).accessibilityIdentifier(
+                    "notebook-body")
                 Text("\(item.text.utf8.count) / \(documents ? 65536:8192) " + L("bytes")).font(.caption)
                     .foregroundStyle(.secondary)
                 ShareLink(item: item.text) { Label(L("Share"), systemImage: "square.and.arrow.up") }

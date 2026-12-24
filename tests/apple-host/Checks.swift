@@ -4,6 +4,9 @@ import Foundation
 @main struct Checks {
     static func main() async throws {
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
+        try await activityChecks(path)
+        try await discoveryChecks()
+        try await researchChecks(path)
         guard let fixtures = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [Object] else {
             fatalError("bad fixture")
         }

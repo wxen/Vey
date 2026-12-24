@@ -34,24 +34,22 @@ extension Session {
             ),
             !note.isEmpty, !note.uppercased().contains("NONE"), note.count < 420, prefs.autoRemember,
             prefs.useMemory,
-            !memory.contains(where: { $0.text == note }), conversations.contains(where: { $0.id == thread.id })
+            (try? await store.alreadySaved(note)) == false, conversations.contains(where: { $0.id == thread.id })
         else { return }
         await addRecall(Recall(title: thread.title, text: note, source: thread.id), document: false)
     }
     func addRecall(_ value: Recall, document: Bool) async {
         do {
             try await store.save(value, document: document)
-            if document { documents = try await store.recalls(true) } else { memory = try await store.recalls() }
+            notebookCounts = try await store.notebookCounts()
+            notebookRevision &+= 1
         } catch { fail(error) }
     }
     func forget(_ value: Recall, document: Bool) async {
         do {
             try await store.remove(document ? "document" : "memory", id: value.id)
-            if document {
-                documents.removeAll { $0.id == value.id }
-            } else {
-                memory.removeAll { $0.id == value.id }
-            }
+            notebookCounts = try await store.notebookCounts()
+            notebookRevision &+= 1
         } catch { fail(error) }
     }
     func compress() async throws {
@@ -158,7 +156,7 @@ extension Session {
         if let old, old.secretID != proxy.secretID { try? Vault.remove(old.secretID) }
     }
     func removeProxy(_ profile: ProxyProfile) throws {
-        guard !prefs.services.contains(where: { $0.proxyID == profile.id }) else { throw VeyFault.config }
+        guard !prefs.proxyBindings.contains(where: { $0.proxyID == profile.id }) else { throw VeyFault.config }
         var next = prefs
         next.proxies.removeAll { $0.id == profile.id }
         try update(next)

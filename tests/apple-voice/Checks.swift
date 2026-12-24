@@ -324,6 +324,11 @@ private struct Checks {
     }
 
     static func main() async throws {
+        var settings = Preferences()
+        for name in ["fast", "performance", "quality", "remote"] {
+            settings.speechMode = name
+            try check(settings.onDeviceSpeechQuality == ["quality", "remote"].contains(name))
+        }
         try await lifecycle()
         try await streaming()
         print("Voice permission, gesture, cancellation, transcript and Flux protocol checks passed.")

@@ -1,0 +1,135 @@
+{
+  "digest": "e5e340aaabb2a6603c4f0022b26491e63680b97d9dc7419563cc357520ce0ea2",
+  "arms": [
+    {
+      "position": 0,
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 6,
+      "useful": true
+    },
+    {
+      "position": 1,
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 6,
+      "useful": true
+    },
+    {
+      "position": 2,
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        1
+      ],
+      "score": 5,
+      "useful": false
+    },
+    {
+      "position": 3,
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 6,
+      "useful": true
+    },
+    {
+      "position": 4,
+      "bits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 6,
+      "useful": true
+    },
+    {
+      "position": 5,
+      "bits": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 5,
+      "useful": true
+    },
+    {
+      "position": 6,
+      "bits": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 5,
+      "useful": true
+    },
+    {
+      "position": 7,
+      "bits": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 5,
+      "useful": true
+    },
+    {
+      "position": 8,
+      "bits": [
+        1,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 4,
+      "useful": false
+    },
+    {
+      "position": 9,
+      "bits": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "score": 5,
+      "useful": true
+    }
+  ]
+}

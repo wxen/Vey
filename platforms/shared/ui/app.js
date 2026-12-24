@@ -74,7 +74,7 @@ const night = matchMedia("(prefers-color-scheme:dark)");
 const defaults = {
   language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
-  notes:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",hold:false,
+  notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",hold:false,
   confirmEvery:true,plugin:null,repositories:[],registryProxy:""
 };
 let preferences={...defaults}, config={services:[],proxies:[]}, notes=[], index={items:[],last:""};
@@ -137,6 +137,13 @@ function receive(e) {
   try {response=typeof e.data==="string"?JSON.parse(e.data):e.data;} catch {return;}
   if (!response || typeof response!=="object") return;
   if (!response.id) {
+    if(response.event==="launcher" && platform.platform==="android") {
+      const selected=["Script","Fold","Bloom"].includes(response.value)?response.value:"";
+      if(selected!==platform.launcher) {
+        platform.launcher=selected;
+        if(panel.open && panel.classList.contains("appearance"))appearance(panelBack);
+      }
+    }
     if (response.event==="back") back();
     if (response.event==="share") void paste(response.value);
     if (response.event==="dictating" && listening) $("draft").placeholder=response.value;
@@ -161,7 +168,10 @@ function writeRecord(record,value) {
 const readRecord=async record=>{await pendingWrites;return rpc("read",{record});};
 const savePrefs=()=>writeRecord("prefs",preferences);
 const saveIndex=()=>writeRecord("index",index);
-const saveNotes=()=>writeRecord("memory",notes);
+const saveNotes=()=>{
+  invalidateApprovals();
+  return writeRecord("memory",notes);
+};
 function applySettings() {
   locale=Math.max(0,language(preferences.language==="system"? platform.locale:preferences.language));
   const root=document.documentElement;
@@ -339,7 +349,7 @@ function settings() {
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.0.2 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.0.3 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -573,8 +583,9 @@ function behavior(up) {
   page(t("behavior"),[form([
     field(t("instructions"),instructions,t("instructionsNote")),field(t("depth"),effort,t("depthNote")),
     field(t("description"),desc),toggle("persistent",persistent,v=>{persistent=v;resume.hidden=v;}),
-    resume,toggle("hold",hold,v=>hold=v,"holdNote")
+    resume,switchPref("olderEvidence","olderEvidenceNote"),toggle("hold",hold,v=>hold=v,"holdNote")
   ],async()=>{
+    if(preferences.instructions!==instructions.value)invalidateApprovals();
     preferences.instructions=instructions.value;
     preferences.depth=effort.value;
     preferences.description=desc.value;
@@ -620,17 +631,26 @@ function appearance(up) {
   size.addEventListener("change",safe(()=>apply("size",Number(size.value))));
   const fields=[field(t("language"),choose),field(t("theme"),mode),heading("accent"),accents,sizeLabel,
     switchPref("glass"),switchPref("compact")];
-  if (platform.launcher) {
+  if (platform.platform==="android"&&["Script","Fold","Bloom"].includes(platform.launcher)) {
     const icons=dom("div",{class:"choices"});
     for(const [name,path] of [["Script","mark"],["Fold","fold"],["Bloom","bloom"]]) {
       icons.append(dom("button",{type:"button",class:"launcher"+(platform.launcher===name?" sel":""),
-        title:name,"aria-label":name,"aria-pressed":platform.launcher===name,
-        onclick:safe(async()=>{await rpc("launcher",{name});platform.launcher=name;here();})},
-        dom("img",{src:path+".png",alt:name})));
+        title:t("icon"+name),"aria-label":t("icon"+name),"aria-pressed":platform.launcher===name,
+        onclick:safe(async()=>{
+          try {await rpc("launcher",{name});platform.launcher=name;}
+          catch(e) {
+            if(e?.error!=="launcher_unavailable")throw e;
+            platform.launcher="";
+            if(panel.open&&panel.classList.contains("appearance"))here();
+            notify(t("iconUnavailable"));
+            return;
+          }
+          if(panel.open&&panel.classList.contains("appearance"))here();
+        })},dom("img",{src:path+".png",alt:t("icon"+name)})));
     }
     fields.push(heading("launcher"),icons,muted("launcherNote"));
   }
-  page(t("appearance"),fields,up);
+  page(t("appearance"),fields,up,"appearance");
 }
 function memories(up=null) {
   const here=()=>memories(up);
@@ -970,6 +990,7 @@ function chatMenu(entry) {
     if(!await ask(entry.title,[muted("deleteNote")],t("delete"),t("cancel"),true))return;
     index.items=index.items.filter(x=>x.id!==entry.id);
     if(index.last===entry.id)index.last="";
+    invalidateApprovals();
     await saveIndex();
     await rpc("erase",{record:"thread-"+entry.id});
     if(current)switchThread(newState());
@@ -1112,6 +1133,7 @@ function details(info) {
   const values=[t(info.depth),info.estimated+" "+t("tokens"),info.omitted+" "+t("omitted"),
      (info.memories?.length||0)+" "+t("remembered"),info.calls+" "+t("toolCalls"),
      (info.ms/1000).toFixed(1)+" "+t("seconds")];
+  if(info.recovered)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
   return dom("div",{class:"stats"},...values.map(x=>dom("span",{},x)));
 }
 function turn(message,position) {
@@ -1159,9 +1181,14 @@ function renderMessages(older=false) {
 // The choice to remember an approval lasts only in this renderer session.
 // Model, service revision, conversation and enabled data classes all scope it.
 const permissions=new Set();
+let approvalEpoch=0;
+function invalidateApprovals() {
+  permissions.clear();
+  approvalEpoch++;
+}
 function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId,
-    preferences.notes&&!state.temporary,preferences.instructions,preferences.tools]);
+    preferences.notes&&!state.temporary,preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools]);
 }
 function recipient(model) {
   return new URL(model.baseURL).host;
@@ -1185,6 +1212,7 @@ function disclosure(model) {
   if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
   if(preferences.instructions.trim())scope.push(t("instructions"));
   if(!state.temporary&&preferences.notes&&notes.length)scope.push(t("sendMemory"));
+  if(!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
   if(preferences.tools||preferences.mcpId||preferences.searchId)scope.push(t("toolData"));
   return [muted("sendNotice"),...details,dom("p",{class:"scope"},scope.join(" · ")),
@@ -1209,7 +1237,10 @@ async function approveSend(model) {
     !oneTime&&!preferences.confirmEvery?muted("rememberApproval"):null],t("send"));
   if(!decision)return false;
   if(service()?.id!==model.id||permissionKey(model)!==key)throw {error:"consent"};
-  if(!oneTime&&!preferences.confirmEvery)permissions.add(key);
+  if(!oneTime&&!preferences.confirmEvery) {
+    if(permissions.size>=64)permissions.delete(permissions.values().next().value);
+    permissions.add(key);
+  }
   return true;
 }
 function visionProvider(type) {
@@ -1399,6 +1430,180 @@ function streamEvent(task,worker=false) {
     }
   };
 }
+// Only select from the currently open thread. A draft or interrupted pair
+// does not authorize replay of the abandoned question on a later turn.
+function visibleTurns(items) {
+  const visible=[];
+  for(let i=0;i<items.length;i++) {
+    const m=items[i];
+    if(!m || typeof m.text!=="string" || (m.role!=="user"&&m.role!=="assistant"))continue;
+    const failed=m.failure || m.partial || m.exclude_from_recall || m.tool_calls || m.calls;
+    const next=items[i+1];
+    if(failed || (m.role==="user" && next?.role==="assistant" && (next.failure||next.partial)))continue;
+    visible.push({role:m.role,content:m.text});
+  }
+  return visible;
+}
+
+function historyQuery(raw) {
+  const skip=/^(?:answer|respond|reply|print|say|return|output|if |otherwise|只答|只回复|只输出|仅答|若|如果|不明|情報が|出力|回答)/i;
+  const end=raw.length>2048&&/[\udc00-\udfff]/.test(raw[2048])?2047:2048;
+  return raw.slice(0,end).split(/[.?!。？！；;\n]/u).filter((part,n)=>
+    !n || !skip.test(part.trim()) || !/(?:only|unknown|format|word|character|json|csv|只答|只输出|数字|回复|以内|不明|文字|回答)/i.test(part)
+  ).join(" ");
+}
+
+function historyTerms(raw) {
+  const skip=new Set(("a about all an and are as at be by can could do for from give have how i if in is it me my of "+
+    "on or our please should show that the their there these this to use want was we what when where which will "+
+    "with would you your tell answer reply did chosen choose only 这个 那个 我们 之前 请问 什么 如何 です ます さい えて").split(" "));
+  const words=new Set();
+  const chunks=raw.toLowerCase().match(/[a-z0-9]+(?:[-_][a-z0-9]+)*|[\u3040-\u30ff\u3400-\u9fff]+/gu)||[];
+  for(const chunk of chunks) {
+    if(/^[a-z0-9]/.test(chunk)) {
+      if(chunk.length>=2&&chunk.length<=80&&!skip.has(chunk))words.add(chunk);
+    } else {
+      for(let i=1;i<chunk.length;i++) {
+        const token=chunk.slice(i-1,i+1);
+        if(!skip.has(token))words.add(token);
+      }
+    }
+    if(words.size>48)break;
+  }
+  return [...words];
+}
+
+function historyAnchors(query,words) {
+  const ids=words.filter(s=>/^[a-z0-9]/.test(s)&&/[a-z]/.test(s)&&/[0-9]/.test(s));
+  if(ids.length)return ids;
+  const proper=(query.match(/\b[A-Z][a-zA-Z]{2,}\b/g)||[])
+    .map(s=>s.toLowerCase()).filter(s=>words.includes(s)&&!["update","review","record","check","compare"].includes(s));
+  if(proper.length)return [...new Set(proper)];
+  // A leading Han name before a longer Japanese/Chinese subject helps reject
+  // a different named project that shares the whole generic description.
+  const han=query.trim().match(/^([\u3400-\u9fff]{2})[\u3040-\u30ff\u3400-\u9fff]{2,}/);
+  return han&&words.includes(han[1])&&!/^(?:今天|昨天|明天|本日|昨日|明日|现在|上次|关于|今日|前回|最新|能否|告诉)/.test(han[1])
+    ?[han[1]]:[];
+}
+
+function historyPosition(lower,word) {
+  if(!word)return -1;
+  const isolated=/^[a-z0-9]/.test(word);
+  let from=lower.length;
+  while(from>=0) {
+    const start=lower.lastIndexOf(word,from);
+    if(start<0)return -1;
+    const end=start+word.length;
+    if(!isolated||(!/[a-z0-9]/.test(lower[start-1]||"")&&!/[a-z0-9]/.test(lower[end]||"")))return start;
+    from=start-1;
+  }
+  return -1;
+}
+
+function historyWindow(text,focus,width) {
+  if(text.length<=width)return text;
+  let start=Math.min(text.length-width,Math.max(0,focus-Math.floor(width/4)));
+  let end=start+width;
+  if(start && /[\udc00-\udfff]/.test(text[start]))start--;
+  if(end<text.length&&/[\udc00-\udfff]/.test(text[end]))end--;
+  return (start?"…":"")+text.slice(start,end)+(end<text.length?"…":"");
+}
+
+function historyMatches(messages,raw,budget) {
+  const query=historyQuery(raw);
+  const words=historyTerms(query);
+  if(!words.length||words.length>48)return [];
+  const ids=historyAnchors(query,words);
+  if(ids.length>2)return [];
+  const subjects=ids.length?ids:[""];
+  const cues=words.filter(word=>!ids.includes(word));
+  const relative=text=>(/yesterday|昨天|昨日/i.test(text)?1:0)|(/today|今天|今日|本日/i.test(text)?2:0)|
+    (/tomorrow|明天|明日/i.test(text)?4:0);
+  const day=relative(query);
+  const best=new Map();
+  const width=Math.min(280,Math.max(64,Math.floor(budget/(subjects.length*10))));
+  for(let i=messages.length-2;i>=0;i--) {
+    if(messages[i].role!=="user") continue;
+    const user=messages[i].content;
+    const assistant=messages[i+1]?.role==="assistant"?messages[i+1].content:"";
+    const left=user.toLowerCase(),right=assistant.toLowerCase();
+    for(const subject of subjects) {
+      if(subject&&best.has(subject))continue;
+      const a=historyPosition(left,subject),b=historyPosition(right,subject);
+      if(subject&&a<0&&b<0)continue;
+      let hits=0,uf=a,af=b;
+      for(const cue of cues) {
+        const p=historyPosition(left,cue),q=historyPosition(right,cue);
+        if(p===-1&&q===-1)continue;
+        hits++;
+        if(uf<0)uf=p;
+        if(af<0)af=q;
+      }
+      if(subject?(cues.length&&!hits):hits<2)continue;
+      if(hits+1<=(best.get(subject)?.score||0))continue;
+      const before=historyWindow(user,uf,Math.min(width,180));
+      const reply=historyWindow(assistant,af,width);
+      if(day) {
+        const when=relative(before+" "+reply);
+        if(when&&!(day&when))continue;
+      }
+      best.set(subject,{index:i,user:before,assistant:reply,score:hits+1});
+    }
+    if(ids.length&&best.size===subjects.length)break;
+  }
+  const unique=new Map();
+  for (const row of best.values())unique.set(row.index,row);
+  if(!unique.size&&!ids.length&&words.length<=2&&messages.length>1)
+    unique.set(0,{index:0,user:historyWindow(messages[0].content,0,140),assistant:""});
+  return [...unique.values()].map(({index,user,assistant})=>({index,user,assistant}));
+}
+
+function boundedHistory(items,query,budget,recover) {
+  const messages=visibleTurns(items);
+  if(!messages.length||messages[messages.length-1].role!=="user")throw {error:"invalid"};
+  // Measure a recent suffix only. Never stringify the discarded transcript.
+  // Reserve room for the notes envelope, SDK fields and UTF-8 expansion.
+  const limit=Math.min(1536*1024,Math.max(48*1024,budget*6));
+  const encoder=new TextEncoder();
+  let bytes=0,start=messages.length-1;
+  for(let i=messages.length-1;i>=0 && messages.length-i<=2048;i--) {
+    const text=messages[i].content;
+    if(i<messages.length-1 && text.length>limit-bytes)break;
+    const encoded=encoder.encode(JSON.stringify(text)).length+48;
+    if(i<messages.length-1&&bytes+encoded>limit)break;
+    bytes+=encoded;
+    if(messages[i].role==="user")start=i;
+  }
+  const candidates=recover&&(start>0||bytes>budget) ? historyMatches(messages,query,budget):[];
+  return {messages:messages.slice(start),historyOffset:start,historyEvidence:candidates,
+    recoverHistory:!!recover};
+}
+
+// Large note sets are ranked locally in bounded batches before a final SDK
+// ranking. No service receives whole note collections from this helper.
+async function boundedNotes(records,query) {
+  if(!records.length)return [];
+  const cap=3*1024*1024;
+  const upper=records.reduce((sum,n)=>sum+256+6*(n.text?.length||0),0);
+  if(upper<=cap)return records;
+  const encoder=new TextEncoder(),groups=[];
+  let batch=[],size=0;
+  for(const note of records) {
+    const bytes=encoder.encode(JSON.stringify(note)).length+1;
+    if(bytes>cap)throw {error:"large"};
+    if(size+bytes>cap){groups.push(batch);size=0;batch=[];}
+    size+=bytes;batch.push(note);
+  }
+  if(!groups.length)return batch;
+  groups.push(batch);
+  const shortlist=[];
+  for(const memories of groups) {
+    const result=await rpc("retrieve",{query:historyQuery(query),memories,memory_limit:16});
+    shortlist.push(...result.records);
+  }
+  return shortlist;
+}
+
 async function runResearch(task,request) {
   const query=request.messages.at(-1).content;
   const {jobs}=await rpc("research",{query,parallelism:3});
@@ -1408,7 +1613,8 @@ async function runResearch(task,request) {
   await Promise.all(jobs.map(async job=>{
     if(task.cancelled)return;
     try {
-      const worker={...request,memories:[],mcpId:"",instructions:job.system,messages:job.messages};
+      const worker={...request,memories:[],mcpId:"",instructions:job.system,messages:job.messages,
+        historyOffset:0,historyEvidence:[],recoverHistory:false,retrievalQuery:""};
       const result=await rpc("chat",worker,streamEvent(task,true),task.requests);
       reports.push({id:job.id,text:result.text});
     } catch {reports.push({id:job.id,failed:true});}
@@ -1419,6 +1625,7 @@ async function runResearch(task,request) {
   const merged=await rpc("merge",{query,reports});
   task.partial=merged.failed.length!==0;
   $("progress").textContent=t("merging");
+  request.retrievalQuery=historyQuery(query);
   request.instructions=[request.instructions,merged.system].filter(Boolean).join("\n");
   request.messages=[...request.messages.slice(0,-1),...merged.messages];
 }
@@ -1449,8 +1656,9 @@ async function sendMessage() {
     imageToken:photo?.token||"",approvedImage:photo?.token||"",depth:preferences.depth,description:preferences.description,
     instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
     mcpId:preferences.mcpId,searchId:preferences.searchId,incremental:preferences.incremental,
-    memories:preferences.notes&&!state.temporary?notes:[],research,
-    messages:state.messages.filter(m=>!m.failure).map(m=>({role:m.role,content:m.text}))};
+    memories:[],research,
+    ...boundedHistory(state.messages,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary)};
+  const allowedNotes=preferences.notes&&!state.temporary?notes:[];
   research=false;
   let reply={role:"assistant",model:model.name,text:""};
   $("partial").hidden=false;
@@ -1461,6 +1669,8 @@ async function sendMessage() {
   if(!narrow.matches)$("draft").focus();
   try {
     await persist();
+    if(task.cancelled)throw {error:"cancelled"};
+    request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
     if(request.research)await runResearch(task,request);
     if(task.cancelled)throw {error:"cancelled"};

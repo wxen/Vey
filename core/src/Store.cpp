@@ -188,11 +188,90 @@ J shortlist(sqlite3 *db,const J &r){
     for (const auto &h:best) result.push_back({{"id",h.id},{"text",h.text},{"updated",h.date}});
     return {{"ok",true},{"records",std::move(result)},{"scanned",rows},{"limited",limited}};
 }
+// Select candidates before the Swift bridge builds a model request. Keep a
+// bounded, best-first list of IDs. The UI page and the model input are separate.
+// The host uses Foundation's reference date for Codable Date values.
+J recall_candidates(sqlite3 *db, const J &r) {
+    const auto type = kind(r);
+    require(type == "memory" || type == "document", "bad_kind");
+    const auto scope = identifier(r, "parent");
+    const auto now = r.at("reference_seconds").get<double>();
+    require(now > 0 && now < 32503680000.0, "bad_time");
+    const auto &input = r.at("terms");
+    require(input.is_array() && input.size() <= 24, "term_count");
+    std::vector<std::string> terms;
+    for (const auto &element : input) {
+        require(element.is_string(), "term_type");
+        auto term = fold(element.get<std::string>());
+        if (term.size() < 2 || term.size() > 96 || term.find('\0') != term.npos) continue;
+        if (std::find(terms.begin(), terms.end(), term) == terms.end()) terms.push_back(std::move(term));
+    }
+    const size_t cap = type == "memory" ? 96 : 16;
+    constexpr int max_read = 16 * 1024 * 1024;
+    constexpr int max_output = 1536 * 1024;
+    struct Hit { int score; std::string id; };
+    std::vector<Hit> best;
+    best.reserve(cap + 1);
+    Query scan(db, "SELECT id,payload FROM records WHERE kind=? AND deleted=0 "
+                   "ORDER BY sort_key DESC,id DESC LIMIT 8193");
+    scan.bind(1, type);
+    bool limited = false;
+    int scanned = 0, bytes = 0, eligible = 0;
+    while (scan.next()) {
+        const int length = scan.size(1);
+        if (scanned == 8192 || length > max_read - bytes) { limited = true; break; }
+        ++scanned;
+        bytes += length;
+        auto row = J::parse(scan.string(1));
+        if (!row.value("enabled", true)) continue;
+        const auto owner = row.value("scope", "");
+        if (!owner.empty() && owner != scope) continue;
+        if (row.contains("expiresAt") && !row["expiresAt"].is_null()) {
+            if (!row["expiresAt"].is_number() || row["expiresAt"].get<double>() <= now) continue;
+        }
+        const auto id = scan.string(0);
+        if (row.value("id", "") != id) continue;
+        ++eligible;
+        const auto text = fold(row.value("text", ""));
+        auto labels = fold(row.value("title", ""));
+        if (row.contains("tags") && row["tags"].is_array()) {
+            for (const auto &tag : row["tags"]) {
+                if (labels.size() > 4096) break;
+                if (tag.is_string()) labels += " " + fold(tag.get<std::string>());
+            }
+        }
+        // The agent SDK applies its own scope, term frequency and precision
+        // policy next. A pin applies to memories only, never to unrelated files.
+        int score = type == "memory" && row.value("pinned", false) ? 128 : 0;
+        for (const auto &term : terms) {
+            if (text.find(term) != text.npos) score += 2;
+            if (labels.find(term) != labels.npos) ++score;
+        }
+        if (score == 0 || (best.size() == cap && score <= best.back().score)) continue;
+        const auto pos = std::find_if(best.begin(), best.end(), [score](const Hit &h){return score > h.score;});
+        best.insert(pos, {score, id});
+        if (best.size() > cap) best.pop_back();
+    }
+    J records = J::array();
+    int size = 0;
+    for (const auto &hit : best) {
+        Query load(db, "SELECT payload FROM records WHERE kind=? AND id=? AND deleted=0");
+        load.bind(1, type).bind(2, hit.id);
+        if (!load.next()) continue;
+        const int length = load.size(0);
+        if (length > max_output - size) { limited = true; continue; }
+        size += length;
+        records.push_back(J::parse(load.string(0)));
+    }
+    return {{"ok",true},{"records",std::move(records)},{"scanned",scanned},{"limited",limited},
+            {"eligible",eligible},{"bytes",size}};
+}
 J operate(sqlite3 *db,const J&r){
     J result={{"ok",true}};
     std::string op=field(r,"op",32);
     if(op=="window")return model_window(db,r);
     if(op=="earlier")return shortlist(db,r);
+    if(op=="recall")return recall_candidates(db,r);
     if(op=="write"||op=="merge") {
         const auto &rows=r.at("records");
         require(rows.is_array()&&rows.size()<=1024,"bad_batch");
@@ -222,7 +301,12 @@ J operate(sqlite3 *db,const J&r){
         std::string command = "SELECT kind,id,parent,stamp,origin,deleted,payload,sort_key FROM records WHERE kind=?1";
         if(!includeDeleted) command+=" AND deleted=0";
         if(!parent.empty())command+=" AND parent=?2";
-        if(!filter.empty())command+=" AND instr(lower(body),lower(?3))>0";
+        if(type=="document" || type=="memory"){
+            if(!filter.empty())command+=" AND (instr(lower(body),lower(?3))>0 OR "
+                "instr(lower(json_extract(payload,'$.title')),lower(?3))>0 OR "
+                "EXISTS(SELECT 1 FROM json_each(payload,'$.tags') WHERE instr(lower(value),lower(?3))>0))";
+            if(r.value("unscoped",false))command+=" AND COALESCE(json_extract(payload,'$.scope'),'')=''";
+        } else if(!filter.empty())command+=" AND instr(lower(body),lower(?3))>0";
         if(!id.empty())command+=" AND id=?4";
         // Order by insertion time within the conversation and by recent activity elsewhere.
         command+=r.value("ascending",false) ? " ORDER BY sort_key,id" : " ORDER BY sort_key DESC,id DESC";
@@ -249,6 +333,13 @@ J operate(sqlite3 *db,const J&r){
         Query q(db,"INSERT OR IGNORE INTO ledger (id,stamp) VALUES(?,?)");
         q.bind(1,call).number(2,stamp(r)).next();
         result["granted"]=sqlite3_changes(db)>0;
+    } else if(op=="notebook_counts"){
+        Query q(db,"SELECT kind,COUNT(*) FROM records WHERE kind IN ('memory','document') AND deleted=0 GROUP BY kind");
+        while(q.next())result[q.string(0)]=q.integer(1);
+    } else if(op=="has_note"){
+        Query q(db,"SELECT 1 FROM records WHERE kind='memory' AND deleted=0 AND body=? LIMIT 1");
+        q.bind(1,field(r,"text",8192));
+        result["present"]=q.next();
     } else if(op=="stats"){
         Query q(db,"SELECT kind,COUNT(*),COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM records WHERE deleted=0 GROUP BY kind");
         result["counts"]=J::object();

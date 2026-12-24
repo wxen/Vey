@@ -140,6 +140,74 @@ struct LiveFrame: Sendable {
     let kind: String
 }
 
+/// Classify explicit setup failures only. Never forward provider error text to the UI.
+enum LiveSetupIssue: Error, Equatable, Sendable {
+    case depletedPrepay, rateLimited
+
+    static func parse(provider: String, frame: Object) -> Self? {
+        guard provider == "google-live", frame.string("event_type") == "error" else { return nil }
+        let issue = frame.object("error")
+        let code = issue.string("code").lowercased().replacingOccurrences(of: "-", with: "_")
+        let status = issue.integer("code")
+        if [400, 401, 403, 407].contains(status)
+            || [
+                "invalid_argument", "unauthenticated", "permission_denied", "invalid_api_key",
+                "content_filter", "refusal", "safety", "policy", "400", "401", "403", "407",
+            ].contains(code)
+        {
+            return nil
+        }
+        let text = (issue.string("message") + " " + code).lowercased()
+        if (text.contains("prepay") && text.contains("credit") && text.contains("depleted"))
+            || (["payment_required", "402"].contains(code) || status == 402) && text.contains("prepay")
+        {
+            return .depletedPrepay
+        }
+        if ["resource_exhausted", "rate_limit_exceeded", "429"].contains(code) || status == 429 {
+            return .rateLimited
+        }
+        return nil
+    }
+
+}
+
+/// Short-lived state for one explicit call attempt. This object is never persisted or logged.
+/// Compare the actual in-memory credential, since two settings may reference separate Keychain IDs.
+struct LiveSetupRecovery {
+    private var blockedGoogleKeys = Set<String>()
+    private(set) var lastIssue: LiveSetupIssue?
+
+    mutating func record(_ issue: LiveSetupIssue, route: ServiceRoute) {
+        lastIssue = issue
+        if issue == .depletedPrepay, route.provider == "google-live", !route.apiKey.isEmpty {
+            blockedGoogleKeys.insert(route.apiKey)
+        }
+    }
+
+    enum Decision: Equatable { case connect, skip, review, stop }
+
+    static func transient(_ failure: Error) -> Bool {
+        if let error = failure as? URLError {
+            return [
+                .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .timedOut,
+                .networkConnectionLost,
+            ].contains(error.code)
+        }
+        if case NetworkFault.http(let code) = failure {
+            return [408, 429, 500, 502, 503, 504, 529].contains(code)
+        }
+        return false
+    }
+
+    func decision(_ route: ServiceRoute, backup: Bool, enabled: Bool, review: Bool) -> Decision {
+        // Every route after the first is a switch, including a switch caused by a transport error.
+        guard backup else { return .connect }
+        guard enabled else { return .stop }
+        if route.provider == "google-live" && blockedGoogleKeys.contains(route.apiKey) { return .skip }
+        return review ? .review : .connect
+    }
+}
+
 /// Credentials are needed only in the upgrade request. Subsequent JSON frames carry no API keys.
 enum LiveCodec {
     static func plan(_ route: ServiceRoute, attaching id: String? = nil) throws -> LiveHandshake {
@@ -166,10 +234,13 @@ enum LiveCodec {
         return try Native.json(Native.provider(args).object("event"))
     }
 
-    static func decode(_ provider: String, data: Data) throws -> LiveFrame {
+    static func decode(_ provider: String, data: Data, duringSetup: Bool = false) throws -> LiveFrame {
         guard data.count <= 2 * 1_048_576 else { throw NetworkFault.tooLarge }
         return try autoreleasepool {
             let raw = try Native.object(data)
+            if duringSetup, let issue = LiveSetupIssue.parse(provider: provider, frame: raw) {
+                throw issue
+            }
             let response = try Native.provider(["op": "parse", "provider": provider, "data": raw])
             var audio: Data?
             if let encoded = response["audio"] as? String, !encoded.isEmpty {

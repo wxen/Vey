@@ -34,6 +34,7 @@ func describe(_ error: Error) -> String {
     if let fault = error as? NetworkFault {
         switch fault {
         case .http(401), .http(403): return L("The service rejected this key. Check the key and its permissions.")
+        case .http(402): return L("The service requires payment. Check billing or select another account.")
         case .http(407), .invalidProxy: return L("The proxy could not authenticate. Check the proxy settings.")
         case .http(429): return L("The service is rate limited. Try again later or select another model.")
         case .http(let n): return L("The service returned HTTP") + " \(n)."

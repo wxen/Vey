@@ -5,6 +5,17 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
+private extension LiveSetupIssue {
+    var message: String {
+        switch self {
+        case .depletedPrepay:
+            return L("The Gemini project has run out of prepaid credits. Check billing or select another account.")
+        case .rateLimited:
+            return L("The selected voice service is rate limited. Try later or choose a different service.")
+        }
+    }
+}
+
 private struct LivePhotoImport: Transferable {
     let jpeg: Data
     static var transferRepresentation: some TransferRepresentation {
@@ -240,6 +251,17 @@ struct LivePage: View {
                 )
             )
             .foregroundStyle(.secondary).font(.caption).multilineTextAlignment(.center).frame(maxWidth: 420)
+            if !live, !starting, app.prefs.autoFallback, services.count > 1 {
+                let hosts = services.filter { $0.id != destination?.id }
+                    .compactMap { URL(string: $0.baseURL)?.host }
+                if !hosts.isEmpty {
+                    Text(
+                        L("Backup voice services can receive microphone audio and may charge for connection.")
+                            + " " + hosts.joined(separator: " · ")
+                    )
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+            }
             if !live, !starting, !nativeTranscript.isEmpty {
                 Button(L("Use transcript")) {
                     app.draft += (app.draft.isEmpty ? "" : "\n\n") + nativeTranscript
@@ -299,15 +321,38 @@ struct LivePage: View {
         error = nil
         notice = nil
         started = nil
-        let routes = app.prefs.ordered(.duplex, preferred: selectedID)
+        let settings = app.prefs
+        let owner = app.current.id
+        let needsReview = app.current.privateMode || settings.confirmEveryTime
+        let routes = settings.ordered(.duplex, preferred: selectedID)
         job = Task {
             VoiceReader.shared.stop()
+            var recovery = LiveSetupRecovery()
             for (index, service) in routes.enumerated() {
-                guard !Task.isCancelled else { return }
-                active = service
+                guard !Task.isCancelled, owner == app.current.id, app.prefs.services == settings.services,
+                    app.prefs.proxies == settings.proxies, app.prefs.autoFallback == settings.autoFallback,
+                    needsReview == (app.current.privateMode || app.prefs.confirmEveryTime)
+                else { return }
+                var attempted: ServiceRoute?
                 do {
-                    let route = try app.prefs.route(service)
+                    let route = try settings.route(service)
                     guard !route.apiKey.isEmpty else { throw NetworkFault.missingKey }
+                    switch recovery.decision(
+                        route, backup: index > 0, enabled: settings.autoFallback, review: needsReview
+                    ) {
+                    case .skip: continue
+                    case .stop:
+                        self.error = recovery.lastIssue?.message
+                        return
+                    case .review:
+                        selectedID = service.id
+                        let review = L("Review the selected backup service, then choose Start call to connect.")
+                        self.error = [recovery.lastIssue?.message, review].compactMap { $0 }.joined(separator: "\n")
+                        return
+                    case .connect: break
+                    }
+                    attempted = route
+                    active = service
                     transcriptOwner = app.current.id
                     try await call.start(route: route)
                     if !Task.isCancelled { started = .now }
@@ -318,26 +363,23 @@ struct LivePage: View {
                         self.error = L("Allow microphone access in system settings to start a call.")
                         return
                     }
-                    guard app.prefs.autoFallback && index + 1 < routes.count && mayTryAnother(error) else {
+                    if let issue = error as? LiveSetupIssue, let attempted {
+                        recovery.record(issue, route: attempted)
+                        guard settings.autoFallback else {
+                            self.error = issue.message
+                            return
+                        }
+                        continue
+                    }
+                    guard settings.autoFallback && index + 1 < routes.count && LiveSetupRecovery.transient(error)
+                    else {
                         self.error = describe(error)
                         return
                     }
                 }
             }
+            if !Task.isCancelled { self.error = recovery.lastIssue?.message }
         }
-    }
-
-    private func mayTryAnother(_ failure: Error) -> Bool {
-        if let error = failure as? URLError {
-            return [
-                .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .timedOut, .networkConnectionLost,
-                .badServerResponse,
-            ].contains(error.code)
-        }
-        if case NetworkFault.http(let code) = failure {
-            return [408, 429, 500, 502, 503, 504, 529].contains(code)
-        }
-        return false
     }
 
     private func end() {

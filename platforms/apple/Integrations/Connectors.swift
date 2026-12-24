@@ -125,7 +125,21 @@ actor MCPPeer {
     private var session: String?
     private var serial = 0
     private var tools = [Object]()
-    init(_ route: ServiceRoute) { self.route = route }
+    typealias Fetch = @Sendable (URLRequest, ServiceRoute) async throws -> (Data, HTTPURLResponse)
+    private let transport: Fetch
+    private let cache: ToolCatalogCache
+    private var reusable = true
+    private var expires: ContinuousClock.Instant?
+    init(
+        _ route: ServiceRoute, cache: ToolCatalogCache = .shared,
+        transport: @escaping Fetch = {
+            try await Wire.data($0, route: $1, limit: 2 * 1024 * 1024)
+        }
+    ) {
+        self.route = route
+        self.cache = cache
+        self.transport = transport
+    }
     private func post(_ method: String, params: Object = [:], schema: Object? = nil) async throws -> Object {
         guard let url = URL(string: route.baseURL) else { throw NetworkFault.badEndpoint }
         serial += 1
@@ -146,7 +160,11 @@ actor MCPPeer {
             req.setValue(value, forHTTPHeaderField: header)
         }
         if let session { req.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
-        let (data, response) = try await Wire.data(req, route: route, limit: 2 * 1024 * 1024)
+        let (data, response) = try await transport(req, route)
+        if data.range(of: Data("notifications/tools/list_changed".utf8)) != nil {
+            reusable = false
+            await cache.invalidate(route.id)
+        }
         guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
         if method == "initialize", let sid = response.value(forHTTPHeaderField: "Mcp-Session-Id") {
             guard sid.count < 512, sid.utf8.allSatisfy({ (33...126).contains($0) }) else {
@@ -159,16 +177,37 @@ actor MCPPeer {
             "op": "reply", "method": method, "id": id, "data": String(decoding: data, as: UTF8.self),
         ])
     }
+    func definitions(key: ToolCatalogCache.Key?) async throws -> Data {
+        if let key, let reuse = await cache.load(key) {
+            let packet = try Native.object(reuse)
+            tools = packet.objects("tools")
+            return reuse
+        }
+        let definitions = try await list()
+        try Task.checkCancellation()
+        let data = try JSONSerialization.data(
+            withJSONObject: ["tools": definitions], options: .withoutEscapingSlashes)
+        guard data.count <= 384 * 1024 else { throw NetworkFault.tooLarge }
+        if let key, let expires, reusable, version == "2026-07-28", session == nil {
+            await cache.store(data, for: key, until: expires)
+        }
+        return data
+    }
+
     func list() async throws -> [Object] {
         if !tools.isEmpty { return tools }
         do {
-            _ = try await post("server/discover")
+            let meta = try await post("server/discover").object("result")
+            // The host uses one-shot HTTP and has no change-notification subscription.
+            if meta.object("capabilities").object("tools").flag("listChanged") { reusable = false }
         } catch {
+            try Task.checkCancellation()
             if let e = error as? NetworkFault {
                 guard case .http(let code) = e, [400, 404, 405, 406, 415, 422].contains(code) else { throw e }
             } else if !(error is VeyFault) {
                 throw error
             }
+            reusable = false
             version = "2025-11-25"
             let result = try await post("initialize").object("result")
             let actual = result.string("protocolVersion")
@@ -178,28 +217,57 @@ actor MCPPeer {
             version = actual
             _ = try await post("notifications/initialized")
         }
-        var cursor = "", visited = Set<String>(), found = [Object]()
+        var cursor = "", visited = Set<String>(), found = [Object](), bytes = 0
+        var complete = false
         for _ in 0..<10 {
+            try Task.checkCancellation()
+            let sent = ContinuousClock.now
             let part = try await post("tools/list", params: cursor.isEmpty ? [:] : ["cursor": cursor])
-            for var item in part.objects("tools") {
+            let life = part.integer("ttlMs")
+            if life <= 0 || !["private", "public"].contains(part.string("cacheScope")) {
+                reusable = false
+            } else {
+                let useBy = sent.advanced(by: .milliseconds(min(life, 300_000)))
+                expires = min(expires ?? useBy, useBy)
+            }
+            let incoming = part.objects("tools")
+            for var item in incoming {
                 item["source"] = route.id
+                let size = try JSONSerialization.data(withJSONObject: item, options: .withoutEscapingSlashes).count
+                if found.count >= 256 || bytes + size + 1 > 384 * 1024 - 64 {
+                    reusable = false
+                    continue
+                }
+                bytes += size + 1
                 found.append(item)
-                if found.count >= 256 { break }
             }
             cursor = part.string("nextCursor")
-            if cursor.isEmpty || !visited.insert(cursor).inserted || found.count >= 256 { break }
+            if cursor.isEmpty { complete = true; break }
+            guard cursor.utf8.count <= 4096, visited.insert(cursor).inserted, found.count < 256 else { break }
         }
+        if !complete { reusable = false }
         tools = found
         return tools
     }
-    func call(name: String, args: Object) async throws -> String {
+    func call(name: String, args: Object) async throws -> (text: String, failed: Bool) {
         guard let tool = tools.first(where: { $0.string("name") == name }) else { throw VeyFault.toolDenied }
-        let result = try await post(
-            "tools/call", params: ["name": name, "arguments": args], schema: tool.object("inputSchema"))
-        let text = result.string("text")
-        if text.isEmpty, let structured = result["structuredContent"] as? Object {
-            return String(try Native.json(structured).prefix(12000))
+        do {
+            let result = try await post(
+                "tools/call", params: ["name": name, "arguments": args], schema: tool.object("inputSchema"))
+            return try Self.delivery(result)
+        } catch {
+            // Let the next user turn rediscover. Never replay a failed action here.
+            await cache.invalidate(route.id)
+            throw error
         }
-        return (result.flag("isError") ? "Tool error. " : "") + String(text.prefix(12000))
+    }
+
+    static func delivery(_ result: Object) throws -> (text: String, failed: Bool) {
+        var text = result.string("text")
+        if text.isEmpty, let structured = result["structuredContent"] as? Object {
+            text = try Native.json(structured)
+        }
+        let failed = result.flag("isError")
+        return ((failed ? "Tool error. " : "") + String(text.prefix(12000)), failed)
     }
 }

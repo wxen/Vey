@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private WebMessagePort port;
     private Bridge bridge;
+    private Launcher launcher;
     private String sharedText;
     private String fileId, export;
     private String listenId;
@@ -85,6 +86,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(-1,-1));
+        launcher = new Launcher(this);
         bridge = new Bridge(getApplicationContext(), this::deliver);
         restoreBars((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES);
@@ -223,13 +225,13 @@ public final class MainActivity extends Activity {
                 case "ready":
                     ready = true;
                     result(id,new JSONObject().put("platform","android").put("locale",Locale.getDefault().toLanguageTag())
-                            .put("launcher",new Launcher(this).current())
+                            .put("launcher",launcher.current())
                             .put("dictation",dictationAvailable()).put("speech",true),null);
                     dispatchShare();
                     return;
                 case "launcher":
-                    boolean ok = new Launcher(this).choose(request.getString("name"));
-                    result(id,ok,ok ? null : "platform");
+                    boolean ok = launcher.choose(request.getString("name"));
+                    result(id,ok,ok ? null : "launcher_unavailable");
                     return;
                 case "cancel":
                     bridge.stop(request.getString("target"));
@@ -438,6 +440,13 @@ public final class MainActivity extends Activity {
         else moveTaskToBack(true);
     }
     @Override public void onBackPressed() {back();}
+    @Override protected void onResume() {
+        super.onResume();
+        if (ready && launcher != null) {
+            String selected=launcher.current();
+            event("launcher",selected==null?"":selected);
+        }
+    }
     @Override protected void onStop() {
         super.onStop();
         if (listenId != null) finishListen(null,"cancelled");

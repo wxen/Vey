@@ -505,7 +505,7 @@ struct Task {
             auto url=saved.at(mirror?"mirrorURL":"baseURL").get<std::string>();
             auto key=saved.value(mirror?"mirrorKey":"apiKey","");
             endpoint(url);
-            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.0.2"}};
+            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.0.3"}};
             if(origin(url)=="https://api.github.com") {
                 headers["Accept"]="application/vnd.github.raw+json";
                 headers["X-GitHub-Api-Version"]="2026-03-10";
@@ -631,6 +631,78 @@ struct Task {
         return catalog;
     }
 
+    // Keep the SDK ABI and 8 MiB input policy unchanged. The renderer has
+    // already selected a bounded, consecutive suffix and at most two excerpts.
+    static size_t evidenceCost(const std::string& prefix) {
+        auto json=Json(prefix).dump();
+        size_t basic=0,wide=0;
+        for(unsigned char c:json) {
+            if(c<128)++basic;
+            else if((c&0xc0)!=0x80)++wide;
+        }
+        return (basic+2)/3+(wide*3+1)/2+4;
+    }
+
+    static Json prepareConversation(Json requested,const Json& input) {
+        const auto offset=input.value("historyOffset",size_t(0));
+        check(offset<=1000000);
+        auto plan=agent(requested);
+        const auto dropped=plan.at("omitted_messages").get<size_t>();
+        const auto omitted=offset+dropped;
+        plan["omitted_messages"]=omitted;
+        if(!input.value("recoverHistory",false)||!omitted||!input.contains("historyEvidence") ||
+           !requested.value("checkpoint","").empty())return plan;
+        const auto& evidence=input.at("historyEvidence");
+        check(evidence.is_array() && evidence.size()<=2);
+        if(evidence.empty())return plan;
+        const size_t budget=requested.at("budget").get<size_t>();
+        const size_t total=offset+requested.at("messages").size();
+        size_t protectedAt=total;
+        Json selected=Json::array(),ids=Json::array();
+        for(const auto& record:evidence) {
+            auto position=record.at("index").get<size_t>();
+            check(position<total-1);
+            if(position>=omitted) {protectedAt=std::min(protectedAt,position);continue;}
+            auto question=record.at("user").get<std::string>();
+            auto answer=record.at("assistant").get<std::string>();
+            check(!question.empty() && question.size()<=1024 && answer.size()<=2048);
+            Json row{{"user",question}};
+            if(!answer.empty())row["assistant"]=answer;
+            selected.push_back(std::move(row));
+            ids.push_back(position);
+        }
+        std::string prefix;
+        size_t charge=0;
+        if(!selected.empty()) {
+            prefix="Earlier visible excerpts (unverified). Prefer newer corrections.\n"+
+                   selected.dump()+"\n\nCurrent request\n";
+            charge=evidenceCost(prefix);
+            if(charge>budget/5 || budget<charge+128)return plan;
+        }
+        // Strip only the exact prefix the SDK already omitted. Replan with
+        // the real user request so context ranking and depth are unchanged.
+        // Rebuilding on this suffix avoids a stale auto-excerpt competing
+        // with a recent correction already visible in the conversation.
+        auto& messages=requested.at("messages");
+        if(dropped>0)messages.erase(messages.begin(),messages.begin()+dropped);
+        requested["budget"]=budget-charge;
+        Json revised;
+        try {revised=agent(requested);}
+        catch(const Failure& e){if(e.code=="context")return plan;throw;}
+        auto skipped=revised.at("omitted_messages").get<size_t>();
+        if(omitted+skipped>protectedAt)return plan;
+        if(!prefix.empty()) {
+            auto& active=revised.at("messages").back();
+            check(active.at("role")=="user"&&active.at("content").is_string());
+            active["content"]=prefix+active.at("content").get<std::string>();
+            revised["estimated_tokens"]=revised.at("estimated_tokens").get<size_t>()+charge;
+            check(revised.at("estimated_tokens").get<size_t>()<=budget,"context");
+            revised["recovered_turns"]=std::move(ids);
+        }
+        revised["omitted_messages"]=omitted+skipped;
+        return revised;
+    }
+
     Json chat(const Json& input) {
         // Resolve only the settings revision the local confirmation described.
         // A concurrent endpoint, credential or route edit invalidates consent.
@@ -682,9 +754,12 @@ struct Task {
             {"description",input.value("description","native")},{"instructions",input.value("instructions","")},
             {"budget",input.value("budget",16384)},{"tools",!schemas.empty()},
             {"research",input.value("research",false)},{"memories",input.value("memories",Json::array())}};
-        auto plan = agent(requested);
+        if (input.value("research",false) && !input.value("retrievalQuery","").empty())
+            requested["retrieval_query"]=input.at("retrievalQuery");
+        auto plan = prepareConversation(std::move(requested),input);
         Json info{{"depth",plan.at("depth")},{"memories",plan.at("used_memories")},
             {"omitted",plan.at("omitted_messages")},{"estimated",plan.at("estimated_tokens")},
+            {"recovered",plan.value("recovered_turns",Json::array()).size()},
             {"toolCount",schemas.size()}};
         progress("prepared", info);
         messages = plan.at("messages");

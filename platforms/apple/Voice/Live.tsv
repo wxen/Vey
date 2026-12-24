@@ -52,3 +52,8 @@ Tap to speak. Tap again to review.	点按开始说话，再次点按核对转写
 Release to review	松开核对	離して確認
 Check the transcript before sending it to the chat model.	发送给聊天模型前，请先核对转写文字。	チャットモデルに送る前に、文字起こしを確認してください。
 Replying…	正在回复…	返信中…
+The Gemini project has run out of prepaid credits. Check billing or select another account.	该 Gemini 项目的预付余额已用尽。请核对账单或选择其他账号。	この Gemini プロジェクトの前払い残高がなくなりました。請求設定を確認するか、別のアカウントを選択してください。
+The selected voice service is rate limited. Try later or choose a different service.	当前语音服务已限流。请稍后再试或选择其他服务。	選択した音声サービスの利用制限に達しました。時間をおいて再試行するか、別のサービスを選択してください。
+The service requires payment. Check billing or select another account.	该服务要求付款。请核对账单或选择其他账号。	サービスの利用には支払いが必要です。請求設定を確認するか、別のアカウントを選択してください。
+Backup voice services can receive microphone audio and may charge for connection.	备用语音服务可能接收麦克风音频，并可能收取连接费用。	予備の音声サービスにマイク音声が送信され、接続料金が発生する場合があります。
+Review the selected backup service, then choose Start call to connect.	请核对已选中的备用服务，然后点按“开始通话”进行连接。	選択された予備サービスを確認してから、「通話を開始」を選んで接続してください。

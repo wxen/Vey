@@ -31,9 +31,12 @@ enum Platform {
     }
     @MainActor static var icon: String {
         #if os(iOS)
-            UIApplication.shared.alternateIconName ?? "Script"
+            guard UIApplication.shared.supportsAlternateIcons,
+                let name = UIApplication.shared.alternateIconName, ["Fold", "Bloom"].contains(name)
+            else { return "Script" }
+            return name
         #else
-            "Script"
+            return "Script"
         #endif
     }
 }

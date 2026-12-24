@@ -17,7 +17,7 @@ struct ProxyList: View {
                     edited = ProxyProfile(name: "", secretID: "")
                 }
                 ForEach(app.prefs.proxies) { p in
-                    let attached = app.prefs.services.filter { $0.proxyID == p.id }.count
+                    let attached = app.prefs.proxyBindings.filter { $0.proxyID == p.id }.count
                     HStack {
                         Button {
                             edited = p
@@ -49,7 +49,7 @@ struct ProxyList: View {
                 Toggle(L("Edit multiple routes"), isOn: $bulk)
                 if bulk {
                     HStack {
-                        Button(L("Select all")) { selection = Set(app.prefs.services.map(\.id)) }
+                        Button(L("Select all")) { selection = Set(app.prefs.proxyBindings.map(\.id)) }
                         Spacer()
                         Button(L("Clear")) { selection.removeAll() }
                     }
@@ -58,11 +58,12 @@ struct ProxyList: View {
                     Button(L("Apply to selected services") + " (\(selection.count))") { confirm = true }.disabled(
                         selection.isEmpty)
                 }
-                ForEach(app.prefs.services) { s in
+                ForEach(app.prefs.proxyBindings) { s in
+                    let title = WebTool(rawValue: s.id) == nil ? s.title : L(s.title)
                     VStack(alignment: .leading, spacing: 7) {
                         if bulk {
                             Toggle(
-                                s.title,
+                                title,
                                 isOn: Binding(
                                     get: { selection.contains(s.id) },
                                     set: { selected in
@@ -70,16 +71,13 @@ struct ProxyList: View {
                                     }))
                         } else {
                             HStack {
-                                Text(s.title).lineLimit(1)
+                                Text(title).lineLimit(1)
                                 Spacer()
                                 proxyPicker(
                                     selection: Binding(
                                         get: { s.proxyID },
                                         set: { value in
-                                            guard let i = app.prefs.services.firstIndex(where: { $0.id == s.id })
-                                            else { return }
-                                            app.prefs.services[i].proxyID = value
-                                            if value == nil { app.prefs.services[i].directOnProxyAuth = false }
+                                            app.prefs.bindProxy(s.id, proxy: value)
                                         })
                                 ).labelsHidden().fixedSize()
                             }
@@ -89,9 +87,7 @@ struct ProxyList: View {
                                     isOn: Binding(
                                         get: { s.directOnProxyAuth },
                                         set: { value in
-                                            guard let i = app.prefs.services.firstIndex(where: { $0.id == s.id })
-                                            else { return }
-                                            app.prefs.services[i].directOnProxyAuth = value
+                                            app.prefs.bindProxy(s.id, proxy: s.proxyID, fallback: value)
                                         })
                                 ).font(.caption).toggleStyle(.switch)
                             }
@@ -114,10 +110,9 @@ struct ProxyList: View {
         .sheet(item: $edited) { p in ProxyEditor(profile: p) }
         .alert(L("Apply routing changes?"), isPresented: $confirm) {
             Button(L("Apply")) {
-                for i in app.prefs.services.indices where selection.contains(app.prefs.services[i].id) {
-                    app.prefs.services[i].proxyID = chosen
-                    app.prefs.services[i].directOnProxyAuth = chosen != nil && fallback
-                }
+                var next = app.prefs
+                for id in selection { next.bindProxy(id, proxy: chosen, fallback: fallback) }
+                app.prefs = next
                 selection.removeAll(); bulk = false
             }
             Button(L("Cancel"), role: .cancel) {}

@@ -217,6 +217,48 @@ public final class DeviceTest extends Instrumentation {
         deleteCurrentChat();
     }
 
+    private void historyPreference(boolean expected,boolean next) throws Exception {
+        click("#bar .expand");
+        click("#sidebar .side-bottom button:last-child");
+        click("#panel .rows:nth-child(2) button:first-child");
+        waitFor(query("#panel form"));
+        String box="[...document.querySelectorAll('#panel .toggle')].find(x=>"+
+                   "x.textContent.includes('Find earlier exchanges')).querySelector('input')";
+        if(!"true".equals(js("return "+box+".checked==="+expected)))
+            throw new IllegalStateException("Unexpected retrieval setting");
+        if(expected!=next)js(box+".click()");
+        waitFor(box+".checked==="+next);
+        click("#panel header button:last-child");
+        waitGone("#panel[open]");
+    }
+
+    private void olderExchanges(boolean recover) throws Exception {
+        step(recover?"history-opt-in":"history-off-by-default");
+        historyPreference(false,recover);
+        fixture.expectEvidence=recover;
+        send("Record the airport allocation.");
+        waitFor(query("#messages .assistant:last-child .prose")+".textContent.includes('QUARTZ-9284')");
+        send("Create a long unrelated section.");
+        waitFor(query("#messages .assistant:last-child .prose")+".textContent.length>105000");
+        setDraft("Which gate did we choose for LANTERN73?");
+        click("#send");
+        waitFor(query("#confirm .recipient"));
+        if(!"true".equals(js("return document.querySelector('#confirm .scope').textContent.includes("+
+                "'Find earlier exchanges')==="+recover)))
+            throw new IllegalStateException("Incorrect sharing scope");
+        click("#confirm .primary");
+        waitFor(query("#messages .assistant:last-child .prose")+
+                (recover?".textContent==='Older evidence received.'":".textContent==='No older evidence.'"));
+        if(recover) {
+            click("#messages .assistant:last-child .turn-actions button:last-child");
+            waitFor(query("#panel .stats")+".textContent.includes('1 earlier exchange included')");
+            capture("android-en-history");
+            click("#panel header button:last-child");
+        }
+        deleteCurrentChat();
+        if(recover)historyPreference(true,false);
+    }
+
     private void round(String language,String question) throws Exception {
         fixture.language=language;
         selectLanguage(language);
@@ -225,6 +267,8 @@ public final class DeviceTest extends Instrumentation {
         capture("android-"+language+"-depth");
         click("#panel header button:last-child");
         click("#footnote button:last-child");
+        if(android.os.Build.VERSION.SDK_INT<33 && !"0".equals(js("return document.querySelectorAll('#panel .launcher').length")))
+            throw new IllegalStateException("Icon control below Android 13");
         capture("android-"+language+"-appearance");
         click("#panel header button:last-child");
         step(language+"-service");
@@ -266,6 +310,10 @@ public final class DeviceTest extends Instrumentation {
         step(language+"-remove");
         deleteCurrentChat();
         if(staging)picture(language);
+        if(staging&&language.equals("en")) {
+            olderExchanges(false);
+            olderExchanges(true);
+        }
         deleteService();
         waitFor("document.querySelectorAll('#history .side-row').length===0");
     }
@@ -404,7 +452,7 @@ public final class DeviceTest extends Instrumentation {
             selectLanguage("system");
             waitGone("#panel[open]");
             step("counts");
-            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?11:5)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
+            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?17:5)||fixture.historyChecks.get()!=(staging?2:0)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
             result.putString("veyResult","pass");
             code=Activity.RESULT_OK;
         } catch (Throwable e) {

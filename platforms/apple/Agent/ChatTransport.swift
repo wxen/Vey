@@ -84,12 +84,24 @@ enum ChatTransport {
 
     static func short(
         _ service: Service, prefs: Preferences, system: String, messages: [Object],
-        effort: String = "low", limit: Int = 768
+        effort: String = "low", limit: Int = 768,
+        onUsage: @Sendable (Int, Int, Int) async -> Void = { _, _, _ in }
     ) async throws -> String {
         let route = try prefs.route(service)
         let reply = try await receive(
             Exchange(), route: route, service: service, system: system, messages: messages,
             tools: [], effort: effort, stream: false, budget: limit)
+        let usage = reply.usage
+        await onUsage(usage.integer("inputTokens"), usage.integer("outputTokens"), usage.integer("cachedTokens"))
+        return try completeText(reply)
+    }
+
+    /// Short internal calls have no partial-output UI. Never treat a clipped result
+    /// or refusal as complete evidence, a durable note or a chat checkpoint.
+    static func completeText(_ reply: Answer) throws -> String {
+        guard reply.done, !reply.incomplete, !reply.refused,
+            !reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, reply.calls.isEmpty
+        else { throw VeyFault.unavailable }
         return reply.text
     }
 

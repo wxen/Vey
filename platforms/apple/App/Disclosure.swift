@@ -75,10 +75,24 @@ extension Session {
                 && (first.useTools || (prefs.autoFallback && candidates.contains(where: { $0.useTools })))
             {
                 data.append(L("Results from permitted tools"))
-                for s in prefs.ordered(.mcp).prefix(8) { include(s, "Tool discovery") }
+                let query = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                for s in prefs.toolServers(for: query.isEmpty ? L("Describe the attached file.") : query) {
+                    include(s, "Tool discovery")
+                }
             }
             if action == .research || prefs.alwaysAllowReadTools {
-                include(prefs.ordered(.search).first, "Web search")
+                if let service = prefs.ordered(.search).first {
+                    include(service, "Web search")
+                } else if prefs.enabledTools && prefs.builtInSearch && prefs.alwaysAllowReadTools {
+                    let id = WebTool.search.rawValue
+                    let binding = prefs.webRouting[id] ?? WebRouting()
+                    var search = Service(
+                        id: id, name: L(WebTool.search.label), kind: .search, provider: "page",
+                        baseURL: "https://html.duckduckgo.com")
+                    search.proxyID = binding.proxyID
+                    search.directOnProxyAuth = binding.directOnProxyAuth
+                    include(search, "Web search")
+                }
             }
         }
         if let attachment {

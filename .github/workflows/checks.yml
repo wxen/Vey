@@ -6,16 +6,23 @@ jobs:
   native:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: python3 scripts/vendor_sdks.py --check
       - run: node tests/agent-study/summary.mjs >/dev/null
       - run: node tests/long-context/summary.mjs >/dev/null
+      - run: node tests/research-quality/analyze.mjs >/dev/null
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
+      - run: node platforms/shared/tests/controls.cjs
+      - run: python3 platforms/android/tests/launcher.py
   apple:
     runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: xcodebuild -scheme VeyMac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
       - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - run: python3 platforms/apple-extensions/Tests/verify-project.py

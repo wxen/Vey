@@ -1,0 +1,272 @@
+{
+  "frozen": "2667ec2451f050f205570d231f0f792d502e15edbc18215a0ab1c31ea844e9c5",
+  "start": "2026-12-24T04:34:45.034Z",
+  "end": "2026-12-24T04:36:30.672Z",
+  "requests": 22,
+  "finished": 22,
+  "http200": 22,
+  "completeAnswers": 10,
+  "total": {
+    "medium": {
+      "calls": 2,
+      "score": 9,
+      "useful": 1,
+      "wallSeconds": 16.853,
+      "input": 626,
+      "cached": 0,
+      "output": 424,
+      "parentInput": 626,
+      "failedWorkerResponses": 0
+    },
+    "high": {
+      "calls": 2,
+      "score": 11,
+      "useful": 2,
+      "wallSeconds": 17.727,
+      "input": 680,
+      "cached": 0,
+      "output": 688,
+      "parentInput": 680,
+      "failedWorkerResponses": 0
+    },
+    "single": {
+      "calls": 2,
+      "score": 9,
+      "useful": 0,
+      "wallSeconds": 10.48,
+      "input": 682,
+      "cached": 0,
+      "output": 2325,
+      "parentInput": 682,
+      "failedWorkerResponses": 0
+    },
+    "serial": {
+      "calls": 8,
+      "score": 9,
+      "useful": 0,
+      "wallSeconds": 39.401,
+      "input": 3429,
+      "cached": 384,
+      "output": 8052,
+      "parentInput": 1431,
+      "failedWorkerResponses": 0
+    },
+    "parallel": {
+      "calls": 8,
+      "score": 8,
+      "useful": 0,
+      "wallSeconds": 20.816,
+      "input": 3428,
+      "cached": 384,
+      "output": 8191,
+      "parentInput": 1430,
+      "failedWorkerResponses": 0
+    }
+  },
+  "scenarios": [
+    {
+      "id": "voice",
+      "workerPromptsEqual": true,
+      "openAIUserInputEqual": true,
+      "serialSeconds": 22.896,
+      "parallelSeconds": 11.969,
+      "parallelWallReductionPercent": 47.725,
+      "serialWorkerSeconds": 17.329,
+      "parallelWorkerSeconds": 6.034,
+      "serialParentSeconds": 5.55,
+      "parallelParentSeconds": 5.925,
+      "parentVsSingle": {
+        "serial": 2.316,
+        "parallel": 2.328
+      },
+      "totalInputVsSingle": {
+        "serial": 5.247,
+        "parallel": 5.259
+      },
+      "table": [
+        {
+          "model": "openai-responses",
+          "depth": "medium",
+          "schedule": "single",
+          "complete": true,
+          "score": 6,
+          "useful": true,
+          "length": 95,
+          "lengthOK": true,
+          "parentInput": 296,
+          "input": 296,
+          "cached": 0,
+          "output": 178,
+          "elapsedSeconds": 7.807,
+          "workerCompletions": 0
+        },
+        {
+          "model": "deepseek",
+          "depth": "high",
+          "schedule": "single",
+          "complete": true,
+          "score": 5,
+          "useful": false,
+          "length": 83,
+          "lengthOK": true,
+          "parentInput": 348,
+          "input": 348,
+          "cached": 0,
+          "output": 1591,
+          "elapsedSeconds": 6.644,
+          "workerCompletions": 0
+        },
+        {
+          "model": "deepseek",
+          "depth": "high",
+          "schedule": "serial",
+          "complete": true,
+          "score": 5,
+          "useful": false,
+          "length": 83,
+          "lengthOK": true,
+          "parentInput": 806,
+          "input": 1826,
+          "cached": 0,
+          "output": 5316,
+          "elapsedSeconds": 22.896,
+          "workerCompletions": 3
+        },
+        {
+          "model": "deepseek",
+          "depth": "high",
+          "schedule": "parallel",
+          "complete": true,
+          "score": 4,
+          "useful": false,
+          "length": 86,
+          "lengthOK": true,
+          "parentInput": 810,
+          "input": 1830,
+          "cached": 384,
+          "output": 5109,
+          "elapsedSeconds": 11.969,
+          "workerCompletions": 3
+        },
+        {
+          "model": "openai-responses",
+          "depth": "high",
+          "schedule": "single",
+          "complete": true,
+          "score": 6,
+          "useful": true,
+          "length": 98,
+          "lengthOK": true,
+          "parentInput": 323,
+          "input": 323,
+          "cached": 0,
+          "output": 399,
+          "elapsedSeconds": 9.876,
+          "workerCompletions": 0
+        }
+      ]
+    },
+    {
+      "id": "field",
+      "workerPromptsEqual": true,
+      "openAIUserInputEqual": true,
+      "serialSeconds": 16.505,
+      "parallelSeconds": 8.847,
+      "parallelWallReductionPercent": 46.395,
+      "serialWorkerSeconds": 11.829,
+      "parallelWorkerSeconds": 3.629,
+      "serialParentSeconds": 4.67,
+      "parallelParentSeconds": 5.213,
+      "parentVsSingle": {
+        "serial": 1.871,
+        "parallel": 1.856
+      },
+      "totalInputVsSingle": {
+        "serial": 4.799,
+        "parallel": 4.784
+      },
+      "table": [
+        {
+          "model": "openai-responses",
+          "depth": "high",
+          "schedule": "single",
+          "complete": true,
+          "score": 5,
+          "useful": true,
+          "length": 148,
+          "lengthOK": true,
+          "parentInput": 357,
+          "input": 357,
+          "cached": 0,
+          "output": 289,
+          "elapsedSeconds": 7.851,
+          "workerCompletions": 0
+        },
+        {
+          "model": "deepseek",
+          "depth": "high",
+          "schedule": "parallel",
+          "complete": true,
+          "score": 4,
+          "useful": false,
+          "length": 147,
+          "lengthOK": true,
+          "parentInput": 620,
+          "input": 1598,
+          "cached": 0,
+          "output": 3082,
+          "elapsedSeconds": 8.847,
+          "workerCompletions": 3
+        },
+        {
+          "model": "deepseek",
+          "depth": "high",
+          "schedule": "serial",
+          "complete": true,
+          "score": 4,
+          "useful": false,
+          "length": 140,
+          "lengthOK": true,
+          "parentInput": 625,
+          "input": 1603,
+          "cached": 384,
+          "output": 2736,
+          "elapsedSeconds": 16.505,
+          "workerCompletions": 3
+        },
+        {
+          "model": "deepseek",
+          "depth": "high",
+          "schedule": "single",
+          "complete": true,
+          "score": 4,
+          "useful": false,
+          "length": 154,
+          "lengthOK": true,
+          "parentInput": 334,
+          "input": 334,
+          "cached": 0,
+          "output": 734,
+          "elapsedSeconds": 3.836,
+          "workerCompletions": 0
+        },
+        {
+          "model": "openai-responses",
+          "depth": "medium",
+          "schedule": "single",
+          "complete": true,
+          "score": 3,
+          "useful": false,
+          "length": 149,
+          "lengthOK": true,
+          "parentInput": 330,
+          "input": 330,
+          "cached": 0,
+          "output": 246,
+          "elapsedSeconds": 9.046,
+          "workerCompletions": 0
+        }
+      ]
+    }
+  ]
+}

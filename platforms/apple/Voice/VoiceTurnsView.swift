@@ -40,7 +40,7 @@ struct VoiceTurnsView: View {
         }
         .onAppear {
             hold = app.prefs.voiceGesture == "hold"
-            selection.input = .onDevice(quality: app.prefs.speechMode != "performance")
+            selection.input = .onDevice(quality: app.prefs.onDeviceSpeechQuality)
         }
         .onChange(of: services, initial: true) { old, new in
             if call.active, old != new { stop() }

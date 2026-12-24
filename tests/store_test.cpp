@@ -19,10 +19,46 @@ J row(std::string id,int stamp,std::string origin,std::string body){
     return {{"kind","message"},{"parent","T"},{"id",id},{"stamp",stamp},{"origin",origin},
             {"order",stamp},{"data",{{"text",body}}}};
 }
+
+void verify_recall(vey_store *s) {
+    const auto note=[](const std::string &id, int date, const std::string &text) {
+        return J{{"kind","memory"},{"id",id},{"stamp",date},{"origin","A"},
+                 {"data",{{"id",id},{"text",text},{"scope",""},{"enabled",true}}}};
+    };
+    J rows=J::array();
+    rows.push_back(note("early",1,"Seabird route Indigo-42 from 羽田"));
+    for (int i=2; i<=701; ++i) rows.push_back(note("noise"+std::to_string(i),i,"Unrelated draft"));
+    for (auto id : {"wrong","expired","disabled","other","tag","tomb","unrelated"}) {
+        auto item=note(id,901,"Seabird Indigo-42");
+        auto &data=item["data"];
+        if (id==std::string("wrong")) data["scope"]="Elsewhere";
+        if (id==std::string("expired")) data["expiresAt"]=1000.0;
+        if (id==std::string("disabled")) data["enabled"]=false;
+        if (id==std::string("other")) data["id"]="wrong_id";
+        if (id==std::string("tag")) { data["tags"]={"Seabird"}; data["text"]="Saved manually"; }
+        if (id==std::string("tomb")) item["deleted"]=true;
+        if (id==std::string("unrelated")) { item["kind"]="document"; data["text"]="No match"; }
+        if (id!=std::string("tag")) data["pinned"]=true;
+        rows.push_back(std::move(item));
+    }
+    call(s,{{"op","write"},{"records",rows}});
+    J req={{"op","recall"},{"kind","memory"},{"parent","T"},{"terms",{"seabird","INDIGO","羽田"}},
+           {"reference_seconds",1000.0}};
+    const auto result=call(s,req);
+    assert(result["records"].size()==2 && result["records"][0]["id"]=="early");
+    assert(result["records"][1]["id"]=="tag" && result["limited"]==false);
+    assert(result["scanned"].get<int>()>700 && result["bytes"].get<int>()<1024);
+    req["kind"]="document";
+    assert(call(s,req)["records"].empty());
+    req["kind"]="message"; call(s,req,false);
+    req["kind"]="memory"; req["reference_seconds"]=0; call(s,req,false);
+}
+
 int main(int argc,char **argv){
     assert(argc==2);
     vey_store *s=vey_store_open(argv[1]);
     assert(s);
+    verify_recall(s);
     auto a=row("a",1,"A","fine 日本語");
     auto b=row("b",2,"B","😀");
     auto c=row("c",3,"C","说明 abc");

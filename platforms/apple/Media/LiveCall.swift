@@ -186,7 +186,7 @@ private actor LiveSession {
                 try await connection.send(plan.initial)
                 for _ in 0..<16 {
                     let packet = try await connection.next()
-                    let frame = try LiveCodec.decode(provider, data: packet)
+                    let frame = try LiveCodec.decode(provider, data: packet, duringSetup: true)
                     if frame.ready { return frame }
                     if frame.done { throw NetworkFault.response }
                 }

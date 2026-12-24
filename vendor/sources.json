@@ -1,6 +1,6 @@
 {
   "agents-sdk": {
-    "commit": "64cf6b4981d8c550110eece3d4577b924a499e4e",
+    "commit": "8bb6d597f24de770583bec39080b60fccb084df1",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/agents.h": "9ec062dfb19d55138d1bf70f00b59cbb45839e0680d4a3f1705a96f653df4747",
@@ -9,7 +9,7 @@
     "url": "https://github.com/wxen/agents-sdk"
   },
   "ai-providers-sdk": {
-    "commit": "7c5fea411661f5cf0c7a2435737f755c87f563a4",
+    "commit": "f54776c3aba94889e7bb7fc1b1be1508e6ba695e",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/ai_providers.h": "efb99ae70c59bcfda649737f95c718c2ab6079bcaf61d7cd8d373e2a88f1eb7c",
@@ -33,7 +33,7 @@
     "url": "https://github.com/wxen/app-ui-sdk"
   },
   "im-gateway-sdk": {
-    "commit": "c04a5cab1072a7406d718626698e919328a99ea2",
+    "commit": "e3d11fa5e218687c3c9b4379724c1f44bb10b73b",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/im_gateway.h": "790d7bb91fd9934e046a4de60db882d9a6f3b9ed0fcf6829f0fb2e547c5baf2e",
@@ -46,11 +46,11 @@
     "url": "https://github.com/wxen/im-gateway-sdk"
   },
   "mcp-tools-sdk": {
-    "commit": "bb6ef5c01b8d5fad42f7a5202d978e26e2eaf537",
+    "commit": "7cea153047ce7649bb5df5d05473248110bae786",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/tools.h": "9d72eab157e4c9b8764d732c0138569347bde213f3ac014bce10aa399a1bdd22",
-      "src/tools.cpp": "195cf28c29e4dc7653f3e294638823eec5ab0c62800841d558df2872a7e6c549"
+      "src/tools.cpp": "61be4fc066e4a697c36a79c9916063a3621dc02c73fc964ede6a8c4835a01af5"
     },
     "url": "https://github.com/wxen/mcp-tools-sdk"
   },

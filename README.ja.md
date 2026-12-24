@@ -31,6 +31,8 @@ Android の実機で撮影した画面です。中央はオフラインのテス
 
 Apple 版では端末上の文書解析、文字認識、近くの端末との共有、キャンバス、任意の音声とメディアサービスも利用できます。Windows と Android は C++ の共通処理系と同梱の WebView UI を使います。詳しくは[プラットフォーム別の機能](docs/platforms.md)をご覧ください。
 
+[エージェント設定](docs/agent-controls.md)では Apple 版のメモ検索、MCP のキーワード指定、進捗表示について説明します。[調査モードの比較](docs/research-quality.md)では所要時間、入力の量、回答の質を個別に検証しています。
+
 ## ビルド
 
 Xcode で [Vey.xcodeproj](Vey.xcodeproj) を開き、iPhone と iPad では Vey、Mac では VeyMac を選びます。実機ではご自身の署名チームを指定します。公開版のビルドに非公開のプリセットは不要です。SDK のリビジョンは [vendor](vendor/sources.json) に記録しています。[Windows](platforms/windows/README.md) と [Android](platforms/android/README.md) の手順もご用意しています。

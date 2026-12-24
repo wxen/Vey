@@ -22,8 +22,8 @@ Vey is a local application that delegates inference to explicitly configured ser
 
 ## Defaults, budgets and evidence
 
-Single-model exchange is the default. Research is an explicit mode with separate workers and a parent response. A parent can process less input while the complete job consumes more. The optional descriptive model receives public action labels. It does not see hidden reasoning, raw API credentials or a forecast of actions that have not begun.
+Single-model exchange is the default. Research is an explicit mode with separate workers and a parent response. A parent can process less input while the complete job consumes more. The optional descriptive model receives only public activity labels, outcomes and counts. It does not see hidden reasoning, raw API credentials or a forecast of actions that have not begun.
 
 Always surface a change of service. Stop automatic replay after output, tool execution, a provider refusal, a credential denial or a TLS error. A user can start a new turn on a different model. Keep direct retry after proxy rejection disabled until a user explicitly requests it. Avoid retaining raw HTTP bodies in diagnostics.
 
-See [maintenance](maintenance.md) for dependency boundaries and release checks.
+See [agent controls](agent-controls.md) for local budgets and progress behavior. See [maintenance](maintenance.md) for dependency boundaries and release checks.

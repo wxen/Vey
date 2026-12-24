@@ -17,6 +17,8 @@ The [equal-evidence prompt study](prompt-study.md) removed unequal memory access
 
 The [long-context study](long-context-study.md) and [follow-up](history-recovery.md) separate missing evidence from inference mistakes. The Apple app also has [voice path documentation](voice.md) and a [widget integration checklist](widget-integration.md). For a simulator-only test of the actual service editor, user permission and tool response path, see the [loopback harness](../tests/apple-ui/README.md).
 
+[Parallel research measurements](research-quality.md) compare one high-effort answer with equivalent serial and concurrent workers. [The current host](agent-controls.md) now omits incomplete worker answers and handles report overflow locally. The earlier measurements remain tied to their tested build.
+
 ## Reproduction
 
 Use Xcode with Swift 6.2 or newer for native Liquid Glass. Install a C++17 compiler and SQLite development headers for the local store. The examples below use only synthetic data.

@@ -16,7 +16,7 @@ compile "$sdk/agents-sdk/src/agents.cpp" agents
 compile "$sdk/mcp-tools-sdk/src/tools.cpp" tools
 compile "$sdk/ai-providers-sdk/src/ai_providers.cpp" providers
 compile "$here/../native/engine.cpp" engine
-for test in engine fixture; do
+for test in engine fixture outbound; do
     compile "$here/$test.cpp" "test-$test"
     "${CXX:-c++}" $flags "$out/agents.o" "$out/tools.o" "$out/providers.o" "$out/engine.o" \
         "$out/test-$test.o" -o "$out/$test"

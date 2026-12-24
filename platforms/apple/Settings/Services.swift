@@ -65,6 +65,7 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
     var pluginID: String?
     var extra = ""
     var useTools = true
+    var discoveryTerms: String?
     var title: String { name.isEmpty ? (model.isEmpty ? provider : model) : name }
     var requiresModel: Bool { ![.catalog, .im, .mcp, .search].contains(kind) }
     static func preset(_ kind: ServiceKind, _ provider: String? = nil) -> Service {
@@ -109,6 +110,13 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
             s.model.utf8.count <= 256, s.extra.utf8.count <= 4096,
             (1...64).contains(concurrency), (5...1800).contains(timeout)
         else { throw VeyFault.config }
+        if s.kind == .mcp {
+            guard (s.discoveryTerms?.utf8.count ?? 0) <= 1024, s.triggers.count <= 32 else {
+                throw VeyFault.config
+            }
+        } else {
+            s.discoveryTerms = nil
+        }
         if !s.extra.isEmpty {
             let fields = try Native.object(Data(s.extra.utf8))
             guard
@@ -155,6 +163,7 @@ struct CustomInstruction: Identifiable, Codable, Equatable, Sendable {
 struct Preferences: Codable, Equatable, Sendable {
     var services = Service.official
     var proxies = [ProxyProfile]()
+    var webRouting = [String: WebRouting]()
     var selectedChat: String?
     var memoryModel: String?
     var narrator: String?
@@ -230,5 +239,83 @@ struct Preferences: Codable, Equatable, Sendable {
         let url = try Home.directory().appendingPathComponent("settings.json")
         try JSONEncoder().encode(self).write(
             to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}
+
+/// Built-in HTTP operations have no provider key. They use separate transport
+/// profiles so a page URL never inherits search, model or plugin credentials.
+enum WebTool: String, CaseIterable, Sendable {
+    case search = "built-in-search"
+    case page = "public-pages"
+    var label: String { self == .search ? "Built-in web search" : "Web page reader" }
+}
+
+struct WebRouting: Codable, Equatable, Sendable {
+    var proxyID: String?
+    var directOnProxyAuth = false
+}
+
+struct ProxyBinding: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let proxyID: String?
+    let directOnProxyAuth: Bool
+}
+
+extension Preferences {
+    var proxyBindings: [ProxyBinding] {
+        let configured = services.map {
+            ProxyBinding(id: $0.id, title: $0.title, proxyID: $0.proxyID, directOnProxyAuth: $0.directOnProxyAuth)
+        }
+        return configured
+            + WebTool.allCases.map { tool in
+                let route = webRouting[tool.rawValue] ?? WebRouting()
+                return ProxyBinding(
+                    id: tool.rawValue, title: tool.label, proxyID: route.proxyID,
+                    directOnProxyAuth: route.directOnProxyAuth)
+            }
+    }
+
+    mutating func bindProxy(_ id: String, proxy: String?, fallback: Bool = false) {
+        guard proxy == nil || proxies.contains(where: { $0.id == proxy }) else { return }
+        if WebTool(rawValue: id) != nil {
+            webRouting[id] = WebRouting(proxyID: proxy, directOnProxyAuth: proxy != nil && fallback)
+        } else if let index = services.firstIndex(where: { $0.id == id }) {
+            services[index].proxyID = proxy
+            services[index].directOnProxyAuth = proxy != nil && fallback
+        }
+    }
+
+    func webRoute(_ tool: WebTool, host: String) throws -> ServiceRoute {
+        guard tool != .search || host == "html.duckduckgo.com" else { throw VeyFault.config }
+        let binding = webRouting[tool.rawValue] ?? WebRouting()
+        let profile = proxies.first { $0.id == binding.proxyID }
+        if binding.proxyID != nil && profile == nil { throw NetworkFault.invalidProxy }
+        let proxy = try profile.map { try Vault.read($0.secretID) }
+        return ServiceRoute(
+            id: tool.rawValue, provider: "page", model: "", baseURL: "https://" + host, apiKey: "", voice: "",
+            proxyID: binding.proxyID, proxyURL: proxy,
+            directOnProxyAuth: profile != nil && binding.directOnProxyAuth,
+            concurrency: 2, proxyConcurrency: profile?.concurrency ?? 2,
+            requestsPerMinute: profile?.rpm ?? 0, timeout: 20)
+    }
+}
+
+extension Service {
+    var triggers: [String] {
+        (discoveryTerms ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、\n"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+}
+
+extension Preferences {
+    func toolServers(for query: String) -> [Service] {
+        let text = String(query.prefix(6000))
+        return Array(
+            ordered(.mcp).lazy.filter { server in
+                let triggers = server.triggers
+                return triggers.isEmpty || triggers.contains { text.localizedCaseInsensitiveContains($0) }
+            }.prefix(8))
     }
 }

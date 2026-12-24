@@ -57,6 +57,9 @@ final class Session {
             if prefs.language != oldValue.language {
                 UserDefaults.standard.set(prefs.language, forKey: "vey.locale")
             }
+            if prefs.services != oldValue.services || prefs.proxies != oldValue.proxies {
+                Task { await ToolCatalogCache.shared.reset() }
+            }
             scheduleSave()
         }
     }
@@ -64,14 +67,15 @@ final class Session {
     var conversations = [Conversation]()
     var current = Conversation(title: "")
     var messages = [Message]()
-    var memory = [Recall]()
-    var documents = [Recall]()
+    var notebookCounts = (memory: 0, documents: 0)
+    var notebookRevision = 0
     var tasks = [SavedTask]()
     var draft = ""
     var mode = Composition.chat
     var attachment: Attachment?
     var error: String?
     var phase = ""
+    private var activity = ActivityCursor()
     var notices = [String]()
     var response = ""
     var responseModel = ""
@@ -144,8 +148,8 @@ final class Session {
     func refresh() async {
         do {
             conversations = try await store.threads()
-            memory = try await store.recalls()
-            documents = try await store.recalls(true)
+            notebookCounts = try await store.notebookCounts()
+            notebookRevision &+= 1
             tasks = try await store.tasks()
         } catch { fail(error) }
     }
@@ -201,6 +205,7 @@ final class Session {
             LiveStatus.shared.finish(id: token, phase: .stopped)
         #endif
         token = uuid()
+        activity.clear()
         running = false; response = ""; phase = ""; notices = []; generated = []; responseModel = ""
         metrics = (0, 0, 0)
     }
@@ -331,6 +336,7 @@ final class Session {
                 switch event {
                 case .route: LiveStatus.shared.update(id: runID, phase: .connecting)
                 case .delta: if response.isEmpty { LiveStatus.shared.update(id: runID, phase: .responding) }
+                case .review: LiveStatus.shared.update(id: runID, phase: .tools)
                 case .phase(let stage):
                     if stage.contains(L("Running tool")) || stage == L("Reading tool results") {
                         LiveStatus.shared.update(id: runID, phase: .tools)
@@ -343,8 +349,23 @@ final class Session {
             }
         #endif
         switch event {
-        case .phase(let text): phase = text; record(text)
-        case .delta(let value): response += value
+        case .phase(let text):
+            activity.clear()
+            phase = text
+            record(text)
+        case .review(let review):
+            activity.begin(review)
+            let reading = L("Reading tool results")
+            phase =
+                prefs.description == "native" || !prefs.theme.showToolActivity
+                ? reading : review.summary + " " + reading
+            record(phase)
+        case .caption(let id, let value):
+            guard activity.accepts(id), prefs.theme.showToolActivity else { return }
+            phase = value
+        case .delta(let value):
+            if !phase.isEmpty { activity.clear(); phase = "" }
+            response += value
         case .notice(let value): notices.append(value); record(value)
         case .route(let value): responseModel = value; record(value)
         case .detail(let value): record(value)
@@ -474,6 +495,7 @@ final class Session {
                     contentType: content, notes: notices, imageLocal: file))
         }
         let completeText = response
+        activity.clear()
         response = ""; phase = ""; running = false; run = nil
         messages += new
         if !current.privateMode && messages.count > 240 {

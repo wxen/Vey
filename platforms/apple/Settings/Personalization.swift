@@ -272,7 +272,7 @@ struct DeveloperPage: View {
                 Toggle(L("Show tool activity"), isOn: $app.prefs.theme.showToolActivity)
                 Toggle(L("Enable tools"), isOn: $app.prefs.enabledTools)
                 Toggle(L("Start completed read-only calls while streaming"), isOn: $app.prefs.incremental)
-                Toggle(L("Offer direct web search without an API key"), isOn: $app.prefs.builtInSearch)
+                Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
                 Toggle(L("Allow web search without asking each time"), isOn: $app.prefs.alwaysAllowReadTools)
                 Stepper(L("Tool rounds") + "   \(app.prefs.maxRounds)", value: $app.prefs.maxRounds, in: 1...24)
                 Picker(L("Context budget"), selection: $app.prefs.contextBudget) {
@@ -285,7 +285,7 @@ struct DeveloperPage: View {
             } footer: {
                 Text(
                     L(
-                        "The description model receives public action labels. Direct search sends a query to DuckDuckGo when no search provider is configured."
+                        "The description model receives public outcomes and counts. Built-in search sends a query to DuckDuckGo. Both web tools have separate routes in Proxies."
                     ))
             }
             Section(L("Diagnostics")) {

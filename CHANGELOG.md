@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.3 · 24 December 2026
+
+- Choose Script by default. On Android, verify the launcher and distinct alias resources, restore manifest defaults and withdraw the picker after a rejected change.
+- Bound long chat projections on Android and Windows. Optional earlier excerpts remain scoped to one conversation. Keep private sessions outside retrieval.
+- Search paginated Apple notebooks by text, title and tags. Select model context independently of the UI page and exclude unrelated document excerpts from research.
+- Exclude unfinished worker reports, show aggregate token use, fit local excerpts to small contexts and keep separate progress requests off the main answer path.
+- Add scoped MCP list reuse, keyword filters, bounded discovery and separate routes for built-in web tools on Apple platforms.
+- Recognize prepaid and rate-limit failures before voice capture. Skip a known depleted Google credential for the rest of that call attempt. Preserve local speech quality preferences across modes.
+
 ## 1.0.2 · 24 December 2026
 
 - Windows and Android now re-encode one selected image locally, strip metadata, show a send preview and keep private directory tokens on their own origins.

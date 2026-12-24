@@ -201,7 +201,7 @@ None	无	なし
 Nothing saved yet.	尚未保存内容。	保存された項目はありません。
 Numeric sampling controls only. Authentication, content and routing fields are reserved.	只接受数值采样参数。认证、消息和路由由应用管理。	数値形式の生成パラメーターに対応します。認証、内容、経路はアプリが管理します。
 OK	好	OK
-Offer direct web search without an API key	未配置密钥时提供直连搜索	API キーなしの直接検索を提供
+Offer built-in web search without an API key	没有 API 密钥时提供内置网页搜索	API キーなしの内蔵ウェブ検索を提供
 On device · Performance	本机识别 · 性能	端末上 · 速度優先
 On device · Quality	本机识别 · 质量	端末上 · 品質優先
 On this device	本机	この端末
@@ -321,7 +321,7 @@ Tasks	任务	タスク
 Test search	测试搜索	検索をテスト
 Text size	字号	文字サイズ
 Text to speech	语音合成	音声合成
-The description model receives public action labels. Direct search sends a query to DuckDuckGo when no search provider is configured.	描述模型只接收可公开的动作标签。未配置搜索服务时，直连搜索会将搜索词发送给 DuckDuckGo。	説明用モデルには公開可能な操作名だけが送られます。検索サービスの設定がない場合、直接検索は DuckDuckGo に検索語を送ります。
+The description model receives public outcomes and counts. Built-in search sends a query to DuckDuckGo. Both web tools have separate routes in Proxies.	说明模型只接收公开的执行状态和数量。内置搜索会将查询发给 DuckDuckGo。可在“代理”中分别设置搜索和网页读取的线路。	説明用モデルには公開できる実行状態と件数だけを送ります。内蔵検索は検索語を DuckDuckGo に送ります。検索とページ取得の経路は「プロキシ」で個別に指定できます。
 The model reached its output limit.	模型已达到输出上限。	モデルの出力上限に達しました。
 The model returned no displayable content. Try a different model or a larger output budget.	模型没有返回可显示的内容。请更换模型或提高输出上限。	表示できる内容がありません。別のモデルを使うか出力上限を増やしてください。
 The operation could not finish. Check the service or file and try again.	操作未完成，请检查服务或文件后重试。	操作を完了できません。サービスまたはファイルを確認して再試行してください。
@@ -465,3 +465,23 @@ Use in	适用范围	利用範囲
 Unavailable chat	原对话已不可用	利用できないチャット
 Set an expiration	设置有效期	有効期限を設定
 After this time the entry stays visible but is excluded from new requests, even if pinned.	过期后仍能查看，新的请求不再使用这条内容，置顶也不会例外。	期限後も表示されますが、ピン留めしていても新しいリクエストには含まれません。
+The tool returned a result.	工具已返回结果。	ツールから結果が届きました。
+The search found no matches.	没有找到匹配的内容。	一致する項目はありませんでした。
+The tool was not allowed to run.	未获准使用这个工具。	ツールの実行は許可されませんでした。
+The tool did not return a usable result.	工具未能返回可用结果。	ツールから利用可能な結果が得られませんでした。
+This call had already been handled.	这次调用已经处理过，已跳过。	この呼び出しは処理済みのためスキップしました。
+Tools with results	已获得结果的工具	結果を返したツール
+Tool activity	工具动态	ツールの状況
+Matches found	匹配到的结果	一致した項目数
+The local search reached its size limit. Some older records may be missing.	本地检索已达到容量上限，部分早期记录可能没有参与检索。	ローカル検索の上限に達したため、古い記録の一部が検索されていない可能性があります。
+An incomplete or unavailable analysis was left out.	有一份分析未完整返回，已从汇总中排除。	完了しなかった分析を集約から除外しました。
+Research excerpts were shortened to fit the selected context.	已按所选上下文容量缩短研究摘录。	設定したコンテキストに合わせて調査の抜粋を短くしました。
+Previous page	上一页	前のページ
+Next page	下一页	次のページ
+No matching entries	没有匹配的条目	一致する項目はありません
+Could not load these entries.	无法读取这些条目。	項目を読み込めませんでした。
+Built-in web search	内置网页搜索	内蔵ウェブ検索
+Web page reader	网页读取	ページの取得
+Unavailable	不可用	利用できません
+Discovery keywords	按关键词加载	読み込みキーワード
+Separate terms with commas. Leave empty to check this server for every request with tools.	用逗号分隔。留空时，每次开启工具的请求都会检查此服务器。	カンマ区切りで設定します。空欄ならツールを有効にしたリクエストごとにこのサーバーを確認します。

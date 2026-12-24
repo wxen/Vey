@@ -11,5 +11,5 @@ done
 xcrun swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -import-objc-header platforms/apple/VeyBridge.h "${flags[@]}" \
    vendor/app-ui-sdk/Sources/AppUI/Theme.swift platforms/apple/{Agent,Storage,Network,Localization}/*.swift \
    platforms/apple/Integrations/Connectors.swift platforms/apple/Settings/Services.swift \
-   platforms/apple/Media/{MediaEngine,MediaBytes}.swift "$work"/*.o -lc++ -lsqlite3 tests/apple-host/Checks.swift -o "$work/test"
+   platforms/apple/Media/{MediaEngine,MediaBytes}.swift "$work"/*.o -lc++ -lsqlite3 tests/apple-host/*.swift -o "$work/test"
 "$work/test" "$work/fixtures.json"

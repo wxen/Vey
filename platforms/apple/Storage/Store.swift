@@ -107,6 +107,28 @@ actor LocalStore {
     func recalls(_ documents: Bool = false, offset: Int = 0) throws -> [Recall] {
         try read(Recall.self, documents ? "document" : "memory", offset: offset).0
     }
+    func notebookCounts() throws -> (memory: Int, documents: Int) {
+        let result = try request(["op": "notebook_counts"])
+        return (result.integer("memory"), result.integer("document"))
+    }
+
+    func alreadySaved(_ text: String) throws -> Bool {
+        try request(["op": "has_note", "text": text]).flag("present")
+    }
+
+    func notebookPage(documents: Bool, query: String, offset: Int, unscoped: Bool = false) throws
+        -> (items: [Recall], more: Bool)
+    {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.utf8.count <= 1024 else { throw VeyFault.config }
+        let result = try request([
+            "op": "list", "kind": documents ? "document" : "memory", "offset": offset,
+            "limit": 24, "query": term, "unscoped": unscoped,
+        ])
+        let rows = try result.objects("records").map { try Encode.read(Recall.self, $0.object("data")) }
+        return (rows, result.flag("more"))
+    }
+
     func tasks() throws -> [SavedTask] { try read(SavedTask.self, "task").0 }
     func timeline(_ thread: String, offset: Int = 0, limit: Int = 80) throws -> Timeline {
         let rows = try read(Message.self, "message", parent: thread, offset: offset, limit: limit)

@@ -61,6 +61,7 @@ extension Dictionary where Key == String, Value == Any {
     var messages = [Message]()
     var current = Conversation(title: "")
     var memory = [Recall]()
+    var notebookRevision = 0
     var running = false
     var hasOlder = false
     init(_ store: LocalStore) { self.store = store }

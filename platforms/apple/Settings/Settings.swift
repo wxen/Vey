@@ -122,7 +122,7 @@ struct Destination: View {
                 Spacer()
                 if let detail { Text(detail).lineLimit(1).foregroundStyle(.secondary).font(.callout) }
             }
-        }
+        }.accessibilityIdentifier("destination-" + panel.rawValue)
     }
 }
 struct SettingsPage: View {
@@ -157,8 +157,8 @@ struct SettingsPage: View {
                 Destination(.instructions)
             }
             Section(L("Workspace")) {
-                Destination(.memory, String(app.memory.count))
-                Destination(.documents, String(app.documents.count))
+                Destination(.memory, String(app.notebookCounts.memory))
+                Destination(.documents, String(app.notebookCounts.documents))
                 Destination(.tasks)
                 Destination(.sync)
                 #if os(iOS)
