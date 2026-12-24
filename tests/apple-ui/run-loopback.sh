@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 device=${1:?Specify the UDID of an existing, booted test simulator}
 scenario=${2:-testZStreaming}
 case "$scenario" in
-    testZStreaming|testIncludedNotes) ;;
-    *) echo "Choose testZStreaming or testIncludedNotes"; exit 2 ;;
+    testZStreaming|testIncludedNotes|testResearchChoice) ;;
+    *) echo "Choose testZStreaming, testIncludedNotes or testResearchChoice"; exit 2 ;;
 esac
 if [[ ! "$device" =~ ^[a-fA-F0-9-]{36}$ ]] || ! xcrun simctl list devices booted | grep -Fq "($device)"; then
     echo "Select a booted simulator. This test does not create or reset devices."
@@ -32,6 +32,14 @@ TEST_RUNNER_VEY_UI_PORT="$port" xcodebuild test -project Vey.xcodeproj -scheme V
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
   -maximum-parallel-testing-workers 1 -only-testing:VeyUITests/Smoke/"$scenario" \
   -derivedDataPath "$PWD/.build/apple" CODE_SIGNING_ALLOWED=NO
+if [[ "$scenario" = testResearchChoice ]]; then
+    for step in "door check" "countercheck" "checked synthesis"; do
+        [[ "$(grep -c "^received $step$" "$log")" = 1 ]]
+    done
+    [[ "$(grep -c '^received ' "$log")" = 3 ]]
+    echo "Two approved local analyses and one synthesis. No tools. Partial report excluded."
+    exit 0
+fi
 if [[ "$scenario" = testIncludedNotes ]]; then
     [[ "$(grep -c '^received verified initial note$' "$log")" = 1 ]]
     [[ "$(grep -c '^received ' "$log")" = 1 ]]

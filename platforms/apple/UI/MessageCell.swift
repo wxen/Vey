@@ -7,6 +7,7 @@ struct MessageCell: View {
     @State private var details = false
     @State private var copied = false
     @State private var showInitialNotes = false
+    @State private var showResearch = false
     private var outgoing: Bool { message.role == "user" }
     var body: some View {
         VStack(alignment: outgoing ? .trailing : .leading, spacing: 8) {
@@ -38,6 +39,24 @@ struct MessageCell: View {
                     MediaView(url: url, type: message.contentType ?? "")
                 }
                 if !message.text.isEmpty { RichText(value: message.text) }
+            }
+            if !outgoing, let research = app.researchReviews[message.id] {
+                Button {
+                    showResearch = true
+                } label: {
+                    Label(
+                        L("Review research") + " · \(research.successCount)/\(research.topics.count)",
+                        systemImage: "doc.text.magnifyingglass"
+                    )
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.primary.opacity(0.055), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("review-research")
+                .sheet(isPresented: $showResearch) {
+                    ResearchReviewPage(report: research, thread: app.current.id)
+                }
             }
             if !outgoing, !app.current.privateMode, let notes = message.initialNotes, !notes.isEmpty {
                 Button {

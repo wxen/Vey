@@ -99,6 +99,7 @@ struct Notebook: View {
             Section {
                 if documents {
                     Toggle(L("Use knowledge in chats"), isOn: $app.prefs.useDocuments)
+                        .accessibilityIdentifier("enable-knowledge")
                     Button(L("Read a file"), systemImage: "doc.badge.plus") { file = true }.disabled(active)
                     if active {
                         HStack {

@@ -74,7 +74,12 @@ final class Session {
     var notebookRevision = 0
     var tasks = [SavedTask]()
     var draft = ""
-    var mode = Composition.chat
+    var mode = Composition.chat {
+        didSet { if mode != .research { researchPlan = ResearchPlan() } }
+    }
+    var researchPlan = ResearchPlan()
+    var researchReviews = ResearchReviews()
+    @ObservationIgnored private var pendingReview: ResearchReview?
     var attachment: Attachment?
     var error: String?
     var phase = ""
@@ -212,10 +217,13 @@ final class Session {
         running = false; response = ""; phase = ""; notices = []; generated = []; responseModel = ""
         metrics = (0, 0, 0)
         initialNotes = nil
+        pendingReview = nil
         clippedAnswer = false
         declinedAnswer = false
     }
     private func leaveCurrent(retaining: Set<String> = []) {
+        researchReviews.clear()
+        researchPlan = ResearchPlan()
         if current.privateMode {
             for name in messages.compactMap(\.imageLocal) where name.hasPrefix("tmp-") && !retaining.contains(name)
             { Home.discardAsset(name) }
@@ -382,6 +390,7 @@ final class Session {
             if !current.privateMode { initialNotes = references }
         case .incomplete: clippedAnswer = true
         case .refused: declinedAnswer = true
+        case .researchReview(let review): pendingReview = review
         }
     }
     func send(approved: String? = nil) {
@@ -399,6 +408,10 @@ final class Session {
             panel = .services
             return
         }
+        if action == .research && !researchPlan.valid {
+            error = L("Use distinct angles of up to 512 bytes each.")
+            return
+        }
         guard text.utf8.count <= 200_000 else { fail(NetworkFault.tooLarge); return }
         if TransferMarker.contains(text) || attach?.text.map(TransferMarker.contains) == true {
             error = L("Use the transfer option in Settings to import this file.")
@@ -406,6 +419,7 @@ final class Session {
         }
         if let review = disclosure(action), approved != review.fingerprint,
             (attach != nil || current.privateMode || prefs.confirmEveryTime
+                || review.research?.hasCustomAngle == true
                 || !prefs.approvals.contains(review.fingerprint))
         {
             delivery = review
@@ -423,7 +437,10 @@ final class Session {
             role: "user", text: text, time: time, filename: attach?.name, attachmentExcerpt: attach?.text)
         messages.append(user)
         let thread = current
-        let snapshot = prefs
+        let selectedPlan = researchPlan
+        let snapshot =
+            action == .research
+            ? selectedPlan.settings(prefs, privateMode: thread.privateMode) : prefs
         let visible = messages
         running = true; draft = ""; attachment = nil; phase = L("Preparing your request")
         #if os(iOS)
@@ -454,7 +471,7 @@ final class Session {
                     let agent = Agent(prefs: snapshot, store: store, events: events, allow: allow)
                     let turn = UserTurn(
                         conversation: context, history: visible, research: action == .research,
-                        image: attach?.image, mime: attach?.mime)
+                        image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan)
                     try await agent.run(turn)
                 case .calculate:
                     let expression = text.replacingOccurrences(of: "×", with: "*").replacingOccurrences(
@@ -512,6 +529,10 @@ final class Session {
                     contentType: content, notes: notices, imageLocal: file))
         }
         let completeText = response
+        if let review = pendingReview, complete, action == .research, !response.isEmpty, let answer = new.first {
+            researchReviews.add(review.matching(answer.text), for: answer.id)
+        }
+        pendingReview = nil
         activity.clear()
         response = ""; phase = ""; running = false; run = nil
         messages += new
@@ -524,11 +545,11 @@ final class Session {
         initialNotes = nil
         if complete && approved.readAloud && prefs.readAloud && !completeText.isEmpty {
             VoiceReader.shared.say(
-                completeText, prefs: approved, forceLocal: !followUp || !approved.approvedSpeechRoute(current: prefs))
+                completeText, prefs: approved,
+                forceLocal: !followUp || !approved.approvedSpeechRoute(current: prefs))
         }
         if !new.isEmpty { await persist(thread, messages: new) }
-        if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running
-        {
+        if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running {
             await maintain(thread, approved: approved)
         }
     }

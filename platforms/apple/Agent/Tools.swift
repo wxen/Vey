@@ -12,6 +12,7 @@ enum TurnEvent: Sendable {
     case media(String, String)
     case review(ActivityReview), caption(String, String)
     case initialNotes([InitialNote]), incomplete, refused
+    case researchReview(ResearchReview)
 }
 typealias EventSink = @Sendable (TurnEvent) async -> Void
 typealias Permission = @Sendable (Decision) async -> Bool

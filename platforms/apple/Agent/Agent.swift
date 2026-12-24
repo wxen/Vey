@@ -6,6 +6,7 @@ struct UserTurn: Sendable {
     let research: Bool
     let image: Data?
     let mime: String?
+    var researchPlan = ResearchPlan()
     var query: String { history.last?.text ?? "" }
 }
 
@@ -19,6 +20,14 @@ struct Agent {
     /// Exposed separately for offline regression tests of real prompt inputs.
     func prepare(_ turn: UserTurn, routes: [Service]) async throws -> (Object, [Object], ToolBench) {
         guard let first = routes.first else { throw VeyFault.noProvider }
+        let prefs = turn.research
+            ? turn.researchPlan.settings(self.prefs, privateMode: turn.conversation.privateMode) : self.prefs
+        let instructions = [prefs.instructions, turn.conversation.instructions].filter { !$0.isEmpty }.joined(
+            separator: "\n")
+        if turn.research {
+            try turn.researchPlan.preflight(
+                question: turn.query, instructions: instructions, budget: prefs.contextBudget)
+        }
         var context = ModelHistory(rows: turn.history)
         let useEarlier =
             !turn.conversation.privateMode && prefs.singleTimeline && prefs.longID == turn.conversation.id
@@ -79,10 +88,8 @@ struct Agent {
             researchDraft = try await research.collect(
                 question: turn.query, documents: documents,
                 attachedID: turn.history.last?.attachmentExcerpt == nil ? nil : turn.history.last?.id,
-                scope: turn.conversation.id)
+                scope: turn.conversation.id, plan: turn.researchPlan)
         }
-        let instructions = [prefs.instructions, turn.conversation.instructions].filter { !$0.isEmpty }.joined(
-            separator: "\n")
         let localContext = HistoryNotes.passages(
             context, checkpoint: turn.conversation.checkpoint, budget: prefs.contextBudget)
         let sharedNotes = try memories.map { try Encode.object($0) }

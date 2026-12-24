@@ -21,6 +21,7 @@ struct DeliveryReview: Identifiable {
     let data: [String]
     let fingerprint: String
     let privateMode: Bool
+    let research: ResearchPlan?
 }
 
 /// Informed permission is tied to the actual destinations, including optional routes.
@@ -28,6 +29,8 @@ struct DeliveryReview: Identifiable {
 extension Session {
     func disclosure(_ action: Composition) -> DeliveryReview? {
         guard let kind = action.kind else { return nil }
+        let plan = action == .research ? researchPlan : nil
+        let prefs = plan?.settings(self.prefs, privateMode: current.privateMode) ?? self.prefs
         let candidates = prefs.ordered(kind, preferred: kind == .chat ? selected?.id : nil)
         guard let first = candidates.first else { return nil }
         var services = [Recipient]()
@@ -101,6 +104,10 @@ extension Session {
         }
         if services.isEmpty { return nil }
         keys.insert(action.rawValue, at: 0)
+        if let plan {
+            keys.append("passes-\(plan.count)")
+            keys.append(plan.search ? "search-enabled" : "no-search")
+        }
         keys.append(
             contentsOf: [
                 prefs.useMemory, prefs.useDocuments, prefs.enabledTools, prefs.alwaysAllowReadTools,
@@ -108,14 +115,16 @@ extension Session {
             ].map { $0 ? "1" : "0" })
         return DeliveryReview(
             turnID: current.id, draft: draft, attachmentID: attachment?.id, action: action, recipients: services,
-            data: data, fingerprint: keys.joined(separator: "\u{1f}"), privateMode: current.privateMode)
+            data: data, fingerprint: keys.joined(separator: "\u{1f}"), privateMode: current.privateMode,
+            research: plan)
     }
     func approve(_ review: DeliveryReview, remember: Bool) {
         delivery = nil
         guard !running, current.id == review.turnID, draft == review.draft, attachment?.id == review.attachmentID,
-            mode == review.action, disclosure(mode)?.fingerprint == review.fingerprint
+            mode == review.action, disclosure(mode)?.fingerprint == review.fingerprint,
+            review.research == (mode == .research ? researchPlan : nil)
         else { return }
-        if remember && !review.privateMode {
+        if remember && !review.privateMode && review.research?.hasCustomAngle != true {
             var approvals = prefs.approvals
             approvals.removeAll { $0 == review.fingerprint }
             approvals.append(review.fingerprint)
@@ -156,11 +165,17 @@ struct ApprovalSheet: View {
                             "The services listed here may process and retain what you send. Their own privacy policies and fees apply."
                         ))
                 }
-                if review.action == .research {
-                    Text(L("Research sends multiple requests and may cost more than one reply.")).foregroundStyle(
-                        .secondary)
+                if let plan = review.research {
+                    Section(L("Research plan")) {
+                        ForEach(plan.topics.indices, id: \.self) { i in
+                            Text(verbatim: "\(i + 1). " + plan.displayTopic(i))
+                        }
+                        Text(plan.costSummary).font(.callout).foregroundStyle(.secondary)
+                    }
                 }
-                if !review.privateMode && review.attachmentID == nil && !app.prefs.confirmEveryTime {
+                if !review.privateMode && review.attachmentID == nil && !app.prefs.confirmEveryTime
+                    && review.research?.hasCustomAngle != true
+                {
                     Toggle(L("Remember this choice for these routes"), isOn: $remember)
                 }
             }.formStyle(.grouped)

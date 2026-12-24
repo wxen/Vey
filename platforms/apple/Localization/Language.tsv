@@ -494,3 +494,32 @@ Untitled note	未命名记忆	無題のメモリ
 Changed since this reply	回复后已修改	この応答の後に変更されました
 Disable	停用	無効にする
 The note changed elsewhere. Review the current version and try again.	这条记忆已在其他位置修改。请查看最新内容后重试。	別の場所で変更されました。現在の内容を確認してから再度お試しください。
+Plan	计划	計画
+Research plan	研究计划	調査計画
+Review research	查看研究记录	調査記録を確認
+The analysis has no external source excerpts.	本次分析没有收到外部资料摘录。	今回の分析に外部資料の抜粋は渡されていません。
+Search was declined.	已拒绝搜索。	検索を許可しませんでした。
+Independent analyses	独立分析	個別の分析
+Planned model requests	预计模型请求数	予定しているモデルリクエスト数
+One request per analysis and one synthesis. Search, tools or retries can add requests and cost.	每项分析请求一次，最后再综合一次。搜索、工具调用和重试可能增加请求和费用。	各分析に1回、最後の統合に1回リクエストします。検索やツールの使用、再試行でリクエスト数と費用が増える場合があります。
+Use distinct angles of up to 512 bytes each.	每项分析的角度需不同，单项不超过 512 字节。	分析ごとに異なる観点を512バイト以内で指定してください。
+Questions to investigate	研究角度	調査の観点
+Optional custom angle	自定义角度（可选）	観点を変更（任意）
+Establish scope, baseline and strongest primary evidence	明确范围、比较基准与最可靠的一手证据	範囲、比較基準、有力な一次資料を確認する
+Look for independent alternatives, edge cases and contrary evidence	寻找其他方案、边界情形和反例	別の選択肢や例外、反証を探す
+Test real-world feasibility, costs and unresolved assumptions	核实可行性、成本和尚未证实的假设	実現可能性、コスト、未確認の前提を検討する
+Enter a custom angle to replace the suggestion. Each analyst receives the question, its own angle and the same selected excerpts.	填写自定义角度会替换对应建议。每项分析都会收到原问题、各自的研究角度和相同的资料摘录。	入力すると提案した観点を置き換えます。各分析に元の質問、担当する観点、共通の資料抜粋を渡します。
+Allow web search and tools	允许联网搜索和调用工具	ウェブ検索とツールを許可
+Search before analysis	分析前搜索	分析前の検索
+Allow tools during synthesis	允许在综合时调用工具	統合時のツール使用を許可
+Sources and tools	资料与工具	資料とツール
+The selected model still receives the question and relevant chat context. Explicit attachments remain included. These options reset when you leave research mode or switch chats.	所选模型仍会收到问题、相关对话和手动添加的附件。退出研究模式或切换对话后，这些选项会重置。	選択したモデルには質問、関連する会話、添付した資料が渡ります。調査モードを終了するか別のチャットに移ると、設定は元に戻ります。
+Reset plan	重置计划	計画をリセット
+Excluded from synthesis	未纳入综合	統合から除外
+Some materials were shortened or left out to fit the input limit.	受输入上限影响，部分资料已截短或省略。	入力上限に合わせて、一部の資料を短縮または省略しました。
+Open source page	打开原始网页	元のページを開く
+Excerpts sent for analysis	发给各项分析的摘录	各分析に渡した抜粋
+These are the excerpts the analysts received. Check the source before relying on a claim. The last three reviews stay in memory until you leave this chat.	这里显示的是发给各项分析的材料。请对照原始资料核实结论。应用仅在内存中保留最近三次记录，离开此对话时清除。	各分析に渡した資料を表示しています。結論は元の資料と照合してください。直近3件の記録だけをメモリに保持し、このチャットを離れると消去します。
+Labels without a matching excerpt	未找到对应资料的编号	一致する資料がない番号
+Only part of the label list was checked.	仅核对了部分编号。	番号の一部だけを照合しました。
+This label appears in the answer. Check whether the excerpt supports the claim.	回答中出现了这个编号。请核实摘录是否能支持对应的结论。	回答にこの番号が含まれます。抜粋が主張を裏付けているかご確認ください。

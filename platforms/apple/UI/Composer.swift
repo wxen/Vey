@@ -11,6 +11,7 @@ struct Composer: View {
     @State private var showingFiles = false
     @State private var item: PhotosPickerItem?
     @State private var showingPhotos = false
+    @State private var researchEditor = false
     @State private var camera = false
     @State private var pressing = false
     @State private var pendingPress: Task<Void, Never>?
@@ -58,6 +59,19 @@ struct Composer: View {
                         .padding(.horizontal, 12).padding(.vertical, 6).background(
                             theme.accent.color.opacity(0.1), in: Capsule())
                     Spacer()
+                    if app.mode == .research {
+                        Button {
+                            focus = false
+                            researchEditor = true
+                        } label: {
+                            Label(L("Plan") + " · \(app.researchPlan.count)", systemImage: "list.bullet")
+                                .font(.callout.weight(.medium)).lineLimit(1)
+                                .padding(.horizontal, 8).frame(minHeight: 36)
+                        }
+                        .disabled(app.running)
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("edit-research-plan")
+                    }
                 }.padding(.horizontal, 5).padding(.top, 3)
             }
             ZStack(alignment: .leading) {
@@ -162,6 +176,9 @@ struct Composer: View {
         .shadow(color: .black.opacity(0.07), radius: 17, y: 5)
         .onChange(of: app.keyboardFocus) { _, _ in focus = true }
         .onChange(of: app.current.id) { _, _ in clearMic() }
+        .sheet(isPresented: $researchEditor) {
+            ResearchEditor(plan: app.researchPlan, thread: app.current.id)
+        }
         .onChange(of: scene) { _, phase in if phase == .background { clearMic() } }
         .onChange(of: mic.failure) { _, text in if let text { app.error = text; mic.failure = nil } }
         .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.item]) { result in
@@ -220,7 +237,7 @@ struct Composer: View {
             ForEach(Composition.allCases.filter { $0 != .chat }) { mode in
                 Button(L(mode.name), systemImage: mode.icon) {
                     app.mode = mode; focus = true
-                }
+                }.accessibilityIdentifier("compose-" + mode.rawValue)
             }
             Divider()
             Button(L("Compare models"), systemImage: "square.split.2x1") { app.panel = .compare }
@@ -229,7 +246,8 @@ struct Composer: View {
             Image(systemName: "plus").font(.system(size: 19, weight: .medium))
                 .frame(width: 36, height: 36).background(.primary.opacity(0.055), in: Circle())
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
-            L("Add or choose a tool"))
+            L("Add or choose a tool")
+        ).accessibilityIdentifier("compose-options")
     }
 }
 private struct PrimaryCircle: ButtonStyle {

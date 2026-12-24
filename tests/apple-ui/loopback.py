@@ -16,11 +16,37 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_error(400); return
         request=json.loads(self.rfile.read(length))
         messages=request["messages"]
-        if request.get("model")!="local-fixture" or not request.get("stream") or not messages:
+        if request.get("model")!="local-fixture" or not messages:
             self.send_error(422); return
         last=messages[-1]
         reply=last.get("role")=="tool"
-        if last.get("role")=="user" and "Which berth for vessel Solandra?" in last.get("content",""):
+        if last.get("role")=="user" and "Which door for Ember Theatre?" in last.get("content",""):
+            content=last["content"]
+            if request.get("tools") or "north service door" not in content:
+                self.send_error(422); return
+            if not request.get("stream"):
+                if "[S1] Ember Theatre" not in content:
+                    self.send_error(422); return
+                first="Check the doors" in content
+                if not first and "independent alternatives" not in content:
+                    self.send_error(422); return
+                report="Verified entrance [S1]" if first else "OMITTED_PARTIAL_REPORT"
+                print("received door check" if first else "received countercheck", flush=True)
+                data=json.dumps({"id":"study","model":"local-fixture","object":"chat.completion",
+                     "choices":[{"index":0,"message":{"role":"assistant","content":report},
+                     "finish_reason":"stop" if first else "length"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type","application/json")
+                self.send_header("Content-Length",str(len(data)))
+                self.end_headers();self.wfile.write(data);return
+            if not all(t in content for t in ("Verified entrance [S1]","Missing reports: 1",
+                    "Original excerpts")) or "OMITTED_PARTIAL_REPORT" in content:
+                self.send_error(422); return
+            print("received checked synthesis",flush=True)
+            deltas=([{"role":"assistant"},{"content":"Confirmed entrance [S1]"}],"stop")
+        elif not request.get("stream"):
+            self.send_error(422);return
+        elif last.get("role")=="user" and "Which berth for vessel Solandra?" in last.get("content",""):
             if "Solandra has berth 312." not in last["content"]:
                 self.send_error(422); return
             print("received verified initial note",flush=True)
