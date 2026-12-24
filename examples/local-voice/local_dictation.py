@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE / "whisper"))
 from probe_whisper import local_server
 from vey_voice.dictation import application, recognize_speech
 from vey_voice.engines import Endpoint
+from vey_voice.script_display import profile
 
 
 def read_or_create(path: Path) -> str:
@@ -60,6 +61,7 @@ def read_or_create(path: Path) -> str:
 
 
 async def run(options, token):
+    language, render = profile(options.language, options.script_converter)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -68,9 +70,9 @@ async def run(options, token):
         recognition = Endpoint(child["inference_url"])
 
         async def on_clip(pcm):
-            return await recognize_speech(pcm, recognition, options.language)
+            return await recognize_speech(pcm, recognition, language)
 
-        app = application(token, on_clip, options.decoder, local_port=options.port)
+        app = application(token, on_clip, options.decoder, local_port=options.port, render=render)
         runner = web.AppRunner(app, access_log=None, handler_cancellation=True, shutdown_timeout=3)
         await runner.setup()
         try:
@@ -88,12 +90,17 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--decoder", type=Path, required=True)
-    parser.add_argument("--language", default="auto", choices=["auto", "zh", "en", "ja"])
+    parser.add_argument(
+        "--language", default="auto", choices=["auto", "zh", "zh-Hans", "zh-Hant", "en", "ja"]
+    )
+    parser.add_argument("--script-converter", type=Path, help="Locally built zh-Hans library")
     parser.add_argument("--port", type=int, default=19647)
     parser.add_argument("--token-file", type=Path, default=Path.home() / ".config/vey-voice/access.key")
     options = parser.parse_args()
     if sys.platform != "darwin" or not 1024 <= options.port <= 65535:
         parser.error("This launcher requires macOS and a nonprivileged local port")
+    if (options.language == "zh-Hans") != (options.script_converter is not None):
+        parser.error("Use --language zh-Hans together with --script-converter")
     os.umask(0o077)
     logging.getLogger("aiohttp.server").disabled = True
     try:

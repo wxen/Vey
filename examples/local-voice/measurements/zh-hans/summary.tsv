@@ -1,0 +1,11 @@
+group	profile	variant	clips	ref	raw_errors	raw_CER_pct	converted_errors	converted_CER_pct	net_reduction	gain_pp	improved	equal	worse	help_min	help_max	harm_min	harm_max	alignment_cases	median_transform_ms	baseline_match
+holdout	tiny	whole	8	317	120	37.85	78	24.61	42	13.25	4	4	0	40	42	0	0	8	0.0569	True
+holdout	tiny	previous	8	317	336	105.99	290	91.48	46	14.51	7	1	0	41	46	0	0	8	0.0454	True
+holdout	tiny	gate	8	317	123	38.8	77	24.29	46	14.51	6	2	0	43	46	0	0	8	0.0534	True
+holdout	small	whole	8	317	71	22.4	32	10.09	39	12.3	4	4	0	39	39	0	0	8	0.0509	True
+holdout	small	previous	8	317	86	27.13	41	12.93	45	14.2	6	2	0	45	45	0	0	8	0.0455	True
+holdout	small	gate	8	317	65	20.5	33	10.41	32	10.09	4	4	0	31	32	0	0	8	0.054	True
+exploration	tiny	whole	12	457	216	47.26	119	26.04	97	21.23	10	2	0	91	96	0	0	12	0.0468	True
+exploration	tiny	gate	12	457	195	42.67	127	27.79	68	14.88	10	2	0	64	68	0	0	12	0.0483	True
+exploration	small	whole	12	457	105	22.98	38	8.32	67	14.66	6	6	0	64	66	0	0	12	0.0489	True
+exploration	small	gate	12	457	152	33.26	53	11.6	99	21.66	11	1	0	94	98	0	0	12	0.0579	True

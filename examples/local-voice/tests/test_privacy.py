@@ -20,6 +20,7 @@ CASES = [
     "tests/apple/dictation_fixture.py",
     "tests/test_bridge.py",
     "tests/test_cancel_io.py",
+    "tests/test_script_display.py",
     "vey_voice",
 ]
 

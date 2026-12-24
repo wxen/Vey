@@ -66,13 +66,30 @@ async def recognize_speech(pcm: bytes, endpoint: Endpoint, language: str) -> str
         await analyzer.cleanup()
 
 
+def alternatives(text: str, render: Callable[[str], str] | None) -> list[dict[str, str]]:
+    """The first item feeds the composer. A changed result keeps the original second."""
+    raw = [{"transcript": text}]
+    if render is None:
+        return raw
+    try:
+        value = render(text)
+        if value != text and value.strip() and "\x00" not in value and len(value.encode()) <= 8192:
+            return [{"transcript": value}, *raw]
+    except (RuntimeError, ValueError, OSError):
+        pass
+    return raw
+
+
 def application(
     token: str,
     transcribe: Callable[[bytes], Awaitable[str]],
     decoder: Path,
     *,
     local_port: int | None = None,
+    render: Callable[[str], str] | None = None,
 ) -> web.Application:
+    if render is not None and local_port is None:
+        raise ValueError("Display conversion is limited to the same-machine adapter")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
         raise ValueError("A dedicated random base64url token is required")
     decoder = decoder.expanduser().resolve(strict=True)
@@ -143,7 +160,7 @@ def application(
             except Exception:  # noqa: BLE001 - never include private provider data in errors
                 raise web.HTTPBadGateway() from None
             return web.json_response(
-                {"results": {"channels": [{"alternatives": [{"transcript": text}]}]}},
+                {"results": {"channels": [{"alternatives": alternatives(text, render)}]}},
                 headers={"Cache-Control": "no-store"},
             )
 

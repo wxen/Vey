@@ -39,7 +39,7 @@ The Apple client also includes local document and image recognition, peer sharin
 
 [Move a copy between devices](docs/transfer.md) using an encrypted file and a separate key. [Receive files and links](docs/apple-sharing.md) on Apple devices and review them in a draft. Read the [blinded client comparison](docs/paired-clients.md) for the latest measured results and limits.
 
-For optional self-hosted voice, see the [local Whisper and Pipecat companion](examples/local-voice/README.md) and [recognition measurements](examples/local-voice/measurements/README.md). It runs separately from the application.
+For optional self-hosted voice, see the [local Whisper and Pipecat companion](examples/local-voice/README.md) and [recognition measurements](examples/local-voice/measurements/README.md). It runs separately from the application. For Simplified Chinese on macOS, compare [the original and converted transcripts](examples/local-voice/measurements/zh-hans/README.md).
 
 ## Build
 

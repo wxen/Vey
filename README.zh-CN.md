@@ -39,7 +39,7 @@ Apple 客户端还提供本地文档解析、图片文字识别、附近设备�
 
 你可以用加密文件和独立密钥[在设备间迁移副本](docs/transfer.md)。Apple 设备可以[接收其他应用分享的文件与链接](docs/apple-sharing.md)，核对后再添加到草稿。[客户端盲评报告](docs/paired-clients.md)列出了最新的逐题结果和局限。
 
-可选的 [Whisper 与 Pipecat 本地语音组件](examples/local-voice/README.md)可单独运行在自己的电脑上。[语音识别对照](examples/local-voice/measurements/README.md)列出了两档模型的实测延迟、占用与错误率。
+可选的 [Whisper 与 Pipecat 本地语音组件](examples/local-voice/README.md)可单独运行在自己的电脑上。[语音识别对照](examples/local-voice/measurements/README.md)列出了两档模型的实测延迟、占用与错误率。macOS 本机服务还可选简体中文显示。可查看[转换前后的识别对照](examples/local-voice/measurements/zh-hans/README.md)。
 
 ## 构建
 

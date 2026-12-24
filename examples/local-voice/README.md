@@ -44,6 +44,25 @@ Choose `ggml-tiny-q5_1.bin` for a lower memory footprint. Explicit languages are
 
 The authentication scheme is the token format used by the existing transcription adapter. A caller must match the loopback host and port. The service rejects browser-origin requests. Use a trusted personal computer. The upstream whisper.cpp server does not provide its own access control. Its random local path reduces accidental discovery but is no substitute for process isolation. See [local trust and resource limits](whisper/README.md).
 
+## Optional Simplified Chinese on macOS
+
+Use this only when you want Mandarin recognition with output rendered in Simplified Chinese. Build the small local converter from the reviewed source. Do not load a library supplied by an endpoint.
+
+```sh
+xcrun clang++ -dynamiclib -fobjc-arc -O2 -std=c++17 -fvisibility=hidden \
+  -framework Foundation native/simplified.mm -o build/libVeySimplified.dylib
+chmod 700 build/libVeySimplified.dylib
+python -IB local_dictation.py \
+  --server local-whisper/build/bin/whisper-server \
+  --model local-whisper/ggml-small-q5_1.bin \
+  --decoder build/decode-m4a --language zh-Hans \
+  --script-converter build/libVeySimplified.dylib
+```
+
+The same-machine launcher passes Chinese to Whisper, then applies Apple's [Foundation string transform](https://developer.apple.com/documentation/foundation/nsstring/applyingtransform%28_%3Areverse%3A%29). A different script can change proper names or technical terms. Check the draft before sending. If the output changed, the first API alternative contains the displayed version and the second contains the original. Vey shows the first alternative only. Neither is kept by the helper once the response has been served. Select plain `zh` for unconverted Chinese, or use `auto`, `en` or `ja`. The `zh-Hant` alias requests Chinese without rewriting the recognizer's output. It does not force a particular script.
+
+[Paired Mandarin measurements](measurements/zh-hans/README.md) compare raw and converted scores separately. Run `python -IB tests/test_script_display.py` for locale checks and local response tests. On macOS it also compiles and exercises the conversion library.
+
 ## Optional LAN service
 
 This is an explicit operator configuration. Use a certificate and private key for the hostname that the receiving device already trusts. Never disable certificate verification or use test trust anchors as a production setup. Bind to one private address on a trusted network. Public addresses and unrestricted wildcard listeners are rejected. Set a high-entropy 32–128 character base64url `VEY_BRIDGE_TOKEN` in the launching process through a protected environment. Use a different secret for each process and each upstream. The bridge does not read provider credentials from the app.
@@ -89,6 +108,7 @@ The bridge sets `ORT_DISABLE_TELEMETRY=1` before importing the packaged ONNX Run
 python -B whisper/test_probe.py
 python -IB tests/test_bridge.py
 python -IB tests/test_cancel_io.py
+python -IB tests/test_script_display.py
 python -IB tests/test_privacy.py
 python -IB tests/apple/verify.py --ios
 python -IB tests/apple/verify_dictation.py --ios

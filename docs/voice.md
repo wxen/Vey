@@ -65,3 +65,6 @@ tests/apple-media/run.sh
 ```
 
 The [turn tests](../tests/apple-voice/turns/Checks.swift) inspect a provider request built by the real chat transport and C++ adapter with a local connector fixture. Other cases exercise late replies, denied permission, interrupted speech, rapid release, edited transcripts, endpoint selection, context bounds and end-of-call cleanup. They do not access a microphone, camera, screen, keychain, speaker or live service. Real hardware remains necessary to measure latency, permission UI, acoustic echo and speech quality.
+
+
+For the optional Mac helper, [Simplified Chinese rendering](../examples/local-voice/README.md#optional-simplified-chinese-on-macos) is enabled only by the operator. It leaves automatic recognition, other languages, the built-in speech recognizer, live calls and third-party services unchanged. Compare the [raw and rendered results](../examples/local-voice/measurements/zh-hans/README.md) before changing a deployment.

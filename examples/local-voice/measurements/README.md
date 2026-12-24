@@ -2,6 +2,8 @@
 
 **Use Small Q5_1 when a computer has enough memory.** Tiny Q5_1 responded faster in this run and used less memory, with substantially higher error rates on the Mandarin and Japanese samples. Neither configuration should send an unchecked transcript as a consequential instruction.
 
+A separate [Mandarin script check](zh-hans/README.md) measures how changing only the visible writing system affects the character score. The optional [same-machine adapter](../README.md#optional-simplified-chinese-on-macos) preserves a second original alternative when a transformation changes the text. For the complete M4A path see the [recorded clip check](recorded-clips.md).
+
 ## Independent follow-up set
 
 Each language contributed eight previously untested clips. The two models saw the same audio. Each error rate sums edits across that language and divides by its total reference units. English uses word error rate. Mandarin and Japanese use character error rate. Compare values *within* a language. The per-clip median includes local HTTP and inference for the detected fragments. It excludes microphone time, voice activity detection, chat generation and speech synthesis.

@@ -39,7 +39,7 @@ Apple 版では端末上の文書解析、文字認識、近くの端末との�
 
 暗号化ファイルと別のキーで[選択した内容を他の端末に移行](docs/transfer.md)できます。Apple 版では[他のアプリからファイルやリンクを受け取り](docs/apple-sharing.md)、確認してから下書きに追加できます。[ブラインド比較](docs/paired-clients.md)に最新の結果と限界を記載しています。
 
-必要に応じて [Whisper と Pipecat のローカル音声サービス](examples/local-voice/README.md)を自分のコンピュータで実行できます。[音声認識の測定結果](examples/local-voice/measurements/README.md)には両モデルの処理時間、メモリ使用量、誤り率を掲載しています。
+必要に応じて [Whisper と Pipecat のローカル音声サービス](examples/local-voice/README.md)を自分のコンピュータで実行できます。[音声認識の測定結果](examples/local-voice/measurements/README.md)には両モデルの処理時間、メモリ使用量、誤り率を掲載しています。macOS のローカル認識では簡体字への変換も選べます。[変換前後の測定結果](examples/local-voice/measurements/zh-hans/README.md)を掲載しています。
 
 ## ビルド
 
