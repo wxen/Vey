@@ -1,0 +1,5 @@
+# Pinned source digests cover the original bytes on every host.
+/vendor/** -text
+# The renderer tests also load JavaScript as source data.
+/platforms/shared/ui/*.js text eol=lf
+/platforms/shared/tests/*.cjs text eol=lf

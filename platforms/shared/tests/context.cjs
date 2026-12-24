@@ -4,13 +4,14 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const {webcrypto}=require("node:crypto"),{spawnSync}=require("node:child_process");
-const ui=path.resolve(__dirname,"../ui"),out=process.env.VEY_TEST_DIR||path.resolve(__dirname,"../../../.build/client-tests");
+const ui=path.resolve(__dirname,"../ui");
+const driverPath=require("./driver-path.cjs");
 const read=name=>fs.readFileSync(path.join(ui,name+".js"),"utf8");
 const clone=value=>JSON.parse(JSON.stringify(value)),next=()=>new Promise(resolve=>setImmediate(resolve));
 let checks=0;
 function check(pass,key){checks++;if(!pass)throw Error("Context check failed: "+key);}
 function outbound(packet) {
-  const proc=spawnSync(path.join(out,"outbound"),[],{input:JSON.stringify(packet)+"\n",encoding:"utf8"});
+  const proc=spawnSync(driverPath("outbound"),[],{input:JSON.stringify(packet)+"\n",encoding:"utf8"});
   check(!proc.error&&!proc.status,"native outbound fixture");
   const result=JSON.parse(proc.stdout);
   check(result.reply.ok,"native accepted");

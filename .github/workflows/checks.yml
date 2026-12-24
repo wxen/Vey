@@ -55,6 +55,21 @@ jobs:
       - run: javac -version
       - run: sh platforms/shared/tests/transfer.sh
       - run: python3 platforms/android/tests/launcher.py
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify pinned sources
+        run: python -IB scripts/vendor_sdks.py --check
+      - name: Configure isolated native and renderer tests
+        run: cmake -S platforms/shared/tests -B .build/windows-fixtures -A x64
+      - name: Build the shared engine and native Windows fixtures
+        run: cmake --build .build/windows-fixtures --config Release --parallel 2
+      - name: Exercise native requests, storage and image preparation
+        run: ctest --test-dir .build/windows-fixtures --build-config Release --output-on-failure --no-tests=error
   apple:
     runs-on: macos-26-intel
     steps:

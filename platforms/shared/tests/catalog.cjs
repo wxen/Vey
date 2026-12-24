@@ -4,10 +4,9 @@
 "use strict";
 const {spawn}=require("node:child_process");
 const {createInterface}=require("node:readline");
-const path=require("node:path");
 const {setup}=require("./context.cjs");
-const out=process.env.VEY_TEST_DIR||path.resolve(__dirname,"../../../.build/client-tests");
-const worker=spawn(path.join(out,"catalog"),[],{stdio:["pipe","pipe","inherit"]});
+const driverPath=require("./driver-path.cjs");
+const worker=spawn(driverPath("catalog"),[],{stdio:["pipe","pipe","inherit"]});
 const pending=[];
 let seq=0,checks=0;
 const done=new Promise(resolve=>worker.on("exit",resolve));

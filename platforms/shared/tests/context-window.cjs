@@ -2,10 +2,10 @@
 // Actual UI, native route planner, preparation and provider encoder. The
 // transport double handles only synthetic .invalid domains in memory.
 "use strict";
-const assert=require("node:assert/strict"),path=require("node:path");
+const assert=require("node:assert/strict");
 const {spawnSync}=require("node:child_process");
 const {setup}=require("./context.cjs");
-const out=process.env.VEY_TEST_DIR||path.resolve(__dirname,"../../../.build/client-tests");
+const driverPath=require("./driver-path.cjs");
 const pair=(u,a)=>[{role:"user",text:u},{role:"assistant",text:a}];
 const short={id:"local",model:"basic",name:"Selected",provider:"openai",baseURL:"https://demo.invalid/v1",
   stream:false,contextWindow:4096};
@@ -22,7 +22,7 @@ function fixture(host,lang,{first=short,second=long,messages=baseline,temporary=
     proxies:[{...proxy,url:"https://fixture:unused@relay.invalid:443"}]};
   app.bridge["context.preview"]=app.bridge.chat=(command,done,emit)=>{
     const input=JSON.stringify({testProfile,testResponse:response,command})+"\n";
-    const proc=spawnSync(path.join(out,"outbound"),[],{input,encoding:"utf8",maxBuffer:16*1024*1024});
+    const proc=spawnSync(driverPath("outbound"),[],{input,encoding:"utf8",maxBuffer:16*1024*1024});
     assert.equal(proc.status,0,String(proc.error||proc.stderr));
     const row=JSON.parse(proc.stdout);
     if(command.op==="chat")app.transport.push(row);
@@ -292,7 +292,7 @@ async function unicodeRestart() {
   }
   const keys=["thread-current","index"];
   const commands=[...ops,...keys.map(record=>({id:"read-"+record,op:"read",record}))];
-  const proc=spawnSync(path.join(out,"catalog"),[],{
+  const proc=spawnSync(driverPath("catalog"),[],{
     input:commands.map(q=>JSON.stringify(q)).join("\n")+"\n",encoding:"utf8"});
   assert.equal(proc.status,0,proc.stderr);
   const rows=proc.stdout.trim().split("\n").map(row=>JSON.parse(row));

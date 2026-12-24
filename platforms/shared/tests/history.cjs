@@ -9,7 +9,7 @@ const begin=source.indexOf("function visibleTurns(");
 const end=source.indexOf("async function runResearch(",begin);
 assert(begin>=0 && end>begin,"Expected the production history helpers");
 const plan=new Function("transferText",source.slice(begin,end)+"\nreturn boundedHistory;")(()=>false);
-const fixture=path.join(process.env.VEY_TEST_DIR||path.join(root,".build/client-tests"),"outbound");
+const fixture=require("./driver-path.cjs")("outbound");
 const pair=(u,a)=>[{role:"user",text:u},{role:"assistant",text:a}];
 const filler=Array.from({length:25},(_,n)=>pair("Unrelated note "+n,"Small waves moved east. ".repeat(45))).flat();
 const checkpoint=pair("Keep the project log.","Ready.");
