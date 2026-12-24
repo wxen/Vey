@@ -1365,7 +1365,28 @@ struct Task {
         return preview;
     }
 
-    static Json visibleMessages(const Json& input) {
+    // Scan only decoded text. Keep JNI allocations bounded and overlap
+    // adjacent windows so a short phrase cannot straddle a chunk boundary.
+    static constexpr size_t overlap=1024;
+    void screen(std::string_view text,const char* error="restricted_request") {
+        if(!host.restricted)return;
+        constexpr size_t block=65536;
+        while(!text.empty()) {
+            auto n=std::min(text.size(),block);
+            while(n<text.size()&&(static_cast<unsigned char>(text[n])&0xc0)==0x80)--n;
+            check(!host.restricted(text.substr(0,n)),error);
+            if(n==text.size())break;
+            size_t start=n-overlap;
+            while((static_cast<unsigned char>(text[start])&0xc0)==0x80)--start;
+            text.remove_prefix(start);
+        }
+    }
+    void screenValues(const Json& value,const char* error="restricted_request") {
+        if(!host.restricted)return;
+        if(value.is_string())screen(value.get_ref<const std::string&>(),error);
+        else if(value.is_structured())for(const auto& part:value)screenValues(part,error);
+    }
+    Json visibleMessages(const Json& input) {
         const auto& source=input.at("messages");
         check(source.is_array()&&!source.empty()&&source.size()<=16320,"context_bytes");
         Json messages=Json::array();
@@ -1375,6 +1396,9 @@ struct Task {
             messages.push_back({{"role",role},{"content",m.at("content")}});
         }
         check(messages.front().at("role")=="user"&&messages.back().at("role")=="user");
+        // Both local preflight and direct chat must pass before discovery.
+        screenValues(messages.back().at("content"));
+        if(input.contains("instructions"))screenValues(input.at("instructions"));
         return messages;
     }
 
@@ -1514,6 +1538,8 @@ struct Task {
     // every actual assignment with the same local SDK that will build them.
     // Later tool results and reports have their own runtime limits.
     Json planResearch(const Json& input) {
+        screenValues(input.at("query"));
+        if(input.contains("topics"))screenValues(input.at("topics"));
         if(input.contains("topics")) {
             const auto& topics=input.at("topics");
             check(topics.is_array()&&!topics.empty()&&topics.size()<=3,"research_plan");
@@ -1885,6 +1911,9 @@ struct Task {
         }
         progress("prepared",info);
         messages=std::move(plan.at("messages"));
+        // Include only selected history and notes, before image encoding.
+        screenValues(plan.at("system"));
+        for(const auto& m:messages)screenValues(m.at("content"));
         if (!picture.empty()) {
             // Rank and compact text first. Image bytes never enter memory
             // retrieval, provider-independent text budgets, or progress events.
@@ -1941,12 +1970,22 @@ struct Task {
             Request req{"","POST",request.at("url"),request.at("headers"),request.at("body").dump(),{}};
             req.modelRequest=true;
             request.clear(); // Do not retain a full second wire body during streaming.
+            bool done = false,refused=false,incomplete=false,outputLimit=false;
             std::string text, pending;
             auto last = Clock::now()-100ms;
             auto flush = [&](){
-                if (!pending.empty()) { progress("delta",pending); pending.clear(); last = Clock::now(); }
+                if(pending.empty())return;
+                if(host.restricted) {
+                    if(refused){pending.clear();return;}
+                    const auto sent=text.size()-pending.size();
+                    size_t start=sent>overlap?sent-overlap:0;
+                    while((static_cast<unsigned char>(text[start])&0xc0)==0x80)--start;
+                    screen(std::string_view(text).substr(start),"restricted_reply");
+                }
+                progress("delta",pending);
+                pending.clear();
+                last=Clock::now();
             };
-            bool done = false,refused=false,incomplete=false,outputLimit=false;
             Json calls = Json::array(),roundUsage=Json::object();
             std::map<std::string,Json> results;
             auto execute = [&](const Json& call, bool early) {
@@ -1992,6 +2031,7 @@ struct Task {
                 const auto reason=fragment.value("finishReason","");
                 outputLimit|=reason=="length"||reason=="max_tokens"||reason=="MAX_TOKENS";
                 incomplete|=fragment.value("truncated",false)||outputLimit||reason=="incomplete";
+                if(!done&&fragment.value("done",false)&&!refused)screen(text,"restricted_reply");
                 if(!worker) {
                     pending += chunk;
                     if (Clock::now() - last > 40ms || pending.size() > 8192) flush();
@@ -2001,6 +2041,7 @@ struct Task {
                 if (fragment.contains("calls")) for (const auto& call : fragment.at("calls")) {
                     check(calls.size() < 16,"loop");
                     for (const auto& previous : calls) check(previous.at("id") != call.at("id"),"loop");
+                    screenValues(call.at("arguments"),"restricted_reply");
                     calls.push_back(call);
                 }
                 // A provider may emit a complete call before a later length
@@ -2104,16 +2145,98 @@ struct Task {
             for (const auto& call : calls) {
                 live();
                 execute(call,false);
+                const auto& result=results.at(call.at("id").get<std::string>());
+                screenValues(result);
                 appendContinuation({{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
-                    {"content",results.at(call.at("id").get<std::string>()).dump()}});
+                    {"content",result.dump()}});
             }
             progress("reset",Json());
         }
         fail("loop");
     }
 
+    // This operation has no route. It accepts just the current text and integer
+    // counts from completed turns. It never loads the profile or calls request().
+    Json demo(const Json& input,bool preview) {
+        check(host.offlineDemo() && host.restricted,"local_route");
+        check(input.size()==(preview?6u:7u));
+        const auto lang=input.at("lang").get<std::string>();
+        check(lang=="en"||lang=="zh"||lang=="ja");
+        const auto& text=input.at("text").get_ref<const std::string&>();
+        const auto& file=input.at("file").get_ref<const std::string&>();
+        check(!text.empty()||!file.empty());
+        check(file.size()<=256*1024 && text.size()<=1024*1024,"large");
+        const auto& counts=input.at("counts");
+        check(counts.is_array() && counts.size()<=16320,"context_message");
+        uint64_t sum=0;
+        for(const auto& count:counts) {
+            check(count.is_number_unsigned() && count<=1024*1024);
+            sum+=count.get<uint64_t>();
+        }
+        live();
+        screen(text);
+        screen(file);
+        const bool total=file.empty()&&text=="/total";
+        const auto& value=file.empty()?text:file;
+        // decode() has already validated UTF-8. Count Unicode scalar values, including
+        // whitespace. CRLF, CR and LF delimit lines, including a trailing empty line.
+        size_t characters=0,lines=1;
+        bool cr=false;
+        for(unsigned char c:value) {
+            if((c&0xc0)!=0x80)++characters;
+            if(c=='\r'||(c=='\n'&&!cr))++lines;
+            cr=c=='\r';
+        }
+        Json summary={{"kind",total?"total":file.empty()?"text":"file"},{"samples",counts.size()},
+                      {"characters",total?sum:characters},{"lines",total?0:lines}};
+        if(preview)return summary;
+        check(input.at("approved")==summary,"consent");
+        auto tr=[&](const char* en,const char* zh,const char* ja) {
+            return std::string(lang=="en"?en:lang=="zh"?zh:ja);
+        };
+        const auto chars=tr("Characters","字符数","文字数");
+        std::array<std::string,3> parts;
+        if(total) {
+            parts[0]=tr("Text samples","已统计的文本","集計したテキスト数")+" · "+std::to_string(counts.size());
+            parts[1]=tr("Total characters","字符总数","合計文字数")+" · "+std::to_string(sum);
+            parts[2]=tr("Only completed samples in this chat are included.","只统计当前对话中已完成的文本分析。",
+                        "このチャットで集計が完了したテキストだけが対象です。");
+        } else {
+            parts[0]=chars+" · "+std::to_string(characters);
+            parts[1]=tr("Lines","行数","行数")+" · "+std::to_string(lines);
+            if(!counts.empty()) {
+                const int64_t delta=static_cast<int64_t>(characters)-counts.back().get<int64_t>();
+                parts[2]=tr("Change in characters since the previous sample","与上次相比的字符数变化","前回との文字数の差")+
+                         " · "+(delta>0?"+":"")+std::to_string(delta);
+            } else parts[2]=tr("Send another text to compare lengths, or type /total to see the sum.",
+                                "再发一段文字可比较长度。输入 /total 查看总数。",
+                                "別の文章を送ると長さを比較できます。合計は /total で確認できます。");
+        }
+        std::string output=parts[0]+"\n\n"+parts[1]+"\n\n"+parts[2];
+        screen(output,"restricted_reply");
+        // Deliver each complete statistic over the existing cancellable event channel.
+        for(size_t i=0;i<parts.size();++i) {
+            live();
+            progress("delta",(i?"\n\n":"")+parts[i]);
+        }
+        live();
+        return {{"text",std::move(output)},{"summary",summary}};
+    }
+
     Json handle(Json& input) {
         auto op = field(input,"op",40);
+        if(op=="demo.preview"||op=="demo.chat")return demo(input,op=="demo.preview");
+        if(op=="calculate"&&host.offlineCalculator()) {
+            // A separate local operation. No service lookup, discovery, model or tool dispatch.
+            check(input.size()==5&&input.at("a").is_number()&&input.at("b").is_number());
+            const auto name=field(input,"operation",8);
+            check(name=="add"||name=="subtract"||name=="multiply"||name=="divide");
+            check(std::isfinite(input.at("a").get<double>())&&std::isfinite(input.at("b").get<double>()));
+            const auto answer=localCall("calculate",input);
+            if(answer.value("error","")=="division_by_zero")fail("calculator_zero");
+            check(answer.contains("result"),"calculator_range");
+            return answer.at("result");
+        }
         if (op=="config" || op=="proxy.save" || op=="service.save" || op=="routes" ||
             op=="proxy.delete" || op=="service.delete") return update(host,input,op);
         if (op=="read" || op=="write" || op=="erase") {

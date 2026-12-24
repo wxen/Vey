@@ -46,6 +46,7 @@ final class Bridge implements AutoCloseable {
 
     private static byte[] utf8(String s) {return s.getBytes(StandardCharsets.UTF_8);}
     private static String string(byte[] bytes) {return new String(bytes,StandardCharsets.UTF_8);}
+    private boolean restricted(byte[] text) {return ContentCheck.restricted(string(text));}
     private byte[] read(String name) throws Exception {return vault.read(name);}
     private void write(String name, byte[] value) throws Exception {vault.write(name,value);}
     private void erase(String name) {vault.erase(name);}

@@ -1857,7 +1857,65 @@ void recordBoundaries() {
     std::cout<<"10 MiB record and 12 MiB bridge boundaries passed.\n";
 }
 
+// The host supplies a harmless test marker in place of actual content.
+void contentChecks() {
+    Mock m;
+    auto service=demoService(),q=chat();
+    auto revision=m.call({{"op","service.save"},{"value",service}}).at("revision");
+    m.restricted=[](std::string_view s) {
+        assert(s.size()<=65536&&s.find("syntheticSecret")==s.npos);
+        (void)Json(std::string(s)).dump(); // Every scan starts and ends in valid UTF-8.
+        return s.find("TEST-MARKER")!=s.npos;
+    };
+    q["messages"][0]["content"]=std::string(65531,'x')+"TEST-MARKER";
+    m.call(q,"restricted_request");
+    q["op"]="context.preview";q["revision"]=revision;
+    m.call(q,"restricted_request");
+    q=chat();q["instructions"]="TEST-MARKER";
+    m.call(q,"restricted_request");
+    q=chat();q["messages"][0]["content"]=std::string(65535,'x')+"界TEST-MARKER";
+    m.call(q,"restricted_request");
+    m.call({{"op","research"},{"query","Review"},{"topics",Json::array({"TEST-MARKER"})}},"restricted_request");
+    assert(m.requests.empty());
+    m.transport=[](const Request&,const Sink& sink) {
+        // The first chunk is a valid preview. Never emit the second part.
+        sink("data: {\"choices\":[{\"delta\":{\"content\":\"TEST-\"}}]}\n\n");
+        sink("data: {\"choices\":[{\"delta\":{\"content\":\"MARKER"+std::string(8193,'x')+"\"}}]}\n\n");
+        return Response{200,0,{},{}};
+    };
+    m.call(chat(),"restricted_reply");
+    std::string visible;
+    for(const auto& event:m.events)if(event.at("event")=="delta")visible+=event.at("value").get<std::string>();
+    assert(visible=="TEST-"&&m.requests.size()==1);
+    service["stream"]=false;
+    m.call({{"op","service.save"},{"value",service}});
+    m.events.clear();
+    m.transport=[](const Request&,const Sink& sink) {return plain(sink,"TEST-MARKER");};
+    m.call(chat(),"restricted_reply");
+    q=chat();q.update({{"research",true},{"researchWorker",true},{"tools",false}});
+    m.call(q,"restricted_reply");
+    m.transport=[](const Request&,const Sink& sink){
+        return callTool(sink,"calculate",{{"operation","TEST-MARKER"},{"a",1},{"b",2}});
+    };
+    m.call(chat(),"restricted_reply");
+    m.transport=[](const Request&,const Sink& sink) {
+        sink(R"({"choices":[{"message":{"content":"synthetic"},"finish_reason":"content_filter"}]})");
+        return Response{200,0,{},{}};
+    };
+    m.call(chat(),"model_refused");
+    assert(m.requests.size()==5);
+    for(const auto& event:m.events)assert(event.at("event")!="delta"&&event.at("event")!="permission"&&
+        event.at("event")!="tool"&&event.dump().find("TEST-MARKER")==std::string::npos);
+    m.transport=[](const Request&,const Sink& sink) {return plain(sink,"42");};
+    assert(m.call(chat()).at("text")=="42");
+    const auto body=m.requests.back().body;
+    m.restricted=nullptr;
+    assert(m.call(chat()).at("text")=="42"&&body==m.requests.back().body);
+    std::cout<<"On-device preflight, streaming, research and tool checks passed with identical permitted requests.\n";
+}
+
 int main() {
+    contentChecks();
     visibleOutcomes();
     continuationLimits();
     researchWindows();

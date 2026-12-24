@@ -12,6 +12,12 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
 
 以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
 
+## Android 1.4.2
+
+不接入模型也能从欢迎页「体验离线演示」。输入两段文字即可比较长度，发送 `/total` 可统计本次对话的总字符数。演示使用本机规则。独立的计算器能直接计算 `18 × 24` 这样的算式。
+
+在「设置 → 隐私政策」中可以离线阅读三种语言的完整政策。点击 AI 回复下方的旗帜可[举报不当内容](PRIVACY.zh-CN.md)。确认后才会打开空白表单，不会自动附带对话。另见 [Google Play 构建与验证](platforms/android/PLAY.md)。
+
 ## 1.4.1 预览版
 
 在 Apple 设备上，输入草稿后仍可从「＋ → 实时语音」进入通话页。朗读中的消息会显示停止按钮，在等待网络语音返回时也能取消。[语音与输入](docs/voice.md)里还有可选的自动朗读。

@@ -81,6 +81,8 @@ def android(file: Path):
     with ZipFile(file) as z:
         check_members(z)
         check_ui(z,"assets/")
+        for name in ("PRIVACY.md","PRIVACY.zh-CN.md","PRIVACY.ja.md"):
+            require(z.read("assets/"+name)==(ROOT/name).read_bytes(),"Different privacy policy: "+name)
         machines={"arm64-v8a":183,"armeabi-v7a":40,"x86_64":62}
         for abi,machine in machines.items():
             member=f"lib/{abi}/libvey.so"

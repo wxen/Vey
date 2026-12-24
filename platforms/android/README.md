@@ -2,7 +2,7 @@
 
 The app supports Android 8.0 and above with an up-to-date WebView. The native coordinator is built for arm64-v8a, armeabi-v7a and x86_64. The manifest targets API 36. Each APK build verifies the package signature and 16 KiB native library alignment.
 
-## Build a 1.2.0 test APK
+## Build a test APK
 
 Install JDK 17, Python 3.12+, Android SDK Platform 36, Build Tools 36.0.0 and NDK r29. Set ANDROID_HOME to the SDK root and ANDROID_NDK_HOME to the NDK root. The resource packer uses the macOS sips tool or ImageMagick. The build also accepts explicit ANDROID_JAR and ANDROID_BUILD_TOOLS paths.
 
@@ -18,10 +18,25 @@ For an owner-signed distribution APK, supply an existing PKCS#12 store and alias
 python3 platforms/android/build.py --keystore /path/to/release.p12 --alias vey
 ~~~
 
+## Play distribution and reporting
+
+Use the [bundle build and verification guide](PLAY.md) to produce an upload artifact. Development APKs and Play may use different signing certificates. Keep the original app and its data intact when testing. The isolated staging ID is suitable for side-by-side checks.
+
+Settings includes a read-only copy of the [privacy policy](../../PRIVACY.md). Users can switch between the three packaged translations without changing the UI language. The policy opens without a provider, account or network. The build checks all three source documents against the packaged assets.
+
+A flag under an AI reply and a Settings entry both open the reporting disclosure. After confirmation, a separate WebView loads the public report form from Google. Its allowlist covers only the blank form, its submission route and selected static resources. This view has no native message channel, service secret, chat context, file chooser or hardware access. The report connection goes directly to Google outside a configured model proxy. Responders can choose a category and optionally describe the problem. Keep editor access restricted and public response summaries disabled. Review reports when improving safeguards, test representative cases with synthetic examples and honor the [deletion procedure](../../PRIVACY.md#android-ai-reports-and-deletion).
+
+Run these checks from the repository root with JDK 17 and Node.js 20 or later. The first command builds the native helpers used by the Android UI fixtures. Both commands work offline.
+
+~~~sh
+platforms/shared/tests/build.sh
+sh platforms/android/tests/play.sh
+~~~
+
 ## Platform behavior
 
 - [Android Keystore](https://developer.android.com/privacy-and-security/keystore) holds a non-exportable AES key. The device stores authenticated GCM records with distinct nonces, record-specific associated data and atomic replacement under no-backup storage. Key access errors are surfaced without wiping the records.
-- A fixed HTTPS document origin maps only to packaged files. A [WebMessagePort](https://developer.android.com/reference/android/webkit/WebMessagePort) is transferred to the exact trusted origin. File access, mixed content, redirects to arbitrary web pages and WebView network loading are disabled.
+- A fixed HTTPS document origin maps only to packaged files. A [WebMessagePort](https://developer.android.com/reference/android/webkit/WebMessagePort) is transferred to the exact trusted origin. The local chat renderer disables file access, mixed content, arbitrary redirects and WebView network loading.
 - The native network layer uses validated TLS for both the outer HTTPS proxy and each service. It bounds response headers, rejects ambiguous framing, streams response bytes into the native parser and closes the affected socket on cancellation. No global proxy or trust settings are modified.
 - Dictation requests microphone permission at the first use. It uses Android's on-device speech recognizer where supported. Voice availability depends on installed system recognition and voice packs. The client reports unavailability instead of silently delegating voice input to a remote service.
 - Share targets and text selection insert a draft without automatically sending it. The Storage Access Framework imports a selected UTF-8 text file up to 256 KiB and writes Markdown to a user-chosen destination.
@@ -30,11 +45,49 @@ python3 platforms/android/build.py --keystore /path/to/release.p12 --alias vey
 
 A separate local-only image picker requests one JPEG or PNG. It needs no broad media permission. The decoder bounds the original, applies EXIF orientation and produces a metadata-free JPEG plus a small preview. See [image limits](../shared/README.md#image-input).
 
+### Offline text demo
+
+Choose **Try the offline demo** in a blank chat, tap **Insert an example**, then send and choose **Count locally**. A second message compares lengths. Send `/total` to add up completed samples in the current branch. For an attached UTF-8 file the count applies to the file. The caption and text remain visible in the conversation. **Exit demo** starts a fresh regular chat without moving the sample or changing the selected service.
+
+This mode counts Unicode scalar values, including spaces and line breaks. It uses deterministic rules and requires no model, account, keys or downloads. Native preview and execution receive the current input and previous numerical counts. Both operations have no service route. The [test driver](tests/demo-driver.cpp) fails if either operation tries to load a profile or send a network request. The regular UI saves standard demo chats in local history. Temporary samples skip saved history. Users must confirm any explicit share or export. The demo is excluded from device transfer.
+
+### Offline calculator
+
+From an empty Android chat, tap **Calculator**. Enter two signed decimal numbers separated by one operator, for example `18 * 24`, then tap **Calculate**. The result is `432`. The operator buttons insert +, −, × or ÷. Input also accepts ASCII keyboard equivalents. Each number can contain up to 15 significant digits. Calculations use double precision and a decimal result may be rounded. Parentheses, chained calculations and formulas are unsupported.
+
+Calculations run directly on the device using the same arithmetic function as the local model tool. They require no model, credentials or connection. The calculator uses a separate transcript and leaves the current chat, its draft and attachments untouched. Copy a result or branch from it to continue independently. Ordinary calculator chats are saved in protected history. Reopen one from the sidebar. Temporary mode keeps calculations in memory until the panel closes. Opening a saved calculation from temporary mode works on a private copy. Manual clipboard, sharing and export actions can move text outside Vey.
+
+Run the [shared native checks](../shared/README.md) first, then run the offline calculator checks from the repository root.
+
+~~~sh
+node platforms/android/tests/calculator.cjs
+~~~
+
 ## Device transfer
 
 The dedicated picker requests a local-only content URI for a .veytransfer document through the Storage Access Framework. Vey requests FLAG_SECURE for transfer views. Only encrypted ASCII is sent to the provider. Some providers may rename a file or synchronize it independently. Use a local destination that you trust. The ordinary text path checks a selected document's display name when available and also screens for a transfer envelope. Refer to the [shared transfer guide](../shared/README.md#encrypted-device-transfer) for limits, key handling and import behavior.
 
 ## Checks
+
+### Local checks for AI-generated text
+
+Android checks a limited set of explicit requests and delivery phrases in English, Chinese and Japanese for categories such as child exploitation, deceptive documents and phishing. The check runs in the app process. It adds no model instructions, analytics, network calls or moderation records. Open **Settings → Sharing with AI services** to see its scope. The same check applies to all Android users and builds.
+
+A match at preflight leaves the draft editable. The coordinator also checks selected context, proposed tool arguments, tool results before another model request, and streamed or complete replies, including research. A failed reply is excluded from future turns. Earlier text can be visible before a later fragment triggers a local block or provider refusal. Android then clears the preview and omits it from the saved reply. The original question and a generic error may remain in ordinary chat history. Prior requests cannot be recalled.
+
+These are language-specific heuristics. They can miss paraphrases, other languages, long obfuscations or harmful material without an explicit cue, and can misclassify quoted or educational material. They do not inspect pixels or classify all content delivered by third-party services. Review provider safeguards, report handling and residual risks before distribution. See [Google Play policy](https://support.google.com/googleplay/android-developer/answer/13985936?hl=en) and [safeguarding guidance](https://support.google.com/googleplay/android-developer/answer/16353813). Passing these tests alone does not establish compliance.
+
+Run the shared native checks first. The extra host tests use only benign fixtures and do not need a device.
+
+~~~sh
+sh platforms/shared/tests/build.sh
+node platforms/android/tests/content.cjs
+classes=$(mktemp -d)
+javac --release 8 -encoding UTF-8 -d "$classes" platforms/android/src/app/wxen/vey/ContentCheck.java platforms/android/tests/ContentCheckTest.java
+java -cp "$classes" app.wxen.vey.ContentCheckTest
+~~~
+
+### Launcher and device tests
 
 Run the JDK decision tests and inspect the delivered launcher declarations from the actual binary Android manifest, resource table and adaptive icon resources. The assertion about alias identity compares against the supplied earlier APK. It is independent of launcher cache behavior.
 

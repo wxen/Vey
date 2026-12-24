@@ -9,6 +9,7 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Chat and history | Persistent and temporary chats, search, stars, branches, optional ongoing chat, scoped notes | Persistent and temporary chats, search, branches, optional notes |
 | Credentials | Device Keychain, excluded from ordinary exports | Windows DPAPI or Android Keystore protected records |
 | Formats | Responses, Chat Completions, Messages, Gemini and DeepSeek | Same five families |
+| Offline first use | Calculator and local document previews | Android has a separate calculator and a rule-based text demo. Both work without a model or account |
 | Research | One to three editable angles, optional configured search, local documents, synthesis and source review | One to three editable analyses, optional approved search and synthesis with excerpt review |
 | Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa or Tavily search and reading, with Brave Search for temporary chats |
 | Service controls | Per-service HTTPS CONNECT, explicit authentication fallback, optional backup key and service routing, counters | Per-service proxy, authenticated CONNECT, explicit authentication fallback, counters and manual model selection |

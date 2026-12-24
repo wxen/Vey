@@ -36,6 +36,7 @@ const paths = {
   stop:"M7.5 6h9A1.5 1.5 0 0 1 18 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 16.5v-9A1.5 1.5 0 0 1 7.5 6z",
   copy:"M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2M3 15V5a2 2 0 0 1 2-2h10",
   talk:"M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q6 7 0 14",
+  flag:"M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0",
   share:"M12 15V3M7 8l5-5 5 5M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7",
   branch:"M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M21 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M5.5 8v8M18.5 9q0 5-6 5t-6 3",
   retry:"M3 5v6h6M3 11a9 9 0 1 1 2 7",
@@ -49,6 +50,7 @@ const paths = {
   shield:"M12 2L4 6v6q0 6 8 10 8-4 8-10V6zM9 12l2 2 4-5",
   pin:"M8 3h8l-1 7 4 4H5l4-4zM12 14v7",
   research:"M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0M17 17l4 4M7.5 11h7M11 7.5v7",
+  calculator:"M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 6h8v3H8zM8 13h.1M12 13h.1M16 13h.1M8 17h.1M12 17h.1M16 17h.1",
   person:"M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2",
 };
 function icon(name,size=19) {
@@ -62,7 +64,8 @@ function icon(name,size=19) {
   svg.append(path);
   return svg;
 }
-const languages = ["en","zh","ja"];
+const languageChoices = [["en","English"],["zh","简体中文"],["ja","日本語"]];
+const languages = languageChoices.map(([code])=>code);
 const locales = ["en-US","zh-CN","ja-JP"];
 const language = raw => languages.indexOf(String(raw||"").slice(0,2));
 let locale = Math.max(0,language(navigator.language));
@@ -91,6 +94,7 @@ const compatibilityErrors={
 };
 const errorMap = {
   ...compatibilityErrors,
+  restricted_request:"restrictedRequest",restricted_reply:"restrictedReply",
   context_bytes:"contextBytes",context_message:"contextMessage",context_record:"contextRecord",
   context_bridge:"contextBridge",provider_context:"providerContext",output_limit:"replyLimit",model_refused:"replyRefused",
   web_key:"webKey",web_url:"webURL",web_failed:"webFailed",web_query:"webQueryLong",
@@ -108,6 +112,7 @@ const errorMap = {
   replace_key:"errorKey",in_use:"errorInUse",rate:"errorRate",concurrency:"errorRate",context:"errorContext",
   loop:"errorLoop",empty:"errorIncomplete",vault:"errorVault",file:"errorFile",large:"errorLarge",busy:"errorBusy",
   permission:"errorPermission",dictation:"errorDictation",speech:"errorSpeech",tool:"errorTool",catalog:"errorCatalog",
+  calculator_format:"calculatorFormat",calculator_zero:"calculatorZero",calculator_range:"calculatorRange",
   cancelled:"stopped"
 };
 const reason = e => t(e?.error==="http" && e.status===429 ? "errorRate" :
@@ -259,8 +264,20 @@ function normalize() {
   if(!webChoice("searchId"))preferences.searchId="";
   if(!webChoice("readId"))preferences.readId="";
 }
-function newState(transient=false) {
-  return {id:uuid(),title:"",messages:[],created:Date.now(),temporary:transient};
+function newState(transient=false,demo=false) {
+  const thread={id:uuid(),title:"",messages:[],created:Date.now(),temporary:transient};
+  if(demo)Object.assign(thread,{offlineDemo:true,localOnly:true});
+  return thread;
+}
+async function readThread(id) {
+  const thread=await readRecord("thread-"+id);
+  const entry=index.items.find(x=>x.id===id);
+  if(entry?.offlineDemo||thread?.offlineDemo) {
+    // Inconsistent saved markers must never turn a local example into a routed chat.
+    if(platform.platform!=="android"||!entry?.offlineDemo||thread?.offlineDemo!==true||
+       thread.localOnly!==true||thread.id!==id||thread.calculator||thread.temporary)return null;
+  }
+  return thread;
 }
 async function initialize(send) {
   if (connected) return;
@@ -276,7 +293,7 @@ async function initialize(send) {
     normalize();
     applySettings();
     const first=preferences.persistent ? preferences.home : preferences.reopen?index.last:"";
-    state=(first&&index.items.some(x=>x.id===first)? await readRecord("thread-"+first):null) || newState();
+    state=(first&&index.items.some(x=>x.id===first)? await readThread(first):null) || newState();
     setupInput();
     initialized=true;
     $("app").hidden=false;
@@ -480,6 +497,37 @@ const usableNote=n=>!transferText(n?.text)&&!!globalThis.VeyTransferUI?.allowedN
 document.addEventListener("visibilitychange",()=>{if(document.hidden){transfers?.hide();hideSensitiveContext();}});
 window.addEventListener("pagehide",()=>{transfers?.hide();hideSensitiveContext();});
 
+async function reportAI() {
+  if(platform.platform!=="android")return;
+  if(!await ask(t("reportAI"),[muted("reportRecipient"),muted("reportPrivacy"),muted("reportNetwork")],
+    t("openReport")))return;
+  // Only the native close button uses the selected language. No conversation or destination is passed.
+  try {await rpc("reportAI",{locale:languages[locale]});}
+  catch {notify(t("reportUnavailable"));}
+}
+
+async function privacyPolicy() {
+  if(platform.platform!=="android")return;
+  const body=dom("div");
+  const choose=select(languageChoices,languages[locale],load);
+  page(t("privacyPolicy"),[field(t("language"),choose),body],settings,"policy");
+  const revision=panelRevision;
+  async function load(code) {
+    replace(body,muted("loading"));
+    const text=await rpc("privacyPolicy",{locale:code}).catch(()=>null);
+    if(revision!==panelRevision||choose.value!==code)return;
+    if(!text){replace(body,muted("policyUnavailable"));return;}
+    // Replace the document's language navigation with the selector. Keep other URLs as selectable text.
+    const content=text.replace(/^\[English\]\(PRIVACY\.md\).+\(PRIVACY\.ja\.md\)\r?$/m,"")
+      .replace(/\[([^\]\n]+)\]\((?:mailto:)?([^)\n]+)\)/g,
+        (_,name,url)=>name===url?name:name+" ("+url+")");
+    const article=markdownView(content);
+    article.lang=code;
+    replace(body,article);
+  }
+  await load(choose.value);
+}
+
 function settings() {
   page(t("settings"),[
     group(
@@ -493,10 +541,12 @@ function settings() {
       item("memory",t("memory"),()=>memories(settings),String(notes.length)),
       transfers?item("share",t("transfer"),transfers.home):null,
       item("shield",t("sendPrivacy"),()=>privacy(settings)),
+      platform.platform==="android"?item("flag",t("reportAI"),reportAI):null,
+      platform.platform==="android"?item("shield",t("privacyPolicy"),privacyPolicy):null,
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.4.1 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.4.2 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -890,7 +940,7 @@ function behavior(up) {
     preferences.instructions=instructions.value;
     preferences.depth=effort.value;
     preferences.description=desc.value;
-    if (persistent && !preferences.persistent) preferences.home=state.temporary?"":state.id;
+    if (persistent && !preferences.persistent) preferences.home=state.temporary||state.offlineDemo?"":state.id;
     Object.assign(preferences,{persistent,reopen,hold});
     await savePrefs();
     renderControls();
@@ -921,7 +971,7 @@ function appearance(up) {
     if(refresh) here();
     await savePrefs();
   };
-  const choose=select([["system",t("system")],["en","English"],["zh","简体中文"],["ja","日本語"]],
+  const choose=select([["system",t("system")],...languageChoices],
     preferences.language,v=>apply("language",v,true));
   const mode=select(["system","light","dark"].map(k=>[k,t(k)]),preferences.theme,v=>apply("theme",v));
   const accents=dom("div",{class:"choices"});
@@ -1130,7 +1180,8 @@ function hasPrivateContext(message) {
   return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
 }
 async function shareVisible(thread,op) {
-  if(thread.localOnly&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t(op)))return false;
+  if(!thread)throw {error:"vault"};
+  if((thread.localOnly||thread.offlineDemo)&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t(op)))return false;
   const sensitive=thread.messages.some(m=>m?.initialContext?.notes?.length ||
     m?.info?.memories?.length || m?.info?.recovered);
   if(sensitive&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t(op)))return false;
@@ -1189,7 +1240,7 @@ const sameBinding=(binding,pin)=>binding?.sourceId===pin.sourceId&&binding.id===
     binding.adapter===pin.entry.adapter;
 const localTextPin=pin=>pin?.sourceId==="official"&&pin.entry.id==="local-text";
 const supportedInstall=pin=>!localTextPin(pin)||pin.entry.adapter==="openai";
-const localChat=()=>!!(state?.localOnly||service()?.localOnly);
+const localChat=()=>!!(state?.offlineDemo||state?.localOnly||service()?.localOnly);
 const localHostNote=()=>config.localHTTP&&platform.platform==="windows"?"localWindows":"localAndroid";
 function sources() {
   return [{sourceId:"official",display:t("official")},
@@ -1446,7 +1497,8 @@ function renderHistory() {
     if(!entries.length) continue;
     rows.push(dom("div",{class:"group"},t(key)));
     for(const entry of entries) rows.push(dom("div",{class:"side-row"+(entry.id===state.id?" selected":"")},
-      action(entry.title,()=>openChat(entry.id),""),ico("more",t("more"),()=>chatMenu(entry))));
+      action((entry.offlineDemo?t("offlineDemo")+" · ":"")+entry.title,()=>openChat(entry.id),""),
+      ico("more",t("more"),()=>chatMenu(entry))));
   }
   replace(list,...rows,rows.length?null:dom("p",{class:"empty"},t(query?"none":"empty")));
 }
@@ -1463,11 +1515,13 @@ async function persist(thread=state) {
   const previous=index.items.find(x=>x.id===thread.id);
   const item={id:thread.id,title:thread.title,updated:Date.now(),pinned:previous?.pinned||false,
     preview:textPrefix(thread.messages.slice(-4).map(m=>textPrefix(m.text,250)).join(" "),800)};
+  if(thread.offlineDemo)item.offlineDemo=true;
+  if(thread.calculator&&thread.localOnly)return saveCalculation(thread,item);
   await writeRecord("thread-"+thread.id,thread);
   index.items=[item,...index.items.filter(x=>x.id!==thread.id)];
   index.last=thread.id;
   await saveIndex();
-  if(preferences.persistent&&!index.items.some(x=>x.id===preferences.home)) {
+  if(!thread.offlineDemo&&preferences.persistent&&!index.items.some(x=>x.id===preferences.home)) {
     preferences.home=thread.id;
     await savePrefs();
   }
@@ -1491,15 +1545,31 @@ function switchThread(next,draft="") {
   if(speaking) void stopSpeaking();
   render();
 }
-async function freshChat(transient=false) {
+async function freshChat(transient=false,demo=!!state.offlineDemo) {
   if(!await canLeave()) return;
-  switchThread(newState(transient));
+  switchThread(newState(transient,demo));
   if(!narrow.matches)$("draft").focus();
 }
+async function startDemo() {
+  if(platform.platform!=="android"||state.offlineDemo)return;
+  if(running||listening||confirming||picking||transfers?.writing)throw {error:"busy"};
+  // Offer a new thread even with configured services. Never convert another
+  // conversation, carry its history, or change its selected model.
+  if(state.messages.length||selectedFile||selectedImage)return freshChat(state.temporary,true);
+  switchThread(newState(state.temporary,true),$("draft").value);
+}
+async function endDemo() {
+  if(!state.offlineDemo||!await canLeave())return;
+  const reset=index.items.some(x=>x.id===index.last&&x.offlineDemo);
+  if(reset)index.last="";
+  switchThread(newState());
+  if(reset)await saveIndex();
+}
 async function openChat(id) {
+  if(platform.platform==="android"&&index.items.some(item=>item.id===id&&item.calculator))return calculator(id);
   if(state.id===id){sidebarIfNarrow();closePanel();return;}
   if(!await canLeave()) return;
-  const next=await readRecord("thread-"+id);
+  const next=await readThread(id);
   if(!next) throw {error:"vault"};
   switchThread(next);
   index.last=id;
@@ -1509,13 +1579,19 @@ async function branch(position,edit=false,send=false) {
   if(running||listening||picking||confirming)throw {error:"busy"};
   if(($("draft").value.trim()||selectedFile||selectedImage)&&!await ask(t("draftLost"),[])) return;
   const source=state;
-  if(send&&source.localOnly&&!service()?.localOnly)throw {error:"local_conversation"};
-  const copy=newState(source.temporary);
+  if(send&&source.localOnly&&!source.offlineDemo&&!service()?.localOnly)throw {error:"local_conversation"};
+  const copy=newState(source.temporary,source.offlineDemo);
   if(source.localOnly)copy.localOnly=true;
   copy.messages=source.messages.slice(0,edit?position:position+1);
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
-  switchThread(copy,edit?source.messages[position].text:"");
+  const edited=source.messages[position];
+  const fileAt=edit&&source.offlineDemo?edited.demoFileAt:undefined;
+  if(Number.isSafeInteger(fileAt)&&fileAt>=0&&fileAt<edited.text.length) {
+    switchThread(copy,edited.text.slice(0,Math.max(0,fileAt-2)));
+    selectedFile=edited.text.slice(fileAt);
+    renderControls();
+  } else switchThread(copy,edit?edited.text:"");
   await persist(copy);
   if(edit&&source.messages[position].photo)notify(t("imageReattach"));
   else if(send) await sendMessage();
@@ -1531,7 +1607,7 @@ function chatMenu(entry) {
   const here=()=>chatMenu(entry);
   const options=[];
   const withText=async op=>{
-    const thread=current?state:await readRecord("thread-"+entry.id);
+    const thread=current?state:await readThread(entry.id);
     if(!await shareVisible(thread,op))return;
     if(op==="export")notify(t("exported"));
     closePanel();
@@ -1541,7 +1617,8 @@ function chatMenu(entry) {
       const name=input(entry.title,"",{maxLength:150,required:true});
       page(t("rename"),[form([field(t("title"),name)],async()=>{
         if (running&&current)throw {error:"busy"};
-        const thread=current?state:await readRecord("thread-"+entry.id);
+        const thread=current?state:await readThread(entry.id);
+        if(!thread)throw {error:"vault"};
         validation(name.value.trim());
         thread.title=name.value.trim();
         await persist(thread);
@@ -1563,16 +1640,139 @@ function chatMenu(entry) {
     invalidateApprovals();
     await saveIndex();
     await rpc("erase",{record:"thread-"+entry.id});
-    if(current)switchThread(newState());
+    if(current)switchThread(newState(false,!!state.offlineDemo));
     else {closePanel();renderHistory();}
   },"",false,"danger"));
   page(entry.title,[group(...options)]);
 }
 
+// A calculator owns its own transcript in the panel. Never swap the active
+// chat, borrow the composer, or include its draft, attachments or context.
+function operands(raw) {
+  const text=raw.replace(/[０-９＋－＊／．]/gu,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/−/gu,"-");
+  const pair=text.length<=96&&/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([+\-*/×÷xX])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/u.exec(text);
+  if(!pair)throw {error:"calculator_format"};
+  const operation=({"+":"add","-":"subtract","*":"multiply","×":"multiply",x:"multiply",X:"multiply",
+    "/":"divide","÷":"divide"})[pair[2]];
+  const number=s=>{
+    if(s.replace(/\D/g,"").replace(/^0+/,"").length>15)throw {error:"calculator_range"};
+    return Number(s);
+  };
+  return {a:number(pair[1]),b:number(pair[3]),operation};
+}
+
+// Keep the last active chat and startup preference unchanged. Publish the
+// index only after both encrypted records succeed, and undo a failed insert.
+function saveCalculation(thread,item) {
+  const task=pendingWrites.then(async()=>{
+    const record="thread-"+thread.id;
+    const next={...index,items:[{...item,calculator:true},...index.items.filter(x=>x.id!==thread.id)]};
+    if(exceedsBytes(JSON.stringify(next),recordLimit)||exceedsBytes(JSON.stringify(thread),recordLimit))
+      throw {error:"context_record"};
+    const prior=await recordRPC("read",{record});
+    if(prior&&(!prior.calculator||!prior.localOnly||prior.id!==thread.id))throw {error:"vault"};
+    await recordRPC("write",{record,value:thread});
+    try {await recordRPC("write",{record:"index",value:next});}
+    catch(e) {
+      if(prior)await recordRPC("write",{record,value:prior});
+      else await rpc("erase",{record});
+      throw e;
+    }
+    index=next;
+    renderHistory();
+  });
+  pendingWrites=task.catch(()=>{});
+  return task;
+}
+
+async function calculator(id="") {
+  if(platform.platform!=="android"||transfers?.writing||running||listening||picking||confirming)throw {error:"busy"};
+  const source=state,start=panelRevision;
+  const fresh=()=>({...newState(!!source.temporary),calculator:true,localOnly:true});
+  let thread=fresh(),limit=60,busy=false;
+  if(id) {
+    const saved=await readRecord("thread-"+id);
+    if(state!==source||start!==panelRevision||running||confirming)return;
+    if(!saved?.calculator||!saved.localOnly||saved.id!==id||!Array.isArray(saved.messages))throw {error:"vault"};
+    // Opening a saved calculation from temporary mode makes a private copy.
+    thread=source.temporary?{...thread,title:saved.title,messages:saved.messages}:saved;
+    sidebarIfNarrow();
+  }
+  const box=input("","18 × 24",{type:"text",dir:"ltr",autocapitalize:"off",enterKeyHint:"done"});
+  const log=dom("section",{class:"calculator-log",role:"log","aria-live":"polite"});
+  const live=()=>panel.open&&revision===panelRevision;
+  async function commit(next) {
+    if(!live())return;
+    if(next.temporary&&exceedsBytes(JSON.stringify(next),recordLimit))throw {error:"context_record"};
+    await persist(next);
+    if(!live())return;
+    thread=next;
+    draw();
+  }
+  async function fork(position) {
+    if(busy||!live())return;
+    busy=true;
+    try {
+      const copy=fresh();
+      copy.messages=thread.messages.slice(0,position+1);
+      copy.title=readableTitle(t("calculatorBranch")+" · "+copy.messages[position-1].text);
+      if(!copy.temporary)copy.branch={id:thread.id,position};
+      await commit(copy);
+      if(live()){notify(t("calculatorBranch"));box.focus();}
+    } finally {busy=false;}
+  }
+  function draw(older=false) {
+    const first=Math.max(0,thread.messages.length-limit),height=log.scrollHeight;
+    const rows=thread.messages.slice(first).map((message,i)=>{
+      const user=message.role==="user";
+      return dom("article",{class:"turn "+(user?"user":"assistant")},
+        user?null:dom("div",{class:"turn-label"},icon("calculator",16),t("local")),
+        dom("div",{class:"prose",dir:"ltr"},message.text),
+        user?null:dom("div",{class:"turn-actions"},
+          ico("copy",t("copy"),()=>copy(message.text)),
+          ico("branch",t("branch"),()=>fork(first+i))));
+    });
+    if(first)rows.unshift(action(t("loadOlder"),()=>{limit+=60;draw(true);},"secondary"));
+    replace(log,...rows);
+    log.hidden=!rows.length;
+    log.scrollTop=older?log.scrollHeight-height:log.scrollHeight;
+  }
+  const keys=["+","−","×","÷"].map(symbol=>action(symbol,()=>{
+    if(busy)return;
+    const start=box.selectionStart??box.value.length,end=box.selectionEnd??start;
+    box.value=box.value.slice(0,start)+symbol+box.value.slice(end);
+    box.focus();box.setSelectionRange?.(start+1,start+1);
+  },"secondary"));
+  const editor=form([field(t("calculatorExpression"),box)],async()=>{
+    if(busy||!live())return;
+    const text=box.value.trim(),args=operands(text);
+    busy=true;
+    box.readOnly=true;
+    try {
+      const value=await rpc("calculate",args);
+      if(!Number.isFinite(value)||(Number.isInteger(value)&&!Number.isSafeInteger(value)))throw {error:"calculator_range"};
+      const result=String(Number.isInteger(value)?value:Number(value.toPrecision(15)));
+      const pair=[{role:"user",text},{role:"assistant",text:result,model:t("calculator")}];
+      await commit({...thread,title:thread.title||readableTitle(t("calculator")+" · "+text),
+        messages:[...thread.messages,...pair]});
+      if(live())box.value="";
+    } finally {
+      busy=false;
+      box.readOnly=false;
+      if(live())box.focus();
+    }
+  },keys,t("calculate"));
+  page(t("calculator"),[muted("calculatorNote"),thread.temporary?muted("privateNote"):null,log,editor],null,"calculator");
+  const revision=panelRevision;
+  draw();
+  box.focus();
+}
+
 function renderControls() {
   if(!initialized)return;
   const blank=!state.messages.length;
-  const active=running?.destination||service();
+  const demo=!!state.offlineDemo;
+  const active=demo?null:running?.destination||service();
   const selected=index.items.find(x=>x.id===state.id)||state;
   document.querySelector("main").classList.toggle("blank",blank);
   const menu=ico(media.matches?"menu":"panel",t("sidebar"),()=>sidebar(true),"expand");
@@ -1586,9 +1786,16 @@ function renderControls() {
   if(!media.matches && $("app").classList.contains("collapsed"))right.append(ico("settings",t("settings"),settings));
   replace($("bar"),menu,barTitle,spacer(),right);
   const welcome=$("welcome");
-  if(blank) replace(welcome,brand(),dom("h1",{},t(state.temporary?"temporary":"greeting")),
+  if(blank&&demo)replace(welcome,brand(),dom("h1",{},t("offlineDemo")),muted("demoIntro"),
+    state.temporary?muted("privateNote"):null,
+    action(t("demoExample"),()=>paste(t("demoExampleText")),"secondary","new"));
+  else if(blank) replace(welcome,brand(),dom("h1",{},t(state.temporary?"temporary":"greeting")),
     (!active || state.temporary)?muted(state.temporary?"privateNote":"setupNote"):null);
   else replace(welcome);
+  if(blank&&platform.platform==="android")
+    welcome.append(dom("div",{class:"offline-actions"},
+      !demo?action(t("startDemo"),startDemo,"control demo-entry","new"):null,
+      action(t("calculator"),()=>calculator(),"control calculator-entry","calculator")));
   const modes=[];
   const chip=(name,sym,fn)=>dom("button",{type:"button",class:"control",onclick:safe(fn)},icon(sym,15),
     label(name),icon("close",13));
@@ -1598,7 +1805,7 @@ function renderControls() {
     modes.push(action(title,editResearch,"control","sliders"),
       chip(t("research"),"research",()=>{clearResearch();renderControls();}));
   }
-  if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t("local")));
+  if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t(demo?"offlineDemo":"local")));
   if(!localChat()&&!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
   if(!localChat()&&!research&&!running?.review) {
@@ -1611,13 +1818,13 @@ function renderControls() {
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
   replace($("modes"),...modes);
   $("attachment").hidden=!selectedFile&&!selectedImage&&!picking;
-  replace($("attachment"),selectedFile?chip(t("attachment")+" · "+selectedFile.length+" "+t("characters"),"attach",
+  replace($("attachment"),selectedFile?chip(t("attachment")+" · "+(demo?[...selectedFile].length:selectedFile.length)+" "+t("characters"),"attach",
       ()=>{selectedFile="";renderControls();}):null);
   if(selectedImage)$("attachment").append(photoPreview(selectedImage,true));
   if(picking)$("attachment").append(muted("loading"));
   const draft=$("draft");
-  draft.placeholder=listening?t("listening"):t("message");
-  draft.setAttribute("aria-label",t("message"));
+  draft.placeholder=demo?t("demoInput"):listening?t("listening"):t("message");
+  draft.setAttribute("aria-label",t(demo?"demoInput":"message"));
   draft.readOnly=!!listening;
   const depthButton=action(t(preferences.depth),()=>depth(),"control depth"+(preferences.depth==="auto"?"":" current"),"depth");
   depthButton.title=t("depth");
@@ -1631,8 +1838,15 @@ function renderControls() {
     listening?"current":"");
   mic.disabled=!!running||localChat();
   if(localChat())mic.title=t("localBoundary");
-  replace($("actions"),ico("plus",t("more"),addMenu,"outline"),depthButton,spacer(),modelButton,mic,send);
   const extra=$("footnote");
+  if(demo) {
+    replace($("actions"),ico("plus",t("more"),addMenu,"outline"),ico("attach",t("attach"),attach),
+      spacer(),action(t("endDemo"),endDemo,"control"),send);
+    replace(extra,muted("demoSummary"));
+    autoSize();
+    return;
+  }
+  replace($("actions"),ico("plus",t("more"),addMenu,"outline"),depthButton,spacer(),modelButton,mic,send);
   if(blank && !active) replace(extra,action(t("services"),()=>services(null),"","settings"),"·",
     action(t("appearance"),()=>appearance(null),"","palette"));
   else if(blank)replace(extra,
@@ -1745,7 +1959,10 @@ function turn(message,position) {
   if(message.partial)content.append(muted("partial"));
   if(message.webPartial===true)content.append(muted("webPartial"));
   const controls=dom("div",{class:"turn-actions"});
-  if(message.text) controls.append(ico("copy",t("copy"),()=>copy(message.text)));
+  if(message.text) controls.append(ico("copy",t("copy"),async()=>{
+    if(state.offlineDemo&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("copy")))return;
+    await copy(message.text);
+  }));
   if(user)controls.append(ico("new",t("edit"),()=>branch(position,true)));
   else if(message.text) {
     if(!localChat())controls.append(ico("talk",t("speak"),async()=>{
@@ -1761,6 +1978,10 @@ function turn(message,position) {
     if(state.messages.some(hasPrivateContext)&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t("share")))return;
     await rpc("share",{text:message.text});
   }));
+  if(platform.platform==="android"&&message.role==="assistant"&&message.text) {
+    controls.classList.toggle("with-report",true);
+    controls.append(ico("flag",t("reportAI"),reportAI));
+  }
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
     details(message),effortCard(message.info.effort,message.info.depth),
     dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2))
@@ -1857,6 +2078,7 @@ function privacy(up=null) {
   const chosen=service();
   page(t("sendPrivacy"),[
     ...(chosen?disclosure(chosen):[muted("sendNotice")]),
+    platform.platform==="android"?muted("contentCheck"):null,
     toggle("confirmEvery",preferences.confirmEvery,async active=>{
       permissions.clear();preferences.confirmEvery=active;await savePrefs();
     },"confirmEveryNote"),
@@ -2230,6 +2452,7 @@ function researchButton(message) {
 }
 
 async function chooseResearch() {
+  if(state.offlineDemo)throw {error:"local_conversation"};
   if(confirming||running) {notify(t("errorBusy"));return;}
   if(selectedImage) {notify(t("imageResearch"));return;}
   closePanel();
@@ -2237,15 +2460,25 @@ async function chooseResearch() {
   else await editResearch();
 }
 function addMenu() {
+  if(state.offlineDemo) {
+    page(t("more"),[group(item("attach",t("attach"),attach),
+      item("temporary",t(state.temporary?"normal":"temporary"),()=>freshChat(!state.temporary)),
+      item("flag",t("reportAI"),reportAI),item("shield",t("privacyPolicy"),privacyPolicy),
+      item("new",t("endDemo"),endDemo))]);
+    return;
+  }
   const list=[localChat()?null:item("image",t("attachImage"),attachImage),item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
     item("plug",t("tools"),()=>tools(addMenu)),item("memory",t("memory"),()=>memories(addMenu)),
+    platform.platform==="android"?item("shield",t("startDemo"),startDemo):null,
     item("temporary",t(state.temporary?"normal":"temporary"),()=>freshChat(!state.temporary)),
     item("settings",t("settings"),settings)];
   page(t("more"),[group(...list)]);
 }
 async function attach() {
   closePanel();
-  const text=await rpc("open");
+  const thread=state;
+  const text=await rpc("open",thread.offlineDemo?{offlineDemo:true}:{});
+  if(thread!==state)throw {error:"consent"};
   if (!text) return;
   if(transferText(text))throw {error:"transferWrongPicker"};
   selectedFile=text;
@@ -2639,7 +2872,8 @@ async function runResearch(task,request,plan) {
   await Promise.all(Array.from({length:parallelism},lane));
   if(task.cancelled)throw {error:"cancelled"};
   if(reports.every(r=>r.failed)) {
-    if(run.workers.some(r=>r.error==="worker_refused"))throw {error:"worker_refused"};
+    for(const error of ["restricted_request","restricted_reply","worker_refused"])
+      if(run.workers.some(r=>r.error===error))throw {error};
     if(run.workers.every(r=>r.error==="worker_length"))throw {error:"research_output_limit"};
     const first=run.workers[0].error;
     const same=(known(compatibilityErrors,first)||["provider_context","context","context_bytes"].includes(first))&&
@@ -2659,12 +2893,44 @@ async function runResearch(task,request,plan) {
     run.merge.status="researchComplete";
   } catch(e) {failStage(run.merge,e);throw e;}
 }
+// Offline examples only accept the visible draft, a local text selection and
+// counts from completed replies in this thread. No endpoint or service ID.
+async function sendDemo() {
+  const thread=state,content=$("draft").value,file=selectedFile,lang=languages[locale];
+  if(platform.platform!=="android"||!thread.localOnly||selectedImage||research)throw {error:"local_conversation"};
+  const text=content,counts=thread.messages.flatMap(m=>
+    m.role==="assistant"&&!m.failure&&Number.isSafeInteger(m.demoCount)?[m.demoCount]:[]);
+  const request={lang,text,file,counts};
+  const prefix=file&&text?text+"\n\n":"";
+  const message={role:"user",text:file?prefix+file:text};
+  if(file)Object.assign(message,{hasAttachment:true,demoFileAt:prefix.length});
+  const title=thread.title||readableTitle(text||t("attachment"));
+  if(!thread.temporary&&exceedsBytes(JSON.stringify({...thread,title,
+    messages:[...thread.messages,{...message,pending:true}]}),recordLimit))throw {error:"context_record"};
+  const current=()=>state===thread&&thread.offlineDemo&&thread.localOnly&&languages[locale]===lang&&
+    $("draft").value===content&&selectedFile===file&&!selectedImage&&!research;
+  confirming=true;
+  autoSize();
+  try {
+    const info=await rpc("demo.preview",request);
+    if(!current())throw {error:"consent"};
+    const source=info.kind==="total"?"demoTotal":file?"demoAttachment":"demoText";
+    const details=dom("section",{class:"card"},dom("strong",{},t(source)),
+      dom("p",{},tokenCount(info.characters)+" "+t("characters")),
+      muted(thread.temporary?"privateNote":"demoSaved"));
+    if(!await ask(t("offlineDemo"),[muted("demoPrivacy"),details],t("demoRun")))return;
+    if(!current())throw {error:"consent"};
+    request.approved=info;
+  } finally {confirming=false;autoSize();}
+  return runTurn({request,model:{name:t("offlineDemo"),localOnly:true},message,title,demo:true});
+}
 async function sendMessage() {
   const question=$("draft").value.trim()||(!selectedFile&&selectedImage?t("imagePrompt"):"");
   if(transfers?.writing || running || listening || confirming || picking || (!question && !selectedFile))return;
-  if(transferText(question)||transferText(selectedFile)||transferText(preferences.instructions)) {
+  if(transferText(question)||transferText(selectedFile)||(!state.offlineDemo&&transferText(preferences.instructions))) {
     notify(t("transferWrongPicker"));return;
   }
+  if(state.offlineDemo)return sendDemo();
   const primary=service();
   if(!primary){selectModel();return;}
   if(state.localOnly&&!primary.localOnly)throw {error:"local_conversation"};
@@ -2726,7 +2992,11 @@ async function sendMessage() {
       approvedContext:mode?undefined:context,incremental:preferences.incremental,memories:[]};
   }
   finally {confirming=false;autoSize();}
-  const authorized=permissionKey(model);
+  return runTurn({request,model,message,title,plan,question,text});
+}
+async function runTurn({request,model,message,title,plan,question,text,demo=false}) {
+  if(!!state.offlineDemo!==demo)throw {error:"consent"};
+  const authorized=demo?null:permissionKey(model);
   const photo=selectedImage;
   selectedImage=null;
   const task={authorized,destination:model,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
@@ -2739,7 +3009,7 @@ async function sendMessage() {
   state.title=title;
   $("draft").value="";
   selectedFile="";
-  const allowedNotes=preferences.notes&&!state.temporary?eligibleNotes():[];
+  const allowedNotes=!demo&&preferences.notes&&!state.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
   let reply={role:"assistant",model:model.name,text:""};
@@ -2752,6 +3022,13 @@ async function sendMessage() {
   try {
     await persist();
     if(task.cancelled)throw {error:"cancelled"};
+    if(demo) {
+      const result=await rpc("demo.chat",request,streamEvent(task),task.requests);
+      if(task.cancelled)throw {error:"cancelled"};
+      reply.text=result.text;
+      if(result.summary.kind!=="total")reply.demoCount=result.summary.characters;
+      return;
+    }
     request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
@@ -2783,7 +3060,8 @@ async function sendMessage() {
     attachReceipt(reply,result,request);
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";
-    reply.text=revoked?"":task.partialText;
+    const blocked=platform.platform==="android"&&["restricted_request","restricted_reply","model_refused"].includes(e?.error);
+    reply.text=revoked||blocked?"":task.partialText;
     const failure=known(errorMap,e?.error)?e.error:"internal";
     reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};

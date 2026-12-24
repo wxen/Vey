@@ -55,6 +55,7 @@ jobs:
       - run: javac -version
       - run: sh platforms/shared/tests/transfer.sh
       - run: python3 platforms/android/tests/launcher.py
+      - run: sh platforms/android/tests/play.sh
   windows:
     runs-on: windows-2025
     timeout-minutes: 25

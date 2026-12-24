@@ -12,6 +12,12 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
 
 These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
 
+## Android · 1.4.2
+
+Before connecting a model, try the offline demo to compare the lengths of two texts or send `/total` to count the characters in the current thread. It uses local rules. The separate calculator handles arithmetic such as `18 × 24`.
+
+Open **Settings → Privacy policy** to read the complete policy offline in three languages. Use the flag under an AI reply to [report a problem](PRIVACY.md#android-ai-reports-and-deletion). The form opens only after confirmation and starts blank. You can also [build and verify a Play bundle](platforms/android/PLAY.md).
+
 ## Preview · 1.4.1
 
 On Apple devices, **+ → Live voice** works while a draft is present. The speaker under a reply becomes its stop control, including while waiting for a network voice. [Voice and input](docs/voice.md) also offers optional automatic reading.

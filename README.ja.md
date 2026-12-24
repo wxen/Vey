@@ -12,6 +12,12 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
 
 Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
 
+## Android 1.4.2
+
+モデルを接続する前に「オフラインデモを試す」で、2 つの文章の長さを比べられます。`/total` でその会話の合計文字数を確認できます。デモは端末内のルールで動作します。計算機では `18 × 24` などの計算ができます。
+
+「設定 → プライバシーポリシー」から、3 言語の全文をオフラインで読めます。AI の回答の下にある旗を押すと、[問題を報告](PRIVACY.ja.md)できます。確認した後に空のフォームが開き、会話が自動で添付されることはありません。[Google Play 向けのビルドと検証](platforms/android/PLAY.md)もご覧ください。
+
 ## 1.4.1 プレビュー
 
 Apple デバイスでは下書きがあっても「＋ → リアルタイム音声」から通話画面を開けます。読み上げ中は同じボタンで停止でき、音声サービスの応答待ちもキャンセルできます。[音声と入力](docs/voice.md)で自動読み上げも選択できます。

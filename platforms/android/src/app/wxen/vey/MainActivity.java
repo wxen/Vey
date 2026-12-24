@@ -34,6 +34,7 @@ import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -72,6 +73,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService files = Executors.newSingleThreadExecutor();
     private FrameLayout root;
     private WebView web;
+    private ReportView report;
+    private String reportId;
     private WebMessagePort port;
     private Bridge bridge;
     private Launcher launcher;
@@ -118,6 +121,8 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // The local renderer and the optional report form both run without browser cookies.
+        CookieManager.getInstance().setAcceptCookie(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         web.setWebViewClient(new WebViewClient() {
@@ -253,6 +258,16 @@ public final class MainActivity extends Activity {
                     moveTaskToBack(true);
                     result(id,true,null);
                     return;
+                case "privacyPolicy":
+                    readPrivacyPolicy(id,request.optString("locale"));
+                    return;
+                case "reportAI":
+                    if (report != null || !ready || isFinishing() || isDestroyed()) {
+                        result(id,null,"busy");
+                        return;
+                    }
+                    openReport(id,request.optString("locale"));
+                    return;
                 case "copy":
                     ClipboardManager board = getSystemService(ClipboardManager.class);
                     board.setPrimaryClip(ClipData.newPlainText("Vey",request.getString("text")));
@@ -301,6 +316,7 @@ public final class MainActivity extends Activity {
                               .putExtra(Intent.EXTRA_LOCAL_ONLY,true);
                     } else {
                         picker.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/*","application/json"});
+                        if (request.optBoolean("offlineDemo",false)) picker.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
                     }
                     fileId = id;
                     fileRequest = transfer ? (save ? TRANSFER_SAVE : TRANSFER_PICK) : (save ? SAVE : image ? IMAGE : PICK);
@@ -496,7 +512,42 @@ public final class MainActivity extends Activity {
         }));
     }
 
+    private void readPrivacyPolicy(String id, String locale) {
+        String name = "zh".equals(locale) ? "PRIVACY.zh-CN.md" : "ja".equals(locale) ? "PRIVACY.ja.md" : "PRIVACY.md";
+        files.execute(() -> {
+            try (InputStreamReader reader = new InputStreamReader(getAssets().open(name),StandardCharsets.UTF_8)) {
+                StringBuilder text = new StringBuilder();
+                char[] buffer = new char[4096];
+                int count;
+                while ((count = reader.read(buffer)) != -1) text.append(buffer,0,count);
+                result(id,text.toString(),null);
+            } catch (Exception e) {result(id,null,"file");}
+        });
+    }
+
+    private void openReport(String id, String locale) {
+        report = new ReportView(this,locale,() -> closeReport(false),() -> main.post(() -> {
+            if (id.equals(reportId)) closeReport(true);
+        }));
+        reportId = id;
+        web.setVisibility(View.INVISIBLE);
+        root.addView(report,new FrameLayout.LayoutParams(-1,-1));
+        try {report.open();}
+        catch (RuntimeException e) {closeReport(true);}
+    }
+
+    private void closeReport(boolean failed) {
+        String id = reportId;
+        reportId = null;
+        root.removeView(report);
+        report.dispose();
+        report = null;
+        web.setVisibility(View.VISIBLE);
+        result(id,!failed,failed ? "reportUnavailable" : null);
+    }
+
     private void back() {
+        if (report != null) {closeReport(false);return;}
         if (ready) event("back","");
         else moveTaskToBack(true);
     }
@@ -514,6 +565,7 @@ public final class MainActivity extends Activity {
         if (listenId != null) finishListen(null,"cancelled");
     }
     @Override protected void onDestroy() {
+        if (report != null) closeReport(false);
         fileId=export=null;
         fileRequest=0;
         bridge.close();

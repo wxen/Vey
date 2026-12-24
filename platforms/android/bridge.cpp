@@ -24,7 +24,7 @@ Bytes readBytes(JNIEnv* env, jbyteArray input, jsize limit = -1) {
     return data;
 }
 
-jbyteArray makeBytes(JNIEnv* env, const Bytes& value) {
+jbyteArray makeBytes(JNIEnv* env, std::string_view value) {
     auto n = static_cast<jsize>(value.size());
     auto result = env->NewByteArray(n);
     check(env);
@@ -58,7 +58,15 @@ class AndroidHost final : public Host {
         return result;
     }
 public:
-    AndroidHost(JNIEnv* e, jobject o) : env(e),bridge(o),type(e->GetObjectClass(o)) { check(env); }
+    AndroidHost(JNIEnv* e, jobject o) : env(e),bridge(o),type(e->GetObjectClass(o)) {
+        check(env);
+        restricted=[this](std::string_view text) {
+            Frame frame(env);
+            auto blocked=env->CallBooleanMethod(bridge,method("restricted","([B)Z"),makeBytes(env,text));
+            check(env);
+            return blocked==JNI_TRUE;
+        };
+    }
     Bytes read(const std::string& name) override {
         Frame frame(env);
         auto value = env->CallObjectMethod(bridge,method("read","(Ljava/lang/String;)[B"),
@@ -82,6 +90,8 @@ public:
         env->CallVoidMethod(bridge,method("emit","([B)V"),makeBytes(env,value.dump()));
         check(env);
     }
+    bool offlineDemo() const override {return true;}
+    bool offlineCalculator() const override {return true;}
     Response request(const Request& r, const Sink& receive, const std::atomic_bool& cancelled) override {
         Frame frame(env);
         Json req{{"id",r.id},{"method",r.method},{"url",r.url},{"headers",r.headers},

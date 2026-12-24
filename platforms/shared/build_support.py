@@ -69,6 +69,9 @@ def stage_web(directory: Path, alternate: bool) -> None:
         shutil.copy2(SHARED/"ui"/name,directory/name)
     resize_png(BRAND/"Icon.png",directory/"mark.png",192)
     if alternate:
+        # The APK and Android App Bundle use this same asset set.
+        for name in ("PRIVACY.md","PRIVACY.zh-CN.md","PRIVACY.ja.md"):
+            shutil.copyfile(ROOT/name,directory/name)
         resize_png(BRAND/"Fold.png",directory/"fold.png",144)
         resize_png(BRAND/"Bloom.png",directory/"bloom.png",144)
 

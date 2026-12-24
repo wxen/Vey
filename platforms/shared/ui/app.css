@@ -126,6 +126,27 @@ main { flex:1; position:relative; }
 main.blank #stream { display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:0; }
 #welcome { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:17px; text-align:center; padding-bottom:29px; }
 #welcome:empty { display:none; }
+#welcome .offline-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; max-width:100%; }
+#welcome .offline-actions .control { min-height:44px; max-width:100%; padding:0 14px; border:1px solid var(--line); background:var(--glass); color:var(--ink); font-size:14px; }
+#welcome .offline-actions svg { color:var(--accent); }
+.calculator-log { display:flex; flex-direction:column; gap:12px; max-height:35vh; overflow:auto; overscroll-behavior:contain; padding:3px 6px 10px; }
+.calculator-log .prose { line-height:1.45; font-variant-numeric:tabular-nums; }
+.calculator-log .assistant .prose { font-size:max(23px,var(--text-size)); font-weight:550; }
+.calculator-log .turn-label { margin-bottom:3px; }
+.calculator-log .turn-actions .ico { width:44px; height:44px; }
+.calculator .button-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) minmax(90px,1.8fr); gap:6px; }
+.calculator .button-row button { min-height:44px; min-width:0; padding:6px 3px; }
+.calculator .button-row .secondary { font-size:19px; }
+@media(max-width:341px) {
+  .calculator .button-row { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .calculator .button-row .primary { grid-column:1 / -1; }
+}
+@media(max-height:530px) {
+  .calculator .panel-body { padding-top:9px; }
+  .calculator .panel-body > :not(:last-child) { margin-bottom:7px; }
+  .calculator .panel-body form { gap:6px; }
+  .calculator .button-row { margin-top:0; }
+}
 #welcome .brand { height:58px; width:58px; border-radius:30%; box-shadow:0 5px 14px #251d300b; }
 #welcome h1 { font-size:clamp(30px,3.5vw,39px); letter-spacing:-1.55px; font-weight:550; line-height:1.25; text-wrap:balance; }
 :lang(zh) #welcome h1, :lang(ja) #welcome h1 { font-weight:550; letter-spacing:-.7px; }
@@ -158,6 +179,7 @@ th { background:var(--tint); }
 .link { display:inline; text-decoration:underline; text-underline-offset:3px; color:var(--accent); overflow-wrap:anywhere; text-align:left; }
 .turn-actions { display:flex; align-items:center; margin:6px -5px -6px; gap:1px; }
 .turn-actions .ico { color:var(--dim); width:33px; height:33px; }
+.turn-actions.with-report { flex-wrap:wrap; max-width:calc(100% + 10px); }
 .turn-actions .ico svg {width:16px;height:16px;}
 .stats { font-size:12px; display:flex; flex-wrap:wrap; gap:8px; color:var(--dim); padding:9px 0 0; }
 .failure { display:flex; flex-wrap:wrap; align-items:center; color:var(--danger); gap:10px; padding:10px 0; font-size:14px; }
@@ -193,6 +215,11 @@ dialog h2 { font-size:17px; font-weight:630; padding-left:8px; overflow-wrap:any
 dialog header .ico+h2 { padding-left:0; }
 .panel-body { overflow:auto; padding:16px 20px 24px; overscroll-behavior:contain; }
 .panel-body > :not(:last-child) {margin-bottom:14px;}
+.policy .prose p { font-size:inherit; color:inherit; line-height:inherit; }
+.policy .prose h2 { padding-left:0; }
+.policy .prose table { width:100%; table-layout:fixed; }
+.policy .prose th:first-child { width:32%; }
+.policy .prose td { vertical-align:top; }
 .panel-body form { display:flex; flex-direction:column; gap:14px; }
 .panel-body p, .muted { font-size:13px; color:var(--sub); line-height:1.65; overflow-wrap:anywhere; }
 .panel-body .section-title { font-size:12px; color:var(--dim); margin:20px 5px 8px; font-weight:550; }

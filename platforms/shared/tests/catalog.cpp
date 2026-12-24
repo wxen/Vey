@@ -104,6 +104,7 @@ struct Fixture final:Host {
     Json feeds=Json::object(),trace=Json::array();
     bool failNext=false,windows=false;
     bool localHTTP() const override {return windows;}
+    bool offlineCalculator() const override {return !windows;}
     Bytes read(const std::string& name) override {
         auto ref=storage.find(name);
         return ref==storage.end()?"":ref->second;
