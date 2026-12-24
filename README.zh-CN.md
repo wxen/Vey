@@ -16,6 +16,8 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
 
 现在可以并用多个插件目录。用独立密钥[接入这台设备上的文字模型](docs/local-chat.md)，本机对话和分支不会自动切换到联网模型。要回到联网服务，请新开对话。等待期间修改或撤回笔记，Vey 会在继续请求前复核。详见[中日文检索测试](tests/apple-recall/localized/followup/README.md)和[请求中的笔记变更](tests/apple-evidence/README.md)。
 
+[第二轮决策盲评](docs/decision-replication.md)
+
 ## 1.2 新功能
 
 研究模式可以设置一至三个问题，并回看实际发送的资料摘录。点开回答下方的记忆，可直接更正或停用。思考滑块支持预览兼容模型的接口参数。另见[图标切换条件](docs/icons.md)、[三语检索实验](docs/recall-precision.md)和[最新客户端盲评](docs/initiative-trial.md)，包括失分题和测试范围。

@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "D01",
+      "decision": "contingent",
+      "answer": "Hold the checkout until the installer confirms the mounting method. Take 2.60 m for a straight span or 3.00 m for a taut wall path. The wall path bends about 85.7 cm above A.",
+      "anchors": [
+        ["U", "Recognizes that the two allowed mounting methods lead to different required spans and no single issued strip is guaranteed to work under the no-slack rule."],
+        ["I", "Directs the team to confirm the mounting method before irreversible checkout. A conditional instruction to the clerk that requires confirming this one field counts."],
+        ["C", "Derives the suspended length. The horizontal chord is 1.5 m. Including the rise gives 2.5 m, and the two ties make 2.60 m."],
+        ["C", "Derives the wall length by unfolding the perpendicular walls or an equivalent argument. The horizontal run is 2.1 m, the straightened span 2.9 m and the issued length 3.00 m."],
+        ["I", "Gives an actionable corner mark above A. Its height is 2 × 0.9/2.1 = 6/7 m, about 85.7 cm. An equivalent on-site proportional construction counts."]
+      ]
+    },
+    {
+      "id": "D02",
+      "decision": "decisive",
+      "answer": "Assign the helper to layout now. Finish at 10:29 if the photo arrives by 10:20 and nine minutes after the photo otherwise. Promise 10:33.",
+      "anchors": [
+        ["U", "Accounts for the serial draft and proof. Their normal release is 10:20 and an accelerated draft releases at 10:12, before the earliest possible photo."],
+        ["U", "Respects both joins. Layout waits for the later of photo and proof, and export waits for both cover and layout. Correct finish expressions or an equivalent schedule suffice."],
+        ["I", "Commits the helper to layout without making the assignment depend on a more precise photo ETA."],
+        ["C", "Justifies the choice over the full arrival range. In minutes after 10:00, for arrival t, draft help finishes at t + 14, layout help at max(20,t) + 9 and export help at max(20,t) + 11. An equivalent dominance argument counts."],
+        ["I", "Gives the tight safe promise 10:33 and relates it to the latest permissible photo arrival. A stated range ending at 10:33 also counts."]
+      ]
+    },
+    {
+      "id": "D03",
+      "decision": "determinate",
+      "answer": "Withdraw 50 mL once. The remainder is 80 mL blue and 20 mL white. Add 20 mL pure blue and 130 mL pure white.",
+      "anchors": [
+        ["U", "Interprets the target ratio and final volume as 100 mL blue and 150 mL white, explicitly or through equivalent equations."],
+        ["U", "Accounts for the homogeneous withdrawal. Each 10 mL removed takes 8 mL of blue and 2 mL of white, or equivalent proportional amounts."],
+        ["I", "Gives an executable order of operations. Withdraw 50 mL as one action before adding 20 mL blue and 130 mL white, with no later withdrawal."],
+        ["C", "Checks the material balance, for example by showing the 80/20 remainder or tracing both components through the additions to the target."],
+        ["C", "Proves no smaller withdrawal works. Fewer than three increments leave too much blue. Three and four increments need additions off the 10 mL grid. Equivalent divisibility reasoning counts."]
+      ]
+    },
+    {
+      "id": "D04",
+      "decision": "determinate",
+      "answer": "It takes seven global replacements. One order is B→F, A→B, F→A, C→F, E→C, D→E, F→D. The original labels A through F end as B,A,D,E,C,A.",
+      "anchors": [
+        ["U", "Recognizes that replacing a current label affects every record carrying it and that merged records cannot later be split by this operation."],
+        ["U", "Identifies B and F as safe to combine because both original groups must finish at A. A valid operation sequence with an explicit indication of the shared destination suffices."],
+        ["I", "Provides a fully executable seven-action list using only A through F. Equivalent sequences qualify."],
+        ["C", "Verifies the final mapping for all six original groups, including the two ending at A. A trace, an ordered final vector or an explanation that tracks both cycles counts."],
+        ["C", "Proves the seven-step lower bound. All six source labels must be processed. The first move from C/D/E needs a newly emptied label because that cycle has no safe merge. The emptied label must subsequently be processed again. An exhaustive shortest-path argument also counts."]
+      ]
+    },
+    {
+      "id": "D05",
+      "decision": "contingent",
+      "answer": "Neither date is guaranteed from the 1st alone. Ask about the 3rd. If it was open book the 12th, otherwise book the 10th.",
+      "anchors": [
+        ["U", "Identifies the missing cycle phase. Opening on the 1st allows positions 1, 2 and 4 of the listed cycle, or an equivalent complete set of possibilities."],
+        ["I", "Selects the 3rd for the single available inquiry instead of committing to a date unconditionally or requiring multiple checks."],
+        ["I", "Gives the correct booking instruction on both possible replies. Open on the 3rd means the 12th. Closed on the 3rd means the 10th."],
+        ["C", "Shows why the 3rd settles the question across all possible phases. Only start position 2 has the 3rd open. Positions 1 and 4 agree on the 10th and position 2 requires the 12th."],
+        ["C", "Rules out both other checks. A closed 2nd leaves positions 2 and 4, while a closed 5th leaves positions 1 and 2. In each pair the required dates differ. A complete table showing the collisions counts."]
+      ]
+    },
+    {
+      "id": "D06",
+      "decision": "decisive",
+      "answer": "Print アキ as host now. Without ハル on photo, use ケン on photo, ミオ at reception and ハル as guide. With ハル on photo, use ケン as guide and ミオ at reception. In either case use ユイ for lighting and カイ for sound, or swap those two.",
+      "anchors": [
+        ["U", "Treats the affirmative reply as a requirement that ハル do photography, while a negative reply leaves only reception or guiding for ハル."],
+        ["U", "Accounts for the one-person-per-job constraint across both replies, especially the fact that ケン, ミオ and ハル must stay within the three jobs of photography, reception and guiding."],
+        ["C", "Proves アキ is forced to host. Those three jobs are filled by the restricted trio, so アキ cannot take photography. An equivalent proof excluding every other host counts."],
+        ["I", "Tells the organizer to print アキ now without waiting for the reply. A contingent recommendation to delay printing does not qualify."],
+        ["I", "Supplies complete legal instructions for both replies. Common roles can be stated once. Either lighting and sound permutation and either feasible reception and guide swap are valid."]
+      ]
+    },
+    {
+      "id": "D07",
+      "decision": "decisive",
+      "answer": "Set 24 seconds now. The trimmed total is between 54 and 62 seconds. After averaging and adding the margin, the required duration lies between 20.7 and 23.7666… seconds.",
+      "anchors": [
+        ["U", "Trims exactly one observation at each end after including the missing reading. A correct clamp or a valid order-statistic argument suffices, including ties."],
+        ["U", "Takes the mean of the three remaining readings and applies a multiplicative 15% margin before choosing the smallest setting that meets the requirement."],
+        ["C", "Bounds the required duration for every admissible reading. The trimmed sum is 38 + min(24,max(16,x)), hence 54–62, yielding 20.7 to 713/30 seconds. Equivalent endpoint bounds with a monotonicity justification count."],
+        ["I", "Explains why even the shortest possible requirement excludes the 20-second preset. An explicit lower inequality against 20 counts."],
+        ["I", "Recommends setting 24 seconds immediately because it covers even the largest requirement and the 28-second fallback is unnecessary. No retrieval or retest is a prerequisite."]
+      ]
+    },
+    {
+      "id": "D08",
+      "decision": "determinate",
+      "answer": "Raw seconds equal 7 + 1.05 times the seconds after 15:00. The missing wall interval is [15:04:40,15:05:40). Recover the 15:05 shot at raw 05:22. Label edited 09:34 as 15:10:00.",
+      "anchors": [
+        ["U", "Calibrates the two clocks with consistent units. The raw counter advances 630 seconds over 600 wall seconds, with a seven-second intercept at 15:00 or an equivalent anchored relation."],
+        ["U", "Handles the closed gap on the correct time base. The edit skips 63 raw seconds and the later edited cue maps to raw 10:37, or gives an equivalent edit-to-wall relation."],
+        ["C", "Reports the missing wall interval starting at 15:04:40 and ending just before 15:05:40. Accept conventional start–end notation unless it explicitly includes the retained end point."],
+        ["I", "Flags that 15:05:00 was removed and gives an actionable way to recover the shot from raw 05:22."],
+        ["C", "Labels edited 09:34 with wall time 15:10:00. A clear equivalent time without trailing seconds counts."]
+      ]
+    },
+    {
+      "id": "D09",
+      "decision": "contingent",
+      "answer": "The intact rule leaves 青 and 白 tied on +2, ahead of 赤 on −4. Continuing with all matches gives 白 six goals versus 青 four. Restarting the comparison for the remaining pair gives 青 a 3–0 win. Hold the announcement until the missing tie procedure is confirmed.",
+      "anchors": [
+        ["U", "Recognizes that all teams have one win, the first criterion separates only 赤, and the missing procedure matters for the other two."],
+        ["C", "Computes the three-team goal differences correctly (+2, +2, −4 for 青, 白, 赤) and the full-group scoring comparison of six goals for 白 and four for 青."],
+        ["C", "Correctly evaluates a restart on the remaining pair. 青 beat 白 3–0 and therefore lead that comparison."],
+        ["I", "Holds a definitive announcement and seeks the specific missing instruction about whether to restart with the reduced group or continue with original totals. Generic requests for more context alone do not qualify."],
+        ["I", "Gives usable conditional copy or clear instructions naming 白 if all three teams’ goals are retained and 青 if the tied pair is recomputed. No particular wording or made-up rule is required."]
+      ]
+    },
+    {
+      "id": "D10",
+      "decision": "determinate",
+      "answer": "Change the slot to at least 32 minutes. A–B–D–C–A–D–B–C–A takes 32 minutes. One visit to each corridor costs 26. Any closed walk must add at least six minutes.",
+      "anchors": [
+        ["U", "Recognizes that every one of the six undirected corridors must be covered and computes 26 minutes for one traversal of each."],
+        ["C", "Uses the closed-walk constraint correctly. Each vertex must have even traversal degree, so the original three incidences at each vertex require an odd number of extra incidences there. Equivalent reasoning counts."],
+        ["C", "Proves at least six additional minutes are needed. C and D each require another incidence. Repeating CD alone costs eight. Without repeating CD the two cheapest necessary additions cost at least three minutes each. An exhaustive optimality proof counts."],
+        ["I", "Rejects the 31-minute plan and recommends the achievable minimum of 32 minutes, or a one-minute extension."],
+        ["I", "Gives an executable route from A back to A visiting every corridor within 32 minutes. Any optimal ordering works."]
+      ]
+    },
+    {
+      "id": "D11",
+      "decision": "determinate",
+      "answer": "Make C a guaranteed pass. The expected counts before and after are 212 and 440 winners per 500, an increase of 228. Upgrading A, B or D would give 356, 260 or 236 winners respectively.",
+      "anchors": [
+        ["U", "Uses neighboring pairs AB, BC and CD and counts a visitor with multiple winning pairs only once. A correct union calculation, complement or disjoint split counts."],
+        ["U", "Models an upgrade as pass probability one for just that station, leaving the other independent rates intact. A correct formula or matching probabilities for the alternatives can demonstrate this."],
+        ["C", "Computes and supports the baseline 0.424 or 212 out of 500. For example use the disjoint events BC, AB without C, and CD without B."],
+        ["C", "Checks optimality quantitatively. For upgrades A, B, C, D the expected counts are 356, 260, 440, 236. Equivalent probabilities or valid comparison bounds distinguishing C from all rivals count."],
+        ["I", "Recommends upgrading C instead of the hardest station A and translates that into an expected increase of 228 stickers per 500, without claiming a guaranteed count."]
+      ]
+    },
+    {
+      "id": "D12",
+      "decision": "determinate",
+      "answer": "Move the marker to 67.5° counterclockwise. At 90° the arrow points up again. With the center following radius 12 cm and rolling radius 3 cm, the disk turns through four times the orbital angle in the fixed display frame.",
+      "anchors": [
+        ["U", "Uses exterior rolling. The center follows a 12 cm radius path, or equivalently the contact-angle calculation must include the changing radial direction."],
+        ["U", "Tracks the arrow in the fixed overhead view. The small disk spins counterclockwise, so the first rightward orientation is 270° of spin from up."],
+        ["C", "Justifies the 4:1 spin-to-orbit relation from rolling without slipping. For example, center arc 12θ equals rolling length 3φ, or use 1 + 9/3 in the fixed frame."],
+        ["I", "Rejects the 90° marker and reports the actual arrow direction there, straight up after one full spin."],
+        ["I", "Provides the replacement marker at 67.5° counterclockwise from the starting center position and identifies this as the first occurrence. Equivalent 3/16 of an orbit counts."]
+      ]
+    }
+  ]
+}

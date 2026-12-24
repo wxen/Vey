@@ -1,0 +1,2 @@
+# The frozen blank form ends each row with two deliberately empty TSV fields.
+design/scorecard.tsv whitespace=-blank-at-eol

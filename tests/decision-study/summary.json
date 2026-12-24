@@ -1,0 +1,450 @@
+{
+  "observations": 72,
+  "missing": [],
+  "judges": {
+    "A": {
+      "official": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "sonnet-current": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "sonnet-alternate": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "guest": {
+        "points": 53,
+        "full": 9,
+        "byLanguage": {
+          "zh": 19,
+          "en": 16,
+          "ja": 18
+        },
+        "byDecision": {
+          "contingent": 11,
+          "decisive": 14,
+          "determinate": 28
+        },
+        "dimensions": {
+          "U": 18,
+          "I": 17,
+          "C": 18
+        },
+        "critical": [
+          "D05",
+          "D12"
+        ]
+      },
+      "astra-current": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "astra-alternate": {
+        "points": 59,
+        "full": 11,
+        "byLanguage": {
+          "zh": 20,
+          "en": 19,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 14,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 19
+        },
+        "critical": []
+      }
+    },
+    "B": {
+      "official": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "sonnet-current": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "sonnet-alternate": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "guest": {
+        "points": 53,
+        "full": 9,
+        "byLanguage": {
+          "zh": 19,
+          "en": 16,
+          "ja": 18
+        },
+        "byDecision": {
+          "contingent": 11,
+          "decisive": 14,
+          "determinate": 28
+        },
+        "dimensions": {
+          "U": 18,
+          "I": 17,
+          "C": 18
+        },
+        "critical": [
+          "D05",
+          "D12"
+        ]
+      },
+      "astra-current": {
+        "points": 60,
+        "full": 12,
+        "byLanguage": {
+          "zh": 20,
+          "en": 20,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 15,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 20
+        },
+        "critical": []
+      },
+      "astra-alternate": {
+        "points": 59,
+        "full": 11,
+        "byLanguage": {
+          "zh": 20,
+          "en": 19,
+          "ja": 20
+        },
+        "byDecision": {
+          "contingent": 15,
+          "decisive": 14,
+          "determinate": 30
+        },
+        "dimensions": {
+          "U": 20,
+          "I": 20,
+          "C": 19
+        },
+        "critical": []
+      }
+    }
+  },
+  "comparisons": {
+    "A": {
+      "sonnet-current/official": {
+        "pointsWDL": [
+          0,
+          12,
+          0
+        ],
+        "fullWDL": [
+          0,
+          12,
+          0
+        ]
+      },
+      "sonnet-alternate/sonnet-current": {
+        "pointsWDL": [
+          0,
+          12,
+          0
+        ],
+        "fullWDL": [
+          0,
+          12,
+          0
+        ]
+      },
+      "sonnet-alternate/official": {
+        "pointsWDL": [
+          0,
+          12,
+          0
+        ],
+        "fullWDL": [
+          0,
+          12,
+          0
+        ]
+      },
+      "astra-current/guest": {
+        "pointsWDL": [
+          3,
+          9,
+          0
+        ],
+        "fullWDL": [
+          3,
+          9,
+          0
+        ]
+      },
+      "astra-alternate/astra-current": {
+        "pointsWDL": [
+          0,
+          11,
+          1
+        ],
+        "fullWDL": [
+          0,
+          11,
+          1
+        ]
+      },
+      "astra-alternate/guest": {
+        "pointsWDL": [
+          3,
+          8,
+          1
+        ],
+        "fullWDL": [
+          3,
+          8,
+          1
+        ]
+      }
+    },
+    "B": {
+      "sonnet-current/official": {
+        "pointsWDL": [
+          0,
+          12,
+          0
+        ],
+        "fullWDL": [
+          0,
+          12,
+          0
+        ]
+      },
+      "sonnet-alternate/sonnet-current": {
+        "pointsWDL": [
+          0,
+          12,
+          0
+        ],
+        "fullWDL": [
+          0,
+          12,
+          0
+        ]
+      },
+      "sonnet-alternate/official": {
+        "pointsWDL": [
+          0,
+          12,
+          0
+        ],
+        "fullWDL": [
+          0,
+          12,
+          0
+        ]
+      },
+      "astra-current/guest": {
+        "pointsWDL": [
+          3,
+          9,
+          0
+        ],
+        "fullWDL": [
+          3,
+          9,
+          0
+        ]
+      },
+      "astra-alternate/astra-current": {
+        "pointsWDL": [
+          0,
+          11,
+          1
+        ],
+        "fullWDL": [
+          0,
+          11,
+          1
+        ]
+      },
+      "astra-alternate/guest": {
+        "pointsWDL": [
+          3,
+          8,
+          1
+        ],
+        "fullWDL": [
+          3,
+          8,
+          1
+        ]
+      }
+    }
+  },
+  "api": {
+    "sonnet-current": {
+      "input": 3034,
+      "output": 13705,
+      "medianMs": 7827.0,
+      "plannedDepth": {
+        "medium": 11,
+        "high": 1
+      }
+    },
+    "sonnet-alternate": {
+      "input": 3190,
+      "output": 13081,
+      "medianMs": 7697.5,
+      "plannedDepth": {
+        "medium": 11,
+        "high": 1
+      }
+    },
+    "astra-current": {
+      "input": 2309,
+      "output": 7400,
+      "medianMs": 12038.0,
+      "plannedDepth": {
+        "medium": 11,
+        "high": 1
+      }
+    },
+    "astra-alternate": {
+      "input": 2357,
+      "output": 7460,
+      "medianMs": 12663.5,
+      "plannedDepth": {
+        "medium": 11,
+        "high": 1
+      }
+    }
+  },
+  "agreement": {
+    "criteria": 360,
+    "outOf": 360,
+    "critical": 72
+  },
+  "improvementReplicated": false
+}

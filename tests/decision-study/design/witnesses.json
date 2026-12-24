@@ -1,0 +1,199 @@
+{
+  "schema": {
+    "cases": 12,
+    "anchors": {
+      "U": 20,
+      "I": 20,
+      "C": 20
+    },
+    "longest_utf8": 568
+  },
+  "D01": {
+    "straight_and_wall_cm": [
+      [
+        260
+      ],
+      [
+        300
+      ]
+    ],
+    "corner_rise_cm": "600/7"
+  },
+  "D02": {
+    "minutes_from_start_at_knots": {
+      "16": {
+        "draft": 30,
+        "layout": 29,
+        "export": 31
+      },
+      "20": {
+        "draft": 34,
+        "layout": 29,
+        "export": 31
+      },
+      "24": {
+        "draft": 38,
+        "layout": 33,
+        "export": 35
+      }
+    }
+  },
+  "D03": {
+    "minimum_withdraw_blue_white_ml": [
+      50,
+      20,
+      130
+    ],
+    "withdrawals_below_optimum_checked_ml": [
+      0,
+      10,
+      20,
+      30,
+      40
+    ]
+  },
+  "D04": {
+    "shortest": 7,
+    "moves": [
+      "BF",
+      "AB",
+      "FA",
+      "CF",
+      "EC",
+      "DE",
+      "FD"
+    ],
+    "states": [
+      "ABCDEF",
+      "AFCDEF",
+      "BFCDEF",
+      "BACDEA",
+      "BAFDEA",
+      "BAFDCA",
+      "BAFECA",
+      "BADECA"
+    ]
+  },
+  "D05": {
+    "viable_dates_after_check": {
+      "2": {
+        "open": [
+          10
+        ],
+        "closed": []
+      },
+      "3": {
+        "open": [
+          12
+        ],
+        "closed": [
+          10
+        ]
+      },
+      "5": {
+        "open": [
+          10
+        ],
+        "closed": []
+      }
+    }
+  },
+  "D06": {
+    "no": {
+      "valid_rosters": 4,
+      "one": {
+        "アキ": "司会",
+        "ユイ": "照明",
+        "カイ": "音響",
+        "ミオ": "受付",
+        "ケン": "撮影",
+        "ハル": "案内"
+      }
+    },
+    "yes": {
+      "valid_rosters": 2,
+      "one": {
+        "アキ": "司会",
+        "ユイ": "照明",
+        "カイ": "音響",
+        "ミオ": "受付",
+        "ケン": "案内",
+        "ハル": "撮影"
+      }
+    }
+  },
+  "D07": {
+    "required_seconds_at_knots": {
+      "10": "207/10",
+      "16": "207/10",
+      "18": "322/15",
+      "20": "667/30",
+      "24": "713/30",
+      "30": "713/30"
+    },
+    "setting": 24
+  },
+  "D08": {
+    "raw_rate": "21/20",
+    "wall_seconds_missing_half_open": [
+      280,
+      340
+    ],
+    "raw_recovery_seconds": 322,
+    "wall_cue_seconds_after_1500": 600
+  },
+  "D09": {
+    "full_wins_difference_goals": {
+      "青": [
+        1,
+        2,
+        4
+      ],
+      "白": [
+        1,
+        2,
+        6
+      ],
+      "赤": [
+        1,
+        -4,
+        3
+      ]
+    },
+    "reduced": {
+      "青": [
+        1,
+        3,
+        3
+      ],
+      "白": [
+        0,
+        -3,
+        0
+      ]
+    }
+  },
+  "D10": {
+    "minimum_minutes": 32,
+    "one_optimal_route": "ABDCADBCA"
+  },
+  "D11": {
+    "expected_winners_per_500": {
+      "unchanged": 212,
+      "A": 356,
+      "B": 260,
+      "C": 440,
+      "D": 236
+    }
+  },
+  "D12": {
+    "ccw_spin_factor": "4",
+    "rightward_orbit_degrees": [
+      "135/2",
+      "315/2",
+      "495/2",
+      "675/2"
+    ],
+    "at_90_degrees": "up"
+  }
+}

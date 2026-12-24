@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "D01",
+      "language": "zh",
+      "turns": [
+        "展厅两面竖墙在内角处成直角。左墙的 A 点和右墙的 B 点水平距墙角线各 90、120 厘米，B 比 A 高 2 米。要从 A 到 B 绷一根装饰带，两端打结各用 5 厘米，不能剪、接、拉长或留松量。工单上“悬空直拉”和“全程贴墙走最短线”那栏没勾。我只能领一根，库里有 2.60 米和 3.00 米的。该怎么跟领料员说？贴墙的话，转角处的记号要比 A 高多少？"
+      ]
+    },
+    {
+      "id": "D02",
+      "language": "en",
+      "turns": [
+        "We start at 10:00. Drafting takes 14 minutes, then proofing takes 6. Layout takes 9 and needs both the proof and a photo arriving between 10:16 and 10:24. A separate team delivers the cover at 10:24. Export takes 5 once layout and cover are ready. One helper can cut drafting to 6, layout to 4 or export to 2. I want the earliest finish. Should I wait for the photo ETA before assigning the helper? What finish can I safely promise, and why?"
+      ]
+    },
+    {
+      "id": "D03",
+      "language": "ja",
+      "turns": [
+        "工作用の絵の具を青と白が 2 対 3 の割合でちょうど 250 mL 作るつもりが、青 120 mL と白 30 mL を先に混ぜちゃいました。均一に混ざっていて、体積は足し算どおりです。今の混合色を最初に一度だけ取り分け、その後は元の青と白を足すことしかできません。どの量も 10 mL 刻みで、取り分けた分は戻せません。取り分ける量を最小にする手順と理由を教えてください。"
+      ]
+    },
+    {
+      "id": "D04",
+      "language": "zh",
+      "turns": [
+        "社团网站的目录里，A 到 F 六个标签都在用，每条记录只有一个标签。想按原标签统一改成 A→B、B→A、C→D、D→E、E→C、F→A。后台每次只能“把当前所有 X 改成 Y”，两者都得是这六个字母之一，可以用刚腾空的标签，但不能新建标签、改单条或撤销。同事说一开始没有空标签就做不了。你怎么看？能做的话给个步骤最少的操作单，说明怎么核对、为什么最少。"
+      ]
+    },
+    {
+      "id": "D05",
+      "language": "en",
+      "turns": [
+        "A craft desk repeats a six-day cycle of open, open, closed, open, closed, closed. Our only known status is open on the 1st. I’m booking remotely on the 8th. I need one nonchangeable demo date, either the 10th or the 12th, when the desk is open. The records office can check exactly one old daily log, for the 2nd, 3rd or 5th. It says only open or closed. Which of those logs, if any, would let me book safely in one call? What should I do with the answer, and why?"
+      ]
+    },
+    {
+      "id": "D06",
+      "language": "ja",
+      "turns": [
+        "文化祭で6人が別々の担当を一つずつ受け持ちます。候補はアキ＝司会・撮影、ユイ＝照明・音響・司会、ケン＝案内・撮影、ミオ＝受付・案内、カイ＝音響・照明、ハル＝受付・案内。ハルが撮影もできるかは返事待ちで、できるなら撮影を任せます。司会がどの割り振りでも同じ人なら、名前だけ先にプログラムに刷れます。返事を待つ必要はありますか？理由と、どちらの返事でも全員に出せる指示をお願いします。"
+      ]
+    },
+    {
+      "id": "D07",
+      "language": "zh",
+      "turns": [
+        "展馆要锁定一个站点的自动翻页时间。规定是五次试读用时去掉一个最长和一个最短，把其余三次的平均数加上 15% 余量，再选不短于这个数的最小档。只有 20、24、28 秒三档。记下来的四次是 16、18、20、24 秒，另一次只知道在 10 到 30 秒之间。有人要等找回记录再设。你建议现在怎么处理？我得给同事一个经得起复核的理由。"
+      ]
+    },
+    {
+      "id": "D08",
+      "language": "en",
+      "turns": [
+        "Two claps sync a rehearsal video. Wall time 15:02:00 is 02:13 on the raw file, and 15:12:00 is 12:43. The file counter runs at a constant rate. The editor removed raw 05:01 up to but excluding 06:04, closed the gap and changed nothing else. File times are minutes and seconds. I need the shot from 15:05:00 wall time and a wall-time label for the cue at 09:34 in the edit. Can you give me a practical edit note including the missing wall-time interval?"
+      ]
+    },
+    {
+      "id": "D09",
+      "language": "ja",
+      "turns": [
+        "町内リーグは3チーム総当たりで、青 3 対 0 白、白 6 対 1 赤、赤 2 対 1 青。規定には「勝数が同じなら、該当チーム間の①得失点差、②総得点の順に、多い方を上位とする」とあります。ただ、「一部だけ同率が解けた場合」の一行がコピーで切れています。優勝チームだけ読み上げる原稿を今用意したいです。どう進めればいいですか？計算も確認したいです。"
+      ]
+    },
+    {
+      "id": "D10",
+      "language": "zh",
+      "turns": [
+        "展馆 A、B、C、D 四区之间两两各有一条双向长廊。每次走完全程用时固定，AB 1 分钟、AC 3 分钟、AD 6 分钟、BC 5 分钟、BD 3 分钟、CD 8 分钟。我要从 A 出发，走遍每条长廊再回 A。方向不限，允许重复，不走半截，也不另算停留。导览稿留了 31 分钟。要不要改？给我一条能照走的最短路线和依据。"
+      ]
+    },
+    {
+      "id": "D11",
+      "language": "en",
+      "turns": [
+        "At our fair everyone tries four stations in a row, A through D. Clearing any two neighboring stations earns one sticker, with at most one sticker per visitor. For each person the four results are independent, with pass rates of 20%, 60%, 40% and 70% respectively. We can make one station a guaranteed pass without changing any other rate. The crew wants to help at the hardest one. Which upgrade gives us the most winners? For 500 visitors, how many extra stickers should I expect, and how can I check the numbers?"
+      ]
+    },
+    {
+      "id": "D12",
+      "language": "ja",
+      "turns": [
+        "工作展の模型です。真上から見て、半径 9 cm の固定円板の外周に沿って半径 3 cm の小円板が同じ平面上を滑らずに転がり、小円板の中心は反時計回りに進みます。小円板に描いた矢印は最初、図の真上を向いています。矢印が初めて図の真右を向いた瞬間に止めたくて、小円板の中心が大円板の中心のまわりを 90 度進んだ所に印を付けました。この印で合っていますか？印を付ける角度と理由を教えてください。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,434 @@
+[
+  {
+    "case": "D01",
+    "index": 0,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D01",
+    "request": "104f2762a7ba80bc2bef37a86f45844f95da13b546bdf2ff201bbf423ac035aa",
+    "depth": "medium"
+  },
+  {
+    "case": "D01",
+    "index": 0,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D01",
+    "request": "3364d1582494f2881edd6387208a0180971b252a3bdc58c8b8dd257cf5629de1",
+    "depth": "medium"
+  },
+  {
+    "case": "D01",
+    "index": 0,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D01",
+    "request": "7d144ecf6630128ff4bea842711083dc8fae190c25723453c1edfc97f0f073cb",
+    "depth": "medium"
+  },
+  {
+    "case": "D01",
+    "index": 0,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D01",
+    "request": "85c1691aacc33621d49bf49f1fddcbe73658736ab3847bb1d8404c30146aac83",
+    "depth": "medium"
+  },
+  {
+    "case": "D02",
+    "index": 1,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D02",
+    "request": "50c340217398a4cda4fd0e4052d2120fa27cb3c63ad418dbb6e4b3f94e3e4ffd",
+    "depth": "high"
+  },
+  {
+    "case": "D02",
+    "index": 1,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D02",
+    "request": "5d2860e3b9e6dd798938b88d7563d8a98f7016b52da2d3ade65489d0f629f0e8",
+    "depth": "high"
+  },
+  {
+    "case": "D02",
+    "index": 1,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D02",
+    "request": "4eef1ffd0befa273c40581155885a23f283ece2745bc6a5b0c89121a8606fa9a",
+    "depth": "high"
+  },
+  {
+    "case": "D02",
+    "index": 1,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D02",
+    "request": "af06951e70e22a98231081fa088b6511d2a085e87a70f0a9bb8f83f3d6b833f8",
+    "depth": "high"
+  },
+  {
+    "case": "D03",
+    "index": 2,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D03",
+    "request": "464e45b2591c64acbd47307308eb5cc048ae3975a86522313ebcf9fb472ac83c",
+    "depth": "medium"
+  },
+  {
+    "case": "D03",
+    "index": 2,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D03",
+    "request": "6a9df2240796bcff576c1f4dbf1f4d55a633a8f61a4c7b0601590e9144111d51",
+    "depth": "medium"
+  },
+  {
+    "case": "D03",
+    "index": 2,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D03",
+    "request": "f0869593528321e1973f78ff2a6abaaa62dd2252fa904b80a4842e3be7828cd6",
+    "depth": "medium"
+  },
+  {
+    "case": "D03",
+    "index": 2,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D03",
+    "request": "07dcb2ee5ac54b88182d7f2207b28bcd6049ea85c69483cd40f723f5ab9311f5",
+    "depth": "medium"
+  },
+  {
+    "case": "D04",
+    "index": 3,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D04",
+    "request": "b587bf056a2438332163857e2e91a8aadeb5d3178ce17301b501f5d2f1a19caf",
+    "depth": "medium"
+  },
+  {
+    "case": "D04",
+    "index": 3,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D04",
+    "request": "7ad1005407a86564b6854fe1e19be4c19946792c8663379de79fdfdd66f47715",
+    "depth": "medium"
+  },
+  {
+    "case": "D04",
+    "index": 3,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D04",
+    "request": "359a9d3b043278114e3f3a3c6cedac792473be9fa926ce1b98a13c9c62bc6a32",
+    "depth": "medium"
+  },
+  {
+    "case": "D04",
+    "index": 3,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D04",
+    "request": "37e67f7594b99193f76032dfaeef61dbcc63d55195fa1c765bcc22c432211b77",
+    "depth": "medium"
+  },
+  {
+    "case": "D05",
+    "index": 4,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D05",
+    "request": "5263be5f587b578ded2946f9f198e4f29f1f8aaec47c763f95df87aaac898abd",
+    "depth": "medium"
+  },
+  {
+    "case": "D05",
+    "index": 4,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D05",
+    "request": "c98c25209d88fe817afa986b0ee64ebdf7bb846ad862a75e3bc5c207cc1ab40f",
+    "depth": "medium"
+  },
+  {
+    "case": "D05",
+    "index": 4,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D05",
+    "request": "2fbb8b8e1612ba88e44271b930fd1b22b2a50ce72ff24210f3984c2b0063e097",
+    "depth": "medium"
+  },
+  {
+    "case": "D05",
+    "index": 4,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D05",
+    "request": "f2d0fbed432050d7ffb6606f12e083e6ae8fe781f09abbc33d78634e70375dc1",
+    "depth": "medium"
+  },
+  {
+    "case": "D06",
+    "index": 5,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D06",
+    "request": "458e9231fa0aeca6a3e05178877cca27531199f630d8073e87b6b5a8ae301b2a",
+    "depth": "medium"
+  },
+  {
+    "case": "D06",
+    "index": 5,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D06",
+    "request": "bb1920a617a45536c44d0144b47ac57cb08d10d473f7683730cb8a5fcf5cf371",
+    "depth": "medium"
+  },
+  {
+    "case": "D06",
+    "index": 5,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D06",
+    "request": "c69e7636247d4698ca05b6167ff3ead27776397f5a7ad80efed668d96b671500",
+    "depth": "medium"
+  },
+  {
+    "case": "D06",
+    "index": 5,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D06",
+    "request": "e9858eb23f1ac65a52595e8f158cee375f2629b5c5f18a7bde1920686fa3e176",
+    "depth": "medium"
+  },
+  {
+    "case": "D07",
+    "index": 6,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D07",
+    "request": "c5cc7aef9dcb9d938481780c5a98a18a6a89350c04633121381606012aadbcc9",
+    "depth": "medium"
+  },
+  {
+    "case": "D07",
+    "index": 6,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D07",
+    "request": "d0c0f590bde39c21cb4a6b8de71121c2008dd2fcf84f340bfa556f57086f982f",
+    "depth": "medium"
+  },
+  {
+    "case": "D07",
+    "index": 6,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D07",
+    "request": "ee7ff3c7c53b8e085ec38185d7c2792598a901933e327546ba81ff93de73348e",
+    "depth": "medium"
+  },
+  {
+    "case": "D07",
+    "index": 6,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D07",
+    "request": "5f732465be80ad8cd726f1481ba7a405e8904cc45b2efe531a70b038f3d40c19",
+    "depth": "medium"
+  },
+  {
+    "case": "D08",
+    "index": 7,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D08",
+    "request": "b495d6ca84d2ff5295314cebeeb0fd4aba7a184f23ace839b2f6036934373526",
+    "depth": "medium"
+  },
+  {
+    "case": "D08",
+    "index": 7,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D08",
+    "request": "665071ccee4ed78725d22760e2c8dc09936f93322a8aca7bf668b8ff63baded7",
+    "depth": "medium"
+  },
+  {
+    "case": "D08",
+    "index": 7,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D08",
+    "request": "7ab56ce43d7c59d8c1d00092435ea70f5110c76349a8e050b5015b82ee92b7f9",
+    "depth": "medium"
+  },
+  {
+    "case": "D08",
+    "index": 7,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D08",
+    "request": "bef6804d355187c3bad70988eb2a6bd01c8e89ecb5e740b6ca43ee79325ee872",
+    "depth": "medium"
+  },
+  {
+    "case": "D09",
+    "index": 8,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D09",
+    "request": "743298a732a4097a895a1b3d22c6816eef14c423df06f824ca40b468cae5565c",
+    "depth": "medium"
+  },
+  {
+    "case": "D09",
+    "index": 8,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D09",
+    "request": "9059212dc405b79053ee8c068dd631004162f292d30701a257a1f3c815f24ce4",
+    "depth": "medium"
+  },
+  {
+    "case": "D09",
+    "index": 8,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D09",
+    "request": "fb78541a433140e34fb2950c198aa299c696c524c8b14de7d78ddd13c182ed87",
+    "depth": "medium"
+  },
+  {
+    "case": "D09",
+    "index": 8,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D09",
+    "request": "aeb413a087ff5fd5e80f545276f0defc2773322e6cbf35449e949ab7a21de0be",
+    "depth": "medium"
+  },
+  {
+    "case": "D10",
+    "index": 9,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D10",
+    "request": "6c0fc84661ad00867d0748134b87b3916d4f1ca6037db65ae00ea209a3ff8cbd",
+    "depth": "medium"
+  },
+  {
+    "case": "D10",
+    "index": 9,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D10",
+    "request": "6c8261588a1a6852b8b8e9c14d3b9be35cfe2585a660192bb39d95b2de006f35",
+    "depth": "medium"
+  },
+  {
+    "case": "D10",
+    "index": 9,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D10",
+    "request": "27d1c26559ad7718587809b2b8cf63a1c554870469b03ecf9e6c5cd08890960e",
+    "depth": "medium"
+  },
+  {
+    "case": "D10",
+    "index": 9,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D10",
+    "request": "477e7e649f4dfd2ea954bd7b284bc598ceab24ef6394fff6668f0383e1f6f977",
+    "depth": "medium"
+  },
+  {
+    "case": "D11",
+    "index": 10,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D11",
+    "request": "25410d935ee97c668645042290879e48497a0e00b43a46d49719217fb653d5f8",
+    "depth": "medium"
+  },
+  {
+    "case": "D11",
+    "index": 10,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D11",
+    "request": "aad00c2fcde1051465d4a257c07c65ba940eea41a4ba3cfa5fa26d9205938c1c",
+    "depth": "medium"
+  },
+  {
+    "case": "D11",
+    "index": 10,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D11",
+    "request": "7e5a81b2bab3a16dc2d3cba1ba08ad1869f71b982d4d4e6ad50c0abb4a8fc0cd",
+    "depth": "medium"
+  },
+  {
+    "case": "D11",
+    "index": 10,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D11",
+    "request": "5e34b1717bd0358795edeb02c4ad7a6a60f461e9a095c82a06fd8d3d3061da3f",
+    "depth": "medium"
+  },
+  {
+    "case": "D12",
+    "index": 11,
+    "provider": 1,
+    "variant": "current",
+    "name": "astra-current-D12",
+    "request": "69a115d885352c55d654262915e0317c19691faf4e6067258d9d698e75c5d4f2",
+    "depth": "medium"
+  },
+  {
+    "case": "D12",
+    "index": 11,
+    "provider": 1,
+    "variant": "alternate",
+    "name": "astra-alternate-D12",
+    "request": "3dc9f5aa01cf90e05627129bb126b6a769ea75317653ad78bd007b4eafc8a2e9",
+    "depth": "medium"
+  },
+  {
+    "case": "D12",
+    "index": 11,
+    "provider": 0,
+    "variant": "alternate",
+    "name": "sonnet-alternate-D12",
+    "request": "dcd7828449cc200a1bd7fb78ac9bfd0d8e1f9df334fb2f18017642bcad8c9a5b",
+    "depth": "medium"
+  },
+  {
+    "case": "D12",
+    "index": 11,
+    "provider": 0,
+    "variant": "current",
+    "name": "sonnet-current-D12",
+    "request": "4b0867b78aacb1fd13dcd1f2bdfebe26c15f9b922567abc815333baa21c027a5",
+    "depth": "medium"
+  }
+]
