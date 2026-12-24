@@ -102,7 +102,7 @@ final class Smoke: XCTestCase {
         XCTAssertFalse(review.isEnabled)
         press("done-panel")
     }
-    func testZStreaming() throws {
+    private func connectToFixture() throws {
         guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
         else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }
         app.launch()
@@ -133,6 +133,59 @@ final class Smoke: XCTestCase {
         press("save-service")
         XCTAssertTrue(find("add-service").waitForExistence(timeout: 8))
         press("done-panel")
+    }
+    func testIncludedNotes() throws {
+        try connectToFixture()
+        press("chat-actions")
+        let open = app.buttons["Search chats"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        open.tap()
+        press("destination-memory")
+        let toggle = find("enable-notebook")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        press("new-notebook-entry")
+        let entry = find("notebook-body")
+        XCTAssertTrue(entry.waitForExistence(timeout: 6))
+        entry.tap()
+        entry.typeText("Solandra has berth 312.")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(find("notebook-query").waitForExistence(timeout: 6))
+        press("done-panel")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Which berth for vessel Solandra?")
+        press("send-Send")
+        press("approve-transfer")
+        XCTAssertTrue(app.staticTexts["Checked the supplied note"].waitForExistence(timeout: 10))
+        press("review-initial-notes")
+        XCTAssertTrue(app.staticTexts["Solandra has berth 312."].waitForExistence(timeout: 6))
+        shot("Current note")
+        press("edit-included-note")
+        let title = find("included-note-title")
+        XCTAssertTrue(title.waitForExistence(timeout: 6))
+        title.tap()
+        title.typeText("Corrected")
+        press("save-included-note")
+        XCTAssertTrue(app.staticTexts["Corrected"].waitForExistence(timeout: 6))
+        press("disable-included-note")
+        XCTAssertTrue(app.staticTexts["Disabled"].waitForExistence(timeout: 6))
+        shot("Reviewed and disabled")
+        press("close-included-notes")
+        press("review-initial-notes")
+        XCTAssertTrue(app.staticTexts["Disabled"].waitForExistence(timeout: 6))
+        press("delete-included-note")
+        let confirm = app.alerts.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        confirm.tap()
+        XCTAssertTrue(find("included-note-unavailable").waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["Solandra has berth 312."].exists)
+        shot("Reference after deletion")
+        press("close-included-notes")
+    }
+    func testZStreaming() throws {
+        try connectToFixture()
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()

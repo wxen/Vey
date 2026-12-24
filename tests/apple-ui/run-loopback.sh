@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 device=${1:?Specify the UDID of an existing, booted test simulator}
+scenario=${2:-testZStreaming}
+case "$scenario" in
+    testZStreaming|testIncludedNotes) ;;
+    *) echo "Choose testZStreaming or testIncludedNotes"; exit 2 ;;
+esac
 if [[ ! "$device" =~ ^[a-fA-F0-9-]{36}$ ]] || ! xcrun simctl list devices booted | grep -Fq "($device)"; then
     echo "Select a booted simulator. This test does not create or reset devices."
     exit 2
@@ -25,8 +30,14 @@ port="$(head -1 "$log")"
 [[ "$port" =~ ^[0-9]+$ ]] && ((port > 1024 && port <= 65535)) || exit 1
 TEST_RUNNER_VEY_UI_PORT="$port" xcodebuild test -project Vey.xcodeproj -scheme Vey \
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-  -maximum-parallel-testing-workers 1 -only-testing:VeyUITests/Smoke/testZStreaming \
+  -maximum-parallel-testing-workers 1 -only-testing:VeyUITests/Smoke/"$scenario" \
   -derivedDataPath "$PWD/.build/apple" CODE_SIGNING_ALLOWED=NO
+if [[ "$scenario" = testIncludedNotes ]]; then
+    [[ "$(grep -c '^received verified initial note$' "$log")" = 1 ]]
+    [[ "$(grep -c '^received ' "$log")" = 1 ]]
+    echo "One verified note entered the model request. Editing, disabling and deletion stayed local."
+    exit 0
+fi
 [[ "$(grep -c '^received first request$' "$log")" = 1 ]]
 [[ "$(grep -c '^received checked tool result$' "$log")" = 1 ]]
 echo "One accepted turn, two model requests, one calculator dispatch. The cancelled prompt did not reach the service."

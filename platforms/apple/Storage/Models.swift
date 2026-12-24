@@ -35,12 +35,45 @@ struct Message: Codable, Identifiable, Equatable, Sendable {
     var usage: String?
     var imageLocal: String?
     var starred = false
+    // Local references only. Previous builds omit this optional field.
+    var initialNotes: [InitialNote]?
     var date: Date { Date(timeIntervalSince1970: Double(time) / 1000) }
+    var portableCopy: Message {
+        var result = self
+        result.initialNotes = nil
+        return result
+    }
     var promptText: String {
         if let attachmentExcerpt, !attachmentExcerpt.isEmpty {
             return text + "\n\n<attachment>\n" + attachmentExcerpt + "\n</attachment>"
         }
         return text
+    }
+}
+
+/// The initial request records the identity and revision of a note, never its contents.
+/// No attempt is made to infer which context the assistant relied on.
+struct InitialNote: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let updated: Int
+    static func valid(_ id: String) -> Bool {
+        !id.isEmpty && id.utf8.count <= 128 && id.utf8.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                || $0 == 45 || $0 == 46 || $0 == 95
+        }
+    }
+    static func selection(
+        _ ids: [String], from candidates: [Recall], thread: String, privateMode: Bool
+    ) -> [Self] {
+        guard !privateMode, !thread.isEmpty else { return [] }
+        var seen = Set<String>()
+        return ids.prefix(64).compactMap { key in
+            guard valid(key), seen.insert(key).inserted,
+                let item = candidates.first(where: { $0.id == key }),
+                item.enabled, item.scope.isEmpty || item.scope == thread
+            else { return nil }
+            return Self(id: key, updated: item.updated)
+        }
     }
 }
 struct Recall: Codable, Identifiable, Equatable, Sendable {

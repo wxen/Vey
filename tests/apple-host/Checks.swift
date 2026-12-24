@@ -7,6 +7,7 @@ import Foundation
         try await activityChecks(path)
         try await discoveryChecks()
         try await researchChecks(path)
+        try await noteChecks(path)
         guard let fixtures = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [Object] else {
             fatalError("bad fixture")
         }

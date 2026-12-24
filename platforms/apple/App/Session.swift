@@ -106,6 +106,9 @@ final class Session {
     @ObservationIgnored private var safeToWrite = true
     @ObservationIgnored private var metrics = (input: 0, output: 0, cached: 0)
     @ObservationIgnored private var generated: [(String, String)] = []
+    @ObservationIgnored private var initialNotes: [InitialNote]?
+    @ObservationIgnored private var clippedAnswer = false
+    @ObservationIgnored private var declinedAnswer = false
     var selected: Service? {
         prefs.ordered(.chat, preferred: current.modelID ?? prefs.selectedChat).first
     }
@@ -208,6 +211,9 @@ final class Session {
         activity.clear()
         running = false; response = ""; phase = ""; notices = []; generated = []; responseModel = ""
         metrics = (0, 0, 0)
+        initialNotes = nil
+        clippedAnswer = false
+        declinedAnswer = false
     }
     private func leaveCurrent(retaining: Set<String> = []) {
         if current.privateMode {
@@ -306,7 +312,7 @@ final class Session {
                 rootMessage: message.id)
             thread.modelID = parent.modelID; thread.instructions = parent.instructions
             rows = rows.map {
-                var m = $0; m.id = uuid(); return m
+                var m = $0.portableCopy; m.id = uuid(); return m
             }
             if !thread.privateMode { try await store.fork(thread, messages: rows) }
             fresh(privateMode: thread.privateMode, retaining: Set(rows.compactMap(\.imageLocal)))
@@ -372,6 +378,10 @@ final class Session {
         case .usage(let input, let output, let cached):
             metrics.input += input; metrics.output += output; metrics.cached += cached
         case .media(let file, let kind): generated.append((file, kind))
+        case .initialNotes(let references):
+            if !current.privateMode { initialNotes = references }
+        case .incomplete: clippedAnswer = true
+        case .refused: declinedAnswer = true
         }
     }
     func send(approved: String? = nil) {
@@ -466,11 +476,11 @@ final class Session {
                     await events(.media(name, kind.rawValue))
                 }
                 try Task.checkCancellation()
-                await self.finish(id: runID, action: action, failure: nil)
-            } catch { await self.finish(id: runID, action: action, failure: error) }
+                await self.finish(id: runID, action: action, approved: snapshot, failure: nil)
+            } catch { await self.finish(id: runID, action: action, approved: snapshot, failure: error) }
         }
     }
-    private func finish(id: String, action: Composition, failure: Error?) async {
+    private func finish(id: String, action: Composition, approved: Preferences, failure: Error?) async {
         guard token == id else { return }
         resolve(false)
         let wasCancelled = Task.isCancelled || failure is CancellationError
@@ -486,11 +496,14 @@ final class Session {
             ? "↑ \(counts.input)  ↓ \(counts.output)  " + L("Cached") + " \(counts.cached)" : nil
         let nextTime = max(ClockStamp.now, (messages.last?.time ?? 0) + 1)
         var new = [Message]()
+        let complete = failure == nil && !wasCancelled && !clippedAnswer
+        let followUp = complete && !declinedAnswer && !current.privateMode && action.kind == .chat
         if !response.isEmpty || wasCancelled {
             new.append(
                 Message(
                     role: "assistant", text: response, time: nextTime, sender: responseModel,
-                    notes: notices, complete: failure == nil && !wasCancelled, usage: summary))
+                    notes: notices, complete: complete, usage: summary,
+                    initialNotes: complete && !current.privateMode ? initialNotes : nil))
         }
         for (file, content) in generated {
             new.append(
@@ -508,14 +521,15 @@ final class Session {
         current.updated = nextTime + new.count
         let thread = current
         if action == .canvas && !completeText.isEmpty { canvasText = completeText; panel = .canvas }
-        if failure == nil && prefs.readAloud && !completeText.isEmpty {
-            VoiceReader.shared.say(completeText, prefs: prefs, forceLocal: thread.privateMode)
+        initialNotes = nil
+        if complete && approved.readAloud && prefs.readAloud && !completeText.isEmpty {
+            VoiceReader.shared.say(
+                completeText, prefs: approved, forceLocal: !followUp || !approved.approvedSpeechRoute(current: prefs))
         }
         if !new.isEmpty { await persist(thread, messages: new) }
-        if !wasCancelled && failure == nil && !thread.privateMode && !thread.title.isEmpty
-            && current.id == thread.id && !running
+        if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running
         {
-            await maintain(thread)
+            await maintain(thread, approved: approved)
         }
     }
 }

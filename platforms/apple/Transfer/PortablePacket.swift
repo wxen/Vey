@@ -38,6 +38,11 @@ struct PortablePacket: Codable, Sendable, Equatable {
             #"(?i)(?:https?://[^/\s?#]+@|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:^|[^a-z0-9])(?:sk[-_]|gh[pours]_|github_pat_|xox[baprs]-|hf_|rk_live_|AKIA|AIza|glpat-|xapp-|sk_live_|eyJ)[A-Za-z0-9_.-]{10,}|(?:^|[^a-z0-9])(?:api[-_ ]?key|password|passphrase|secret|authorization|private[-_ ]?key|(?:access|refresh|auth|bot)[-_ ]?token|token)["']?\s*[:=]\s*["']?\S+|(?:^|[^a-z0-9])(?:bearer|basic)\s+[A-Za-z0-9_+/=.-]{6,}|(?:密码|密钥|令牌|口令|金钥|パスワード|秘密鍵)\s*[=:：]\s*\S+)"#
     )
 
+    static func canShareText(_ text: String) -> Bool {
+        guard let pattern = sensitive, !text.utf8.contains(0) else { return false }
+        return pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) == nil
+    }
+
     func validate() throws {
         guard version == 1 else { throw PortableFault.unsupported }
         guard !empty else { throw PortableFault.empty }
@@ -50,9 +55,7 @@ struct PortablePacket: Codable, Sendable, Equatable {
             guard (optional || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
                 !text.utf8.contains(0)
             else { throw PortableFault.malformed }
-            guard let pattern = Self.sensitive,
-                pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) == nil
-            else { throw PortableFault.secret }
+            guard Self.canShareText(text) else { throw PortableFault.secret }
         }
         for note in notes {
             try check(note.title, 1024, optional: true)

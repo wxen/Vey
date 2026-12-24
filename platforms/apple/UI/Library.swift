@@ -108,6 +108,7 @@ struct Notebook: View {
                     }
                 } else {
                     Toggle(L("Use cross-chat memory"), isOn: $app.prefs.useMemory)
+                        .accessibilityIdentifier("enable-notebook")
                     if app.prefs.useMemory {
                         Picker(L("Memory model"), selection: $app.prefs.memoryModel) {
                             Text(L("None")).tag(String?.none)
@@ -124,7 +125,7 @@ struct Notebook: View {
                     L(
                         documents
                             ? "Files are parsed on this device. Save the extracted text to let enabled chats search it. Review the preview for missing pages."
-                            : "Only selected notes can enter model requests. Automatic memory sends recent user messages to the chosen model. Private chats never use these notes."
+                            : "Automatic memory can send your current message to the selected model after a completed reply. Temporary chats skip saved notes."
                     ))
             }
             Section {

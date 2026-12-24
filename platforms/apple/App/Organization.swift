@@ -1,7 +1,7 @@
 import Foundation
 
 extension Session {
-    func maintain(_ thread: Conversation) async {
+    func maintain(_ thread: Conversation, approved: Preferences) async {
         guard current.id == thread.id, !thread.privateMode else { return }
         let snapshot = messages.suffix(16)
         guard let user = snapshot.last(where: { $0.role == "user" }) else { return }
@@ -20,23 +20,25 @@ extension Session {
                 try? await store.persist(current)
             }
         }
-        guard prefs.autoRemember, prefs.useMemory, let id = prefs.memoryModel,
-            let service = prefs.ordered(.chat).first(where: { $0.id == id })
+        guard !Task.isCancelled, current.id == thread.id,
+            let service = approved.approvedMemoryService(current: prefs)
         else { return }
-        let combined = snapshot.filter { $0.role == "user" && $0.complete }.suffix(4).map {
-            $0.text.prefixString(800)
-        }.joined(separator: "\n")
+        // Do not replay older turns such as a local calculation or a message
+        // sent before the user enabled automatic extraction.
+        guard user.complete, user.text.utf8.count <= 4096, PortablePacket.canShareText(user.text) else { return }
+        let combined = user.text
         let prompt =
             "Keep only a durable preference or stable fact explicitly stated by the user. Prefer a later correction. Exclude guesses, one-off tasks, codes, secrets and temporary plans. Output one brief note in the user's language, or exactly NONE."
         guard
             let note = try? await ChatTransport.short(
-                service, prefs: prefs, system: prompt, messages: [["role": "user", "content": combined]], limit: 280
+                service, prefs: approved, system: prompt, messages: [["role": "user", "content": combined]], limit: 280
             ),
-            !note.isEmpty, !note.uppercased().contains("NONE"), note.count < 420, prefs.autoRemember,
-            prefs.useMemory,
-            (try? await store.alreadySaved(note)) == false, conversations.contains(where: { $0.id == thread.id })
+            !note.isEmpty, !note.uppercased().contains("NONE"), note.count < 420, note.utf8.count <= 8192,
+            PortablePacket.canShareText(note), (try? await store.alreadySaved(note)) == false,
+            approved.approvedMemoryService(current: prefs) == service, !Task.isCancelled,
+            conversations.contains(where: { $0.id == thread.id })
         else { return }
-        await addRecall(Recall(title: thread.title, text: note, source: thread.id), document: false)
+        await addRecall(Recall(text: note, source: thread.id), document: false)
     }
     func addRecall(_ value: Recall, document: Bool) async {
         do {
@@ -71,7 +73,7 @@ extension Session {
         if format == "json" {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            return String(decoding: try encoder.encode(rows), as: UTF8.self)
+            return String(decoding: try encoder.encode(rows.map(\.portableCopy)), as: UTF8.self)
         }
         let md = format == "md"
         var text = (md ? "# " : "") + current.title + "\n\n"

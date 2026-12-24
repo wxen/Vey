@@ -25,7 +25,8 @@ import Foundation
                 role: "user", text: "どこから乗りますか？", time: now, filename: "private-path",
                 attachmentExcerpt: "private-passage"),
             Message(
-                role: "assistant", text: "请从北门进入。", time: now + 1, sender: "hidden-model", notes: ["hidden-note"]),
+                role: "assistant", text: "请从北门进入。", time: now + 1, sender: "hidden-model", notes: ["hidden-note"],
+                initialNotes: [InitialNote(id: "hidden-note-link", updated: now)]),
             Message(role: "assistant", text: "partial-result", time: now + 2, complete: false),
             Message(role: "tool", text: "raw-output", time: now + 3),
             Message(role: "assistant", text: "", time: now + 4, contentType: "image", imageLocal: "raw-image"),

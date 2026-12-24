@@ -485,3 +485,12 @@ Web page reader	网页读取	ページの取得
 Unavailable	不可用	利用できません
 Discovery keywords	按关键词加载	読み込みキーワード
 Separate terms with commas. Leave empty to check this server for every request with tools.	用逗号分隔。留空时，每次开启工具的请求都会检查此服务器。	カンマ区切りで設定します。空欄ならツールを有効にしたリクエストごとにこのサーバーを確認します。
+Saved notes included	随请求发送的记忆	リクエストに含めたメモリ
+Automatic memory can send your current message to the selected model after a completed reply. Temporary chats skip saved notes.	启用自动记忆后，收到完整回复时，应用可能将这条用户消息发送给所选记忆模型。临时对话不会使用已保存的记忆。	自動メモリを有効にすると、応答の完了後に今回の入力が指定のモデルに送られることがあります。一時チャットでは保存済みのメモリを使いません。
+These notes were included in the initial request. This list shows their current contents. A later tool lookup can return other notes.	这些记忆随本轮的首次请求发送。这里显示的是当前内容。后续工具检索还可能返回其他记忆。	これらのメモリを今回の最初のリクエストに含めました。表示しているのは現在の内容です。その後のツール検索で他のメモリが返る場合があります。
+Editing a note affects future requests. Existing messages can still contain its text.	修改记忆会影响之后的请求。已有消息可能仍包含原文。	変更は今後のリクエストに反映されます。過去のメッセージには元の内容が残っている場合があります。
+Deleted or no longer available to this chat	已删除或已不适用于当前对话	削除済みか、このチャットでは使用できなくなりました
+Untitled note	未命名记忆	無題のメモリ
+Changed since this reply	回复后已修改	この応答の後に変更されました
+Disable	停用	無効にする
+The note changed elsewhere. Review the current version and try again.	这条记忆已在其他位置修改。请查看最新内容后重试。	別の場所で変更されました。現在の内容を確認してから再度お試しください。

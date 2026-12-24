@@ -10,6 +10,8 @@ The separate [observations.json](observations.json) records ten one-off streamed
 
 ## Development regression cases
 
+- [Initial notes](NoteChecks.swift) compares the SDK's final selection with the references attached to the reply. It covers local storage, legacy decoding, export projection, edits, changed scope, stale operations, disabled entries, missing records and changes to a background service or proxy during a request.
+
 - [Research and notebook](ResearchChecks.swift) populates 710 notes and 74 documents. It checks older records outside the first page, tag and title searches, a scoped share picker, expiration, deletion and an unrelated document. It tests three scripts at each of three synthesis budgets, preserves the user question and both ends of each excerpt, and rejects incomplete or refused evidence.
 - [Activity](ActivityChecks.swift) covers a real calculation, a repeated dispatch, permission denial, empty and successful document matches and a structured MCP error. It exercises cancellation before the second model starts, a late callback, supersession, unavailable descriptions and private chats. The description uses an injected in-memory closure.
 - [Discovery](DiscoveryChecks.swift) exercises a stateless two-page MCP server, cache scope and invalidation, missing freshness, keyword selection in three languages, six available servers and a stalled seventh server. The fake transport handles real JSON-RPC requests without opening sockets.

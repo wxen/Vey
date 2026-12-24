@@ -87,6 +87,34 @@ actor LocalStore {
     func save(_ item: Recall, document: Bool) throws {
         try write([record(document ? "document" : "memory", item.id, "", item.updated, item)])
     }
+    /// Re-check the current scope on every open. A previously shared note may now
+    /// belong to a different conversation. Tombstones must never disclose old text.
+    func referencedNote(_ id: String, in thread: String) throws -> Recall? {
+        guard InitialNote.valid(id), InitialNote.valid(thread) else { return nil }
+        let page = try request(["op": "list", "kind": "memory", "id": id, "limit": 1])
+        guard let row = page.objects("records").first, row.string("id") == id else { return nil }
+        let current = try Encode.read(Recall.self, row.object("data"))
+        guard current.id == id, current.scope.isEmpty || current.scope == thread else { return nil }
+        return current
+    }
+
+    /// Perform the check and change in one turn of the store actor. A stale edit
+    /// must not recreate a deleted entry or replace a newer local or nearby edit.
+    func changeReferencedNote(_ original: Recall, in thread: String, to replacement: Recall?) throws -> Bool {
+        guard try referencedNote(original.id, in: thread) == original else { return false }
+        if var replacement {
+            guard original.updated < 32_503_679_999_999, original.id == replacement.id,
+                replacement.text.utf8.count <= 8192,
+                !replacement.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                replacement.scope == original.scope
+            else { return false }
+            replacement.updated = max(ClockStamp.now, original.updated + 1)
+            try save(replacement, document: false)
+        } else {
+            try remove("memory", id: original.id)
+        }
+        return true
+    }
     func save(_ task: SavedTask) throws {
         try write([record("task", task.id, "", Int(task.date.timeIntervalSince1970 * 1000), task)])
     }

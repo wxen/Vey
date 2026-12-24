@@ -210,6 +210,25 @@ struct Preferences: Codable, Equatable, Sendable {
             return ($0.priority, $0.name, $0.id) < ($1.priority, $1.name, $1.id)
         }
     }
+    /// A turn must never adopt a new background recipient after the user has reviewed it.
+    private func unchangedRoute(_ service: Service, current: Self) -> Bool {
+        guard current.services.contains(service), service.enabled else { return false }
+        guard let proxy = service.proxyID else { return true }
+        guard let original = proxies.first(where: { $0.id == proxy }) else { return false }
+        return current.proxies.first(where: { $0.id == proxy }) == original
+    }
+    func approvedMemoryService(current: Self) -> Service? {
+        guard useMemory, autoRemember, current.useMemory, current.autoRemember,
+            let id = memoryModel, id == current.memoryModel,
+            let service = ordered(.chat).first(where: { $0.id == id }), unchangedRoute(service, current: current)
+        else { return nil }
+        return service
+    }
+    func approvedSpeechRoute(current: Self) -> Bool {
+        guard readAloud, current.readAloud, let service = ordered(.speech).first,
+            current.ordered(.speech).first == service else { return false }
+        return unchangedRoute(service, current: current)
+    }
     func route(_ s: Service, alternate: Bool = false) throws -> ServiceRoute {
         guard s.enabled else { throw VeyFault.disabled }
         let s = try s.validated()

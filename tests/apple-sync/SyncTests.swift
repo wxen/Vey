@@ -168,7 +168,8 @@ struct SyncTests {
         let q = Message(role: "user", text: "How much sunlight?", time: now - 2)
         let a = Message(
             role: "assistant", text: String(repeating: "Water carefully. ", count: 4600), time: now - 1,
-            sender: "DO_NOT_SHARE_SENDER", notes: ["DO_NOT_SHARE_NOTES"], usage: "DO_NOT_SHARE_USAGE")
+            sender: "DO_NOT_SHARE_SENDER", notes: ["DO_NOT_SHARE_NOTES"], usage: "DO_NOT_SHARE_USAGE",
+            initialNotes: [InitialNote(id: "DO_NOT_SHARE_CONTEXT", updated: now)])
         let partial = Message(role: "assistant", text: "DO_NOT_SHARE_FRAGMENT", time: now, complete: false)
         try await original.persist(thread, messages: [q, a, partial])
         let note = Recall(title: "Plants", text: "Prefer purple flowers.")

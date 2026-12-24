@@ -123,7 +123,12 @@ struct Agent {
         }
         let used = prep["used_memories"] as? [String] ?? []
         let globalIDs = used.filter { $0 != HistoryNotes.checkpointID && $0 != HistoryNotes.passageID }
-        if !globalIDs.isEmpty { await events(.notice("\(globalIDs.count) · " + L("Saved notes used"))) }
+        let initialNotes = InitialNote.selection(
+            globalIDs, from: memories, thread: scope, privateMode: turn.conversation.privateMode)
+        if !initialNotes.isEmpty {
+            await events(.initialNotes(initialNotes))
+            await events(.notice("\(initialNotes.count) · " + L("Saved notes included")))
+        }
         if used.contains(HistoryNotes.passageID) {
             await events(.notice("\(context.anchors.count) · " + L("Earlier messages referenced")))
         }
@@ -214,7 +219,11 @@ struct Agent {
                     let u = answer.usage
                     await events(
                         .usage(u.integer("inputTokens"), u.integer("outputTokens"), u.integer("cachedTokens")))
-                    if answer.incomplete { await events(.notice(L("The model reached its output limit."))) }
+                    if answer.incomplete {
+                        await events(.incomplete)
+                        await events(.notice(L("The model reached its output limit.")))
+                    }
+                    if answer.refused { await events(.refused) }
                     if answer.calls.isEmpty { return }
                     guard !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
                     hasStarted = true

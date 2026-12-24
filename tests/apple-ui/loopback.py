@@ -16,12 +16,18 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_error(400); return
         request=json.loads(self.rfile.read(length))
         messages=request["messages"]
-        if request.get("model")!="local-fixture" or not request.get("stream") or not any(
-                m.get("role")=="user" and m.get("content")=="Calculate 6 * 7" for m in messages):
+        if request.get("model")!="local-fixture" or not request.get("stream") or not messages:
             self.send_error(422); return
         last=messages[-1]
         reply=last.get("role")=="tool"
-        if reply:
+        if last.get("role")=="user" and "Which berth for vessel Solandra?" in last.get("content",""):
+            if "Solandra has berth 312." not in last["content"]:
+                self.send_error(422); return
+            print("received verified initial note",flush=True)
+            deltas=([{"role":"assistant"},{"content":"Checked the supplied note"}],"stop")
+        elif not any(m.get("role")=="user" and m.get("content")=="Calculate 6 * 7" for m in messages):
+            self.send_error(422);return
+        elif reply:
             if str(last.get("content")).strip()!="42" or last.get("tool_call_id")!="local-turn":
                 self.send_error(400);return
             deltas=([{"role":"assistant"},{"content":"Local result "},{"content":"42"}],"stop")
@@ -31,7 +37,8 @@ class Fixture(BaseHTTPRequestHandler):
             deltas=([{"role":"assistant","tool_calls":[{"index":0,"id":"local-turn","type":"function",
                             "function":{"name":"calculate","arguments":'{"expression":"6'}}]},
                      {"tool_calls":[{"index":0,"function":{"arguments":'*7"}'}}]}],"tool_calls")
-        print("received checked tool result" if reply else "received first request",flush=True)
+        if reply or deltas[1]=="tool_calls":
+            print("received checked tool result" if reply else "received first request",flush=True)
         self.send_response(200)
         self.send_header("Content-Type","text/event-stream")
         self.send_header("Cache-Control","no-store")

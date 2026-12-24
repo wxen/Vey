@@ -6,6 +6,7 @@ struct MessageCell: View {
     let message: Message
     @State private var details = false
     @State private var copied = false
+    @State private var showInitialNotes = false
     private var outgoing: Bool { message.role == "user" }
     var body: some View {
         VStack(alignment: outgoing ? .trailing : .leading, spacing: 8) {
@@ -37,6 +38,21 @@ struct MessageCell: View {
                     MediaView(url: url, type: message.contentType ?? "")
                 }
                 if !message.text.isEmpty { RichText(value: message.text) }
+            }
+            if !outgoing, !app.current.privateMode, let notes = message.initialNotes, !notes.isEmpty {
+                Button {
+                    showInitialNotes = true
+                } label: {
+                    Label(L("Saved notes included") + " · \(notes.count)", systemImage: "brain.head.profile")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.primary.opacity(0.055), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("review-initial-notes")
+                .sheet(isPresented: $showInitialNotes) {
+                    IncludedNotes(thread: app.current.id, references: notes)
+                }
             }
             HStack(spacing: 12) {
                 if !outgoing {
