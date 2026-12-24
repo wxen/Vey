@@ -71,6 +71,31 @@ int main(int argc,char **argv){
     auto loaded=std::chrono::steady_clock::now();
     for(int i=0;i<50;++i){req["offset"]=i*100;req["limit"]=50;assert(call(s,req)["records"].size()==50);}
     auto end=std::chrono::steady_clock::now();
+    J records=J::array();
+    for (int k=0;k<160;k++){
+        J item=row("topic"+std::to_string(k),100000+k,"A","status check");
+        item["parent"]="L";
+        item["data"]["role"]=k%2==0?"user":"assistant";
+        if(k<6)item["data"]["text"]="Plover 港口 订单 v"+std::to_string(k);
+        if(k==4)item["data"]["complete"]=false;
+        if(k==6)item["data"]["attachmentExcerpt"]="Plover unseen attachment";
+        records.push_back(item);
+    }
+    auto outside=records[0];outside["parent"]="M";outside["id"]="other-thread";
+    records.push_back(outside);
+    call(s,{{"op","write"},{"records",records}});
+    auto w=call(s,{{"op","window"},{"id","topic158"},{"parent","L"},{"limit",90}});
+    assert(w["more"] && w["records"].size()==90 && w["records"].back()["id"]=="topic158");
+    assert(w["records"][0]["id"]=="topic69");
+    J lookup={{"op","earlier"},{"parent","L"},{"before",100069},{"terms",{"plover","港口"}}};
+    J hits=call(s,lookup)["records"];
+    assert(hits.size()==2 && hits[0]["id"]=="topic2" && hits[1]["id"]=="topic0");
+    call(s,{{"op","delete"},{"kind","message"},{"id","topic2"},{"origin","A"},{"stamp",100310}});
+    assert(call(s,lookup)["records"].size()==1);
+    lookup["terms"]=J::array();
+    assert(call(s,lookup)["records"].empty());
+    call(s,{{"op","window"},{"id","outside"},{"parent","L"}},false);
+
     std::cout<<"All checks passed. 10k writes (ms) "<<std::chrono::duration_cast<std::chrono::milliseconds>(loaded-begin).count()
              <<", 50 pages of 50 rows (ms) "<<std::chrono::duration_cast<std::chrono::milliseconds>(end-loaded).count()<<"\n";
     vey_store_close(s);

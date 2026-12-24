@@ -51,3 +51,6 @@ local.properties
 # Local evaluation artifacts
 .work/
 *.xcresult/
+
+.scratch/
+.replay.*/

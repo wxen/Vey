@@ -8,6 +8,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: python3 scripts/vendor_sdks.py --check
+      - run: node tests/agent-study/summary.mjs >/dev/null
+      - run: node tests/long-context/summary.mjs >/dev/null
       - run: scripts/test-store.sh
       - run: platforms/shared/tests/build.sh
   apple:
@@ -16,6 +18,10 @@ jobs:
       - uses: actions/checkout@v6
       - run: xcodebuild -scheme VeyMac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
       - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - run: python3 platforms/apple-extensions/Tests/verify-project.py
+      - run: tests/apple-settings/run.sh
+      - run: tests/apple-host/run.sh
       - run: tests/apple-media/run.sh
       - run: tests/apple-messaging/run.sh
       - run: tests/apple-voice/run.sh
+      - run: tests/apple-voice/turns/run.sh

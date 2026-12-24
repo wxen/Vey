@@ -48,6 +48,7 @@ public:
         return p ? std::string(p,sqlite3_column_bytes(stmt,i)) : "";
     }
     i64 integer(int i) { return sqlite3_column_int64(stmt,i); }
+    int size(int i) { return sqlite3_column_bytes(stmt,i); }
 };
 struct Transaction {
     sqlite3 *db;
@@ -109,9 +110,89 @@ bool upsert(sqlite3 *db, const J &r, bool merging) {
         .bind(7,payload).number(8,order).bind(9,text).number(10,merging).next();
     return sqlite3_changes(db)>0;
 }
+// The model window is independent of the current UI page. Include the
+// specified final user row even when the rest of the page exceeds the budget.
+J model_window(sqlite3 *db, const J &r) {
+    const auto parent=identifier(r,"parent"), last=identifier(r,"id");
+    const auto budget=std::clamp(r.value("bytes",98304),4096,1536*1024);
+    const auto limit=std::clamp(r.value("limit",512),2,1024);
+    Query head(db,"SELECT sort_key FROM records WHERE kind='message' AND parent=? AND id=? AND deleted=0");
+    head.bind(1,parent).bind(2,last);
+    require(head.next(),"unknown_turn");
+    Query q(db,"SELECT id,sort_key,payload FROM records WHERE kind='message' AND parent=? AND deleted=0 "
+               "AND (sort_key,id)<=(?,?) ORDER BY sort_key DESC,id DESC LIMIT ?");
+    q.bind(1,parent).number(2,head.integer(0)).bind(3,last).number(4,limit+1);
+    J page=J::array();
+    bool more=false;
+    int used=0;
+    while (q.next()) {
+        int length=q.size(2);
+        if (!page.empty() && (length+used>budget || int(page.size())==limit)) {more=true;break;}
+        used+=length;
+        auto body=J::parse(q.string(2));
+        if(!body.value("complete",true))continue;
+        require(field(body,"id",128,false).empty() || body["id"]==q.string(0),"bad_id");
+        page.push_back({{"id",q.string(0)},{"order",q.integer(1)},{"data",std::move(body)}});
+    }
+    require(!page.empty()&&page[0].at("id")==last,"unknown_turn");
+    std::reverse(page.begin(),page.end());
+    return {{"ok",true},{"records",std::move(page)},{"more",more},{"bytes",used}};
+}
+std::string fold(std::string x) {
+    for(char &c:x) if(c>='A'&&c<='Z') c=char(c+('a'-'A'));
+    return x;
+}
+// Only earlier, non-deleted user text in one conversation is eligible. The
+// SDK ranks this shortlist in the host. No generated answer, attachment or
+// cross-chat note is selected here. Avoid materializing the whole transcript.
+J shortlist(sqlite3 *db,const J &r){
+    const auto parent=identifier(r,"parent");
+    const auto before=r.at("before").get<i64>();
+    require(before>0 && before<9007199254740992LL,"bad_order");
+    const auto &input=r.at("terms");
+    require(input.is_array() && input.size()<=24,"term_count");
+    std::vector<std::string> terms;
+    std::unordered_set<std::string> seen;
+    for(const auto &element:input){
+        require(element.is_string(),"term_type");
+        auto token=fold(element.get<std::string>());
+        if(token.size()<2 ||token.size()>96 ||token.find('\0')!=token.npos)continue;
+        if(seen.insert(token).second)terms.push_back(std::move(token));
+    }
+    struct Hit{int score;i64 date;std::string id,text;};
+    std::vector<Hit> best;
+    int rows=0,bytes=0;
+    bool limited=false;
+    if(!terms.empty()){
+        Query q(db,"SELECT id,sort_key,substr(body,1,1400),payload FROM records "
+                   "WHERE kind='message' AND parent=? AND deleted=0 AND sort_key<? ORDER BY sort_key DESC,id DESC LIMIT 8193");
+        q.bind(1,parent).number(2,before);
+        while(q.next()){
+            if(rows>=8192 || bytes>4*1024*1024){limited=true;break;}
+            ++rows;
+            const auto raw=q.string(2);
+            bytes+=int(raw.size());
+            if(raw.empty())continue;
+            auto text=fold(raw);
+            int n=0;
+            for(const auto &t:terms) if(text.find(t)!=text.npos)++n;
+            if(n==0 || (best.size()==32 && n<=best.back().score))continue;
+            const auto body=J::parse(q.string(3));
+            if(body.value("role","")!="user" ||!body.value("complete",true))continue;
+            const auto pos=std::find_if(best.begin(),best.end(),[&](const Hit& h){return n>h.score;});
+            best.insert(pos,{n,q.integer(1),q.string(0),raw});
+            if(best.size()>32)best.pop_back();
+        }
+    }
+    J result=J::array();
+    for (const auto &h:best) result.push_back({{"id",h.id},{"text",h.text},{"updated",h.date}});
+    return {{"ok",true},{"records",std::move(result)},{"scanned",rows},{"limited",limited}};
+}
 J operate(sqlite3 *db,const J&r){
     J result={{"ok",true}};
     std::string op=field(r,"op",32);
+    if(op=="window")return model_window(db,r);
+    if(op=="earlier")return shortlist(db,r);
     if(op=="write"||op=="merge") {
         const auto &rows=r.at("records");
         require(rows.is_array()&&rows.size()<=1024,"bad_batch");

@@ -15,8 +15,8 @@ settings:
     CLANG_ENABLE_MODULES: YES
     GCC_ENABLE_CPP_EXCEPTIONS: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.0.2"
+    CURRENT_PROJECT_VERSION: "3"
     SWIFT_OBJC_BRIDGING_HEADER: platforms/apple/VeyBridge.h
     HEADER_SEARCH_PATHS:
       - $(inherited)
@@ -49,6 +49,7 @@ targetTemplates:
           - "Resources/App.plist"
           - "**/*.entitlements"
           - "**/*.md"
+      - path: platforms/apple-extensions/Shared
       - path: core/src
       - path: vendor/app-ui-sdk/Sources
       - path: vendor/agents-sdk/src
@@ -62,6 +63,7 @@ targetTemplates:
       base:
         PRODUCT_NAME: Vey
         DISPLAY_TITLE: Vey
+        URL_SCHEME: vey
         SWIFT_INSTALL_OBJC_HEADER: NO
     scheme:
       gatherCoverageData: false
@@ -76,8 +78,40 @@ targetTemplates:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+  Widget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: platforms/apple-extensions/Widgets
+      - path: platforms/apple-extensions/Shared
+    settings:
+      base:
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        INFOPLIST_FILE: platforms/apple-extensions/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DISPLAY_TITLE: Vey
 targets:
+  VeyWidgets:
+    templates: [Widget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wxen.vey.widgets
+  VeyInternalWidgets:
+    templates: [Widget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wxen.vey.internal.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        DISPLAY_TITLE: Vey Internal
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) VEY_INTERNAL"
   Vey:
+    dependencies:
+      - target: VeyWidgets
+        embed: true
     templates: [Client,Phone]
     scheme:
       testTargets:
@@ -94,11 +128,15 @@ targets:
         ENABLE_APP_SANDBOX: YES
         COMBINE_HIDPI_IMAGES: YES
   VeyInternal:
+    dependencies:
+      - target: VeyInternalWidgets
+        embed: true
     templates: [Client,Phone]
     settings:
       base:
         PRODUCT_NAME: Vey Internal
         DISPLAY_TITLE: Vey Internal
+        URL_SCHEME: vey-internal
         PRODUCT_BUNDLE_IDENTIFIER: app.wxen.vey.internal
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) VEY_INTERNAL"
@@ -119,6 +157,7 @@ targets:
     platform: iOS
     sources:
       - path: tests/apple-ui
+        includes: ["**/*.swift"]
     dependencies:
       - target: Vey
     settings:

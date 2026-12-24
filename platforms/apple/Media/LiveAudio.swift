@@ -20,6 +20,19 @@ private final class MicrophoneEncoder: @unchecked Sendable {
     private let stream: MicrophoneFrames.Continuation
     private var consecutiveDrops = 0
     private let dropBudget: Int
+    // AVFoundation in SDK 26 marks the converter callback Sendable. Keep the
+    // borrowed input in this tap's one-shot slot for the synchronous conversion.
+    // The callback captures the encoder only and never a mutable stack variable.
+    private let inputLock = NSLock()
+    private var pendingInput: AVAudioPCMBuffer?
+
+    private func takeInput() -> AVAudioPCMBuffer? {
+        inputLock.lock()
+        defer { inputLock.unlock() }
+        let value = pendingInput
+        pendingInput = nil
+        return value
+    }
 
     init(format: AVAudioFormat, rate: Int, stream: MicrophoneFrames.Continuation, dropBudget: Int) throws {
         self.dropBudget = dropBudget
@@ -45,17 +58,16 @@ private final class MicrophoneEncoder: @unchecked Sendable {
             return
         }
         var error: NSError?
-        var consumed = false
+        inputLock.lock()
+        pendingInput = input
+        inputLock.unlock()
         output.frameLength = 0
-        let status = converter.convert(to: output, error: &error) { _, state in
-            if consumed {
-                state.pointee = .noDataNow
-                return nil
-            }
-            consumed = true
-            state.pointee = .haveData
-            return input
+        let status = converter.convert(to: output, error: &error) { [self] _, state in
+            let chunk = takeInput()
+            state.pointee = chunk == nil ? .noDataNow : .haveData
+            return chunk
         }
+        _ = takeInput()
         guard status != .error, let samples = output.int16ChannelData?[0] else {
             stream.finish(throwing: VeyFault.unavailable)
             return

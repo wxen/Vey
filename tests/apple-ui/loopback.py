@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""An opt-in localhost fixture for the Apple UI tests. No keys and no persistent state."""
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import json, time
+
+class Fixture(BaseHTTPRequestHandler):
+    protocol_version="HTTP/1.1"
+    def log_message(self,*args):
+        pass
+
+    def do_POST(self):
+        if self.path!='/v1/chat/completions' or self.headers.get("Authorization"):
+            self.send_error(403); return
+        length=int(self.headers.get("Content-Length",0))
+        if not 0 < length < 256*1024:
+            self.send_error(400); return
+        request=json.loads(self.rfile.read(length))
+        messages=request["messages"]
+        if request.get("model")!="local-fixture" or not request.get("stream") or not any(
+                m.get("role")=="user" and m.get("content")=="Calculate 6 * 7" for m in messages):
+            self.send_error(422); return
+        last=messages[-1]
+        reply=last.get("role")=="tool"
+        if reply:
+            if str(last.get("content")).strip()!="42" or last.get("tool_call_id")!="local-turn":
+                self.send_error(400);return
+            deltas=([{"role":"assistant"},{"content":"Local result "},{"content":"42"}],"stop")
+        else:
+            if not any(e.get("function",{}).get("name")=="calculate" for e in request.get("tools",[])):
+                self.send_error(400);return
+            deltas=([{"role":"assistant","tool_calls":[{"index":0,"id":"local-turn","type":"function",
+                            "function":{"name":"calculate","arguments":'{"expression":"6'}}]},
+                     {"tool_calls":[{"index":0,"function":{"arguments":'*7"}'}}]}],"tool_calls")
+        print("received checked tool result" if reply else "received first request",flush=True)
+        self.send_response(200)
+        self.send_header("Content-Type","text/event-stream")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Connection","close")
+        self.end_headers()
+        for value in [*deltas[0],None]:
+            packet={"id":"apple-test","object":"chat.completion.chunk","model":"local-fixture",
+                    "choices":[{"index":0,"delta":value or {},"finish_reason":None if value else deltas[1]}]}
+            data=("data: "+json.dumps(packet)+"\n\n").encode()
+            for i in range(0,len(data),17):
+                self.wfile.write(data[i:i+17]);self.wfile.flush()
+            time.sleep(0.04)
+        self.wfile.write(b"data: [DONE]\n\n");self.close_connection=True
+
+    def do_GET(self):
+        if self.path!="/v1/models":self.send_error(404);return
+        data=b'{"data":[{"id":"local-fixture"}]}'
+        self.send_response(200)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers();self.wfile.write(data)
+
+if __name__=="__main__":
+    with ThreadingHTTPServer(("127.0.0.1",0),Fixture) as server:
+        print(server.server_address[1],flush=True)
+        server.serve_forever()

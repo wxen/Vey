@@ -2,96 +2,124 @@ import SwiftUI
 import AppIntents
 
 @main struct VeyApp: App {
-    @State private var session=Session()
+    @State private var session = Session()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         #if os(macOS)
-        Window("Vey",id:"vey.main") {
-            root.frame(minWidth:730,minHeight:510)
-        }
-        .defaultSize(width:1130,height:785)
-        .windowStyle(.hiddenTitleBar)
-        .commands {
-            CommandGroup(replacing:.newItem) {
-                Button(L("New chat")){session.fresh()}.keyboardShortcut("n")
-                Button(L("Private chat")){session.fresh(privateMode:true)}.keyboardShortcut("n",modifiers:[.command,.shift])
+            Window("Vey", id: "vey.main") {
+                root.frame(minWidth: 730, minHeight: 510)
             }
-            CommandGroup(replacing:.appSettings) {
-                Button(L("Settings")){session.panel = .settings}.keyboardShortcut(",")
+            .defaultSize(width: 1130, height: 785)
+            .windowStyle(.hiddenTitleBar)
+            .commands {
+                CommandGroup(replacing: .newItem) {
+                    Button(L("New chat")) { session.fresh() }.keyboardShortcut("n")
+                    Button(L("Private chat")) { session.fresh(privateMode: true) }.keyboardShortcut(
+                        "n", modifiers: [.command, .shift])
+                }
+                CommandGroup(replacing: .appSettings) {
+                    Button(L("Settings")) { session.panel = .settings }.keyboardShortcut(",")
+                }
+                CommandMenu(L("Chat")) {
+                    Button(L("Search chats")) { session.panel = .library }.keyboardShortcut("f")
+                    Button(L("Services")) { session.panel = .services }.keyboardShortcut(
+                        "m", modifiers: [.command, .shift])
+                    Button(L("Stop")) { session.stop() }.keyboardShortcut(".", modifiers: .command).disabled(
+                        !session.running)
+                    Button(L("Export")) { session.panel = .export }.keyboardShortcut(
+                        "e", modifiers: [.command, .shift]
+                    ).disabled(session.messages.isEmpty)
+                }
             }
-            CommandMenu(L("Chat")) {
-                Button(L("Search chats")){session.panel = .library}.keyboardShortcut("f")
-                Button(L("Services")){session.panel = .services}.keyboardShortcut("m",modifiers:[.command,.shift])
-                Button(L("Stop")){session.stop()}.keyboardShortcut(".",modifiers:.command).disabled(!session.running)
-                Button(L("Export")){session.panel = .export}.keyboardShortcut("e",modifiers:[.command,.shift]).disabled(session.messages.isEmpty)
-            }
-        }
         #else
-        WindowGroup { root }
+            WindowGroup { root }
         #endif
     }
     private var root: some View {
         Workspace()
             .environment(session)
-            .environment(\.locale,Locale(identifier:Language.code=="zh" ? "zh-Hans" : Language.code))
+            .environment(\.locale, Locale(identifier: Language.code == "zh" ? "zh-Hans" : Language.code))
             .preferredColorScheme(session.prefs.theme.colorScheme)
             .tint(session.prefs.theme.accent.color)
-            .onChange(of:phase) { _,value in
+            .onChange(of: phase) { _, value in
                 if value != .active { session.flush() }
                 if value == .background { NearbyHub.shared.stop() }
-                if value == .active {session.handleShortcut()}
+                if value == .active { session.handleShortcut() }
             }
-            .onReceive(NotificationCenter.default.publisher(for:.veyAction)) { _ in session.handleShortcut() }
+            .onOpenURL { url in
+                guard let action = VeyWidgetAction(url: url) else { return }
+                switch action {
+                case .open: break
+                case .new:
+                    if session.running || session.attachment != nil || !session.draft.isEmpty {
+                        session.confirmNew = true
+                    } else {
+                        session.panel = nil
+                        session.fresh()
+                    }
+                case .voice:
+                    if session.panel == nil && !session.running { session.panel = .live }
+                case .search:
+                    if session.panel == nil { session.panel = .library }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .veyAction)) { _ in session.handleShortcut() }
     }
 }
 
-extension Notification.Name { static let veyAction=Notification.Name("VeyAction") }
+extension Notification.Name { static let veyAction = Notification.Name("VeyAction") }
 extension Session {
     func handleShortcut() {
-        let defaults=UserDefaults.standard
-        guard let action=defaults.string(forKey:"vey.action") else {return}
-        defaults.removeObject(forKey:"vey.action")
-        if action=="search" {panel = .library;return}
-        if action=="voice" {panel = .live;return}
-        let text=defaults.string(forKey:"vey.compose") ?? ""
-        defaults.removeObject(forKey:"vey.compose")
+        let defaults = UserDefaults.standard
+        guard let action = defaults.string(forKey: "vey.action") else { return }
+        defaults.removeObject(forKey: "vey.action")
+        if action == "search" { panel = .library; return }
+        if action == "voice" { panel = .live; return }
+        let text = defaults.string(forKey: "vey.compose") ?? ""
+        defaults.removeObject(forKey: "vey.compose")
         fresh()
-        draft=text
+        draft = text
     }
 }
-struct DraftIntent:AppIntent {
-    static let title:LocalizedStringResource="Draft a message"
-    static let openAppWhenRun=true
-    @Parameter(title:"Message") var message:String?
+struct DraftIntent: AppIntent {
+    static let title: LocalizedStringResource = "Draft a message"
+    static let openAppWhenRun = true
+    @Parameter(title: "Message") var message: String?
     @MainActor func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set(String((message ?? "").prefix(30000)),forKey:"vey.compose")
-        UserDefaults.standard.set("draft",forKey:"vey.action")
-        NotificationCenter.default.post(name:.veyAction,object:nil)
+        UserDefaults.standard.set(String((message ?? "").prefix(30000)), forKey: "vey.compose")
+        UserDefaults.standard.set("draft", forKey: "vey.action")
+        NotificationCenter.default.post(name: .veyAction, object: nil)
         return .result()
     }
 }
-struct FindIntent:AppIntent {
-    static let title:LocalizedStringResource="Search chats"
-    static let openAppWhenRun=true
+struct FindIntent: AppIntent {
+    static let title: LocalizedStringResource = "Search chats"
+    static let openAppWhenRun = true
     @MainActor func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set("search",forKey:"vey.action")
-        NotificationCenter.default.post(name:.veyAction,object:nil)
+        UserDefaults.standard.set("search", forKey: "vey.action")
+        NotificationCenter.default.post(name: .veyAction, object: nil)
         return .result()
     }
 }
-struct CallIntent:AppIntent {
-    static let title:LocalizedStringResource="Open voice conversation"
-    static let openAppWhenRun=true
+struct CallIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open voice conversation"
+    static let openAppWhenRun = true
     @MainActor func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set("voice",forKey:"vey.action")
-        NotificationCenter.default.post(name:.veyAction,object:nil)
+        UserDefaults.standard.set("voice", forKey: "vey.action")
+        NotificationCenter.default.post(name: .veyAction, object: nil)
         return .result()
     }
 }
-struct VeyShortcuts:AppShortcutsProvider {
-    static var appShortcuts:[AppShortcut] {
-        AppShortcut(intent:DraftIntent(),phrases:["New chat in \(.applicationName)","Write with \(.applicationName)"],shortTitle:"New chat",systemImageName:"square.and.pencil")
-        AppShortcut(intent:FindIntent(),phrases:["Find chats in \(.applicationName)"],shortTitle:"Search chats",systemImageName:"magnifyingglass")
-        AppShortcut(intent:CallIntent(),phrases:["Begin talking to \(.applicationName)"],shortTitle:"Voice chat",systemImageName:"waveform")
+struct VeyShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: DraftIntent(), phrases: ["New chat in \(.applicationName)", "Write with \(.applicationName)"],
+            shortTitle: "New chat", systemImageName: "square.and.pencil")
+        AppShortcut(
+            intent: FindIntent(), phrases: ["Find chats in \(.applicationName)"], shortTitle: "Search chats",
+            systemImageName: "magnifyingglass")
+        AppShortcut(
+            intent: CallIntent(), phrases: ["Begin talking to \(.applicationName)"], shortTitle: "Voice chat",
+            systemImageName: "waveform")
     }
 }

@@ -3,7 +3,8 @@ import Foundation
 typealias Object = [String: Any]
 
 enum VeyFault: Error, Equatable {
-    case noProvider, disabled, keychain, database, malformed, toolDenied, invalidFile, unavailable, config, permission
+    case noProvider, disabled, keychain, database, malformed, toolDenied, invalidFile, unavailable, config,
+        permission
     case native(String)
 }
 extension Dictionary where Key == String, Value == Any {
@@ -18,16 +19,18 @@ enum Native {
     typealias Pointer = UnsafeMutablePointer<CChar>
     static func json(_ value: Any) throws -> String {
         guard JSONSerialization.isValidJSONObject(value) else { throw VeyFault.malformed }
-        return String(decoding:try JSONSerialization.data(withJSONObject:value,options:[.withoutEscapingSlashes,.sortedKeys]),as:UTF8.self)
+        return String(
+            decoding: try JSONSerialization.data(
+                withJSONObject: value, options: [.withoutEscapingSlashes, .sortedKeys]), as: UTF8.self)
     }
     static func object(_ data: Data) throws -> Object {
-        guard let o = try JSONSerialization.jsonObject(with:data) as? Object else { throw VeyFault.malformed }
+        guard let o = try JSONSerialization.jsonObject(with: data) as? Object else { throw VeyFault.malformed }
         return o
     }
     static func unpack(_ p: Pointer?, _ free: (Pointer?) -> Void) throws -> Object {
         guard let p else { throw VeyFault.malformed }
         defer { free(p) }
-        let data = Data(bytesNoCopy:p,count:strlen(p),deallocator:.none)
+        let data = Data(bytesNoCopy: p, count: strlen(p), deallocator: .none)
         let obj = try object(data)
         if !obj.flag("ok") {
             let code = obj.object("error").string("code")
@@ -45,15 +48,19 @@ enum Native {
         try unpack(aip_call(json(value)), aip_free)
     }
     static func request(_ packet: Object, for route: ServiceRoute) throws -> URLRequest {
-        guard let url = URL(string:packet.string("url")), route.accepts(url) else { throw NetworkFault.originMismatch }
-        var req = URLRequest(url:url)
+        guard let url = URL(string: packet.string("url")), route.accepts(url) else {
+            throw NetworkFault.originMismatch
+        }
+        var req = URLRequest(url: url)
         req.httpMethod = packet.string("method")
-        for (k,v) in packet.object("headers") {
-            guard let text = v as? String, !text.contains("\r"), !text.contains("\n") else { throw VeyFault.malformed }
-            req.setValue(text,forHTTPHeaderField:k)
+        for (k, v) in packet.object("headers") {
+            guard let text = v as? String, !text.contains("\r"), !text.contains("\n") else {
+                throw VeyFault.malformed
+            }
+            req.setValue(text, forHTTPHeaderField: k)
         }
         if let body = packet["body"], !(body is NSNull), req.httpMethod != "GET" {
-            req.httpBody = try JSONSerialization.data(withJSONObject:body,options:.withoutEscapingSlashes)
+            req.httpBody = try JSONSerialization.data(withJSONObject: body, options: .withoutEscapingSlashes)
         }
         return req
     }
@@ -68,30 +75,30 @@ final class Exchange {
     }
     deinit { aip_context_free(handle) }
     func run(_ args: Object) throws -> Object {
-        try Native.unpack(aip_context_call(handle, Native.json(args)),aip_free)
+        try Native.unpack(aip_context_call(handle, Native.json(args)), aip_free)
     }
     func stream(_ provider: String, incremental: Bool) throws -> DecoderStream {
-        let settings: Object = ["provider":provider,"incrementalTools":incremental]
-        guard let s = aip_context_stream_new(handle,try Native.json(settings)) else { throw VeyFault.malformed }
-        return DecoderStream(s,owner:self)
+        let settings: Object = ["provider": provider, "incrementalTools": incremental]
+        guard let s = aip_context_stream_new(handle, try Native.json(settings)) else { throw VeyFault.malformed }
+        return DecoderStream(s, owner: self)
     }
 }
 
 final class DecoderStream {
     private let handle: OpaquePointer
     private let owner: Exchange
-    fileprivate init(_ p: OpaquePointer, owner:Exchange) {handle=p; self.owner=owner}
+    fileprivate init(_ p: OpaquePointer, owner: Exchange) { handle = p; self.owner = owner }
     deinit { aip_stream_free(handle) }
     func push(_ data: Data, end: Bool = false) throws -> Object {
         try data.withUnsafeBytes { bytes in
-            try Native.unpack(aip_stream_push(handle, bytes.baseAddress,bytes.count,end ? 1 : 0),aip_free)
+            try Native.unpack(aip_stream_push(handle, bytes.baseAddress, bytes.count, end ? 1 : 0), aip_free)
         }
     }
 }
 
 enum Encode {
-    static func object<T:Encodable>(_ item:T) throws -> Object { try Native.object(JSONEncoder().encode(item)) }
-    static func read<T:Decodable>(_ type:T.Type,_ object:Object) throws -> T {
-        try JSONDecoder().decode(type,from:JSONSerialization.data(withJSONObject:object))
+    static func object<T: Encodable>(_ item: T) throws -> Object { try Native.object(JSONEncoder().encode(item)) }
+    static func read<T: Decodable>(_ type: T.Type, _ object: Object) throws -> T {
+        try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: object))
     }
 }

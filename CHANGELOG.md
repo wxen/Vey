@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.2 · 24 December 2026
+
+- Added per-route disclosure, a four-model comparison panel, iPhone widgets, Live Activities and an explicit turn-by-turn speech path. Lock-screen status excludes chat text.
+- Separated on-screen pagination from model context selection. Added note expiry and chat scopes. Improved lexical retrieval of earlier same-chat facts and recorded both gains and failures.
+- Hardened cancellation around pending media, audio callbacks and temporary chat cleanup. Added an opt-in UI test with a local event-stream server.
+
 ## 1.0.1 · 24 December 2026
 
 - Fixed Windows transport setup with a libcurl build that omits netrc support. Verified a live HTTPS catalog fetch and validated the fallback content host.

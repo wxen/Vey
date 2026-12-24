@@ -35,7 +35,7 @@ struct Message: Codable, Identifiable, Equatable, Sendable {
     var usage: String?
     var imageLocal: String?
     var starred = false
-    var date: Date { Date(timeIntervalSince1970:Double(time)/1000) }
+    var date: Date { Date(timeIntervalSince1970: Double(time) / 1000) }
     var promptText: String {
         if let attachmentExcerpt, !attachmentExcerpt.isEmpty {
             return text + "\n\n<attachment>\n" + attachmentExcerpt + "\n</attachment>"
@@ -53,9 +53,14 @@ struct Recall: Codable, Identifiable, Equatable, Sendable {
     var tags = [String]()
     var source: String?
     var scope = ""
+    var expiresAt: Date?
+    func available(in threadID: String, at time: Date = .now) -> Bool {
+        guard enabled, scope.isEmpty || scope == threadID else { return false }
+        return expiresAt.map { $0 > time } ?? true
+    }
 }
 struct SavedTask: Identifiable, Codable, Equatable, Sendable {
-    var id=uuid()
+    var id = uuid()
     var text: String
     var date: Date
     var repeatDaily = false

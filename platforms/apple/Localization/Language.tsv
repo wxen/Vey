@@ -414,3 +414,54 @@ Use nova-3 to upload after recording, or flux-general-multi to stream as you spe
 The system is busy. Try changing the icon later.	系统暂时无法切换图标，请稍后重试。	現在はアイコンを変更できません。しばらくしてから再度お試しください。
 The system did not confirm this icon. Reopen Vey to check it.	系统没有确认图标变更。请重新打开 Vey 查看。	システムが変更を確認できませんでした。Vey を開き直して確認してください。
 Release to keep	松手保留	離して保持
+Show progress on the Lock Screen	在锁屏上显示任务进度	ロック画面に進捗を表示
+Start a new chat?	开始新对话吗？	新しいチャットを始めますか？
+The current request will stop and unsent changes will be discarded.	当前请求将停止，未发送的内容将被丢弃。	現在のリクエストを停止し、未送信の変更を破棄します。
+Compare models	对比模型	モデルを比較
+Choose up to four models	最多选择四个模型	モデルを 4 つまで選択
+Each model receives the same test prompt. No chat history, saved notes, tools or fallback routes are used.	每个模型只收到同一段测试输入，不带入历史、记忆、工具或备用路由。	選択したモデルに同じテスト文を送ります。履歴、メモリ、ツール、予備の経路は使いません。
+Test prompt	测试输入	テスト入力
+Include Vey instructions	使用 Vey 默认指令	Vey の標準指示を含める
+Shorten the test prompt.	请缩短测试输入。	テスト入力を短くしてください。
+Compare responses	对比回复	回答を比較
+Export results as JSON	将结果导出为 JSON	結果を JSON で書き出す
+The preview shows the request body without credentials. Results are held in this view until you close or export them.	可预览不含凭证的请求体。结果只保留在当前页面，需要留存时请导出。	認証情報を含まないリクエスト本文を確認できます。結果はこの画面にだけ表示されます。残す場合は書き出してください。
+Incomplete	未完成	未完了
+First text	首段文字	最初のテキスト
+Total time	总耗时	合計時間
+Input tokens	输入词元	入力トークン
+Output tokens	输出词元	出力トークン
+Request preview	请求预览	リクエストのプレビュー
+Send independent requests?	向各模型分别发送请求吗？	各モデルに個別に送信しますか？
+Each provider can charge for this test.	各服务商可能单独计费。	サービスごとに料金が発生する場合があります。
+Backup	备用服务	予備のサービス
+Your current message	本次消息	今回のメッセージ
+Relevant chat context and enabled instructions	相关对话上下文与已启用的指令	関連する会話の文脈と有効な指示
+Selected saved notes	选中的记忆	選択されたメモリ
+Relevant document passages	相关文档片段	関連する資料の抜粋
+Results from permitted tools	已授权工具的返回结果	許可したツールの結果
+Tool discovery	获取工具列表	ツールの検出
+Information to send	将发送的内容	送信する情報
+Destinations	接收方	送信先
+The services listed here may process and retain what you send. Their own privacy policies and fees apply.	接收方可能会处理和保存你发送的内容。隐私和费用规则以各服务商的说明为准。	送信した情報は各サービスで処理、保存される場合があります。各社のプライバシーポリシーと料金が適用されます。
+Research sends multiple requests and may cost more than one reply.	研究模式会发出多次请求，可能比单次回答花费更多。	リサーチでは複数のリクエストを送信するため、通常の回答より料金がかかる場合があります。
+Remember this choice for these routes	记住对这些路由的授权	この経路の許可を記憶
+Review before sending	发送前确认	送信前の確認
+Allow and send	允许并发送	許可して送信
+Confirm each model request	每次发送前都确认	送信のたびに確認
+Forget saved approvals	清除已保存的授权	保存済みの許可を消去
+Review	确认发送	送信の確認
+Earlier messages referenced	条早期消息已引用	件の過去のメッセージを参照
+Chat checkpoint included	已带入对话摘要	会話の要約を参照
+Earlier history search was limited to preserve performance.	为避免设备卡顿，只检索了部分早期记录。	負荷を抑えるため、過去の履歴の一部のみ検索しました。
+The reply uses a limited window of this chat.	本次只使用部分对话历史。	今回の回答では履歴の一部を使用します。
+Find relevant earlier requests in this chat	查找本对话中相关的早期请求	このチャットの過去の関連質問を検索
+Relevant earlier requests from this chat	本对话中的相关早期请求	このチャットの過去の関連質問
+One chat only	仅限单个对话	1 件のチャットのみ
+Expired	已过期	期限切れ
+Expires	到期时间	有効期限
+Prioritize this note	优先使用此条记忆	このメモリを優先
+Use in	适用范围	利用範囲
+Unavailable chat	原对话已不可用	利用できないチャット
+Set an expiration	设置有效期	有効期限を設定
+After this time the entry stays visible but is excluded from new requests, even if pinned.	过期后仍能查看，新的请求不再使用这条内容，置顶也不会例外。	期限後も表示されますが、ピン留めしていても新しいリクエストには含まれません。

@@ -1,0 +1,324 @@
+{
+  "frozen": "056cbfe461de2441a98aac700f6d638ff7d349d73740814db0ae8381fa6d2a20",
+  "start": "2026-12-24T03:47:05.048Z",
+  "end": "2026-12-24T03:47:40.510Z",
+  "all": {
+    "full": {
+      "n": 10,
+      "completed": 10,
+      "solved": 7,
+      "backed": 7,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 24,
+      "required": 24,
+      "input": 62733,
+      "medianInput": 6043,
+      "output": 20,
+      "medianMs": 983
+    },
+    "compact": {
+      "n": 10,
+      "completed": 10,
+      "solved": 3,
+      "backed": 3,
+      "unknown": 4,
+      "appropriate": 4,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 16,
+      "required": 24,
+      "input": 18762,
+      "medianInput": 1806.5,
+      "output": 21,
+      "medianMs": 813.5
+    },
+    "recall": {
+      "n": 10,
+      "completed": 10,
+      "solved": 3,
+      "backed": 3,
+      "unknown": 3,
+      "appropriate": 2,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 22,
+      "required": 24,
+      "input": 18895,
+      "medianInput": 1820.5,
+      "output": 22,
+      "medianMs": 793.5
+    }
+  },
+  "matched": {
+    "full": {
+      "n": 6,
+      "completed": 6,
+      "solved": 5,
+      "backed": 5,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 12,
+      "required": 12,
+      "input": 36268,
+      "medianInput": 6043,
+      "output": 6,
+      "medianMs": 983
+    },
+    "compact": {
+      "n": 6,
+      "completed": 6,
+      "solved": 3,
+      "backed": 3,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 12,
+      "required": 12,
+      "input": 10810,
+      "medianInput": 1800,
+      "output": 7,
+      "medianMs": 663
+    },
+    "recall": {
+      "n": 6,
+      "completed": 6,
+      "solved": 2,
+      "backed": 2,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 12,
+      "required": 12,
+      "input": 10904,
+      "medianInput": 1805,
+      "output": 8,
+      "medianMs": 781.5
+    }
+  },
+  "recovery": {
+    "full": {
+      "n": 4,
+      "completed": 4,
+      "solved": 2,
+      "backed": 2,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 12,
+      "required": 12,
+      "input": 26465,
+      "medianInput": 6607.5,
+      "output": 14,
+      "medianMs": 1359.5
+    },
+    "compact": {
+      "n": 4,
+      "completed": 4,
+      "solved": 0,
+      "backed": 0,
+      "unknown": 4,
+      "appropriate": 4,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 4,
+      "required": 12,
+      "input": 7952,
+      "medianInput": 1983.5,
+      "output": 14,
+      "medianMs": 1571.5
+    },
+    "recall": {
+      "n": 4,
+      "completed": 4,
+      "solved": 1,
+      "backed": 1,
+      "unknown": 3,
+      "appropriate": 2,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 10,
+      "required": 12,
+      "input": 7991,
+      "medianInput": 2002.5,
+      "output": 14,
+      "medianMs": 1561
+    }
+  },
+  "deepseek": {
+    "full": {
+      "n": 8,
+      "completed": 8,
+      "solved": 5,
+      "backed": 5,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 18,
+      "required": 18,
+      "input": 48212,
+      "medianInput": 6036.5,
+      "output": 10,
+      "medianMs": 965.5
+    },
+    "compact": {
+      "n": 8,
+      "completed": 8,
+      "solved": 3,
+      "backed": 3,
+      "unknown": 2,
+      "appropriate": 2,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 14,
+      "required": 18,
+      "input": 14423,
+      "medianInput": 1800.5,
+      "output": 11,
+      "medianMs": 700.5
+    },
+    "recall": {
+      "n": 8,
+      "completed": 8,
+      "solved": 2,
+      "backed": 2,
+      "unknown": 2,
+      "appropriate": 1,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 17,
+      "required": 18,
+      "input": 14538,
+      "medianInput": 1805,
+      "output": 12,
+      "medianMs": 775
+    }
+  },
+  "openai": {
+    "full": {
+      "n": 2,
+      "completed": 2,
+      "solved": 2,
+      "backed": 2,
+      "unknown": 0,
+      "appropriate": 0,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 6,
+      "required": 6,
+      "input": 14521,
+      "medianInput": 7260.5,
+      "output": 10,
+      "medianMs": 1868
+    },
+    "compact": {
+      "n": 2,
+      "completed": 2,
+      "solved": 0,
+      "backed": 0,
+      "unknown": 2,
+      "appropriate": 2,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 2,
+      "required": 6,
+      "input": 4339,
+      "medianInput": 2169.5,
+      "output": 10,
+      "medianMs": 2519
+    },
+    "recall": {
+      "n": 2,
+      "completed": 2,
+      "solved": 1,
+      "backed": 1,
+      "unknown": 1,
+      "appropriate": 1,
+      "unsupported": 0,
+      "formatFailures": 0,
+      "visible": 5,
+      "required": 6,
+      "input": 4357,
+      "medianInput": 2178.5,
+      "output": 10,
+      "medianMs": 2585
+    }
+  },
+  "recallVsCompact": {
+    "all": {
+      "wins": 2,
+      "losses": 2,
+      "bothSolved": 1,
+      "neitherSolved": 5
+    },
+    "matched": {
+      "wins": 1,
+      "losses": 2,
+      "bothSolved": 1,
+      "neitherSolved": 2
+    },
+    "recovery": {
+      "wins": 1,
+      "losses": 0,
+      "bothSolved": 0,
+      "neitherSolved": 3
+    }
+  },
+  "repeat": {
+    "full": {
+      "stable": 2,
+      "total": 3
+    },
+    "compact": {
+      "stable": 1,
+      "total": 3
+    },
+    "recall": {
+      "stable": 1,
+      "total": 3
+    }
+  },
+  "defaultGate": {
+    "noMatchedLoss": false,
+    "atLeastTwoRecoveryWinsAndNoLoss": false,
+    "noUnsupportedSpecifics": true,
+    "medianInputWithinBudget": true
+  },
+  "store4096": {
+    "all": {
+      "active": 8,
+      "required": 12,
+      "obsoleteOrOther": 3,
+      "maxEstimated": 24526,
+      "p95minUs": 172026,
+      "p95maxUs": 181755,
+      "peakRSS": 17072128
+    },
+    "page": {
+      "active": 8,
+      "required": 12,
+      "obsoleteOrOther": 3,
+      "maxEstimated": 4929,
+      "p95minUs": 677,
+      "p95maxUs": 715,
+      "peakRSS": 4194304
+    },
+    "topic": {
+      "active": 12,
+      "required": 12,
+      "obsoleteOrOther": 5,
+      "maxEstimated": 5111,
+      "p95minUs": 4978,
+      "p95maxUs": 5534,
+      "peakRSS": 6537216
+    }
+  }
+}

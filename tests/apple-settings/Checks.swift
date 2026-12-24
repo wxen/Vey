@@ -1,0 +1,82 @@
+import CryptoKit
+import Foundation
+
+@main struct Checks {
+    static func main() throws {
+        let folder=try Home.directory()
+        let input=folder.appendingPathComponent("Preset.vdat")
+        let settings=folder.appendingPathComponent("settings.json")
+        let codeFile=folder.appendingPathComponent("activation.txt")
+        if CommandLine.arguments.count==2 {
+            let key=SymmetricKey(size:.bits128)
+            let code=key.withUnsafeBytes {Data($0).base64EncodedString()}
+            let a:Object=["provider":"anthropic","model":"test-v1","baseURL":"https://model.example/v1",
+                           "keyIndex":1,"proxied":true,"alternateKeyIndex":2]
+            let b:Object=["provider":"deepseek","model":"example","baseURL":"https://service.example",
+                           "keyIndex":2,"proxied":false]
+            let service:Object=["services":[a,b],"version":1,"proxy":"https://user:test@proxy.example:443","tokens":["synthetic-primary","synthetic-backup"]]
+            let bytes=try JSONSerialization.data(withJSONObject:service)
+            let sealed=try AES.GCM.seal(bytes,using:key,authenticating:Data("app.wxen.vey.internal/v1".utf8))
+            try sealed.combined!.write(to:input)
+            try Data(code.utf8).write(to:codeFile)
+        }
+        let code=try String(contentsOf:codeFile,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
+        let payload=try InternalImport.decode(Data(contentsOf:input),code:code)
+        let original=payload.objects("services")
+        let tokens=payload["tokens"] as! [String]
+        precondition(InternalImport.available)
+        let wrong=Data(repeating:1,count:16).base64EncodedString()
+        do {_=try InternalImport.apply(code:wrong,to:Preferences());fatalError("unexpected unlock")}
+        catch {precondition(Vault.secrets.isEmpty)}
+        Vault.failOn=2
+        do {_=try InternalImport.apply(code:code,to:Preferences());fatalError("expected a write failure")}
+        catch {precondition(Vault.secrets.isEmpty && !FileManager.default.fileExists(atPath:settings.path))}
+        Vault.failOn=nil
+        var prefs=try InternalImport.apply(code:code,to:Preferences())
+        precondition(prefs.proxies.count==1 && prefs.proxies[0].concurrency==24)
+        let configured=prefs.services.filter{$0.kind != .catalog}
+        precondition(configured.count==original.count && prefs.selectedChat==configured.first?.id)
+        for (item,raw) in zip(configured,original) {
+            let match=try Vault.read(item.keyID!)
+            precondition(match==tokens[raw.integer("keyIndex")-1])
+            precondition(item.model==raw.string("model") && item.baseURL==raw.string("baseURL"))
+            precondition(item.enabled==(raw["enabled"] as? Bool ?? true))
+            precondition(item.proxyID==(raw.flag("proxied") ? prefs.proxies[0].id:nil))
+            if item.enabled {
+                let route=try prefs.route(item)
+                precondition(route.apiKey==match)
+                precondition(route.proxyURL==(raw.flag("proxied") ? payload.string("proxy"):nil))
+                if raw.integer("alternateKeyIndex")>0 {
+                    let alternate=try prefs.route(item,alternate:true)
+                    precondition(alternate.apiKey==tokens[raw.integer("alternateKeyIndex")-1])
+                }
+            }
+        }
+        let onDisk=try Data(contentsOf:settings)
+        for secret in tokens+[payload.string("proxy"),code] {
+            precondition(onDisk.range(of:Data(secret.utf8))==nil)
+        }
+        let restored=try Preferences.load()
+        precondition(restored==prefs)
+        prefs.services[2].name="Edited by the operator"
+        try prefs.save()
+        let after=try Preferences.load()
+        precondition(after.services[2].name=="Edited by the operator")
+        do {_=try InternalImport.apply(code:code,to:prefs);fatalError("preset overwrote existing settings")}
+        catch {}
+        Vault.secrets=[:]
+        let service=Service.official[1],route=try Preferences().route(service)
+        let url=URL(string:service.baseURL)!
+        let raw="https://raw.giteeusercontent.com/wxever/vey-plugins/raw/main/index.json"
+        let candidates=[raw,raw+"?time=1",raw.replacingOccurrences(of:"https:",with:"http:"),
+                        raw.replacingOccurrences(of:".com/",with:".com.example/"),raw+"/other","https://example.org"]
+        for (i,location) in candidates.enumerated(){
+            let response=HTTPURLResponse(url:url,statusCode:302,httpVersion:nil,headerFields:["Location":location])!
+            var req=URLRequest(url:url)
+            precondition((route.publicMirror(req,redirect:response) != nil)==(i<2))
+            req.setValue("Bearer fixture",forHTTPHeaderField:"Authorization")
+            precondition(route.publicMirror(req,redirect:response)==nil)
+        }
+        print("Checked",configured.count,"profiles, primary and backup selection, rollback, editable persistence, secret separation and public redirect constraints")
+    }
+}

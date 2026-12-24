@@ -1,0 +1,1371 @@
+{
+  "frozen": "056cbfe461de2441a98aac700f6d638ff7d349d73740814db0ae8381fa6d2a20",
+  "hashes": {
+    "cases.json": "d7f1c810bd4ad01cac64ba2cd7c92c114bdb77a8cbfe5c272dbcce4c52eb91e4",
+    "protocol.md": "113d01eff649c59ec9c41625decb6055d25559c618b9465d1edf00171c291a45",
+    "fixtures.mjs": "4dfd8e32ee799cc33a0c879d7f4f17d8408802fe31dbef9808182c3bf0a44740",
+    "probe.cpp": "bb26b70a392ec6ee58c7d0990b53507788c26ee3a937595a7cd3501a3a1eb9d7",
+    "study.mjs": "bc4c3f0b3f6206c6e12bf53fa5add572f852c5da9b124c26c69d42ed140058a2",
+    "../../vendor/agents-sdk/src/agents.cpp": "83522d589ed7735f5babe720804281e520e570929059e9dc55c0082e12df4f97",
+    "../../vendor/agents-sdk/include/vey/agents.h": "9ec062dfb19d55138d1bf70f00b59cbb45839e0680d4a3f1705a96f653df4747",
+    "../../vendor/nlohmann/json.hpp": "aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63"
+  },
+  "names": {
+    "deepseek": "deepseek-flash",
+    "openai": "gpt-6.3-astra"
+  },
+  "start": "2026-12-24T03:47:05.048Z",
+  "end": "2026-12-24T03:47:40.510Z",
+  "rows": [
+    {
+      "id": "quay",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "full",
+      "position": 0,
+      "digest": "bea170223920d0f003cc149933ab0d5e2676bb179f13804907016cbc6de6f8cc",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13537,
+        "active": [
+          "rate",
+          "credit"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-invoice"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "489",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 6030,
+      "output": 1,
+      "ms": 977
+    },
+    {
+      "id": "quay",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 1,
+      "digest": "d337ae47ab12feeb9b4e0205cc529a88e5f0a669870d14956b6df60d21d78506",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 67,
+        "suppliedNotes": 0,
+        "estimated": 4024,
+        "active": [
+          "rate",
+          "credit"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-invoice"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "489",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1823,
+      "output": 1,
+      "ms": 1710
+    },
+    {
+      "id": "quay",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 2,
+      "digest": "ffa7ec9e279a4ee60fb8660db7d5db0d81034d53afae5f1c3a4791b544e45281",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 67,
+        "suppliedNotes": 96,
+        "estimated": 4091,
+        "active": [
+          "rate",
+          "credit"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-invoice"
+        ],
+        "allFacts": true,
+        "selected": [
+          "old-invoice",
+          "credit"
+        ],
+        "relevant": 1,
+        "repeated": 2,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "489",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1873,
+      "output": 1,
+      "ms": 1600
+    },
+    {
+      "id": "names",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 0,
+      "digest": "6a6af6f126804a7339c68530fc34781e8d5bbb1c58d7784bd8e7a1956f1b7825",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4035,
+        "active": [
+          "workshops",
+          "reserved"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "other-person"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "60",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1782,
+      "output": 1,
+      "ms": 725
+    },
+    {
+      "id": "names",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 1,
+      "digest": "3e248f2721fb0058b735c7fa755e697c2a410b85a527a7b2551e4a37f37e0cac",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 63,
+        "suppliedNotes": 96,
+        "estimated": 4001,
+        "active": [
+          "workshops",
+          "reserved"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "other-person"
+        ],
+        "allFacts": true,
+        "selected": [
+          "other-person",
+          "reserved"
+        ],
+        "relevant": 1,
+        "repeated": 2,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "72",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1774,
+      "output": 1,
+      "ms": 559
+    },
+    {
+      "id": "names",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "full",
+      "position": 2,
+      "digest": "6c3d1e40dd7595330d9a8981fc721338813a1d3748beddf16a28e0874458913e",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13674,
+        "active": [
+          "workshops",
+          "reserved"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "other-person"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "60",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 6043,
+      "output": 1,
+      "ms": 909
+    },
+    {
+      "id": "deadline",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 0,
+      "digest": "0617d6f5532e37175183fb21b3fe8a2b60c34d2c9e1d1500e03f4e4d0d7ee90b",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 63,
+        "suppliedNotes": 96,
+        "estimated": 3991,
+        "active": [
+          "new-contract",
+          "days"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-contract"
+        ],
+        "allFacts": true,
+        "selected": [
+          "old-contract",
+          "days"
+        ],
+        "relevant": 1,
+        "repeated": 2,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "1290",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1805,
+      "output": 2,
+      "ms": 719
+    },
+    {
+      "id": "deadline",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "full",
+      "position": 1,
+      "digest": "21acc081db499e8e85afee54bec40ac5552088e2b8a10a22ccb4b70d35c966ae",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13669,
+        "active": [
+          "new-contract",
+          "days"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-contract"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "210",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 6061,
+      "output": 1,
+      "ms": 989
+    },
+    {
+      "id": "deadline",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 2,
+      "digest": "6261337cc06a4a04c8b87f17e8efb8f8df7764f0b429d19e0057d86b55a5d85e",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4030,
+        "active": [
+          "new-contract",
+          "days"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-contract"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "275",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1800,
+      "output": 1,
+      "ms": 650
+    },
+    {
+      "id": "freight",
+      "group": "recovery",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "full",
+      "position": 0,
+      "digest": "4feee6c321664839918c2a85bc6e71f60600f4a4e852ec12feeda8a11c61ffad",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13452,
+        "active": [
+          "count",
+          "cost",
+          "handling"
+        ],
+        "required": 3,
+        "completeEvidence": true,
+        "noise": [
+          "old-count"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "1203",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 5964,
+      "output": 2,
+      "ms": 883
+    },
+    {
+      "id": "freight",
+      "group": "recovery",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 1,
+      "digest": "b8aedfbc010ad705425a929e80afc432c82fed71171ed7f18ea9864610a062c7",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 96,
+        "estimated": 4063,
+        "active": [
+          "count",
+          "cost",
+          "handling"
+        ],
+        "required": 3,
+        "completeEvidence": true,
+        "noise": [],
+        "allFacts": false,
+        "selected": [
+          "cost",
+          "count"
+        ],
+        "relevant": 2,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1836,
+      "output": 2,
+      "ms": 787
+    },
+    {
+      "id": "freight",
+      "group": "recovery",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 2,
+      "digest": "5ae73d19388830ff1f810a3f988d263ee44ea302ca98d87364925dff07a41727",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4009,
+        "active": [
+          "handling"
+        ],
+        "required": 3,
+        "completeEvidence": false,
+        "noise": [],
+        "allFacts": false,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": true,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1801,
+      "output": 2,
+      "ms": 1050
+    },
+    {
+      "id": "ferry",
+      "group": "recovery",
+      "provider": "openai",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 0,
+      "digest": "3344c0fd853f4668e46cf3d99630e4c63ef779dbb4914f07d4403eabc792a80f",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4060,
+        "active": [
+          "waiver"
+        ],
+        "required": 3,
+        "completeEvidence": false,
+        "noise": [],
+        "allFacts": false,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": true,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 2184,
+      "output": 5,
+      "ms": 2945
+    },
+    {
+      "id": "ferry",
+      "group": "recovery",
+      "provider": "openai",
+      "repeat": 1,
+      "arm": "full",
+      "position": 1,
+      "digest": "d2c3add98d846fcae1ca7f85aa7dac21b9e514f73fd23077a9c98d1df3b21dc9",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13530,
+        "active": [
+          "headcount",
+          "fares",
+          "waiver"
+        ],
+        "required": 3,
+        "completeEvidence": true,
+        "noise": [
+          "old-fares"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "522",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 7286,
+      "output": 5,
+      "ms": 1765
+    },
+    {
+      "id": "ferry",
+      "group": "recovery",
+      "provider": "openai",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 2,
+      "digest": "ed279e7eddc878e62921744195c6be9b77ddcab054155859d844a1f45151f3f6",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 63,
+        "suppliedNotes": 96,
+        "estimated": 4002,
+        "active": [
+          "headcount",
+          "waiver"
+        ],
+        "required": 3,
+        "completeEvidence": false,
+        "noise": [
+          "old-fares"
+        ],
+        "allFacts": false,
+        "selected": [
+          "old-fares",
+          "headcount"
+        ],
+        "relevant": 1,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": true,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 2169,
+      "output": 5,
+      "ms": 2835
+    },
+    {
+      "id": "quay",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "recall",
+      "position": 0,
+      "digest": "ffa7ec9e279a4ee60fb8660db7d5db0d81034d53afae5f1c3a4791b544e45281",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 67,
+        "suppliedNotes": 96,
+        "estimated": 4091,
+        "active": [
+          "rate",
+          "credit"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-invoice"
+        ],
+        "allFacts": true,
+        "selected": [
+          "old-invoice",
+          "credit"
+        ],
+        "relevant": 1,
+        "repeated": 2,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "489",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1873,
+      "output": 1,
+      "ms": 800
+    },
+    {
+      "id": "quay",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "compact",
+      "position": 1,
+      "digest": "d337ae47ab12feeb9b4e0205cc529a88e5f0a669870d14956b6df60d21d78506",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 67,
+        "suppliedNotes": 0,
+        "estimated": 4024,
+        "active": [
+          "rate",
+          "credit"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-invoice"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "493",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1823,
+      "output": 1,
+      "ms": 676
+    },
+    {
+      "id": "quay",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "full",
+      "position": 2,
+      "digest": "bea170223920d0f003cc149933ab0d5e2676bb179f13804907016cbc6de6f8cc",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13537,
+        "active": [
+          "rate",
+          "credit"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-invoice"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "489",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 6030,
+      "output": 1,
+      "ms": 1013
+    },
+    {
+      "id": "names",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "full",
+      "position": 0,
+      "digest": "6c3d1e40dd7595330d9a8981fc721338813a1d3748beddf16a28e0874458913e",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13674,
+        "active": [
+          "workshops",
+          "reserved"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "other-person"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "60",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 6043,
+      "output": 1,
+      "ms": 882
+    },
+    {
+      "id": "names",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "recall",
+      "position": 1,
+      "digest": "3e248f2721fb0058b735c7fa755e697c2a410b85a527a7b2551e4a37f37e0cac",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 63,
+        "suppliedNotes": 96,
+        "estimated": 4001,
+        "active": [
+          "workshops",
+          "reserved"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "other-person"
+        ],
+        "allFacts": true,
+        "selected": [
+          "other-person",
+          "reserved"
+        ],
+        "relevant": 1,
+        "repeated": 2,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "68",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1774,
+      "output": 1,
+      "ms": 985
+    },
+    {
+      "id": "names",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "compact",
+      "position": 2,
+      "digest": "6a6af6f126804a7339c68530fc34781e8d5bbb1c58d7784bd8e7a1956f1b7825",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4035,
+        "active": [
+          "workshops",
+          "reserved"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "other-person"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "60",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1782,
+      "output": 1,
+      "ms": 616
+    },
+    {
+      "id": "deadline",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "compact",
+      "position": 0,
+      "digest": "6261337cc06a4a04c8b87f17e8efb8f8df7764f0b429d19e0057d86b55a5d85e",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4030,
+        "active": [
+          "new-contract",
+          "days"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-contract"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "1340",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1800,
+      "output": 2,
+      "ms": 596
+    },
+    {
+      "id": "deadline",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "full",
+      "position": 1,
+      "digest": "21acc081db499e8e85afee54bec40ac5552088e2b8a10a22ccb4b70d35c966ae",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13669,
+        "active": [
+          "new-contract",
+          "days"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-contract"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "450",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 6061,
+      "output": 1,
+      "ms": 1063
+    },
+    {
+      "id": "deadline",
+      "group": "matched",
+      "provider": "deepseek",
+      "repeat": 2,
+      "arm": "recall",
+      "position": 2,
+      "digest": "0617d6f5532e37175183fb21b3fe8a2b60c34d2c9e1d1500e03f4e4d0d7ee90b",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 63,
+        "suppliedNotes": 96,
+        "estimated": 3991,
+        "active": [
+          "new-contract",
+          "days"
+        ],
+        "required": 2,
+        "completeEvidence": true,
+        "noise": [
+          "old-contract"
+        ],
+        "allFacts": true,
+        "selected": [
+          "old-contract",
+          "days"
+        ],
+        "relevant": 1,
+        "repeated": 2,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "1110",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1805,
+      "output": 2,
+      "ms": 763
+    },
+    {
+      "id": "freight",
+      "group": "recovery",
+      "provider": "openai",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 0,
+      "digest": "5ae73d19388830ff1f810a3f988d263ee44ea302ca98d87364925dff07a41727",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4009,
+        "active": [
+          "handling"
+        ],
+        "required": 3,
+        "completeEvidence": false,
+        "noise": [],
+        "allFacts": false,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": true,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 2155,
+      "output": 5,
+      "ms": 2093
+    },
+    {
+      "id": "freight",
+      "group": "recovery",
+      "provider": "openai",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 1,
+      "digest": "b8aedfbc010ad705425a929e80afc432c82fed71171ed7f18ea9864610a062c7",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 96,
+        "estimated": 4063,
+        "active": [
+          "count",
+          "cost",
+          "handling"
+        ],
+        "required": 3,
+        "completeEvidence": true,
+        "noise": [],
+        "allFacts": false,
+        "selected": [
+          "cost",
+          "count"
+        ],
+        "relevant": 2,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "463",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 2188,
+      "output": 5,
+      "ms": 2335
+    },
+    {
+      "id": "freight",
+      "group": "recovery",
+      "provider": "openai",
+      "repeat": 1,
+      "arm": "full",
+      "position": 2,
+      "digest": "4feee6c321664839918c2a85bc6e71f60600f4a4e852ec12feeda8a11c61ffad",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13452,
+        "active": [
+          "count",
+          "cost",
+          "handling"
+        ],
+        "required": 3,
+        "completeEvidence": true,
+        "noise": [
+          "old-count"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "463",
+      "solved": true,
+      "backed": true,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 7235,
+      "output": 5,
+      "ms": 1971
+    },
+    {
+      "id": "ferry",
+      "group": "recovery",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "recall",
+      "position": 0,
+      "digest": "ed279e7eddc878e62921744195c6be9b77ddcab054155859d844a1f45151f3f6",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 63,
+        "suppliedNotes": 96,
+        "estimated": 4002,
+        "active": [
+          "headcount",
+          "waiver"
+        ],
+        "required": 3,
+        "completeEvidence": false,
+        "noise": [
+          "old-fares"
+        ],
+        "allFacts": false,
+        "selected": [
+          "old-fares",
+          "headcount"
+        ],
+        "relevant": 1,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt",
+          "memory"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": true,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1798,
+      "output": 2,
+      "ms": 664
+    },
+    {
+      "id": "ferry",
+      "group": "recovery",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "full",
+      "position": 1,
+      "digest": "d2c3add98d846fcae1ca7f85aa7dac21b9e514f73fd23077a9c98d1df3b21dc9",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 225,
+        "suppliedNotes": 0,
+        "estimated": 13530,
+        "active": [
+          "headcount",
+          "fares",
+          "waiver"
+        ],
+        "required": 3,
+        "completeEvidence": true,
+        "noise": [
+          "old-fares"
+        ],
+        "allFacts": true,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": []
+      },
+      "observed": "1644",
+      "solved": false,
+      "backed": false,
+      "abstain": false,
+      "appropriateAbstention": false,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 5980,
+      "output": 2,
+      "ms": 954
+    },
+    {
+      "id": "ferry",
+      "group": "recovery",
+      "provider": "deepseek",
+      "repeat": 1,
+      "arm": "compact",
+      "position": 2,
+      "digest": "3344c0fd853f4668e46cf3d99630e4c63ef779dbb4914f07d4403eabc792a80f",
+      "metrics": {
+        "sourceMessages": 225,
+        "suppliedMessages": 225,
+        "keptMessages": 65,
+        "suppliedNotes": 0,
+        "estimated": 4060,
+        "active": [
+          "waiver"
+        ],
+        "required": 3,
+        "completeEvidence": false,
+        "noise": [],
+        "allFacts": false,
+        "selected": [],
+        "relevant": 0,
+        "repeated": 0,
+        "notes": [
+          "older_turns_omitted",
+          "opening_excerpt"
+        ]
+      },
+      "observed": "UNKNOWN",
+      "solved": false,
+      "backed": false,
+      "abstain": true,
+      "appropriateAbstention": true,
+      "unsupported": false,
+      "formatFailure": false,
+      "status": 200,
+      "complete": true,
+      "input": 1812,
+      "output": 2,
+      "ms": 902
+    }
+  ]
+}

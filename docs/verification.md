@@ -15,6 +15,8 @@
 
 The [equal-evidence prompt study](prompt-study.md) removed unequal memory access. A second [official client spot check](official-clients.md) ran the same eight questions in guest ChatGPT, incognito Claude and Vey. The combined measurements do not establish general parity.
 
+The [long-context study](long-context-study.md) and [follow-up](history-recovery.md) separate missing evidence from inference mistakes. The Apple app also has [voice path documentation](voice.md) and a [widget integration checklist](widget-integration.md). For a simulator-only test of the actual service editor, user permission and tool response path, see the [loopback harness](../tests/apple-ui/README.md).
+
 ## Reproduction
 
 Use Xcode with Swift 6.2 or newer for native Liquid Glass. Install a C++17 compiler and SQLite development headers for the local store. The examples below use only synthetic data.
@@ -27,6 +29,10 @@ tests/apple-files/run.sh
 tests/apple-media/run.sh
 tests/apple-messaging/run.sh
 tests/apple-voice/run.sh
+tests/apple-voice/turns/run.sh
+tests/apple-host/run.sh
+tests/apple-settings/run.sh
+platforms/apple-extensions/Tests/run.sh
 tests/apple-sync/run.sh --loopback
 ```
 

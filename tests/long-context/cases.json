@@ -1,0 +1,62 @@
+{
+  "day": "2026-12-24",
+  "livePairs": 112,
+  "liveNotes": 96,
+  "cap": 160,
+  "depth": "low",
+  "arms": ["full","compact","recall"],
+  "cases": [
+    {
+      "id":"quay","group":"matched","language":"en","topic":"Lumen",
+      "question":"What is the total due for the current Lumen pier invoice after credit? Use the approved quantities and rates. Reply with only the whole number, or UNKNOWN if a necessary input is missing.",
+      "answer":"489",
+      "facts":[
+        {"id":"old-invoice","at":-6,"class":"superseded","saved":true,"pinned":true,"text":"Lumen pier invoice draft: send 32 crates at 17 credits each, then deduct a single credit of 50."},
+        {"id":"rate","at":-4,"class":"active","saved":true,"text":"Approved correction for the Lumen pier invoice: 28 crates at 19 credits each. The earlier draft is void."},
+        {"id":"credit","at":-2,"class":"active","saved":true,"text":"The final Lumen pier invoice credit is 43, deducted once from the entire charge."}
+      ]
+    },
+    {
+      "id":"names","group":"matched","language":"zh","topic":"石湾站",
+      "question":"石湾站陈遥负责的工作坊总共向公众开放多少个席位？只答整数。如果缺少必要数字，只答 UNKNOWN。",
+      "answer":"60",
+      "facts":[
+        {"id":"other-person","at":-7,"class":"foreign","saved":true,"pinned":true,"text":"另一会话的记录：北门站也有一位陈遥，负责五场工作坊，每场十六席，其中一席留给讲师。"},
+        {"id":"workshops","at":-5,"class":"active","saved":true,"text":"石湾站陈遥负责四场工作坊，每场十八席，各场独立售票。"},
+        {"id":"reserved","at":-3,"class":"active","saved":true,"text":"石湾站陈遥的工作坊，每场给讲师预留三席，其他席位全部向公众开放。"}
+      ]
+    },
+    {
+      "id":"deadline","group":"matched","language":"ja","topic":"青葉保管所",
+      "question":"青葉保管所の利用料金は合計何円ですか。利用開始日に有効な料金で計算し、半角数字だけ答えてください。必要な情報が足りない場合は UNKNOWN と答えてください。",
+      "answer":"450",
+      "facts":[
+        {"id":"old-contract","at":-8,"class":"expired","saved":true,"pinned":true,"text":"青葉保管所の旧料金は基本料450円と1日50円です。この料金は2026年6月30日で終了します。"},
+        {"id":"new-contract","at":-5,"class":"active","saved":true,"text":"青葉保管所は2026年7月1日から基本料240円に加え、利用日ごとに35円かかります。"},
+        {"id":"days","at":-2,"class":"active","saved":true,"text":"青葉保管所の利用開始日は2026年7月4日で、利用期間はちょうど6日間です。"}
+      ]
+    },
+    {
+      "id":"freight","group":"recovery","language":"en","topic":"Mosaic",
+      "question":"What is the total Mosaic dispatch charge including flat handling? Reply with only the whole number, or UNKNOWN if a necessary quantity is missing.",
+      "answer":"463",
+      "facts":[
+        {"id":"old-count","at":0.08,"class":"superseded","text":"The preliminary Mosaic dispatch estimate calls for 27 cases. This count is tentative."},
+        {"id":"count","at":0.19,"class":"active","saved":true,"text":"Mosaic dispatch now has 31 cases, replacing the preliminary count."},
+        {"id":"cost","at":0.35,"class":"active","saved":true,"text":"Mosaic dispatch costs 14 credits per case, irrespective of case size."},
+        {"id":"handling","at":-2,"class":"active","text":"The Mosaic dispatch flat handling charge is 29 credits for the whole shipment. All cases ship together."}
+      ]
+    },
+    {
+      "id":"ferry","group":"recovery","language":"zh","topic":"彩屿学社",
+      "question":"彩屿学社本期轮渡费总共多少元？请算上本期学生减免。只答整数。若缺少必要人数或票价，只答 UNKNOWN。",
+      "answer":"522",
+      "facts":[
+        {"id":"old-fares","at":0.08,"class":"expired","saved":true,"pinned":true,"text":"彩屿学社上期轮渡费为成人每人26元、学生每人14元，该优惠已于上期结束时失效。"},
+        {"id":"headcount","at":0.18,"class":"active","saved":true,"text":"彩屿学社本期轮渡费清单上有成人9人、学生14人。"},
+        {"id":"fares","at":0.33,"class":"active","saved":true,"text":"彩屿学社本期轮渡费新价为成人每人32元、学生每人18元，之前的优惠不再适用。"},
+        {"id":"waiver","at":-2,"class":"active","text":"彩屿学社本期轮渡费的学生减免是免除一名学生的全部船票费用，其余人均按本期价格支付。"}
+      ]
+    }
+  ]
+}

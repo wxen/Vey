@@ -1,153 +1,212 @@
 import SwiftUI
 import AVKit
 
-struct MessageCell:View {
+struct MessageCell: View {
     @Environment(Session.self) var app
-    let message:Message
-    @State private var details=false
-    @State private var copied=false
-    private var outgoing:Bool {message.role=="user"}
-    var body:some View {
-        VStack(alignment:outgoing ? .trailing:.leading,spacing:8) {
-            if let name=message.filename {
-                Label(name,systemImage:"doc.text").font(.caption).lineLimit(1)
-                    .padding(9).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:11))
+    let message: Message
+    @State private var details = false
+    @State private var copied = false
+    private var outgoing: Bool { message.role == "user" }
+    var body: some View {
+        VStack(alignment: outgoing ? .trailing : .leading, spacing: 8) {
+            if let name = message.filename {
+                Label(name, systemImage: "doc.text").font(.caption).lineLimit(1)
+                    .padding(9).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 11))
             }
             if !outgoing && app.prefs.theme.showToolActivity && !message.notes.isEmpty {
                 DisclosureGroup(L("Activity")) {
-                    ForEach(message.notes.indices,id:\.self){i in Text(message.notes[i]).frame(maxWidth:.infinity,alignment:.leading)}
+                    ForEach(message.notes.indices, id: \.self) { i in
+                        Text(message.notes[i]).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }.foregroundStyle(.secondary).font(.caption)
             }
             if outgoing {
-                Text(verbatim:message.text).font(.system(size:app.prefs.theme.textSize,design:app.prefs.theme.design))
-                    .lineSpacing(app.prefs.theme.lineGap).textSelection(.enabled)
-                    .padding(.horizontal,17).padding(.vertical,11)
-                    .background(app.prefs.theme.tintedMessages ? app.prefs.theme.accent.color.opacity(0.135):Color.primary.opacity(0.061),
-                                in:RoundedRectangle(cornerRadius:app.prefs.theme.radius,style:.continuous))
-                    .padding(.leading,36)
+                Text(verbatim: message.text).font(
+                    .system(size: app.prefs.theme.textSize, design: app.prefs.theme.design)
+                )
+                .lineSpacing(app.prefs.theme.lineGap).textSelection(.enabled)
+                .padding(.horizontal, 17).padding(.vertical, 11)
+                .background(
+                    app.prefs.theme.tintedMessages
+                        ? app.prefs.theme.accent.color.opacity(0.135) : Color.primary.opacity(0.061),
+                    in: RoundedRectangle(cornerRadius: app.prefs.theme.radius, style: .continuous)
+                )
+                .padding(.leading, 36)
             } else {
-                if let file=message.imageLocal,let url=try? Home.asset(file){MediaView(url:url,type:message.contentType ?? "")}
-                if !message.text.isEmpty { RichText(value:message.text) }
+                if let file = message.imageLocal, let url = try? Home.asset(file) {
+                    MediaView(url: url, type: message.contentType ?? "")
+                }
+                if !message.text.isEmpty { RichText(value: message.text) }
             }
-            HStack(spacing:12) {
+            HStack(spacing: 12) {
                 if !outgoing {
-                    Button{copy()}label:{Image(systemName:copied ? "checkmark":"doc.on.doc")}
-                        .accessibilityLabel(L("Copy"))
-                    if !message.text.isEmpty {
-                        Button{VoiceReader.shared.say(message.text,prefs:app.prefs,forceLocal:app.current.privateMode)}label:{Image(systemName:"speaker.wave.2")}.accessibilityLabel(L("Read aloud"))
+                    Button {
+                        copy()
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     }
-                    Button {Task{await app.branch(message)}}label:{Image(systemName:"arrow.triangle.branch")}.accessibilityLabel(L("Branch"))
-                    if message.text.contains("```html") {Button(L("Canvas")){app.canvasText=message.text;app.panel = .canvas}}
+                    .accessibilityLabel(L("Copy"))
+                    if !message.text.isEmpty {
+                        Button {
+                            VoiceReader.shared.say(
+                                message.text, prefs: app.prefs, forceLocal: app.current.privateMode)
+                        } label: {
+                            Image(systemName: "speaker.wave.2")
+                        }.accessibilityLabel(L("Read aloud"))
+                    }
+                    Button {
+                        Task { await app.branch(message) }
+                    } label: {
+                        Image(systemName: "arrow.triangle.branch")
+                    }.accessibilityLabel(L("Branch"))
+                    if message.text.contains("```html") {
+                        Button(L("Canvas")) {
+                            app.canvasText = message.text; app.panel = .canvas
+                        }
+                    }
                 }
-                if message.starred {Image(systemName:"star.fill").foregroundStyle(.yellow)}
-                if outgoing && app.messages.last?.id==message.id && !app.running {
-                    Button(L("Edit")){Task{await app.branch(message,editing:true)}}
+                if message.starred { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                if outgoing && app.messages.last?.id == message.id && !app.running {
+                    Button(L("Edit")) { Task { await app.branch(message, editing: true) } }
                 }
-                if !outgoing,let from=message.sender,app.prefs.diagnostics {Text(from).lineLimit(1)}
-                Menu{actions}label:{Image(systemName:"ellipsis").frame(width:26,height:25).contentShape(Rectangle())}
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("Message actions"))
+                if !outgoing, let from = message.sender, app.prefs.diagnostics { Text(from).lineLimit(1) }
+                Menu {
+                    actions
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 26, height: 25).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
+                    L("Message actions"))
             }
-            .font(.system(size:Platform.desktop ? 13:15))
+            .font(.system(size: Platform.desktop ? 13 : 15))
             .buttonStyle(.plain).foregroundStyle(.secondary)
             if details {
-                VStack(alignment:.leading,spacing:5){
+                VStack(alignment: .leading, spacing: 5) {
                     Text(message.date.formatted())
-                    if let source=message.sender{Text(source)}
-                    if let usage=message.usage{Text(usage)}
+                    if let source = message.sender { Text(source) }
+                    if let usage = message.usage { Text(usage) }
                     Text(message.id)
                 }.textSelection(.enabled).font(.caption.monospaced()).foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth:.infinity,alignment:outgoing ? .trailing:.leading)
-        .contextMenu{actions}
+        .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
+        .contextMenu { actions }
     }
-    @ViewBuilder var actions:some View {
+    @ViewBuilder var actions: some View {
         if !message.text.isEmpty {
-            Button(L("Copy"),systemImage:"doc.on.doc"){copy()}
-            ShareLink(item:message.text){Label(L("Share"),systemImage:"square.and.arrow.up")}
+            Button(L("Copy"), systemImage: "doc.on.doc") { copy() }
+            ShareLink(item: message.text) { Label(L("Share"), systemImage: "square.and.arrow.up") }
         }
-        Button(L("Branch"),systemImage:"arrow.triangle.branch"){Task{await app.branch(message)}}.disabled(app.running)
+        Button(L("Branch"), systemImage: "arrow.triangle.branch") { Task { await app.branch(message) } }.disabled(
+            app.running)
         if outgoing {
-            Button(L("Edit in a branch"),systemImage:"pencil"){Task{await app.branch(message,editing:true)}}.disabled(app.running)
+            Button(L("Edit in a branch"), systemImage: "pencil") {
+                Task { await app.branch(message, editing: true) }
+            }.disabled(app.running)
         }
-        Button(L(message.starred ? "Remove star":"Star"),systemImage:"star"){Task{await app.toggleStar(message)}}
+        Button(L(message.starred ? "Remove star" : "Star"), systemImage: "star") {
+            Task { await app.toggleStar(message) }
+        }
         if !app.current.privateMode && !message.text.isEmpty {
-            Button(L("Save to memory"),systemImage:"brain.head.profile"){
-                Task{await app.addRecall(Recall(title:app.current.title,text:message.text.prefixString(4000),source:app.current.id),document:false)}
-            }
-        }
-        Button(L("Stop reading"),systemImage:"speaker.slash"){VoiceReader.shared.stop()}
-        Button(L("Details"),systemImage:"info.circle"){details.toggle()}
-    }
-    func copy(){
-        Platform.copy(message.text);copied=true
-        Task {try? await Task.sleep(nanoseconds:1_300_000_000);copied=false}
-    }
-}
-
-struct MediaView:View {
-    let url:URL
-    let type:String
-    @State private var image:Image?
-    var body:some View {
-        VStack(alignment:.leading) {
-            if type=="image" {
-                if let image {image.resizable().scaledToFit().frame(maxHeight:420).clipShape(RoundedRectangle(cornerRadius:17))}
-                else {ProgressView().task{if let data=try? Data(contentsOf:url){image=Platform.image(data)}}}
-            } else if type=="video" {
-                VideoPlayer(player:AVPlayer(url:url)).frame(minHeight:220,maxHeight:400)
-            } else {
-                Button(L("Play"),systemImage:"play.fill"){try? VoiceReader.shared.play(Data(contentsOf:url))}
-            }
-            ShareLink(item:url){Label(L("Share file"),systemImage:"square.and.arrow.up")}.font(.caption)
-        }
-    }
-}
-
-struct RichText:View {
-    @Environment(Session.self) var app
-    let value:String
-    var streaming=false
-    @ScaledMetric(relativeTo:.body) private var scale:CGFloat=17
-    var body:some View {
-        let parts=value.components(separatedBy:"```")
-        VStack(alignment:.leading,spacing:12) {
-            ForEach(parts.indices,id:\.self){i in
-                if i%2==0 {
-                    content(parts[i].trimmingCharacters(in:.newlines))
-                } else {
-                    let rows=parts[i].split(separator:"\n",maxSplits:1,omittingEmptySubsequences:false)
-                    let source=rows.count>1 ? String(rows[1]):parts[i]
-                    VStack(alignment:.leading,spacing:10){
-                        HStack {
-                            Text(rows.count>1 ? String(rows[0]):L("Code")).font(.caption.monospaced())
-                            Spacer()
-                            Button(L("Copy")){Platform.copy(source)}.buttonStyle(.borderless).font(.caption)
-                        }.foregroundStyle(.secondary)
-                        ScrollView(.horizontal) {
-                            Text(verbatim:source.trimmingCharacters(in:.newlines)).font(.system(.callout,design:.monospaced))
-                                .textSelection(.enabled).fixedSize(horizontal:true,vertical:false)
-                        }
-                    }.padding(14).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:15))
+            Button(L("Save to memory"), systemImage: "brain.head.profile") {
+                Task {
+                    await app.addRecall(
+                        Recall(
+                            title: app.current.title, text: message.text.prefixString(4000), source: app.current.id),
+                        document: false)
                 }
             }
-        }.frame(maxWidth:.infinity,alignment:.leading)
+        }
+        Button(L("Stop reading"), systemImage: "speaker.slash") { VoiceReader.shared.stop() }
+        Button(L("Details"), systemImage: "info.circle") { details.toggle() }
     }
-    @ViewBuilder private func content(_ text:String) -> some View {
-        if !text.isEmpty {
-            let size=app.prefs.theme.textSize*Double(scale)/17.0
-            if streaming && text.utf8.count>12000 {
-                Text(verbatim:text).font(.system(size:size,design:app.prefs.theme.design)).textSelection(.enabled)
+    func copy() {
+        Platform.copy(message.text); copied = true
+        Task {
+            try? await Task.sleep(nanoseconds: 1_300_000_000); copied = false
+        }
+    }
+}
+
+struct MediaView: View {
+    let url: URL
+    let type: String
+    @State private var image: Image?
+    var body: some View {
+        VStack(alignment: .leading) {
+            if type == "image" {
+                if let image {
+                    image.resizable().scaledToFit().frame(maxHeight: 420).clipShape(
+                        RoundedRectangle(cornerRadius: 17))
+                } else {
+                    ProgressView().task {
+                        if let data = try? Data(contentsOf: url) { image = Platform.image(data) }
+                    }
+                }
+            } else if type == "video" {
+                VideoPlayer(player: AVPlayer(url: url)).frame(minHeight: 220, maxHeight: 400)
             } else {
-                let lines=text.components(separatedBy:"\n\n")
-                ForEach(lines.indices,id:\.self){ i in
-                    let line=lines[i]
-                    let heading=line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ")
-                    let stripped=heading ? String(line.drop(while:{$0=="#" || $0==" "})) : line
-                    let rich=(try? AttributedString(markdown:stripped,options:.init(interpretedSyntax:.inlineOnlyPreservingWhitespace))) ?? AttributedString(stripped)
-                    Text(rich).font(.system(size:size+(heading ? 3:0),weight:heading ? .semibold:.regular,design:app.prefs.theme.design))
-                        .lineSpacing(app.prefs.theme.lineGap).textSelection(.enabled)
-                        .frame(maxWidth:.infinity,alignment:.leading)
+                Button(L("Play"), systemImage: "play.fill") { try? VoiceReader.shared.play(Data(contentsOf: url)) }
+            }
+            ShareLink(item: url) { Label(L("Share file"), systemImage: "square.and.arrow.up") }.font(.caption)
+        }
+    }
+}
+
+struct RichText: View {
+    @Environment(Session.self) var app
+    let value: String
+    var streaming = false
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 17
+    var body: some View {
+        let parts = value.components(separatedBy: "```")
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(parts.indices, id: \.self) { i in
+                if i % 2 == 0 {
+                    content(parts[i].trimmingCharacters(in: .newlines))
+                } else {
+                    let rows = parts[i].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                    let source = rows.count > 1 ? String(rows[1]) : parts[i]
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(rows.count > 1 ? String(rows[0]) : L("Code")).font(.caption.monospaced())
+                            Spacer()
+                            Button(L("Copy")) { Platform.copy(source) }.buttonStyle(.borderless).font(.caption)
+                        }.foregroundStyle(.secondary)
+                        ScrollView(.horizontal) {
+                            Text(verbatim: source.trimmingCharacters(in: .newlines)).font(
+                                .system(.callout, design: .monospaced)
+                            )
+                            .textSelection(.enabled).fixedSize(horizontal: true, vertical: false)
+                        }
+                    }.padding(14).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 15))
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    @ViewBuilder private func content(_ text: String) -> some View {
+        if !text.isEmpty {
+            let size = app.prefs.theme.textSize * Double(scale) / 17.0
+            if streaming && text.utf8.count > 12000 {
+                Text(verbatim: text).font(.system(size: size, design: app.prefs.theme.design)).textSelection(
+                    .enabled)
+            } else {
+                let lines = text.components(separatedBy: "\n\n")
+                ForEach(lines.indices, id: \.self) { i in
+                    let line = lines[i]
+                    let heading = line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ")
+                    let stripped = heading ? String(line.drop(while: { $0 == "#" || $0 == " " })) : line
+                    let rich =
+                        (try? AttributedString(
+                            markdown: stripped, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                        ?? AttributedString(stripped)
+                    Text(rich).font(
+                        .system(
+                            size: size + (heading ? 3 : 0), weight: heading ? .semibold : .regular,
+                            design: app.prefs.theme.design)
+                    )
+                    .lineSpacing(app.prefs.theme.lineGap).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

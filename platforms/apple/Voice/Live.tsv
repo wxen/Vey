@@ -11,3 +11,44 @@ The microphone is still active.	麦克风仍在使用中。	マイクは引き�
 You can review one still image before sharing it.	你可以先预览，再决定是否分享这张静态图片。	静止画をプレビューしてから、共有するかどうか選べます。
 Allow microphone access in system settings to dictate.	请在系统设置中允许使用麦克风后再听写。	音声入力を使うには、システム設定でマイクへのアクセスを許可してください。
 Allow speech recognition in system settings for on-device dictation.	在本机听写前，请在系统设置中允许使用语音识别。	端末で音声入力を使うには、システム設定で音声認識を許可してください。
+Call mode	通话方式	通話モード
+Live model	原生实时	リアルタイム
+Use voice turns with a chat model	使用聊天模型分轮通话	チャットモデルで交互に話す
+Voice turns	分轮通话	交互に話す
+Add a chat model in Services to use voice turns.	请先在“服务”中添加聊天模型，再使用分轮通话。	「サービス」でチャットモデルを追加すると、交互に話せます。
+Audio streams while you speak. Discarding a turn cannot retract audio already sent.	音频会边说边传。丢弃这一轮无法撤回已经发出的音频。	話している間に音声を送信します。この発話を破棄しても、送信済みの音声は取り消せません。
+Call settings	通话设置	通話の設定
+Call text	对话文字	会話のテキスト
+Chat model	聊天模型	チャットモデル
+Hold to speak	按住说话	長押しで話す
+Microphone audio	麦克风音频	マイクの音声
+One turn at a time	你说一句，模型答一句	一回ずつ交互に話す
+The chat model receives text from this call only. Up to six exchanges stay in memory until you end the call.	聊天模型只接收本次通话的文字。内存中最多保留最近六轮，结束通话后清除。	チャットモデルにはこの通話のテキストだけを送ります。直近6往復までをメモリに保持し、通話終了時に消去します。
+Reading the reply…	正在朗读回复…	返信を読み上げています…
+Ready to send	可以发送了	送信できます
+Release to send	松开发送	離して送信
+Release to send. Slide up to discard.	松开发送，上滑丢弃。	離すと送信し、上にスライドすると破棄します。
+Reply text	回复文字	返信のテキスト
+Speak, send the transcript, then listen to the reply. This mode uses a chat model and does not listen while it speaks.	说完后发送转写文字，再听取聊天模型的回复。朗读时麦克风会关闭，不支持同时听和说。	話し終えたら文字起こしを送信し、チャットモデルの返信を聞きます。読み上げ中はマイクがオフになります。
+Spoken replies	回复朗读	返信の読み上げ
+Start voice turns	开始分轮通话	交互に話し始める
+Streaming microphone audio…	正在传送麦克风音频…	マイクの音声を送信しています…
+System voice	系统语音	システム音声
+Tap to speak. Tap again to send.	点按开始说话，再次点按发送。	タップして話し、もう一度タップして送信します。
+Text only	仅显示文字	テキストのみ
+The microphone is off between turns. You can interrupt a reply at any time.	两轮之间麦克风保持关闭。你可以随时打断回复。	発話と発話の間はマイクがオフになります。返信はいつでも中断できます。
+The recorded clip is uploaded when you finish a turn.	确认说完后才上传本轮录音。	発話を確定したときに、その録音を送信します。
+Waiting for a reply…	正在等待回复…	返信を待っています…
+Where your data goes	数据会发往哪里	データの送信先
+Could not play the reply. You can read it here.	无法朗读回复，你可以在此阅读文字。	返信を再生できませんでした。ここでテキストを読めます。
+The reply was cut short. It will not be read aloud or reused.	回复不完整，已跳过朗读，也不会用于后续对话。	返信が途中で切れました。読み上げや次の発話には使用しません。
+This voice turn is too long. Try a shorter phrase.	这段语音过长，请分成几段说。	発話が長すぎます。短く区切って話してください。
+Send turn	发送本轮	発話を送信
+Speak	说话	話す
+Interrupt	打断	中断
+Review transcription	核对转写	文字起こしを確認
+Release to review. Slide up to discard.	松开核对，上滑丢弃。	離すと確認画面に進み、上にスライドすると破棄します。
+Tap to speak. Tap again to review.	点按开始说话，再次点按核对转写。	タップして話し、もう一度タップして文字起こしを確認します。
+Release to review	松开核对	離して確認
+Check the transcript before sending it to the chat model.	发送给聊天模型前，请先核对转写文字。	チャットモデルに送る前に、文字起こしを確認してください。
+Replying…	正在回复…	返信中…

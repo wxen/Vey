@@ -1,82 +1,132 @@
 import XCTest
 
 final class Smoke: XCTestCase {
-    private var app:XCUIApplication!
+    private var app: XCUIApplication!
     override func setUpWithError() throws {
-        continueAfterFailure=false
-        app=XCUIApplication()
-        app.launchArguments=["-AppleLanguages","(en)","-AppleLocale","en_US"]
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     }
-    private func find(_ key:String) -> XCUIElement {
-        app.descendants(matching:.any).matching(identifier:key).firstMatch
+    private func find(_ key: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: key).firstMatch
     }
-    private func press(_ key:String,_ file:StaticString=#filePath,_ line:UInt=#line) {
-        let node=find(key)
-        XCTAssertTrue(node.waitForExistence(timeout:8),key,file:file,line:line)
+    private func press(_ key: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let node = find(key)
+        XCTAssertTrue(node.waitForExistence(timeout: 8), key, file: file, line: line)
         node.tap()
     }
-    private func shot(_ name:String){
-        let a=XCTAttachment(screenshot:app.screenshot());a.name=name;a.lifetime = .keepAlways;add(a)
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
     func testLocalChatAndBranch() throws {
         app.launch()
-        XCTAssertTrue(find("connect-model").waitForExistence(timeout:16))
+        XCTAssertTrue(find("connect-model").waitForExistence(timeout: 16))
         shot("First launch")
-        let field=find("composer")
-        XCTAssertTrue(field.waitForExistence(timeout:5))
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("18 * 24")
         press("send-Send")
-        XCTAssertTrue(app.staticTexts["432"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.staticTexts["432"].waitForExistence(timeout: 8))
         shot("Local calculator")
         press("Branch")
-        XCTAssertTrue(app.staticTexts["432"].waitForExistence(timeout:6))
+        XCTAssertTrue(app.staticTexts["432"].waitForExistence(timeout: 6))
         press("new-chat")
-        XCTAssertTrue(find("connect-model").waitForExistence(timeout:5))
+        XCTAssertTrue(find("connect-model").waitForExistence(timeout: 5))
         press("connect-model")
-        XCTAssertTrue(find("add-service").waitForExistence(timeout:6))
+        XCTAssertTrue(find("add-service").waitForExistence(timeout: 6))
         shot("Service list")
         press("done-panel")
+    }
+    func testZStreaming() throws {
+        guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
+        else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }
+        app.launch()
+        guard find("connect-model").waitForExistence(timeout: 12) else {
+            throw XCTSkip("The scenario requires an empty app profile.")
+        }
+        press("connect-model")
+        press("add-service")
+        let choice = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "add-chat", "Chat")
+        ).firstMatch
+        let available = choice.waitForExistence(timeout: 6)
+        shot("Service choices")
+        XCTAssertTrue(available)
+        choice.tap()
+        let endpoint = find("endpoint")
+        XCTAssertTrue(endpoint.waitForExistence(timeout: 6))
+        endpoint.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.50)).tap()
+        let existing = endpoint.value as? String ?? ""
+        endpoint.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        let url = "http://127.0.0.1:\(port)/v1"
+        endpoint.typeText(url)
+        XCTAssertEqual(endpoint.value as? String, url)
+        let id = find("model-id")
+        id.tap()
+        id.typeText("local-fixture")
+        shot("Endpoint")
+        press("save-service")
+        XCTAssertTrue(find("add-service").waitForExistence(timeout: 8))
+        press("done-panel")
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("Calculate 6 * 7")
+        press("send-Send")
+        XCTAssertTrue(find("approve-transfer").waitForExistence(timeout: 6))
+        shot("Review")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue((field.value as? String ?? "").contains("Calculate"))
+        press("send-Send")
+        press("approve-transfer")
+        let reply = app.staticTexts["Local result 42"]
+        if !reply.waitForExistence(timeout: 10) { shot("Unexpected result") }
+        XCTAssertTrue(reply.exists)
+        shot("Completed tool loop")
     }
     func testAppearance() throws {
         app.launchArguments.append("--preview-appearance")
         app.launch()
-        guard find("icon-Script").waitForExistence(timeout:10) else {
+        guard find("icon-Script").waitForExistence(timeout: 10) else {
             throw XCTSkip("Alternate application icons are unavailable")
         }
-        for name in ["Fold","Bloom","Script"] {XCTAssertTrue(find("icon-"+name).exists)}
-        let selected=["Fold","Bloom","Script"].filter{find("icon-"+$0).value as? String=="Selected"}
-        XCTAssertEqual(selected.count,1)
+        for name in ["Fold", "Bloom", "Script"] { XCTAssertTrue(find("icon-" + name).exists) }
+        let selected = ["Fold", "Bloom", "Script"].filter { find("icon-" + $0).value as? String == "Selected" }
+        XCTAssertEqual(selected.count, 1)
         shot("Appearance")
         press("done-panel")
     }
     // Simulator versions can throttle successive system icon confirmation dialogs.
     // Run each test in a separate device session to verify persistent OS state.
-    func testFoldIcon() throws {try changeIcon("Fold")}
-    func testBloomIcon() throws {try changeIcon("Bloom")}
-    func testPrimaryIcon() throws {try changeIcon("Script")}
-    private func changeIcon(_ choice:String) throws {
+    func testFoldIcon() throws { try changeIcon("Fold") }
+    func testBloomIcon() throws { try changeIcon("Bloom") }
+    func testPrimaryIcon() throws { try changeIcon("Script") }
+    private func changeIcon(_ choice: String) throws {
         app.launchArguments.append("--preview-appearance")
         app.launch()
-        let target=find("icon-"+choice)
-        guard target.waitForExistence(timeout:10) else {throw XCTSkip("No alternate icon API on this host")}
+        let target = find("icon-" + choice)
+        guard target.waitForExistence(timeout: 10) else { throw XCTSkip("No alternate icon API on this host") }
         if target.value as? String != "Selected" {
-            press("icon-"+choice)
-            let alert=app.alerts.firstMatch
-            if alert.waitForExistence(timeout:3) {
-                let text=alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator:" ")
-                shot("Request-"+choice)
+            press("icon-" + choice)
+            let alert = app.alerts.firstMatch
+            if alert.waitForExistence(timeout: 3) {
+                let text = alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
+                shot("Request-" + choice)
                 XCTAssertTrue(text.contains("Vey") || text.contains("icon"))
                 alert.buttons.firstMatch.tap()
-                if text.contains("system is busy") {throw XCTSkip("OS is temporarily rejecting further icon requests. Repeat in a fresh session.")}
+                if text.contains("system is busy") {
+                    throw XCTSkip("OS is temporarily rejecting further icon requests. Repeat in a fresh session.")
+                }
             }
-            shot("Selected-"+choice)
+            shot("Selected-" + choice)
         }
         app.terminate()
         app.launch()
-        XCTAssertTrue(target.waitForExistence(timeout:10))
-        shot("Relaunch-"+choice)
-        XCTAssertEqual(target.value as? String,"Selected",choice+" should persist after relaunch")
+        XCTAssertTrue(target.waitForExistence(timeout: 10))
+        shot("Relaunch-" + choice)
+        XCTAssertEqual(target.value as? String, "Selected", choice + " should persist after relaunch")
         press("done-panel")
     }
 }

@@ -1,58 +1,69 @@
 import Foundation
 
 enum Language {
-    static var code:String {
-        let selected=UserDefaults.standard.string(forKey:"vey.locale") ?? "system"
+    static var code: String {
+        let selected = UserDefaults.standard.string(forKey: "vey.locale") ?? "system"
         let value = selected == "system" ? Locale.preferredLanguages.first ?? "en" : selected
         return value.hasPrefix("zh") ? "zh" : value.hasPrefix("ja") ? "ja" : "en"
     }
-    static let table:[String:[String]] = {
-        var values=[String:[String]]()
-        for file in ["Language","Nearby","Messaging","Live"] {
-        guard let url=Bundle.main.url(forResource:file,withExtension:"tsv"),
-              let contents=try? String(contentsOf:url,encoding:.utf8) else {continue}
-        for line in contents.split(whereSeparator:\.isNewline) {
-            let parts=line.split(separator:"\t",omittingEmptySubsequences:false).map{String($0)}
-            if parts.count==3 {values[parts[0]]=parts}
-        }
+    static let table: [String: [String]] = {
+        var values = [String: [String]]()
+        for file in ["Language", "Nearby", "Messaging", "Live"] {
+            guard let url = Bundle.main.url(forResource: file, withExtension: "tsv"),
+                let contents = try? String(contentsOf: url, encoding: .utf8)
+            else { continue }
+            for line in contents.split(whereSeparator: \.isNewline) {
+                let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map { String($0) }
+                if parts.count == 3 { values[parts[0]] = parts }
+            }
         }
         return values
     }()
-    static func string(_ english:String) -> String {
-        guard let values=table[english] else {return english}
-        switch code {case "zh":return values[1];case "ja":return values[2];default:return english}
+    static func string(_ english: String) -> String {
+        guard let values = table[english] else { return english }
+        switch code {
+        case "zh": return values[1];
+        case "ja": return values[2];
+        default: return english
+        }
     }
 }
-func L(_ english:String) -> String { Language.string(english) }
-func describe(_ error:Error) -> String {
-    if error is CancellationError {return L("Stopped")}
+func L(_ english: String) -> String { Language.string(english) }
+func describe(_ error: Error) -> String {
+    if error is CancellationError { return L("Stopped") }
     if let fault = error as? NetworkFault {
         switch fault {
-        case .http(401),.http(403): return L("The service rejected this key. Check the key and its permissions.")
+        case .http(401), .http(403): return L("The service rejected this key. Check the key and its permissions.")
         case .http(407), .invalidProxy: return L("The proxy could not authenticate. Check the proxy settings.")
         case .http(429): return L("The service is rate limited. Try again later or select another model.")
-        case .http(let n):return L("The service returned HTTP") + " \(n)."
+        case .http(let n): return L("The service returned HTTP") + " \(n)."
         case .missingKey: return L("Add a key for this device in Services.")
         case .tooLarge: return L("This file or response exceeds the size limit.")
-        case .originMismatch,.redirect: return L("The service changed its destination. Check the endpoint before continuing.")
+        case .originMismatch, .redirect:
+            return L("The service changed its destination. Check the endpoint before continuing.")
         case .overloaded: return L("The service queue is full. Please try again.")
-        default:return L("Check the service URL, network and proxy settings.")
+        default: return L("Check the service URL, network and proxy settings.")
         }
     }
     switch error as? VeyFault {
-    case .config:return L("Check the address, model and fields before saving.")
-    case .keychain:return L("Unlock your device and try accessing the keychain again.")
-    case .database:return L("Could not open local storage. Check available space.")
-    case .invalidFile:return L("This file could not be read.")
-    case .noProvider,.disabled:return L("Add or enable a service in Settings.")
-    case .toolDenied:return L("Tool access declined.")
-    case .permission:return L("Grant access in system settings to use this feature.")
-    case .native("context_overflow"):return L("This turn exceeds the context budget. Shorten it or increase the limit.")
-    case .native(let key) where ["invalid_url","unsupported_provider","invalid_model"].contains(key):return L("Check the service format, model and API root.")
-    case .native("no_text"):return L("The model returned no displayable content. Try a different model or a larger output budget.")
-    case .native("limit"):return L("The tool loop reached its limit.")
-    default:break
+    case .config: return L("Check the address, model and fields before saving.")
+    case .keychain: return L("Unlock your device and try accessing the keychain again.")
+    case .database: return L("Could not open local storage. Check available space.")
+    case .invalidFile: return L("This file could not be read.")
+    case .noProvider, .disabled: return L("Add or enable a service in Settings.")
+    case .toolDenied: return L("Tool access declined.")
+    case .permission: return L("Grant access in system settings to use this feature.")
+    case .native("context_overflow"):
+        return L("This turn exceeds the context budget. Shorten it or increase the limit.")
+    case .native(let key) where ["invalid_url", "unsupported_provider", "invalid_model"].contains(key):
+        return L("Check the service format, model and API root.")
+    case .native("no_text"):
+        return L("The model returned no displayable content. Try a different model or a larger output budget.")
+    case .native("limit"): return L("The tool loop reached its limit.")
+    default: break
     }
-    if (error as NSError).domain == NSURLErrorDomain {return L("Check the service URL, network and proxy settings.")}
+    if (error as NSError).domain == NSURLErrorDomain {
+        return L("Check the service URL, network and proxy settings.")
+    }
     return L("The operation could not finish. Check the service or file and try again.")
 }

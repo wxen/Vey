@@ -15,10 +15,10 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Connectors | Static catalogs, Sub2API, Telegram, Slack and unencrypted Matrix | Static catalogs and Sub2API |
 | Documents | PDF and image OCR, text, Office Open XML, OpenDocument, CSV and RTF previews | User-selected UTF-8 text up to 256 KiB |
 | Output | Markdown, plain text, structured JSON, share sheets, isolated HTML preview | Markdown, copy and system file export |
-| Voice | System recognition when available, recorded and streaming transcription, speech playback, WebSocket duplex adapters | Installed local recognizers and speech engines |
+| Voice | System recognition when available, recorded and streaming transcription, speech playback, WebSocket duplex adapters and an interruptible turn-by-turn mode | Installed local recognizers and speech engines |
 | Images and video | Explicit provider requests and image edits, optional live image or window still where supported | No integrated media-generation panel in this version |
 | Devices | Foreground Apple peer discovery, verified pairing, selected chats, notes, appearance and live updates | No peer synchronization client in this version |
-| Automation | App Intents, Shortcuts, local notifications, foreground tools | Android share targets, file and clipboard actions |
+| Automation | App Intents, Shortcuts, iOS widgets, phase-only Live Activities, local reminders and foreground tools | Android share targets, file and clipboard actions |
 | Appearance | Native glass on 26+, older material or solid fallback, custom themes, type and wallpaper | Local adaptive glass styling, accent, type and spacing |
 | Launcher icons | iPhone and iPad use the system alternate-icon API when available. Mac retains the primary icon | Android 13+ uses guarded atomic launcher updates where supported. Windows and older Android retain the primary icon |
 
@@ -26,7 +26,7 @@ This matrix describes the code shipped from this tree. A native provider codec a
 
 The public app has no bundled cloud credentials or default inference server. An ordinary model request requires the user to connect a service. The calculator, local reading, settings and saved data are available without a Vey account. A local chat history does not make a hosted model private. A service can process or retain what the user sends.
 
-The app does not run an arbitrary operating-system shell on the model's behalf. The Apple canvas is a web preview with scripts off by default. The app does not distribute a public relay, change VPN settings or provide unrestricted background execution. The first release has no public Internet peer relay, universal Bluetooth file-transfer protocol, continuous screen broadcast, dedicated Pipecat / LiveKit server, widgets, Dynamic Island activity or embedded full model weights. A system notification does not run a model.
+The app does not run an arbitrary operating-system shell on the model's behalf. The Apple canvas is a web preview with scripts off by default. The app does not distribute a public relay, change VPN settings or provide unrestricted background execution. The first release has no public Internet peer relay, universal Bluetooth file-transfer protocol, continuous screen broadcast, dedicated Pipecat / LiveKit server or embedded full model weights. A system notification does not run a model.
 
 ## What was checked
 

@@ -71,10 +71,14 @@ struct LivePage: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var scene
     @Environment(\.dismiss) private var dismiss
+    private enum VoiceMode: Hashable { case native, turns }
+    @State private var mode = VoiceMode.native
+    @State private var turns = VoiceTurns()
     @StateObject private var call = LiveCall()
     @State private var job: Task<Void, Never>?
     @State private var imageJob: Task<Void, Never>?
     @State private var selectedID = ""
+    @State private var transcriptOwner: String?
     @State private var active: Service?
     @State private var started: Date?
     @State private var error: String?
@@ -91,6 +95,7 @@ struct LivePage: View {
         @StateObject private var screen = LiveWindowPicker()
     #endif
 
+    private var nativeTranscript: String { transcriptOwner == app.current.id ? call.transcript : "" }
     private var live: Bool { call.status == "active" }
     private var starting: Bool { call.status == "connecting" }
     private var services: [Service] { app.prefs.ordered(.duplex) }
@@ -100,6 +105,28 @@ struct LivePage: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !live && !starting && !turns.active {
+                Picker(L("Call mode"), selection: $mode) {
+                    Text(L("Live model")).tag(VoiceMode.native)
+                    Text(L("Voice turns")).tag(VoiceMode.turns)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .accessibilityIdentifier("voice-mode")
+            }
+            if mode == .native { liveSurface } else { VoiceTurnsView(call: turns) }
+        }
+        .onChange(of: mode) { _, _ in end() }
+        .onChange(of: app.current.id) { _, _ in
+            transcriptOwner = nil
+            end()
+        }
+        .onChange(of: scene) { _, phase in if phase == .background { end() } }
+    }
+
+    private var liveSurface: some View {
         VStack(spacing: 16) {
             ScrollView {
                 VStack(spacing: 16) {
@@ -112,12 +139,14 @@ struct LivePage: View {
                     if services.isEmpty {
                         Text(L("Connect a live model to talk.")).font(.headline)
                         Destination(.services)
+                        Button(L("Use voice turns with a chat model")) { mode = .turns }
+                            .buttonStyle(.bordered)
                     } else {
                         identity
                         if let error { Text(error).foregroundStyle(.red).font(.callout) }
-                        if !call.transcript.isEmpty {
+                        if !nativeTranscript.isEmpty {
                             ScrollView {
-                                Text(call.transcript).textSelection(.enabled)
+                                Text(nativeTranscript).textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .multilineTextAlignment(.leading).privacySensitive()
                             }
@@ -142,9 +171,6 @@ struct LivePage: View {
         }
         .onChange(of: call.imageTicket) { old, new in
             if old != nil && old != new { clearImage() }
-        }
-        .onChange(of: scene) { _, phase in
-            if phase == .background { end() }
         }
         .onDisappear {
             #if os(iOS)
@@ -214,9 +240,9 @@ struct LivePage: View {
                 )
             )
             .foregroundStyle(.secondary).font(.caption).multilineTextAlignment(.center).frame(maxWidth: 420)
-            if !live, !starting, !call.transcript.isEmpty {
+            if !live, !starting, !nativeTranscript.isEmpty {
                 Button(L("Use transcript")) {
-                    app.draft = call.transcript
+                    app.draft += (app.draft.isEmpty ? "" : "\n\n") + nativeTranscript
                     dismiss()
                 }
             }
@@ -281,6 +307,8 @@ struct LivePage: View {
                 active = service
                 do {
                     let route = try app.prefs.route(service)
+                    guard !route.apiKey.isEmpty else { throw NetworkFault.missingKey }
+                    transcriptOwner = app.current.id
                     try await call.start(route: route)
                     if !Task.isCancelled { started = .now }
                     return
@@ -313,6 +341,7 @@ struct LivePage: View {
     }
 
     private func end() {
+        turns.end()
         job?.cancel()
         job = nil
         clearImage()

@@ -1,136 +1,166 @@
 import Foundation
 
 extension Session {
-    func maintain(_ thread:Conversation) async {
-        guard current.id==thread.id,!thread.privateMode else {return}
-        let snapshot=messages.suffix(16)
-        guard let user=snapshot.last(where:{$0.role=="user"}) else {return}
+    func maintain(_ thread: Conversation) async {
+        guard current.id == thread.id, !thread.privateMode else { return }
+        let snapshot = messages.suffix(16)
+        guard let user = snapshot.last(where: { $0.role == "user" }) else { return }
         if prefs.singleTimeline || thread.id == prefs.longID {
-            let topics=conversations.filter{$0.id != thread.id}.prefix(60).map{["id":$0.id,"text":$0.title]}
-            if let packet=try? Native.agent(["op":"topic","query":user.text,"topics":topics]),
-               let words=packet["keywords"] as? [String] {
-                let updated=Array((words+current.tags).reduce(into:[String]()){out,word in if !out.contains(word) && word.count>1 {out.append(word)}}.prefix(12))
-                current.tags=updated
+            let topics = conversations.filter { $0.id != thread.id }.prefix(60).map {
+                ["id": $0.id, "text": $0.title]
+            }
+            if let packet = try? Native.agent(["op": "topic", "query": user.text, "topics": topics]),
+                let words = packet["keywords"] as? [String]
+            {
+                let updated = Array(
+                    (words + current.tags).reduce(into: [String]()) { out, word in
+                        if !out.contains(word) && word.count > 1 { out.append(word) }
+                    }.prefix(12))
+                current.tags = updated
                 try? await store.persist(current)
             }
         }
-        guard prefs.autoRemember,prefs.useMemory,let id=prefs.memoryModel,
-              let service=prefs.ordered(.chat).first(where:{$0.id==id}) else {return}
-        let combined=snapshot.filter{$0.role=="user" && $0.complete}.suffix(4).map{$0.text.prefixString(800)}.joined(separator:"\n")
-        let prompt="Keep only a durable preference or stable fact explicitly stated by the user. Prefer a later correction. Exclude guesses, one-off tasks, codes, secrets and temporary plans. Output one brief note in the user's language, or exactly NONE."
-        guard let note=try? await ChatTransport.short(service,prefs:prefs,system:prompt,messages:[["role":"user","content":combined]],limit:280),
-              !note.isEmpty,!note.uppercased().contains("NONE"),note.count<420,prefs.autoRemember,prefs.useMemory,
-              !memory.contains(where:{$0.text==note}),conversations.contains(where:{$0.id==thread.id}) else {return}
-        await addRecall(Recall(title:thread.title,text:note,source:thread.id),document:false)
+        guard prefs.autoRemember, prefs.useMemory, let id = prefs.memoryModel,
+            let service = prefs.ordered(.chat).first(where: { $0.id == id })
+        else { return }
+        let combined = snapshot.filter { $0.role == "user" && $0.complete }.suffix(4).map {
+            $0.text.prefixString(800)
+        }.joined(separator: "\n")
+        let prompt =
+            "Keep only a durable preference or stable fact explicitly stated by the user. Prefer a later correction. Exclude guesses, one-off tasks, codes, secrets and temporary plans. Output one brief note in the user's language, or exactly NONE."
+        guard
+            let note = try? await ChatTransport.short(
+                service, prefs: prefs, system: prompt, messages: [["role": "user", "content": combined]], limit: 280
+            ),
+            !note.isEmpty, !note.uppercased().contains("NONE"), note.count < 420, prefs.autoRemember,
+            prefs.useMemory,
+            !memory.contains(where: { $0.text == note }), conversations.contains(where: { $0.id == thread.id })
+        else { return }
+        await addRecall(Recall(title: thread.title, text: note, source: thread.id), document: false)
     }
-    func addRecall(_ value:Recall,document:Bool) async {
+    func addRecall(_ value: Recall, document: Bool) async {
         do {
-            try await store.save(value,document:document)
-            if document {documents=try await store.recalls(true)}
-            else {memory=try await store.recalls()}
-        }catch{fail(error)}
+            try await store.save(value, document: document)
+            if document { documents = try await store.recalls(true) } else { memory = try await store.recalls() }
+        } catch { fail(error) }
     }
-    func forget(_ value:Recall,document:Bool) async {
+    func forget(_ value: Recall, document: Bool) async {
         do {
-            try await store.remove(document ? "document":"memory",id:value.id)
-            if document {documents.removeAll{$0.id==value.id}}
-            else {memory.removeAll{$0.id==value.id}}
-        }catch{fail(error)}
+            try await store.remove(document ? "document" : "memory", id: value.id)
+            if document {
+                documents.removeAll { $0.id == value.id }
+            } else {
+                memory.removeAll { $0.id == value.id }
+            }
+        } catch { fail(error) }
     }
     func compress() async throws {
-        guard !running,let service=selected else {throw VeyFault.noProvider}
-        let thread=current
-        let words=messages.suffix(40).filter(\.complete).map{$0.role+": "+$0.text.prefixString(1400)}.joined(separator:"\n")
-        let prompt="Create a short factual checkpoint in the user's language. Include original goals, constraints, decisions, corrections and open questions. Mark uncertainties. Keep source names and exact units. Do not invent missing details."
-        let result=try await ChatTransport.short(service,prefs:prefs,system:prompt,
-                                                 messages:[["role":"user","content":words]],limit:1500)
-        guard current.id==thread.id,!running else {return}
-        current.checkpoint=result
+        guard !running, let service = selected else { throw VeyFault.noProvider }
+        let thread = current
+        let words = messages.suffix(40).filter(\.complete).map { $0.role + ": " + $0.text.prefixString(1400) }
+            .joined(separator: "\n")
+        let prompt =
+            "Create a short factual checkpoint in the user's language. Include original goals, constraints, decisions, corrections and open questions. Mark uncertainties. Keep source names and exact units. Do not invent missing details."
+        let result = try await ChatTransport.short(
+            service, prefs: prefs, system: prompt,
+            messages: [["role": "user", "content": words]], limit: 1500)
+        guard current.id == thread.id, !running else { return }
+        current.checkpoint = result
         await persist(current)
     }
-    func exported(_ format:String) async throws -> String {
-        let rows=current.privateMode ? messages : try await store.transcript(current.id)
-        if format=="json" {
-            let encoder=JSONEncoder()
-            encoder.outputFormatting=[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
-            return String(decoding:try encoder.encode(rows),as:UTF8.self)
+    func exported(_ format: String) async throws -> String {
+        let rows = current.privateMode ? messages : try await store.transcript(current.id)
+        if format == "json" {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            return String(decoding: try encoder.encode(rows), as: UTF8.self)
         }
-        let md=format=="md"
-        var text=(md ? "# ":"")+current.title+"\n\n"
+        let md = format == "md"
+        var text = (md ? "# " : "") + current.title + "\n\n"
         for item in rows {
-            let name=item.role=="user" ? L("You") : item.sender ?? "Vey"
-            text+=(md ? "## ":"")+name+"\n\n"+item.text+"\n\n"
-            if let file=item.filename {text+="[\(file)]\n\n"}
+            let name = item.role == "user" ? L("You") : item.sender ?? "Vey"
+            text += (md ? "## " : "") + name + "\n\n" + item.text + "\n\n"
+            if let file = item.filename { text += "[\(file)]\n\n" }
         }
         return text
     }
-    func saveService(_ input:Service, key:String, alternate:String, inlineProxy:String="",removeKey:Bool=false,
-                     removeAlternate:Bool=false) throws {
-        var service=try input.validated(),next=prefs
-        let original=next.services.first(where:{$0.id==service.id})
-        var created=[String](),retired=[String]()
-        func secret(_ text:String,old:String?,drop:Bool) throws -> String? {
-            let value=text.trimmingCharacters(in:.whitespacesAndNewlines)
+    func saveService(
+        _ input: Service, key: String, alternate: String, inlineProxy: String = "", removeKey: Bool = false,
+        removeAlternate: Bool = false
+    ) throws {
+        var service = try input.validated(), next = prefs
+        let original = next.services.first(where: { $0.id == service.id })
+        var created = [String](), retired = [String]()
+        func secret(_ text: String, old: String?, drop: Bool) throws -> String? {
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !value.isEmpty {
-                let id=try Vault.write(value)
+                let id = try Vault.write(value)
                 created.append(id)
-                if let old {retired.append(old)}
+                if let old { retired.append(old) }
                 return id
             }
-            if drop {if let old {retired.append(old)};return nil}
+            if drop { if let old { retired.append(old) }; return nil }
             if old != nil && original?.baseURL != service.baseURL { throw NetworkFault.originMismatch }
             return old
         }
         do {
-            service.keyID=try secret(key,old:original?.keyID,drop:removeKey)
-            service.alternateKeyID=try secret(alternate,old:original?.alternateKeyID,drop:removeAlternate)
+            service.keyID = try secret(key, old: original?.keyID, drop: removeKey)
+            service.alternateKeyID = try secret(alternate, old: original?.alternateKeyID, drop: removeAlternate)
             if !inlineProxy.isEmpty {
-                let address=try Wire.validateProxy(inlineProxy)
-                let id=try Vault.write(inlineProxy)
+                let address = try Wire.validateProxy(inlineProxy)
+                let id = try Vault.write(inlineProxy)
                 created.append(id)
-                let profile=ProxyProfile(name:address.host ?? L("Proxy"),secretID:id)
-                next.proxies.append(profile);service.proxyID=profile.id
+                let profile = ProxyProfile(name: address.host ?? L("Proxy"), secretID: id)
+                next.proxies.append(profile); service.proxyID = profile.id
             }
-            if let i=next.services.firstIndex(where:{$0.id==service.id}) {next.services[i]=service}
-            else {next.services.append(service)}
-            if service.kind == .chat && next.selectedChat==nil {next.selectedChat=service.id}
+            if let i = next.services.firstIndex(where: { $0.id == service.id }) {
+                next.services[i] = service
+            } else {
+                next.services.append(service)
+            }
+            if service.kind == .chat && next.selectedChat == nil { next.selectedChat = service.id }
             try update(next)
-            for id in retired {try? Vault.remove(id)}
+            for id in retired { try? Vault.remove(id) }
         } catch {
-            for id in created {try? Vault.remove(id)}
+            for id in created { try? Vault.remove(id) }
             throw error
         }
     }
-    func deleteService(_ service:Service) throws {
-        var next=prefs
-        next.services.removeAll{$0.id==service.id}
-        if next.selectedChat==service.id {next.selectedChat=nil}
-        if next.memoryModel==service.id {next.memoryModel=nil;next.autoRemember=false}
-        if next.narrator==service.id {next.narrator=nil;next.description="native"}
+    func deleteService(_ service: Service) throws {
+        var next = prefs
+        next.services.removeAll { $0.id == service.id }
+        if next.selectedChat == service.id { next.selectedChat = nil }
+        if next.memoryModel == service.id { next.memoryModel = nil; next.autoRemember = false }
+        if next.narrator == service.id { next.narrator = nil; next.description = "native" }
         try update(next)
-        for key in [service.keyID,service.alternateKeyID].compactMap({$0}) {try? Vault.remove(key)}
+        for key in [service.keyID, service.alternateKeyID].compactMap({ $0 }) { try? Vault.remove(key) }
     }
-    func saveProxy(_ input:ProxyProfile, url:String) throws {
-        var next=prefs, proxy=input
-        let old=next.proxies.first(where:{$0.id==input.id})
-        let raw=url.trimmingCharacters(in:.whitespacesAndNewlines)
+    func saveProxy(_ input: ProxyProfile, url: String) throws {
+        var next = prefs, proxy = input
+        let old = next.proxies.first(where: { $0.id == input.id })
+        let raw = url.trimmingCharacters(in: .whitespacesAndNewlines)
         if !raw.isEmpty {
-            let profile=try Wire.validateProxy(raw)
-            proxy.secretID=try Vault.write(raw)
-            if proxy.name.isEmpty {proxy.name=profile.host ?? L("Proxy")}
-        } else if old==nil || proxy.name.isEmpty {throw VeyFault.config}
-        if let i=next.proxies.firstIndex(where:{$0.id==proxy.id}) {next.proxies[i]=proxy}
-        else {next.proxies.append(proxy)}
-        do {try update(next)} catch {
-            if !raw.isEmpty {try? Vault.remove(proxy.secretID)}
+            let profile = try Wire.validateProxy(raw)
+            proxy.secretID = try Vault.write(raw)
+            if proxy.name.isEmpty { proxy.name = profile.host ?? L("Proxy") }
+        } else if old == nil || proxy.name.isEmpty {
+            throw VeyFault.config
+        }
+        if let i = next.proxies.firstIndex(where: { $0.id == proxy.id }) {
+            next.proxies[i] = proxy
+        } else {
+            next.proxies.append(proxy)
+        }
+        do { try update(next) } catch {
+            if !raw.isEmpty { try? Vault.remove(proxy.secretID) }
             throw error
         }
-        if let old,old.secretID != proxy.secretID {try? Vault.remove(old.secretID)}
+        if let old, old.secretID != proxy.secretID { try? Vault.remove(old.secretID) }
     }
-    func removeProxy(_ profile:ProxyProfile) throws {
-        guard !prefs.services.contains(where:{$0.proxyID==profile.id}) else {throw VeyFault.config}
-        var next=prefs
-        next.proxies.removeAll{$0.id==profile.id}
+    func removeProxy(_ profile: ProxyProfile) throws {
+        guard !prefs.services.contains(where: { $0.proxyID == profile.id }) else { throw VeyFault.config }
+        var next = prefs
+        next.proxies.removeAll { $0.id == profile.id }
         try update(next)
         try Vault.remove(profile.secretID)
     }
