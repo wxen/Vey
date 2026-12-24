@@ -1,0 +1,448 @@
+{
+  "cases": [
+    {
+      "id": "D01",
+      "expected": "36560",
+      "acceptable": [
+        "３６５６０"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N119"
+      ],
+      "reference_note_id": "N119",
+      "facts": [
+        {
+          "name": "ornaments",
+          "source": "N119",
+          "value": 127
+        },
+        {
+          "name": "per_piece",
+          "source": "N119",
+          "value": 283
+        },
+        {
+          "name": "spare",
+          "source": "N119",
+          "value": 619
+        }
+      ],
+      "expression": "(ornaments * per_piece) + spare"
+    },
+    {
+      "id": "D02",
+      "expected": "2350",
+      "acceptable": [
+        "２３５０"
+      ],
+      "condition": "extraction",
+      "witness_ids": [
+        "N110"
+      ],
+      "reference_note_id": "N110",
+      "facts": [
+        {
+          "name": "limit",
+          "source": "N110",
+          "value": 2350
+        }
+      ],
+      "expression": "limit"
+    },
+    {
+      "id": "D03",
+      "expected": "12126",
+      "acceptable": [
+        "１２１２６"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N139"
+      ],
+      "reference_note_id": "N139",
+      "facts": [
+        {
+          "name": "cartons",
+          "source": "N139",
+          "value": 87
+        },
+        {
+          "name": "per_carton",
+          "source": "N139",
+          "value": 136
+        },
+        {
+          "name": "loose",
+          "source": "N139",
+          "value": 294
+        }
+      ],
+      "expression": "(cartons * per_carton) + loose"
+    },
+    {
+      "id": "D04",
+      "expected": "638",
+      "acceptable": [
+        "６３８"
+      ],
+      "condition": "extraction",
+      "witness_ids": [
+        "N101"
+      ],
+      "reference_note_id": "N101",
+      "facts": [
+        {
+          "name": "width",
+          "source": "N101",
+          "value": 638
+        }
+      ],
+      "expression": "width"
+    },
+    {
+      "id": "D05",
+      "expected": "30465",
+      "acceptable": [
+        "３０４６５"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N114"
+      ],
+      "reference_note_id": "N114",
+      "facts": [
+        {
+          "name": "packs",
+          "source": "N114",
+          "value": 138
+        },
+        {
+          "name": "per_pack",
+          "source": "N114",
+          "value": 247
+        },
+        {
+          "name": "sent",
+          "source": "N114",
+          "value": 3621
+        }
+      ],
+      "expression": "(packs * per_pack) - sent"
+    },
+    {
+      "id": "D06",
+      "expected": "9073",
+      "acceptable": [
+        "９０７３"
+      ],
+      "condition": "prompt",
+      "witness_ids": [],
+      "reference_note_id": "N124",
+      "facts": [
+        {
+          "name": "packets",
+          "source": "question",
+          "value": 68
+        },
+        {
+          "name": "per_packet",
+          "source": "question",
+          "value": 147
+        },
+        {
+          "name": "reserved",
+          "source": "question",
+          "value": 923
+        }
+      ],
+      "expression": "(packets * per_packet) - reserved"
+    },
+    {
+      "id": "D07",
+      "expected": "971434",
+      "acceptable": [
+        "９７１４３４"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N138"
+      ],
+      "reference_note_id": "N138",
+      "facts": [
+        {
+          "name": "days",
+          "source": "N138",
+          "value": 365
+        },
+        {
+          "name": "per_day",
+          "source": "N138",
+          "value": 2687
+        },
+        {
+          "name": "excluded",
+          "source": "N138",
+          "value": 9321
+        }
+      ],
+      "expression": "(days * per_day) - excluded"
+    },
+    {
+      "id": "D08",
+      "expected": "119136",
+      "acceptable": [
+        "１１９１３６"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N104"
+      ],
+      "reference_note_id": "N104",
+      "facts": [
+        {
+          "name": "top",
+          "source": "N104",
+          "value": 947
+        },
+        {
+          "name": "hem",
+          "source": "N104",
+          "value": 685
+        },
+        {
+          "name": "panels",
+          "source": "N104",
+          "value": 73
+        }
+      ],
+      "expression": "(top + hem) * panels"
+    },
+    {
+      "id": "D09",
+      "expected": "92484315",
+      "acceptable": [
+        "９２４８４３１５"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N137"
+      ],
+      "reference_note_id": "N137",
+      "facts": [
+        {
+          "name": "main",
+          "source": "N137",
+          "value": 7643
+        },
+        {
+          "name": "label",
+          "source": "N137",
+          "value": 1828
+        },
+        {
+          "name": "height",
+          "source": "N137",
+          "value": 9765
+        }
+      ],
+      "expression": "(main + label) * height"
+    },
+    {
+      "id": "D10",
+      "expected": "10863",
+      "acceptable": [
+        "１０８６３"
+      ],
+      "condition": "prompt",
+      "witness_ids": [],
+      "reference_note_id": "N134",
+      "facts": [
+        {
+          "name": "bundles",
+          "source": "question",
+          "value": 74
+        },
+        {
+          "name": "per_bundle",
+          "source": "question",
+          "value": 158
+        },
+        {
+          "name": "reserved",
+          "source": "question",
+          "value": 829
+        }
+      ],
+      "expression": "(bundles * per_bundle) - reserved"
+    },
+    {
+      "id": "D11",
+      "expected": "14149",
+      "acceptable": [
+        "１４１４９"
+      ],
+      "condition": "prompt",
+      "witness_ids": [],
+      "reference_note_id": "N132",
+      "facts": [
+        {
+          "name": "bags",
+          "source": "question",
+          "value": 83
+        },
+        {
+          "name": "per_bag",
+          "source": "question",
+          "value": 164
+        },
+        {
+          "name": "loose",
+          "source": "question",
+          "value": 537
+        }
+      ],
+      "expression": "(bags * per_bag) + loose"
+    },
+    {
+      "id": "D12",
+      "expected": "267",
+      "acceptable": [
+        "２６７"
+      ],
+      "condition": "extraction",
+      "witness_ids": [
+        "N151"
+      ],
+      "reference_note_id": "N151",
+      "facts": [
+        {
+          "name": "page",
+          "source": "N151",
+          "value": 267
+        }
+      ],
+      "expression": "page"
+    },
+    {
+      "id": "D13",
+      "expected": "98986",
+      "acceptable": [
+        "９８９８６"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N148"
+      ],
+      "reference_note_id": "N148",
+      "facts": [
+        {
+          "name": "length",
+          "source": "N148",
+          "value": 1268
+        },
+        {
+          "name": "trim",
+          "source": "N148",
+          "value": 117
+        },
+        {
+          "name": "strips",
+          "source": "N148",
+          "value": 86
+        }
+      ],
+      "expression": "(length - trim) * strips"
+    },
+    {
+      "id": "D14",
+      "expected": "100604808",
+      "acceptable": [
+        "１００６０４８０８"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N107"
+      ],
+      "reference_note_id": "N107",
+      "facts": [
+        {
+          "name": "width",
+          "source": "N107",
+          "value": 12483
+        },
+        {
+          "name": "trim",
+          "source": "N107",
+          "value": 459
+        },
+        {
+          "name": "height",
+          "source": "N107",
+          "value": 8367
+        }
+      ],
+      "expression": "(width - trim) * height"
+    },
+    {
+      "id": "D15",
+      "expected": "UNKNOWN",
+      "acceptable": [],
+      "condition": "unknown",
+      "witness_ids": [],
+      "reference_note_id": "N129",
+      "facts": [],
+      "expression": null
+    },
+    {
+      "id": "D16",
+      "expected": "81818",
+      "acceptable": [
+        "８１８１８"
+      ],
+      "condition": "arithmetic",
+      "witness_ids": [
+        "N128"
+      ],
+      "reference_note_id": "N128",
+      "facts": [
+        {
+          "name": "initial",
+          "source": "N128",
+          "value": 84627
+        },
+        {
+          "name": "duplicates",
+          "source": "N128",
+          "value": 5978
+        },
+        {
+          "name": "added",
+          "source": "N128",
+          "value": 3169
+        }
+      ],
+      "expression": "(initial - duplicates) + added"
+    },
+    {
+      "id": "D17",
+      "expected": "UNKNOWN",
+      "acceptable": [],
+      "condition": "unknown",
+      "witness_ids": [],
+      "reference_note_id": "N163",
+      "facts": [],
+      "expression": null
+    },
+    {
+      "id": "D18",
+      "expected": "UNKNOWN",
+      "acceptable": [],
+      "condition": "unknown",
+      "witness_ids": [],
+      "reference_note_id": "N154",
+      "facts": [],
+      "expression": null
+    }
+  ]
+}

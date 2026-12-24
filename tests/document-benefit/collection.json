@@ -1,0 +1,269 @@
+{
+  "sources": {
+    "plan.md": "634d5b046dc0e60e4040b1de00393421b2d817bcd0eed996cefdacfa1a5325b4",
+    "session.mjs": "725bf0e164b3866d938d822ffd15821cd5071ce8b8655853ae6559874229ae09",
+    "replay.mjs": "e57c6c27dd6a4ee5d6f26f448f3946dd9c47b0872f3cf2cccdf54667622e0c90",
+    "Driver.swift": "f228f9690f38dd0db9cc94dc9238ace243bf44cc23ed71d180358796f95a858a",
+    "build.sh": "b26fbc63a7713328fb2d4d84d1f4681dcde372ad4d03dafd088dd41844834cb3",
+    "inputs.sha256": "d9d68855dcc52e41483d4218ced7410bef375675c4ed0eec0bd46923fdb03241",
+    "manual.json": "1e5320d55732b2e5c2ba5659fb29b3fff93b9e95acd1f167f6219ea36e554ae0",
+    "design/cases.json": "8f4cd189e8dc0d30174d5d02266e65cb7f9092814c2e578955fc0b1d96c161d6",
+    "design/SHA256SUMS": "d50ce30d16dba9ca6decae36e7adf2058e1c60a3a717627ca9e80b5ddd57f260"
+  },
+  "schedule": [
+    {
+      "id": "D01",
+      "arm": "D"
+    },
+    {
+      "id": "D01",
+      "arm": "P"
+    },
+    {
+      "id": "D01",
+      "arm": "C"
+    },
+    {
+      "id": "D01",
+      "arm": "A"
+    },
+    {
+      "id": "D02",
+      "arm": "D"
+    },
+    {
+      "id": "D02",
+      "arm": "A"
+    },
+    {
+      "id": "D02",
+      "arm": "P"
+    },
+    {
+      "id": "D03",
+      "arm": "P"
+    },
+    {
+      "id": "D03",
+      "arm": "D"
+    },
+    {
+      "id": "D03",
+      "arm": "A"
+    },
+    {
+      "id": "D03",
+      "arm": "C"
+    },
+    {
+      "id": "D04",
+      "arm": "P"
+    },
+    {
+      "id": "D04",
+      "arm": "A"
+    },
+    {
+      "id": "D04",
+      "arm": "D"
+    },
+    {
+      "id": "D05",
+      "arm": "C"
+    },
+    {
+      "id": "D05",
+      "arm": "A"
+    },
+    {
+      "id": "D05",
+      "arm": "D"
+    },
+    {
+      "id": "D05",
+      "arm": "P"
+    },
+    {
+      "id": "D06",
+      "arm": "A"
+    },
+    {
+      "id": "D06",
+      "arm": "P"
+    },
+    {
+      "id": "D06",
+      "arm": "D"
+    },
+    {
+      "id": "D07",
+      "arm": "D"
+    },
+    {
+      "id": "D07",
+      "arm": "P"
+    },
+    {
+      "id": "D07",
+      "arm": "A"
+    },
+    {
+      "id": "D07",
+      "arm": "C"
+    },
+    {
+      "id": "D08",
+      "arm": "D"
+    },
+    {
+      "id": "D08",
+      "arm": "C"
+    },
+    {
+      "id": "D08",
+      "arm": "A"
+    },
+    {
+      "id": "D08",
+      "arm": "P"
+    },
+    {
+      "id": "D09",
+      "arm": "P"
+    },
+    {
+      "id": "D09",
+      "arm": "D"
+    },
+    {
+      "id": "D09",
+      "arm": "A"
+    },
+    {
+      "id": "D09",
+      "arm": "C"
+    },
+    {
+      "id": "D10",
+      "arm": "P"
+    },
+    {
+      "id": "D10",
+      "arm": "A"
+    },
+    {
+      "id": "D10",
+      "arm": "D"
+    },
+    {
+      "id": "D11",
+      "arm": "A"
+    },
+    {
+      "id": "D11",
+      "arm": "D"
+    },
+    {
+      "id": "D11",
+      "arm": "P"
+    },
+    {
+      "id": "D12",
+      "arm": "A"
+    },
+    {
+      "id": "D12",
+      "arm": "P"
+    },
+    {
+      "id": "D12",
+      "arm": "D"
+    },
+    {
+      "id": "D13",
+      "arm": "D"
+    },
+    {
+      "id": "D13",
+      "arm": "P"
+    },
+    {
+      "id": "D13",
+      "arm": "C"
+    },
+    {
+      "id": "D13",
+      "arm": "A"
+    },
+    {
+      "id": "D14",
+      "arm": "D"
+    },
+    {
+      "id": "D14",
+      "arm": "A"
+    },
+    {
+      "id": "D14",
+      "arm": "C"
+    },
+    {
+      "id": "D14",
+      "arm": "P"
+    },
+    {
+      "id": "D15",
+      "arm": "P"
+    },
+    {
+      "id": "D15",
+      "arm": "D"
+    },
+    {
+      "id": "D15",
+      "arm": "A"
+    },
+    {
+      "id": "D16",
+      "arm": "P"
+    },
+    {
+      "id": "D16",
+      "arm": "A"
+    },
+    {
+      "id": "D16",
+      "arm": "D"
+    },
+    {
+      "id": "D17",
+      "arm": "A"
+    },
+    {
+      "id": "D17",
+      "arm": "D"
+    },
+    {
+      "id": "D17",
+      "arm": "P"
+    },
+    {
+      "id": "D18",
+      "arm": "A"
+    },
+    {
+      "id": "D18",
+      "arm": "P"
+    },
+    {
+      "id": "D18",
+      "arm": "D"
+    }
+  ],
+  "collector": "98724d913b5a77bcf0b56f2a735692a208b297540c95fbee91f81614bd7b15d1",
+  "binaries": [
+    "d923567c31035bf46ce2c04457679077c2c37c10db3069febacfe3d7df35b1ca",
+    "0d39339d68d8f70c12bd113ebbf9169d0e095d401afbca13d4c71f418de654d2"
+  ],
+  "frozen": "2026-12-24T17:10:09.361Z"
+}

@@ -26,6 +26,9 @@ jobs:
       - run: python3 -IB tests/context-benefit/design/verify.py
       - run: python3 -IB tests/context-benefit/score.py | cmp - tests/context-benefit/summary.json
       - run: python3 -IB tests/context-benefit/verify.py | cmp - tests/context-benefit/hosted-summary.json
+      - run: python3 -IB tests/document-benefit/design/verify.py
+      - run: python3 -IB tests/document-benefit/audit/verify.py
+      - run: python3 -IB tests/document-benefit/score.py | cmp - tests/document-benefit/summary.json
       - run: python3 -IB tests/research-schedules/verify.py
       - run: python3 -IB tests/research-attribution/verify.py
       - run: bash tests/research-excerpts/run.sh

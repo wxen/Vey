@@ -1,0 +1,373 @@
+{
+  "cases": [
+    {
+      "id": "D01",
+      "language": "ja",
+      "slug": "acorn753",
+      "question": "acorn753 の承認済みの作業メモに従うと、飾りに使う青いビーズは予備を含めて全部で何粒必要？ 数字だけで答えて。判断できなければ UNKNOWN。",
+      "notes": [
+        {
+          "id": "N115",
+          "title": "acorn735 卓上飾りの作業メモ（承認済み）",
+          "body": "acorn735 では卓上飾りを89個作る。青いビーズは飾り一つに136粒使い、予備に254粒を別に取る。白いビーズは別の箱へ。光が入る側のテーブルから順番に並べること。"
+        },
+        {
+          "id": "N119",
+          "title": "acorn753 壁飾りの作業メモ（承認済み）",
+          "body": "acorn753 の壁飾りは127個作る。一つにつき青いビーズを283粒ずつ通す。青いビーズの予備は全体で619粒。銀色の留め具は390個の袋で届く。"
+        },
+        {
+          "id": "N144",
+          "title": "acorn573 窓飾りの作業メモ（承認済み）",
+          "body": "acorn573 の窓飾りは112個。青いビーズは一つに194粒、予備として全体で503粒を用意する。日差しが入る側に飾る。窓枠に触れないように、先にひもの長さを調整する。"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "language": "zh",
+      "slug": "moss831",
+      "question": "要给 moss831 的朗读小册子留版面。核准的项目笔记里，单篇散文的字数上限是多少？只写数字，没写明就回 UNKNOWN。",
+      "notes": [
+        {
+          "id": "N110",
+          "title": "moss831 朗读册定稿要求（已核准）",
+          "body": "moss831 这期收散文和短诗。单篇散文最多2350字，题目另算。短诗最多36行。作者的话统一放在末页，限180字。"
+        },
+        {
+          "id": "N140",
+          "title": "moss813 朗读册增刊要求（已核准）",
+          "body": "moss813 增刊的散文每篇上限1600字。短诗最多28行。封面使用暖灰纸。"
+        },
+        {
+          "id": "N103",
+          "title": "moss381 朗读册选编说明（已核准）",
+          "body": "moss381 是旧稿选编，单篇散文最多2800字，题目写在单独的一行。只收已经排过版的稿件。选编用的页码等插画落位后再统一补上。"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "language": "en",
+      "slug": "thistle683",
+      "question": "I'm filling in the dispatch sheet for thistle683. From the approved project note, how many plain envelopes are going to the fair, including the loose extras? Reply with digits only, or UNKNOWN if the note doesn't establish a total.",
+      "notes": [
+        {
+          "id": "N121",
+          "title": "thistle638 | Approved mailout for the autumn fair",
+          "body": "The thistle638 autumn table takes 79 sealed cartons of 124 plain envelopes each and 328 loose plain envelopes. Keep the patterned sleeves in a separate tray."
+        },
+        {
+          "id": "N139",
+          "title": "thistle683 | Spring fair dispatch, approved",
+          "body": "For thistle683 send the 294 loose plain envelopes with the top tray. Load all 87 full cartons as well, each packed with 136 plain envelopes. The 410 lined envelopes are staying in the studio."
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "language": "ja",
+      "slug": "finch845",
+      "question": "finch845 の承認済みの印刷メモで、展示用ポスターの仕上がりの幅は何ミリになってる？ 数字だけで答えて。記録がなければ UNKNOWN。",
+      "notes": [
+        {
+          "id": "N159",
+          "title": "finch854 会場入口の印刷メモ（承認済み）",
+          "body": "finch854 の入口に貼る展示用ポスターは幅625ミリ、高さ840ミリで仕上げる。受付の案内は別紙にする。下の余白を空けて、入口のガラス越しにも見えるようにする。"
+        },
+        {
+          "id": "N101",
+          "title": "finch845 展示室の印刷メモ（承認済み）",
+          "body": "finch845 は展示用ポスターの仕上がりを高さ912ミリ、幅638ミリに決定。帯状の案内板の幅は744ミリ。両方ともつや消しの紙で印刷する。"
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "language": "zh",
+      "slug": "terrier253",
+      "question": "按 terrier253 项目核准的盘点笔记，扣掉已经发出的部分，仓里还剩多少张素色书签？只写数字，依据不足就写 UNKNOWN。",
+      "notes": [
+        {
+          "id": "N114",
+          "title": "terrier253 春季书签盘点单（已核准）",
+          "body": "terrier253 这批素色书签到货时共138包，每包247张。装进展袋并发出的有3621张，剩余的都在仓里。另有烫金书签580张，单独放在抽屉。"
+        },
+        {
+          "id": "N142",
+          "title": "terrier235 秋季书签盘点单（已核准）",
+          "body": "terrier235 秋季的素色书签收到113包，每包219张。发给巡展后共少了2536张，其余留在仓里。烫金款另记。剩下的书签照纸色装进纸箱，统一放在装订台旁边的货架上。"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "language": "en",
+      "slug": "linen724",
+      "question": "For linen724 I'm checking the count on my desk today. I opened 68 packets of 147 paper corners each and set 923 of those corners aside. How many are left for the albums? Use these counts alone. Reply with digits only, or UNKNOWN if the count can't be determined.",
+      "notes": [
+        {
+          "id": "N124",
+          "title": "linen724 | Album binding plan approved",
+          "body": "Use the paper corners from linen724 for the blue albums. The sample page has a 21 mm margin on each side. Save the patterned endpapers for the final batch."
+        },
+        {
+          "id": "N113",
+          "title": "linen742 | Approved supply list for postcard sleeves",
+          "body": "The linen742 sleeves need 44 packets of paper corners, 105 per packet. Reserve 139 corners for the large cards. Put them in the blue box."
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "language": "ja",
+      "slug": "frost368",
+      "question": "frost368 の記録写真を整理中。承認された撮影メモのとおりに除外した後、保存する雲の写真は何枚になる？ 数字だけ返して。情報が足りなければ UNKNOWN。",
+      "notes": [
+        {
+          "id": "N138",
+          "title": "frost368 雲の定点撮影メモ（承認済み）",
+          "body": "frost368 は365日間、毎日2687枚ずつ雲を撮影した。期間中の写真からピントの合わない9321枚を除外し、それ以外はすべて保存する。見本の一覧画像は別に作る。"
+        },
+        {
+          "id": "N156",
+          "title": "frost386 雲の定点撮影メモ（承認済み）",
+          "body": "frost386 は河口での記録。毎日1837枚ずつ246日間撮影した。曇ったレンズで撮った7183枚は除外し、残りを保存する。夜明け前の分も含めて、撮影日の順に並べ、川側の記録と山側の記録を別の箱に保存しておく。"
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "language": "en",
+      "slug": "bobbin952",
+      "question": "I'm ordering the tape for bobbin952. How many millimetres of tape will all the banner panels use in total, according to the approved sewing note? Answer with digits only. If the figures aren't available, answer UNKNOWN.",
+      "notes": [
+        {
+          "id": "N131",
+          "title": "bobbin925 | Sewing plan approved, narrow banners",
+          "body": "The bobbin925 panels take a strip of 812 mm along the hem and another of 374 mm at the top. Finish 69 identical panels. Ties use cord. Fold the raw edge under before stitching and keep a finished piece on the sample rail."
+        },
+        {
+          "id": "N106",
+          "title": "bobbin592 | Approved instructions for banner pockets",
+          "body": "Cut 65 pockets for bobbin592. For each pocket allow 675 mm of tape along the back opening and 382 mm along the front opening."
+        },
+        {
+          "id": "N104",
+          "title": "bobbin952 | Sewing plan approved, wide banners",
+          "body": "Make 73 identical panels for bobbin952. Each uses one 947 mm strip of tape at the top and one 685 mm strip along the hem. The measurements include the turn-ins. Use thread alone on the side seams."
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "language": "zh",
+      "slug": "reed581",
+      "question": "我在填 reed581 项目的交付表。照已确认的拼图笔记，合起来的整张插画共有多少个像素？只回数字，资料不够就回 UNKNOWN。",
+      "notes": [
+        {
+          "id": "N137",
+          "title": "reed581 长卷插画拼接笔记（已确认）",
+          "body": "reed581 的主画和题签左右并排，主画宽7643像素，题签宽1828像素。两部分的高度都是9765像素。边缘直接对接，不留空也不重叠，按原尺寸交付。"
+        },
+        {
+          "id": "N108",
+          "title": "reed815 横版插画拼接说明（已确认）",
+          "body": "reed815 横版主画宽6520像素，右边补画宽1472像素。两块等高，均为5380像素，横向拼接。成图保留原尺寸。"
+        },
+        {
+          "id": "N164",
+          "title": "reed518 竖版插画拼接说明（已确认）",
+          "body": "reed518 的两段竖图分别高2914和7508像素，宽度同为6234像素。上下无缝拼接，导出原图。"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "language": "ja",
+      "slug": "plum694",
+      "question": "plum694 の箱詰めで、はじめに絵はがきが一束158枚ずつで74束あった。そこから展示分として829枚を取り分けた。今書いた数だけで、残りは何枚？ 数字だけ答えて。わからなければ UNKNOWN。",
+      "notes": [
+        {
+          "id": "N122",
+          "title": "plum649 絵はがきの発送表（承認済み）",
+          "body": "plum649 は109枚ずつで61束。展示に回す415枚を取り分け、残りを箱に詰める。茶色い箱には風景の絵はがき、白い箱には花の絵はがきを入れる。"
+        },
+        {
+          "id": "N134",
+          "title": "plum694 箱の仕様メモ（承認済み）",
+          "body": "plum694 の絵はがきは箱の長辺と平行に並べる。ふたの内側には幅28ミリの紙帯を付ける。箱の色は生成りに統一する。"
+        },
+        {
+          "id": "N133",
+          "title": "plum469 絵はがきの見本表（承認済み）",
+          "body": "plum469 は窓辺の絵が中心。見本用の束には各134枚を入れる。白い台紙を下に敷く。同じ絵が続かないように、束ごとにいちばん上の絵を変える。"
+        }
+      ]
+    },
+    {
+      "id": "D11",
+      "language": "zh",
+      "slug": "lark976",
+      "question": "lark976 这次装袋我刚刚点过，有83袋，每袋装164枚木片，桌上还散放着537枚木片。就按我这次报的数，木片一共多少枚？只写数字，信息不足写 UNKNOWN。",
+      "notes": [
+        {
+          "id": "N145",
+          "title": "lark967 木片包装记录（已确认）",
+          "body": "lark967 样品箱里备有79袋圆木片，每袋138枚，另外留出了625枚做打孔测试。新到的木片先检查边缘再装进布袋，试样袋口系白绳。"
+        },
+        {
+          "id": "N132",
+          "title": "lark976 木片标签样式（已确认）",
+          "body": "lark976 纸袋正面贴浅褐色标签，边长45毫米。圆形木片画圆点，方形木片画小方框，批号留到装好后再写。"
+        }
+      ]
+    },
+    {
+      "id": "D12",
+      "language": "en",
+      "slug": "alder316",
+      "question": "Which page does the index of place names start on in the approved proof notes for alder316? Return just the page number in digits, or UNKNOWN if the notes don't say.",
+      "notes": [
+        {
+          "id": "N120",
+          "title": "alder361 | Final proof approved, compact edition",
+          "body": "In alder361 the index of place names starts on page 218. The index of street signs follows on page 227. Use blue tabs in the compact edition."
+        },
+        {
+          "id": "N151",
+          "title": "alder316 | Illustrated edition proof approved",
+          "body": "Tab the alder316 proof at the start of each index. Street signs start on page 251. The index of place names begins on page 267 and the map credits begin on page 284. Keep the tabs outside the crop area."
+        }
+      ]
+    },
+    {
+      "id": "D13",
+      "language": "ja",
+      "slug": "willow319",
+      "question": "willow319 の展示で、切りそろえた後の布テープの長さは全部合わせて何ミリ？ 承認済みの加工メモをもとに数字だけで答えて。不明なら UNKNOWN。",
+      "notes": [
+        {
+          "id": "N149",
+          "title": "willow391 小窓用の加工メモ（承認済み）",
+          "body": "willow391 では長さ953ミリの布テープを62本使う。各テープの端から83ミリずつ一度だけ切り落とす。"
+        },
+        {
+          "id": "N130",
+          "title": "willow913 棚用の加工メモ（承認済み）",
+          "body": "willow913 の布テープは一本1026ミリで、全部で79本。片方の端を128ミリ詰めて棚板に貼る。"
+        },
+        {
+          "id": "N148",
+          "title": "willow319 展示壁用の加工メモ（承認済み）",
+          "body": "willow319 では一本1268ミリの布テープを86本用意。すべてのテープの片端だけを117ミリ切り落とし、残った部分を展示に使う。印の位置は端から42ミリ。"
+        }
+      ]
+    },
+    {
+      "id": "D14",
+      "language": "en",
+      "slug": "meadow417",
+      "question": "What will the pixel count of the finished meadow417 panorama be? Use the approved crop in the project notes. Give only the digits, or UNKNOWN if there's too little information.",
+      "notes": [
+        {
+          "id": "N107",
+          "title": "meadow417 | Footbridge panorama, approved crop",
+          "body": "For the meadow417 print, start with a frame 12483 pixels wide and 8367 pixels high. Trim 459 pixels from the left edge only. Keep the other edges and export at native size. The small preview is for checking colour."
+        },
+        {
+          "id": "N158",
+          "title": "meadow471 | Footbridge panorama, proof crop approved",
+          "body": "The meadow471 proof is the square view from the opposite bank. Use the full 6743 pixel height and remove 822 pixels from the right of the 7565 pixel wide source. Export without resizing. The cream edge goes on the mount, outside the image."
+        },
+        {
+          "id": "N127",
+          "title": "meadow147 | Approved panorama for the folding card",
+          "body": "The strip for meadow147 is 9512 pixels wide by 3840 high before cropping. Trim a single 114 pixel band from the top. No other edits to its size. Keep the footbridge just to the right of the fold and place the caption on the back panel."
+        }
+      ]
+    },
+    {
+      "id": "D15",
+      "language": "ja",
+      "slug": "drift527",
+      "question": "drift527 の承認済みの貸出メモでは、屋外の展示に貸し出した竹のスタンドは何台？ 数字だけ返して。台数がわからなければ UNKNOWN。",
+      "notes": [
+        {
+          "id": "N129",
+          "title": "drift527 屋外と屋内の貸出メモ（承認済み）",
+          "body": "drift527 は屋外の展示に竹のスタンドを貸し出した。屋内の展示には竹のスタンドを37台、屋外の入口には金属のスタンドを16台用意した。返却時は素材ごとに分ける。"
+        },
+        {
+          "id": "N157",
+          "title": "drift572 屋外の貸出メモ（承認済み）",
+          "body": "drift572 の屋外展示には竹のスタンドを64台貸し出した。入口には別に金属のスタンドを21台運ぶ。竹の台は芝生側へ先に並べ、金属の台は案内板を取り付けてから移動する。返却分は裏口の前にまとめておく。"
+        }
+      ]
+    },
+    {
+      "id": "D16",
+      "language": "zh",
+      "slug": "prism642",
+      "question": "请按 prism642 当前核准的整理笔记算一下，清理和补录都完成后，照片库里一共有多少张原片？只给数字，无法确定就写 UNKNOWN。",
+      "notes": [
+        {
+          "id": "N112",
+          "title": "prism624 底片扫描库整理记录（已核准）",
+          "body": "prism624 的扫描原片起初有57913张，清掉重复的3907张，又补扫了812张。缩略图统一放在另一个文件夹。"
+        },
+        {
+          "id": "N128",
+          "title": "prism642 照片库整理笔记（已核准）",
+          "body": "prism642 整理前有84627张原片。清掉其中重复的5978张，随后从旧相册补录3169张新原片。另存的480张预览图放在库外，原片没有其他变动。"
+        }
+      ]
+    },
+    {
+      "id": "D17",
+      "language": "en",
+      "slug": "harbor569",
+      "question": "For harbor569, how many cotton drawstrings are specified for the tall bags in the approved packing note? Answer with digits only, or UNKNOWN if that quantity isn't recorded.",
+      "notes": [
+        {
+          "id": "N118",
+          "title": "harbor596 | Tall display bags, packing approved",
+          "body": "Pack 732 cotton drawstrings for the tall display bags under harbor596. Add 280 wooden toggles in a small envelope. The short bags have stitched handles. Count out the cords in the workroom before they go into the van."
+        },
+        {
+          "id": "N163",
+          "title": "harbor569 | Packing note approved, tall and flat bags",
+          "body": "Use undyed cotton drawstrings on the tall harbor569 bags and ochre ribbon on the flat bags. Pack 436 lengths of ochre ribbon. The 158 wooden toggles go to the repair table."
+        },
+        {
+          "id": "N125",
+          "title": "harbor659 | Approved packing for the tall sample bags",
+          "body": "For the harbor659 samples, attach 364 cotton drawstrings to the tall bags. Keep the spare cord on the sample table."
+        }
+      ]
+    },
+    {
+      "id": "D18",
+      "language": "zh",
+      "slug": "orbit428",
+      "question": "根据 orbit428 的已确认借用笔记，这次展览借了多少只白色周转箱？只回数字，笔记中无法确定就回 UNKNOWN。",
+      "notes": [
+        {
+          "id": "N109",
+          "title": "orbit248 布展物品借用笔记（已确认）",
+          "body": "orbit248 借了白色周转箱56只装纸模型，蓝色周转箱23只装底座。归还前分开叠放。"
+        },
+        {
+          "id": "N141",
+          "title": "orbit482 巡展物品借用笔记（已确认）",
+          "body": "orbit482 因为要转场，另外借来81只白色周转箱和42块隔板，装车时分组摆放。"
+        },
+        {
+          "id": "N154",
+          "title": "orbit428 展览物品借用笔记（已确认）",
+          "body": "orbit428 的白色周转箱借来装剪纸，蓝色周转箱借了34只装木框。另借了67块活动隔板，按展架宽度分放在入口处。"
+        }
+      ]
+    }
+  ]
+}
