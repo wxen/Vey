@@ -110,9 +110,8 @@ struct ToolBench {
         var localSources = RequestEvidence()
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
-                message: [
-                    "role": "tool", "tool_call_id": id, "name": name, "content": String(value.prefix(16000)),
-                ], outcome: outcome, evidence: localSources)
+                id: id, name: name, content: String(value.prefix(16000)),
+                outcome: outcome, evidence: localSources)
         }
         do {
             try Task.checkCancellation()

@@ -45,7 +45,7 @@ python3 -IB tests/media-routing/design/validate.py
 python3 -IB tests/media-routing/score.py | cmp - tests/media-routing/summary.json
 ```
 
-To run the step through the app again on macOS with Xcode, provide the source at [the 1.4.0 build commit](https://github.com/wxen/Vey/tree/99b52ee60d3a1296eb252008babfa1bfa58c4994) and a checkout matching the [adoption inputs](confirmation/adopted.sha256). Output directories and files must be new. The two build helpers check all compiled sources before running. The test process has networking denied.
+To run the step through the app again on macOS with Xcode, provide the source at [the 1.4.0 build commit](https://github.com/wxen/Vey/tree/99b52ee60d3a1296eb252008babfa1bfa58c4994) and [the client adoption commit](https://github.com/wxen/Vey/tree/f7cc8f9de6b3f14cecf5ac58bfe2628e6d3a8fe1) matching the [adoption inputs](confirmation/adopted.sha256). Output directories and files must be new. The two build helpers check all compiled sources before running. The test process has networking denied.
 
 ```sh
 t=tests/media-routing

@@ -218,6 +218,18 @@ struct VoiceSettings: View {
         @Bindable var app = app
         Form {
             Section {
+                Destination(
+                    .live, app.localChatOnly
+                        ? L("Voice turns")
+                        : app.chatPreferences.ordered(.duplex).first?.title ?? L("Live voice")
+                )
+                .disabled(app.running || app.preparing)
+            } footer: {
+                Text(L(app.localChatOnly
+                    ? "Local voice turns use on-device dictation and the system voice. Live services are off for this chat."
+                    : "Choose a live model or take turns. Opening this screen does not start a call."))
+            }
+            Section {
                 Picker(L("Recognition"), selection: $app.prefs.speechMode) {
                     Text(L("On device · Quality")).tag("quality")
                     Text(L("On device · Performance")).tag("fast")
@@ -247,6 +259,7 @@ struct VoiceSettings: View {
             }
             Section {
                 Toggle(L("Read replies aloud"), isOn: $app.prefs.readAloud)
+                    .accessibilityIdentifier("auto-read-replies")
                 Toggle(L("Send with Return on desktop"), isOn: $app.prefs.enterToSend)
                 Destination(.services)
             } footer: {

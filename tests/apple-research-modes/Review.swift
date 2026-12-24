@@ -65,6 +65,19 @@ extension Integration {
             app.draft = "What else?"
             return app
         }
+        do {
+            let session = setup()
+            let observed = VoiceReader.shared
+            let original = observed.stops
+            let automatic = observed.automaticStops
+            precondition(!session.prefs.readAloud)
+            session.prefs.readAloud = true
+            precondition(observed.automaticStops == automatic)
+            session.prefs.readAloud = false
+            session.prefs.readAloud = false
+            precondition(observed.automaticStops == automatic + 1 && observed.stops == original)
+        }
+        print("Turning off automatic reading stopped that mode exactly once. No manual stop was issued.")
         for first in ["", "中", "📚"] {
             let valid = setup()
             valid.draft = first + String(repeating: "a", count: 65_536 - first.utf8.count)

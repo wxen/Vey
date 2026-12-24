@@ -1,6 +1,15 @@
 # Product follow-ups · user testing
 
-These are observations and questions from use, not confirmed defects. Preserve the current integration and release checks while gathering evidence. Compare the same action on each platform before changing it.
+These observations came from use. Compare the same action on each platform before changing it.
+
+## 1.4.1 follow-up
+
+- The Apple connector can open the configured Sub2API key page. [Sign-in research](provider-sign-in.md) distinguishes the gateway, the optional OpenAI plan authorization and Claude API credentials. No browser credentials are imported.
+- [Inline Canvas](../tests/apple-canvas/README.md) recognizes complete HTML in ordinary completed assistant replies on Apple. Multi-source selection preserves the original text. Execution stays under the user's control.
+- Apple users can now keep a draft and open voice chat from the plus menu or Voice and input. The current reply's speaker also stops a pending or active reading. The optional automatic setting remains off initially. The [voice guide](voice.md) shows the tested paths.
+- The [media comparison](../tests/media-routing/README.md) and [multilingual selection panels](https://github.com/wxen/mcp-tools-sdk/tree/0f6dc3b60eec6761260c4c63cf3c97b04e500f87/tests/selection) confirm an improvement and remaining misses. A [public web exercise](../tests/apple-built-in-web/README.md) separately checks host access to the web without a configured search key. Tool use by a model still varies.
+
+## Original observations and remaining tests
 
 | Area | Current observation | Follow-up and acceptance evidence |
 | --- | --- | --- |

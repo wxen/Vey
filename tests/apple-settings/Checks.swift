@@ -2,7 +2,42 @@ import CryptoKit
 import Foundation
 
 @main struct Checks {
+    static func testGatewayDestinations() {
+        let gateway = Plugin(id: "sub2api", name: "Sub2API", version: "1.0.0", kind: "model-provider",
+                             adapter: "sub2api", description: [:], source: "official")
+        var options = Preferences()
+        options.installed = [gateway]
+        var route = gateway.connection(priority: 0)
+        route.keyID = "must-not-be-read"
+        route.proxyID = "must-not-be-read"
+        for root in ["https://gateway.example", "https://gateway.example:8443"] {
+            for path in ["", "/", "/v1", "/v1/"] {
+                route.baseURL = root + path
+                precondition(options.gatewayKeyPage(for: route)?.absoluteString == root + "/keys")
+            }
+        }
+        let invalid = ["", "http://gateway.example", "https://127.0.0.1/v1", "https://localhost",
+                       "https://user@gateway.example", "https://gateway.example/prefix/v1",
+                       "https://gateway.example/v1?k=synthetic", "https://gateway.example#tag",
+                       "https://gateway.example/%76%31", "https://gateway.example:/",
+                       "https://gateway.example:0", "https://gateway.example:65536",
+                       "https://gateway.example/../v1", "https://gateway.example//",
+                       "https://gateway.example\\path", "https://gate way.example"]
+        for root in invalid {
+            route.baseURL = root
+            precondition(options.gatewayKeyPage(for: route) == nil)
+        }
+        route.baseURL = "https://gateway.example"
+        route.provider = "deepseek"
+        precondition(options.gatewayKeyPage(for: route) == nil)
+        route.provider = "openai"
+        route.pluginID = nil
+        precondition(options.gatewayKeyPage(for: route) == nil)
+        print("Gateway destinations passed 8 accepted origins and 18 exclusion checks. No browser launched.")
+    }
+
     static func main() throws {
+        testGatewayDestinations()
         let folder = try Home.directory()
         let input = folder.appendingPathComponent("Preset.vdat")
         let settings = folder.appendingPathComponent("settings.json")

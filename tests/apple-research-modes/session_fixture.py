@@ -38,5 +38,14 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
         lastPlan = selectedPlan
     }
 }
+
+// Isolate the UI preference observer from all speech synthesis devices.
+@MainActor final class VoiceReader {
+    static let shared = VoiceReader()
+    private(set) var stops = 0
+    private(set) var automaticStops = 0
+    func stop() { stops += 1 }
+    func stopAutomatic() { automaticStops += 1 }
+}
 '''
 Path(sys.argv[1]).write_text(code, encoding='utf-8')

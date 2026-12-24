@@ -483,6 +483,35 @@ extension Preferences {
         return installed.first { $0.localID == id }
     }
 
+    /// Only standard Sub2API deployments have a predictable key page. Build
+    /// it from the operator-entered origin alone, with no key or proxy lookup.
+    func gatewayKeyPage(for service: Service) -> URL? {
+        guard service.kind == .chat, !service.isLocalChat,
+            let plugin = connector(for: service), plugin.adapter == "sub2api",
+            plugin.allowedProviders.contains(service.provider)
+        else { return nil }
+        let base = service.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard base.utf8.count <= 300, base.hasPrefix("https://"),
+            base.utf8.allSatisfy({ $0 >= 33 && $0 < 127 }),
+            !base.contains(where: { "@%\\?#".contains($0) }),
+            var address = URLComponents(string: base),
+            address.scheme == "https", address.user == nil, address.password == nil,
+            address.query == nil, address.fragment == nil,
+            ["", "/", "/v1", "/v1/"].contains(address.percentEncodedPath),
+            let host = address.host, !host.isEmpty, !host.hasSuffix("."),
+            host.utf8.count <= 253, (1...65535).contains(address.port ?? 443),
+            host.utf8.allSatisfy({
+                (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0)
+                    || [45, 46, 58, 91, 93].contains($0)
+            })
+        else { return nil }
+        let authority = host + (address.port.map { ":" + String($0) } ?? "")
+        guard base == "https://" + authority + address.percentEncodedPath else { return nil }
+        address.path = "/keys"
+        guard let url = address.url, Wire.accepts(url) else { return nil }
+        return url
+    }
+
     func checkBinding(_ service: Service) throws {
         guard service.pluginID != nil else { return }
         guard service.kind == .chat, let plugin = connector(for: service),

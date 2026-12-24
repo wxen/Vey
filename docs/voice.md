@@ -1,5 +1,19 @@
 # Voice calls on Apple devices
 
+## Opening a call and reading replies
+
+Use the waveform on an empty composer or **+ → Live voice** while keeping a draft. The call page is also under **Settings → Voice and input → Voice chat**. Opening it leaves the microphone off. A local-only thread offers voice turns instead of a hosted live model. Dictation adds text to a draft and uses its own microphone control.
+
+| Open with a draft | Choose before calling | Manage automatic reading |
+| --- | --- | --- |
+| ![Live voice in the add menu](screenshots/iphone-en-voice-with-draft.png) | ![Live model or voice turns](screenshots/iphone-en-voice-modes.png) | ![Voice settings](screenshots/iphone-en-voice-settings.png) |
+
+Tap the speaker under a reply to read it. The same control becomes **Stop reading**, including while a remote voice request is pending. Tapping another reply replaces the current one. Automatic playback is optional and starts off. Enable **Read replies aloud** in **Voice and input**. Switching it off stops an automatic reading. A manual reading can still be stopped with its own control. Private and local-only replies use an available installed system voice. A remote speech service can receive the text being read. Stopping a request cannot recall text already sent.
+
+The UI test on an existing iPhone simulator restored the original draft after both entry paths and found the reading switch. No microphone or call was started. [Silent boundary fixtures](../tests/apple-voice/boundary/README.md) check cancellation and replacement. A system synthesizer that reports no start within three seconds can lose the active indicator. Hardware audio quality and interruptions require a separate listening test.
+
+## Call modes
+
 Open **Voice chat** and choose a mode before starting. **Live model** is selected first. A compatible live model can listen while speaking. **Voice turns** uses a chat model, a transcription step, and optional speech output. The microphone is off while the answer is generated or read. Switching modes never sends an existing transcript to another service.
 
 | | Live model | Voice turns |

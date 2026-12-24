@@ -61,10 +61,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: xcodebuild -scheme VeyMac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
-      - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -scheme VeyMac -configuration Debug -destination 'generic/platform=macOS' -jobs 2 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' -jobs 2 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build
       - run: python3 platforms/apple-extensions/Tests/verify-project.py
       - run: tests/apple-settings/run.sh
+      - run: bash tests/apple-canvas/run.sh
       - run: bash tests/apple-effort/run.sh | cmp - tests/apple-effort/matrix.tsv
       - run: tests/apple-transfer/run.sh
       - run: tests/apple-share/run.sh

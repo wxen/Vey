@@ -65,8 +65,10 @@ final class Session {
     var prefs: Preferences {
         didSet {
             if prefs.language != oldValue.language {
+                VoiceReader.shared.stop()
                 UserDefaults.standard.set(prefs.language, forKey: "vey.locale")
             }
+            if oldValue.readAloud && !prefs.readAloud { VoiceReader.shared.stopAutomatic() }
             let routesChanged = prefs.services != oldValue.services || prefs.proxies != oldValue.proxies
                 || prefs.contextBudget != oldValue.contextBudget || prefs.routeLonger != oldValue.routeLonger
                 || prefs.webChoices != oldValue.webChoices || prefs.webRouting != oldValue.webRouting
@@ -326,6 +328,8 @@ final class Session {
         do {
             let page = try await store.timeline(entry.id)
             guard id == loadingToken else { return }
+            // The old rows remained tappable while the timeline was loading.
+            VoiceReader.shared.stop()
             current = entry
             messages = page.page
             hasOlder = page.more
@@ -707,10 +711,11 @@ final class Session {
         let thread = current
         if action == .canvas && !completeText.isEmpty { canvasText = completeText; panel = .canvas }
         initialNotes = nil
-        if complete && approved.readAloud && prefs.readAloud && !completeText.isEmpty {
+        if complete, approved.readAloud, prefs.readAloud, let answer = new.first, !answer.text.isEmpty {
             VoiceReader.shared.say(
-                completeText, prefs: approved,
-                forceLocal: !followUp || localChatOnly || !approved.approvedSpeechRoute(current: prefs))
+                answer.text, messageID: answer.id, prefs: approved,
+                forceLocal: !followUp || localChatOnly || !approved.approvedSpeechRoute(current: prefs),
+                automatic: true)
         }
         if !new.isEmpty { await persist(thread, messages: new) }
         if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running {

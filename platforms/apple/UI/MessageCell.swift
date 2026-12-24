@@ -38,7 +38,13 @@ struct MessageCell: View {
                 if let file = message.imageLocal, let url = try? Home.asset(file) {
                     MediaView(url: url, type: message.contentType ?? "")
                 }
-                if !message.text.isEmpty { RichText(value: message.text) }
+                if !message.text.isEmpty {
+                    if message.role == "assistant", message.complete {
+                        CompletedReply(messageID: message.id, text: message.text)
+                    } else {
+                        RichText(value: message.text)
+                    }
+                }
             }
             if !outgoing, let research = app.researchReviews[message.id] {
                 Button {
@@ -81,28 +87,12 @@ struct MessageCell: View {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     }
                     .accessibilityLabel(L("Copy"))
-                    if !message.text.isEmpty {
-                        Button {
-                            VoiceReader.shared.say(
-                                message.text, prefs: app.chatPreferences,
-                                forceLocal: app.current.privateMode || app.localChatOnly
-                            ) {
-                                app.error = L("No installed system voice is available for this language.")
-                            }
-                        } label: {
-                            Image(systemName: "speaker.wave.2")
-                        }.accessibilityLabel(L("Read aloud"))
-                    }
+                    if !message.text.isEmpty { ReadAloudButton(messageID: message.id) }
                     Button {
                         Task { await app.branch(message) }
                     } label: {
                         Image(systemName: "arrow.triangle.branch")
                     }.accessibilityLabel(L("Branch"))
-                    if message.text.contains("```html") {
-                        Button(L("Canvas")) {
-                            app.canvasText = message.text; app.panel = .canvas
-                        }
-                    }
                 }
                 if message.starred { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                 if outgoing && app.messages.last?.id == message.id && !app.running {
@@ -164,6 +154,85 @@ struct MessageCell: View {
         Task {
             try? await Task.sleep(nanoseconds: 1_300_000_000); copied = false
         }
+    }
+}
+
+private struct CompletedReply: View {
+    @Environment(Session.self) private var app
+    let messageID: String
+    let text: String
+    @State private var scanned: String?
+    @State private var sources = [String]()
+
+    var body: some View {
+        RichText(value: text)
+            .task(id: text) {
+                guard scanned != text else { return }
+                let result = await Task.detached(priority: .utility) { [text] in
+                    CanvasHTML.sources(in: text)
+                }.value
+                guard !Task.isCancelled else { return }
+                scanned = text
+                sources = result
+            }
+        if scanned == text, let first = sources.first {
+            let title = L("Open in Canvas")
+            let icon = "rectangle.and.pencil.and.ellipsis"
+            if sources.count == 1 {
+                Button(title, systemImage: icon) { open(first) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("open-in-canvas")
+            } else {
+                Menu {
+                    ForEach(sources.indices, id: \.self) { index in
+                        let source = sources[index]
+                        Button(L("HTML source") + " \(index + 1)") { open(source) }
+                            .accessibilityIdentifier("canvas-item-\(index + 1)")
+                    }
+                } label: {
+                    Label(title + " · \(sources.count)", systemImage: icon)
+                }
+                .accessibilityIdentifier("choose-canvas-source")
+            }
+        }
+    }
+
+    private func open(_ source: String) {
+        guard let message = app.messages.first(where: { $0.id == messageID }),
+            message.role == "assistant", message.complete, message.text == text
+        else { return }
+        app.canvasText = source
+        app.panel = .canvas
+    }
+}
+
+private struct ReadAloudButton: View {
+    @Environment(Session.self) private var app
+    let messageID: String
+
+    var body: some View {
+        let reader = VoiceReader.shared
+        let active = reader.readingID == messageID
+        let label = active ? L("Stop reading") : L("Read aloud")
+        Button {
+            // Resolve against the current thread in case a previous row is still disappearing.
+            guard let message = app.messages.first(where: { $0.id == messageID }),
+                message.role != "user", !message.text.isEmpty
+            else { return }
+            reader.say(
+                message.text, messageID: message.id, prefs: app.chatPreferences,
+                forceLocal: app.current.privateMode || app.localChatOnly
+            ) {
+                app.error = L("No installed system voice is available for this language.")
+            }
+        } label: {
+            Image(systemName: active ? "stop.circle.fill" : "speaker.wave.2")
+                .foregroundStyle(active ? app.prefs.theme.accent.color : Color.secondary)
+                .frame(width: Platform.desktop ? 26 : 44, height: Platform.desktop ? 25 : 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 

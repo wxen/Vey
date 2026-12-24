@@ -61,6 +61,14 @@ class Fixture(BaseHTTPRequestHandler):
             deltas=([{"role":"assistant"},{"content":"Confirmed entrance [S1]"}],"stop")
         elif not request.get("stream"):
             self.send_error(422);return
+        elif last.get("content")=="Show a sample page":
+            record("received inline example")
+            deltas=([{"role":"assistant"}, {"content":"Open this example in the editor.\n\n```HTML\n"},
+                     {"content":"<main><h1>Morning garden</h1></main>\n```"}],"stop")
+        elif last.get("content")=="Show two more examples":
+            record("received multiple examples")
+            deltas=([{"role":"assistant"},{"content":"Two separate trail signs.\n\n~~~html\n<h2>Western trail</h2>\n~~~\n"},
+                     {"content":"\n<html><body><h2>Northern trail</h2></body></html>"}],"stop")
         elif last.get("content")=="Test a stopped turn":
             record("received stopped turn",flush=True)
             deltas=([{"role":"assistant"}],"content_filter")

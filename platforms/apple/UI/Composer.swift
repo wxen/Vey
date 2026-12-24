@@ -248,6 +248,12 @@ struct Composer: View {
                 }
             #endif
             Divider()
+            Button(L(app.localChatOnly ? "Voice turns" : "Live voice"), systemImage: "waveform") {
+                focus = false
+                app.panel = .live
+            }
+            .disabled(app.running || app.preparing || mic.preparing || mic.recording || mic.transcribing || pressing)
+            .accessibilityIdentifier("compose-live")
             ForEach(Composition.allCases.filter {
                 $0 != .chat && (!app.localChatOnly || $0.kind == .chat || $0 == .calculate)
             }) { mode in

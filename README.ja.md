@@ -12,6 +12,14 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
 
 Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
 
+## 1.4.1 プレビュー
+
+Apple デバイスでは下書きがあっても「＋ → リアルタイム音声」から通話画面を開けます。読み上げ中は同じボタンで停止でき、音声サービスの応答待ちもキャンセルできます。[音声と入力](docs/voice.md)で自動読み上げも選択できます。
+
+画像と動画を同時に依頼する[9 件のテスト](tests/media-routing/README.md)で、両方の正しい許可要求に到達した件数が 1 件から 7 件に増えました。検証ではメディアを生成していません。[文書検索の比較](tests/document-benefit/README.md)と[採用を見送った圧縮実験](tests/document-references/README.md)も公開しています。
+
+Apple 版では[通常の返信から HTML をキャンバスで開く](tests/apple-canvas/README.md)ことや、[自分の Sub2API ゲートウェイのキー管理を開く](docs/provider-sign-in.md)こともできます。
+
 ## 1.4 開発版
 
 [モデルごとのコンテキスト上限](docs/context-windows.md)と最大 1,048,576 トークンの入力予算を設定できます。切り替えを有効にすると、履歴が収まらない場合に優先順で候補を提示します。確認した場合に限り、今回の応答で使用します。

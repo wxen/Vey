@@ -13,7 +13,8 @@ The checks cover the following behavior.
 
 * A derived local chat scope has no remote dictation, speech or live route. A missing or replaced device-only target stays closed. The source preferences retain the separately configured online services.
 * Starting local dictation despite a remote preset selects the on-device quality or performance path. Failed recognition discards tentative text. Revocation invalidates a queued press, held transcript and pending transcription. An old callback cannot change a newer draft.
-* Stopping readback before dispatch avoids the request. A cancelled, late service failure cannot trigger local fallback. Installed-voice matching rejects a different language and a non-Apple identifier.
+* Tapping an active reply stops manual or automatic reading, including before dispatch. Different replies with identical text replace one another by ID.
+* Late failures cannot interrupt a replacement or start local fallback. Cancellation, unavailable voices and microphone takeover clear the active reply. Disabling automatic reading preserves manual playback. Installed-voice matching rejects a different language and a non-Apple identifier.
 * A local conversation or manually selected local chat model rejects remote voice-turn input and playback. A delayed answer cannot restore a conversation after revocation.
 * Revoking an opening or active live call cancels the channel and clears the previous captions. A cancelled start cannot open a channel.
 

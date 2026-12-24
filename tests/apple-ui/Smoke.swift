@@ -356,6 +356,75 @@ final class Smoke: XCTestCase {
     }
     /// A service can be created without a credential, and no connection test
     /// or send operation is authorized by these controls.
+    func testInlineCanvas() throws {
+        try connectToFixture()
+        func send(_ question: String) {
+            let field = find("composer")
+            XCTAssertTrue(field.waitForExistence(timeout: 6))
+            field.tap()
+            field.typeText(question)
+            press("send-Send")
+            if find("approve-transfer").waitForExistence(timeout: 4) { press("approve-transfer") }
+        }
+        func confirmSource(_ expected: String, excluding: String) {
+            let source = find("canvas-source")
+            XCTAssertTrue(source.waitForExistence(timeout: 7))
+            let value = source.value as? String ?? ""
+            XCTAssertTrue(value.contains(expected))
+            XCTAssertFalse(value.contains(excluding))
+            XCTAssertEqual(app.webViews.count, 0)
+            let toggle = app.switches["canvas-script-toggle"].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertEqual(toggle.value as? String, "0")
+            shot("Selected Canvas source")
+            press("done-panel")
+        }
+        send("Show a sample page")
+        XCTAssertTrue(find("open-in-canvas").waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Read aloud"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(find("canvas-source").exists)
+        shot("Ordinary reply with Canvas")
+        press("open-in-canvas")
+        confirmSource("Morning garden", excluding: "Open this example")
+        send("Show two more examples")
+        XCTAssertTrue(find("choose-canvas-source").waitForExistence(timeout: 12))
+        press("choose-canvas-source")
+        XCTAssertTrue(find("canvas-item-2").waitForExistence(timeout: 6))
+        shot("Multiple HTML sources")
+        press("canvas-item-2")
+        confirmSource("Northern trail", excluding: "Western trail")
+        XCTAssertTrue(find("choose-canvas-source").waitForExistence(timeout: 6))
+    }
+
+    func testVoiceEntryPoints() throws {
+        app.launch()
+        let input = find("composer")
+        XCTAssertTrue(input.waitForExistence(timeout: 14))
+        input.tap()
+        let text = "Keep this draft"
+        input.typeText(text)
+        XCTAssertTrue(find("send-Send").waitForExistence(timeout: 6))
+        press("compose-options")
+        XCTAssertTrue(find("compose-live").waitForExistence(timeout: 6))
+        shot("Live voice with a draft")
+        press("compose-live")
+        XCTAssertTrue(find("voice-mode").waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Connect a live model to talk."].firstMatch.waitForExistence(timeout: 6))
+        shot("Choose a voice mode")
+        press("done-panel")
+        XCTAssertTrue((input.value as? String ?? "").contains(text))
+        press("chat-actions")
+        press("Settings")
+        press("destination-shortcuts")
+        XCTAssertTrue(find("auto-read-replies").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("destination-live").waitForExistence(timeout: 6))
+        shot("Voice and automatic reading")
+        press("destination-live")
+        XCTAssertTrue(find("voice-mode").waitForExistence(timeout: 6))
+        press("done-panel")
+        XCTAssertTrue((input.value as? String ?? "").contains(text))
+    }
+
     func testContextSettings() throws {
         func show(_ key: String) {
             let control = find(key)

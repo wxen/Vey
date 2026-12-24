@@ -23,3 +23,7 @@ Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testResearchReviewOn
 The opt-in `testWebToolsSettings` uses a fresh profile. It selects Tavily's trial for reading only, saves, restarts and checks the three independent choices. No connection test or send action is performed.
 
 Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testContextSettings` on a fresh profile. The scenario manually selects the exact 1,000,000-token preset in the model editor, opts into longer-context offers and changes the developer input budget to 1,000,000. After termination and relaunch it checks the values on the disclosure sheet and cancels. No generation request is authorized. See the [screens and setting paths](../../docs/context-windows.md).
+
+Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testVoiceEntryPoints` on a fresh profile. It enters a draft, opens the voice page from the composer menu, verifies the empty setup and returns to the same draft. Then it reopens voice chat from Voice and input and checks the reading control. The test does not start a call, use audio or submit the draft.
+
+Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testInlineCanvas` on an empty profile. The normal chat stream contains an uppercase HTML fence in one reply and two distinct sources in the next. The UI test opens the source, selects the second page, checks that the original reply and reading action are intact, and verifies that neither scripts nor the web preview started. Only the two chat requests should reach localhost.

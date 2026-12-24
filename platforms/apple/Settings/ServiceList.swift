@@ -322,6 +322,23 @@ struct ServiceEditor: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
+                    if !local && app.prefs.connector(for: value)?.adapter == "sub2api" {
+                        if let url = app.prefs.gatewayKeyPage(for: value) {
+                            Link(destination: url) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label(L("Open gateway key manager"), systemImage: "arrow.up.right.square")
+                                    Text(verbatim: url.absoluteString)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .accessibilityIdentifier("gateway-key-page")
+                            Text(L("Sign in on your gateway, then paste its API key here. The browser uses its own network settings."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text(L("Enter the gateway HTTPS origin or its /v1 address. For other paths, open your own key manager and paste a gateway API key."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     if value.webTrial != true { keyInput }
                     if value.provider == "brave" {
                         Text(L("Brave Search is available in temporary chats. It cannot read a link you provide."))

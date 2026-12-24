@@ -82,3 +82,11 @@ The [capability backlog](capability-research.md) separates proposed web, documen
 See [input ceilings and routing](context-windows.md), [web choices](web-routing.md), the [follow-up list](product-followups.md) and the [comparison plan](aggregation-evaluation.md). A check of message retention is separate from measuring whether a model uses the retained evidence.
 
 The 1.3.1 Windows and Android packages matched all six local candidate artifacts and seven isolated test files. The x64 Windows host verified 31 payload files. Three isolated programs returned success. The Huawei ARM64 device completed a staging regression, context checks and a loopback transport test. Both hosts exercised English, Simplified Chinese and Japanese. ARM64 Windows was cross-built and checked by extraction. These results describe 1.3.1 only. Its shared Settings footer still displayed the preceding 1.3.0 text. The 1.4 source includes a [version consistency check](../scripts/check_versions.py).
+
+## Follow-up · 1.4.1
+
+The [built-in web check](../tests/apple-built-in-web/README.md) verified an official result and two method names without a paid web API. The [media exercise](../tests/media-routing/README.md) checks actual first-response proposals and their serialized tool arguments before permission. The [repeated passage study](../tests/document-references/README.md) kept literal results after a correct answer was lost. Tests used synthetic inputs and no live media generation.
+
+An existing iPhone simulator with a disposable app identifier opened both [voice entry points](voice.md) in 37.355 seconds, restored the same draft and issued no loopback model request. The native voice boundary test used synthetic callbacks. Runtime audio and hardware interruptions were outside that test. Windows and Android retain their explicit, user-selected search and link actions and do not use the Apple media selector.
+
+The current chat source also passed [149 Canvas assertions](../tests/apple-canvas/README.md), complete Swift concurrency checking in Swift 5 language mode with warnings as errors for 78 sources on both Apple SDKs, and a replay of every observed media approval after the tool delivery type change. The [gateway shortcut](provider-sign-in.md) received only synthetic destination checks.

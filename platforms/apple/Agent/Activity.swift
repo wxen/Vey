@@ -22,10 +22,18 @@ enum ToolOutcome: Equatable, Sendable {
     var failed: Bool { self == .declined || self == .unavailable || self == .duplicate }
 }
 
-struct ToolDelivery {
-    let message: Object
+/// Concurrent tool jobs exchange immutable values. Create the JSON
+/// dictionary only on the receiving side when preparing the next request.
+struct ToolDelivery: Sendable {
+    let id: String
+    let name: String
+    let content: String
     let outcome: ToolOutcome
-    var evidence = RequestEvidence()
+    let evidence: RequestEvidence
+
+    var message: Object {
+        ["role": "tool", "tool_call_id": id, "name": name, "content": content]
+    }
 }
 
 /// A new tool round supersedes its predecessor. A streamed answer supersedes any caption.

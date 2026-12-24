@@ -12,6 +12,14 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
 
 以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
 
+## 1.4.1 预览版
+
+在 Apple 设备上，输入草稿后仍可从「＋ → 实时语音」进入通话页。朗读中的消息会显示停止按钮，在等待网络语音返回时也能取消。[语音与输入](docs/voice.md)里还有可选的自动朗读。
+
+一条消息可以同时请求图片和视频。在 [9 道成对任务](tests/media-routing/README.md)中，能同时提出两项正确授权请求的题目从 1 道增加到 7 道。测试没有执行媒体任务。另见[文档检索对照](tests/document-benefit/README.md)和[未通过的压缩实验](tests/document-references/README.md)。
+
+在 Apple 客户端可以直接从[普通回复打开 HTML 画布](tests/apple-canvas/README.md)，也可以前往[自己的 Sub2API 网关管理密钥](docs/provider-sign-in.md)。
+
 ## 1.4 开发版
 
 [为每个模型单独设置上下文窗口](docs/context-windows.md)，全局输入预算最高 1,048,576 个令牌。开启长上下文路由后，当前模型放不下时，Vey 会按优先级提出能容纳本轮内容的备选模型，确认后仅本轮生效。

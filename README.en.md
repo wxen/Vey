@@ -12,6 +12,14 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
 
 These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
 
+## Preview · 1.4.1
+
+On Apple devices, **+ → Live voice** works while a draft is present. The speaker under a reply becomes its stop control, including while waiting for a network voice. [Voice and input](docs/voice.md) also offers optional automatic reading.
+
+The new selector can offer multiple media tools for one brief. In [nine paired text tasks](tests/media-routing/README.md), the integrated client reached both correctly addressed permission requests on seven tasks, up from one. Neither client was allowed to execute a media job. See also the [document comparison](tests/document-benefit/README.md) and [failed compression experiment](tests/document-references/README.md).
+
+[Open HTML from ordinary replies](tests/apple-canvas/README.md) or [manage Sub2API gateway keys](docs/provider-sign-in.md) in the Apple client.
+
 ## In development · 1.4
 
 [Set a window for each model](docs/context-windows.md) and a separate input ceiling of up to 1,048,576 tokens. Optional routing offers a compatible larger model before history would be shortened. Review the new destination for this turn.

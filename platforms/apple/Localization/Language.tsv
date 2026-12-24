@@ -45,6 +45,8 @@ Calculate	计算	計算
 Calculator	计算器	電卓
 Calendar	日历	カレンダー
 Canvas	画布	キャンバス
+Open in Canvas	在画布中打开	キャンバスで開く
+HTML source	HTML 源码	HTML ソース
 Channel ID	频道 ID	チャンネル ID
 Chat	对话	チャット
 Chat instructions	对话指令	チャットの指示
@@ -661,3 +663,7 @@ Use a longer context for this turn?	本轮使用更长的上下文？	今回は�
 Use once	仅本次切换	今回のみ切り替える
 Using a longer context for this reply	本轮已选用更大窗口	今回のみ上限の大きいモデルを使用中
 You will be asked before using a different model for a longer context.	若需更换模型以保留更多上下文，发送前会另行确认。	長い履歴のためにモデルを変更する場合、送信前に改めて確認します。
+Choose a live model or take turns. Opening this screen does not start a call.	可以选择实时模型，也可以轮流说话。打开页面不会自动接通。	リアルタイムモデルと交互に話すモードを選べます。画面を開くだけで通話が始まることはありません。
+Open gateway key manager	打开网关密钥管理页	ゲートウェイのキー管理を開く
+Sign in on your gateway, then paste its API key here. The browser uses its own network settings.	在网关中登录，然后在这里粘贴网关签发的 API 密钥。浏览器使用自己的网络设置。	ゲートウェイにサインインし、発行された API キーをここに貼り付けます。ブラウザには独自のネットワーク設定が適用されます。
+Enter the gateway HTTPS origin or its /v1 address. For other paths, open your own key manager and paste a gateway API key.	请填写网关的 HTTPS 站点地址或 /v1 地址。若使用其他路径，请自行打开网关密钥管理页，粘贴网关签发的 API 密钥。	ゲートウェイの HTTPS オリジンまたは /v1 のアドレスを入力します。別のパスを使う場合は、ご利用のキー管理ページを開き、発行された API キーを貼り付けてください。

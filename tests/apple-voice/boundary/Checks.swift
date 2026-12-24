@@ -62,6 +62,7 @@ extension Dictation {
 @MainActor enum ReaderProbe {
     static var voices = 0
     static var fetches = 0
+    static var returned = 0
     static var wait: CheckedContinuation<Data, Error>?
     static func resolve(_ language: String) -> AVSpeechSynthesisVoice? {
         voices += 1
@@ -69,10 +70,11 @@ extension Dictation {
     }
     static func speak(_ text: String, route: ServiceRoute) async throws -> Data {
         fetches += 1
+        defer { returned += 1 }
         return try await withCheckedThrowingContinuation { wait = $0 }
     }
-    static func fail() {
-        wait?.resume(throwing: VeyFault.unavailable)
+    static func fail(_ error: Error = VeyFault.unavailable) {
+        wait?.resume(throwing: error)
         wait = nil
     }
 }
@@ -239,20 +241,60 @@ private struct VoiceChecks {
         let prefs = preferences()
         let reader = VoiceReader.shared
         var misses = 0
-        reader.say("private", prefs: prefs, forceLocal: true) { misses += 1 }
-        try check(ReaderProbe.voices == 1 && ReaderProbe.fetches == 0 && misses == 1)
-        reader.say("local", prefs: prefs.forChat(preferred: "local")) { misses += 1 }
-        try check(ReaderProbe.voices == 2 && ReaderProbe.fetches == 0 && misses == 2)
-        reader.say("old", prefs: prefs) { misses += 1 }
-        reader.stop()
+        reader.say("private", messageID: "p", prefs: prefs, forceLocal: true) { misses += 1 }
+        try check(reader.readingID == nil && ReaderProbe.voices == 1 && ReaderProbe.fetches == 0 && misses == 1)
+        reader.say("local", messageID: "l", prefs: prefs.forChat(preferred: "local")) { misses += 1 }
+        try check(reader.readingID == nil && ReaderProbe.voices == 2 && ReaderProbe.fetches == 0 && misses == 2)
+        reader.say("old", messageID: "a", prefs: prefs) { misses += 1 }
+        try check(reader.readingID == "a")
+        reader.say("old", messageID: "a", prefs: prefs)
         await Task.yield()
-        try check(ReaderProbe.fetches == 0)
-        reader.say("remote", prefs: prefs) { misses += 1 }
+        try check(reader.readingID == nil && ReaderProbe.fetches == 0)
+
+        reader.say("same", messageID: "a", prefs: prefs, automatic: true)
         try await eventually { ReaderProbe.wait != nil }
-        reader.stop()
+        try check(reader.readingID == "a")
+        reader.say("same", messageID: "a", prefs: prefs)
         ReaderProbe.fail()
+        try await eventually { ReaderProbe.returned == 1 }
+        try check(reader.readingID == nil && ReaderProbe.voices == 2 && ReaderProbe.fetches == 1)
+
+        reader.say("same", messageID: "a", prefs: prefs)
+        try await eventually { ReaderProbe.wait != nil }
+        let stale = ReaderProbe.wait
+        ReaderProbe.wait = nil
+        reader.say("same", messageID: "b", prefs: prefs) { misses += 1 }
+        reader.stopAutomatic()
+        try await eventually { ReaderProbe.wait != nil }
+        stale?.resume(throwing: VeyFault.unavailable)
+        try await eventually { ReaderProbe.returned == 2 }
+        try check(reader.readingID == "b" && ReaderProbe.voices == 2 && ReaderProbe.fetches == 3)
+        ReaderProbe.fail(CancellationError())
+        try await eventually { reader.readingID == nil }
+        try check(ReaderProbe.voices == 2 && misses == 2)
+
+        reader.say("automatic", messageID: "c", prefs: prefs, automatic: true)
+        reader.stopAutomatic()
+        try check(reader.readingID == nil)
+        reader.say("remote", messageID: "d", prefs: prefs) { misses += 1 }
+        try await eventually { ReaderProbe.wait != nil }
+        ReaderProbe.fail()
+        try await eventually { reader.readingID == nil }
+        try check(ReaderProbe.voices == 3 && ReaderProbe.fetches == 4 && misses == 3)
+
+        reader.say("before dictation", messageID: "e", prefs: prefs)
+        let mic = Dictation()
+        mic.begin(prefs: prefs, localOnly: true) { _ in }
+        try check(reader.readingID == nil)
+        mic.cancel()
         await Task.yield()
-        try check(ReaderProbe.voices == 2 && ReaderProbe.fetches == 1 && misses == 2)
+        try check(ReaderProbe.fetches == 4)
+
+        reader.say("cancel", messageID: "f", prefs: prefs) { misses += 1 }
+        try await eventually { ReaderProbe.wait != nil }
+        ReaderProbe.fail(URLError(.cancelled))
+        try await eventually { reader.readingID == nil }
+        try check(ReaderProbe.voices == 3 && ReaderProbe.fetches == 5 && misses == 3)
         try check(
             InstalledVoice.matches(identifier: "com.apple.voice.example", language: "en-US", requested: "en_US"))
         try check(!InstalledVoice.matches(identifier: "org.example.voice", language: "en-US", requested: "en-US"))

@@ -1,45 +1,84 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 import AVFoundation
+import Observation
 
-/// The delegate belongs to one player. A delayed completion cannot deactivate
-/// a new reader, recorder, or call after the old player is cancelled.
-private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate {
-    let finished: @MainActor @Sendable () -> Void
-    init(_ finished: @escaping @MainActor @Sendable () -> Void) { self.finished = finished }
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor [finished] in finished() }
+/// A failed player can still deliver an event after the local fallback starts.
+/// Only the delegate currently owned by the reader may end playback.
+@MainActor private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
+    let finished: (PlaybackEnd) -> Void
+    init(_ finished: @escaping (PlaybackEnd) -> Void) { self.finished = finished }
+
+    private nonisolated func finish() {
+        Task { @MainActor [weak self] in
+            if let self { self.finished(self) }
+        }
     }
-    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        Task { @MainActor [finished] in finished() }
-    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { finish() }
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) { finish() }
+    nonisolated func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
+    ) { finish() }
+    nonisolated func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
+    ) { finish() }
+    nonisolated func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance
+    ) { finish() }
 }
 
-@MainActor final class VoiceReader {
+@MainActor @Observable
+final class VoiceReader {
     static let shared = VoiceReader()
-    private var synthesizer: AVSpeechSynthesizer?
-    private var player: AVAudioPlayer?
-    private var completion: PlaybackEnd?
-    private var task: Task<Void, Never>?
-    private var generation: UInt64 = 0
+    private var reading: (id: String, automatic: Bool)?
+    var readingID: String? { reading?.id }
+
+    @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var completion: PlaybackEnd?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var generation: UInt64 = 0
     #if os(iOS)
-        private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+        @ObservationIgnored private var interruption: NSObjectProtocol?
+        @ObservationIgnored private var previous: (
+            AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions
+        )?
     #endif
+
+    func stopAutomatic() {
+        if reading?.automatic == true { stop() }
+    }
 
     func stop() {
         generation &+= 1
+        reading = nil
         task?.cancel()
         task = nil
-        stopPlayer()
+        #if os(iOS)
+            if let interruption {
+                NotificationCenter.default.removeObserver(interruption)
+                self.interruption = nil
+            }
+        #endif
+        synthesizer?.delegate = nil
         synthesizer?.stopSpeaking(at: .immediate)
         synthesizer = nil
+        stopPlayer()
     }
 
+    /// A second tap cancels the same reply even before its service request begins.
     func say(
-        _ text: String, prefs: Preferences, forceLocal: Bool = false,
+        _ text: String, messageID: String, prefs: Preferences, forceLocal: Bool = false, automatic: Bool = false,
         onUnavailable: @escaping @MainActor () -> Void = {}
     ) {
+        if !automatic && readingID == messageID {
+            stop()
+            return
+        }
         stop()
+        reading = (messageID, automatic)
+        observeInterruption()
         let id = generation
         guard !forceLocal, !prefs.isLocalTurn, let service = prefs.ordered(.speech).first else {
             speakLocal(text, onUnavailable: onUnavailable)
@@ -56,7 +95,9 @@ private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate {
                 guard let self, self.generation == id else { return }
                 try self.startPlayer(data)
             } catch {
-                guard let self, self.generation == id, !Task.isCancelled, !(error is CancellationError) else {
+                guard let self, self.generation == id else { return }
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    self.stop()
                     return
                 }
                 self.speakLocal(text, onUnavailable: onUnavailable)
@@ -64,9 +105,35 @@ private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    private func observeInterruption() {
+        #if os(iOS)
+            let id = generation
+            interruption = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+            ) { [weak self] event in
+                let type = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                guard type != AVAudioSession.InterruptionType.ended.rawValue else { return }
+                Task { @MainActor in
+                    guard let self, self.generation == id else { return }
+                    self.stop()
+                }
+            }
+        #endif
+    }
+
+    private func makeDelegate() -> PlaybackEnd {
+        let delegate = PlaybackEnd { [weak self] source in
+            guard let self, self.completion === source else { return }
+            self.stop()
+        }
+        completion = delegate
+        return delegate
+    }
+
     private func speakLocal(_ text: String, onUnavailable: @MainActor () -> Void) {
         let language = Language.code == "zh" ? "zh-CN" : Language.code == "ja" ? "ja-JP" : "en-US"
         guard let voice = InstalledVoice.resolve(language) else {
+            stop()
             onUnavailable()
             return
         }
@@ -75,12 +142,27 @@ private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate {
         speech.prefersAssistiveTechnologySettings = false
         let synth = AVSpeechSynthesizer()
         synthesizer = synth
+        synth.delegate = makeDelegate()
         synth.speak(speech)
+        // Unlike AVAudioPlayer.play(), speak() has no success result. Allow a
+        // delayed start, then clear a rejected utterance without a delegate event.
+        if !synth.isSpeaking {
+            let id = generation
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, self.generation == id, self.synthesizer?.isSpeaking == false else { return }
+                self.stop()
+            }
+        }
     }
 
     func play(_ data: Data) throws {
         stop()
-        try startPlayer(data)
+        observeInterruption()
+        do { try startPlayer(data) } catch {
+            stop()
+            throw error
+        }
     }
 
     private func startPlayer(_ data: Data) throws {
@@ -92,12 +174,7 @@ private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate {
                 try session.setCategory(.playback, mode: .spokenAudio)
                 try session.setActive(true)
             #endif
-            let id = generation
-            completion = PlaybackEnd { [weak self] in
-                guard let self, self.generation == id else { return }
-                self.stopPlayer()
-            }
-            audio.delegate = completion
+            audio.delegate = makeDelegate()
             player = audio
             guard audio.play() else { throw VeyFault.unavailable }
         } catch {
