@@ -30,6 +30,27 @@ struct Comparison: Identifiable, Codable, Sendable {
 }
 
 enum ModelLab {
+    /// A slider preview uses a fixed local sample and no account state. Auto is
+    /// decided by the actual turn, so it deliberately has no static wire value.
+    static func sliderHint(_ service: Service, depth: String) throws -> String {
+        guard depth != "auto" else { return L("Vey chooses a level when you send.") }
+        let service = try service.validated()
+        var request: Object = [
+            "op": "request", "provider": service.provider, "model": service.model,
+            "messages": [["role": "user", "content": "Preview"]],
+            "effort": depth, "allowLocalHTTP": true, "baseURL": service.baseURL,
+            "apiKey": "", "stream": service.stream,
+            "maxTokens": ["high", "max"].contains(depth) ? 16384 : 8192,
+        ]
+        if !service.extra.isEmpty { request["params"] = try Native.object(Data(service.extra.utf8)) }
+        let packet = try Native.provider(request)
+        if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
+        let receipt = EffortReceipt(packet)
+        if receipt.source == "limited" { return L("Output limit too small") }
+        guard let value = receipt.value, let field = receipt.field else { return L("Vey instructions only") }
+        return field + " = " + value
+    }
+
     static func prepared(_ prompt: String, depth: String, usePrompt: Bool) throws -> Object {
         let messages = [["role": "user", "content": prompt]]
         if !usePrompt { return ["messages": messages, "depth": depth, "system": ""] }

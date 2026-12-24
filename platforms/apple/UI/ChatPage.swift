@@ -262,11 +262,36 @@ struct SuggestionButtons: View {
 }
 struct DepthPicker: View {
     @Environment(Session.self) var app
+    @State private var hint = ""
+    private struct Choice: Equatable {
+        let service: Service?
+        let effort: String
+        let language: String
+    }
     var body: some View {
         @Bindable var app = app
-        EffortScale(
-            selection: $app.prefs.depth, title: L("Thinking depth"),
-            values: ["Auto", "Low", "Medium", "High", "Max"].map(L), accent: app.prefs.theme.accent.color)
+        let choice = Choice(
+            service: app.mode.kind == .chat ? app.selected : nil,
+            effort: app.prefs.effort, language: Language.code)
+        VStack(alignment: .leading, spacing: 9) {
+            EffortScale(
+                selection: $app.prefs.depth, title: L("Thinking depth"),
+                values: ["Auto", "Low", "Medium", "High", "Max"].map(L), accent: app.prefs.theme.accent.color)
+            if !hint.isEmpty {
+                Text(verbatim: hint)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("effort-hint")
+            }
+        }
+        .task(id: choice) {
+            hint = ""
+            guard let service = choice.service else { return }
+            do {
+                try Task.checkCancellation()
+                hint = try ModelLab.sliderHint(service, depth: choice.effort)
+            } catch is CancellationError {} catch { hint = describe(error) }
+        }
     }
 }
 

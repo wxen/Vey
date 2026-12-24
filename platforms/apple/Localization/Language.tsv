@@ -546,3 +546,4 @@ Thinking budget (tokens)	思考预算（令牌）	推論予算（トークン数
 Remove top_k from the custom parameters for this model and thinking depth.	此模型在当前思考深度下不支持 top_k，请从自定义参数中移除。	このモデルと推論の深さではカスタムパラメータから top_k を削除してください。
 The output token limit must be a positive integer.	输出令牌上限必须为正整数。	出力トークン上限には正の整数を指定してください。
 Output limit too small	输出上限不足	出力上限が小さすぎます
+Vey chooses a level when you send.	发送时由 Vey 根据本次请求选择档位。	送信時に Vey がリクエストに応じて推論レベルを選びます。

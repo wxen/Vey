@@ -106,6 +106,14 @@ private struct Checks {
         let view = preview.object("effortReceipt")
         let actual = lookup(preview.object("body"), profile.path)
         let label = profile.label + "/" + requested
+        let hint = try ModelLab.sliderHint(service, depth: requested)
+        if requested == "auto" {
+            try check(hint == L("Vey chooses a level when you send."), label)
+        } else if value == "-" {
+            try check(hint == L("Vey instructions only"), label)
+        } else {
+            try check(hint == profile.path + " = " + value, label)
+        }
         try check(actual == value, label)
         try check(preview.string("requestedEffort") == requested, label)
         try check(preview.string("plannedEffort") == depths[plan], label)

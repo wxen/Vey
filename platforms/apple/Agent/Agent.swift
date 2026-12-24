@@ -224,6 +224,13 @@ struct Agent {
                         })
                     reporter?.cancel()
                     let u = answer.usage
+                    if prefs.diagnostics && !turn.conversation.privateMode,
+                        let settings = answer.effortReceipt
+                    {
+                        let field = settings.field ?? L("Vey instructions only")
+                        let value = settings.value.map { " = " + $0 } ?? ""
+                        await events(.detail(L("API effort") + " · " + field + value))
+                    }
                     await events(
                         .usage(u.integer("inputTokens"), u.integer("outputTokens"), u.integer("cachedTokens")))
                     if answer.incomplete {
