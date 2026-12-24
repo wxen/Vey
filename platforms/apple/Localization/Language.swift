@@ -60,6 +60,28 @@ func describe(_ error: Error) -> String {
         return L("Check the service format, model and API root.")
     case .native("no_text"):
         return L("The model returned no displayable content. Try a different model or a larger output budget.")
+    case .native("responses_required"):
+        return L("This model needs the OpenAI Responses API. Change its service format.")
+    case .native("responses_tools"):
+        return L("Use OpenAI Responses for tools with this model, or turn off tools for this service.")
+    case .native("effort_temperature"):
+        return L("Remove temperature from the custom parameters for this model and thinking depth.")
+    case .native("effort_top_p"):
+        return L("Remove top_p from the custom parameters for this model and thinking depth.")
+    case .native("effort_logprobs"):
+        return L("Remove logprobs and top_logprobs for this model and thinking depth.")
+    case .native("unsupported_pro"):
+        return L("Remove Pro mode from the reasoning settings for this model.")
+    case .native("adaptive_required"):
+        return L("This model and effort require adaptive thinking. Remove the thinking override.")
+    case .native("unsupported_forced_tool"):
+        return L("This model cannot be forced to call a tool. Use automatic tool selection.")
+    case .native("conflicting_params"):
+        return L("Use one output limit and one thinking control in custom parameters.")
+    case .native("effort_top_k"):
+        return L("Remove top_k from the custom parameters for this model and thinking depth.")
+    case .native("invalid_output_limit"):
+        return L("The output token limit must be a positive integer.")
     case .native("limit"): return L("The tool loop reached its limit.")
     default: break
     }

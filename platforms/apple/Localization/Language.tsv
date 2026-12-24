@@ -523,3 +523,26 @@ These are the excerpts the analysts received. Check the source before relying on
 Labels without a matching excerpt	未找到对应资料的编号	一致する資料がない番号
 Only part of the label list was checked.	仅核对了部分编号。	番号の一部だけを照合しました。
 This label appears in the answer. Check whether the excerpt supports the claim.	回答中出现了这个编号。请核实摘录是否能支持对应的结论。	回答にこの番号が含まれます。抜粋が主張を裏付けているかご確認ください。
+This model needs the OpenAI Responses API. Change its service format.	此模型需要 OpenAI Responses API。请更改服务格式。	このモデルには OpenAI Responses API が必要です。サービス形式を変更してください。
+Use OpenAI Responses for tools with this model, or turn off tools for this service.	此模型调用工具需要使用 OpenAI Responses，或为此服务关闭工具。	このモデルでツールを使うには OpenAI Responses を選ぶか、このサービスのツールをオフにしてください。
+Remove temperature from the custom parameters for this model and thinking depth.	此模型在当前思考深度下不支持 temperature，请从自定义参数中移除。	このモデルと推論の深さではカスタムパラメータから temperature を削除してください。
+Remove top_p from the custom parameters for this model and thinking depth.	此模型在当前思考深度下不支持 top_p，请从自定义参数中移除。	このモデルと推論の深さではカスタムパラメータから top_p を削除してください。
+Remove logprobs and top_logprobs for this model and thinking depth.	此模型在当前思考深度下不支持 logprobs 和 top_logprobs，请移除这些参数。	このモデルと推論の深さでは logprobs と top_logprobs を削除してください。
+Remove Pro mode from the reasoning settings for this model.	请移除此模型推理设置中的 Pro 模式。	このモデルの推論設定から Pro モードを削除してください。
+This model and effort require adaptive thinking. Remove the thinking override.	此模型与思考深度需要自适应思考，请移除手动指定的 thinking 参数。	このモデルと推論の深さには適応型思考が必要です。thinking の指定を削除してください。
+This model cannot be forced to call a tool. Use automatic tool selection.	此模型不支持强制调用工具，请改用自动选择工具。	このモデルではツールを強制できません。自動選択に変更してください。
+Use one output limit and one thinking control in custom parameters.	请在自定义参数中仅设置一个输出上限和一种思考控制方式。	カスタムパラメータの出力上限と推論設定はそれぞれ一つにしてください。
+Selected depth	所选深度	選択した深さ
+Planned depth	计划深度	予定した深さ
+API effort	API 思考参数	API の推論設定
+Service default	服务默认值	サービスの既定値
+Vey instructions only	仅通过 Vey 提示词控制	Vey の指示のみ
+No effort field sent	未发送思考参数	推論設定は未送信
+Reasoning tokens	推理令牌数	推論トークン
+Output token limit	输出令牌上限	出力トークン上限
+Response declined	模型拒绝回答	応答が拒否されました
+The API value shows the request setting. A service may interpret it differently.	API 值表示请求中使用的设置。服务端的实际处理可能不同。	API の値は送信した設定です。サービスでの扱いは異なる場合があります。
+Thinking budget (tokens)	思考预算（令牌）	推論予算（トークン数）
+Remove top_k from the custom parameters for this model and thinking depth.	此模型在当前思考深度下不支持 top_k，请从自定义参数中移除。	このモデルと推論の深さではカスタムパラメータから top_k を削除してください。
+The output token limit must be a positive integer.	输出令牌上限必须为正整数。	出力トークン上限には正の整数を指定してください。
+Output limit too small	输出上限不足	出力上限が小さすぎます

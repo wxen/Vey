@@ -9,14 +9,14 @@
     "url": "https://github.com/wxen/agents-sdk"
   },
   "ai-providers-sdk": {
-    "commit": "f54776c3aba94889e7bb7fc1b1be1508e6ba695e",
+    "commit": "1faae625ec316012888937959e001c861c475b5d",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/ai_providers.h": "efb99ae70c59bcfda649737f95c718c2ab6079bcaf61d7cd8d373e2a88f1eb7c",
       "src/ai_providers.cpp": "abd96eaa250d98dcf21c4dd0c3885fd407e74ae685a848acd98f56671f3c3327",
       "src/common.hpp": "ed245663417d363fcf76ffd8712e5df37b83dd8339dbcb8081ac96a2c54e745b",
       "src/decoder.hpp": "7f0a58ee3eb2d4b4cf5573c64b99126b5d6938f02bc949998fdc3eebdac4c189",
-      "src/request.hpp": "3daee22992713e738e42133e4111fb6efd1d8c7fa22734251ab652428ad45c2e",
+      "src/request.hpp": "7dcd549c8ace50d53e5a9a2628af3c587830d83fbe46bbcd386b95dd7f751ac9",
       "src/routing.hpp": "e84ac56547fb76e1a552e39b8053d8383134cfd7026fc6cc380f4eac47810693",
       "src/services.hpp": "3d1f4821a486446a5bbe2535a88f65aa6c1b81819f446bb14f7991c91693636a",
       "src/stream.hpp": "6c028844191b448da18db653bcc1efc3b826d14485d9f39075c44aa579585de4"

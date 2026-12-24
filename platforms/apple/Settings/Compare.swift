@@ -6,7 +6,13 @@ struct Comparison: Identifiable, Codable, Sendable {
     let format: String
     let model: String
     let host: String
+    let requestedEffort: String
+    let includedInstructions: Bool
+    var plannedEffort: String?
     var effort: String
+    var effortReceipt: EffortReceipt?
+    var reasoningTokens: Int?
+    var refused = false
     var text: String
     var firstTextMs: Int?
     var elapsedMs: Int
@@ -14,6 +20,13 @@ struct Comparison: Identifiable, Codable, Sendable {
     var outputTokens: Int?
     var cacheRead: Int?
     var failed: Bool
+    var apiSetting: String {
+        guard let report = effortReceipt else { return L("Unavailable") }
+        if let value = report.value { return value }
+        if report.source == "default" { return L("Service default") }
+        if report.source == "limited" { return L("Output limit too small") }
+        return includedInstructions ? L("Vey instructions only") : L("No effort field sent")
+    }
 }
 
 enum ModelLab {
@@ -27,6 +40,7 @@ enum ModelLab {
     }
     /// Reconstruct a data-only plan without accessing the keychain.
     static func preview(_ service: Service, prompt: String, depth: String, usePrompt: Bool) throws -> String {
+        let service = try service.validated()
         let input = try prepared(prompt, depth: depth, usePrompt: usePrompt)
         var request: Object = [
             "op": "request", "provider": service.provider, "model": service.model,
@@ -35,14 +49,22 @@ enum ModelLab {
             "allowLocalHTTP": true, "baseURL": service.baseURL, "stream": service.stream, "apiKey": "",
             "maxTokens": 4096,
         ]
+        if service.stream && ChatTransport.labUsage(service.provider, root: service.baseURL) {
+            request["includeUsage"] = true
+        }
         if !service.extra.isEmpty { request["params"] = try Native.object(Data(service.extra.utf8)) }
         let packet = try Native.provider(request)
         // Display only the origin and generated body. Paths or headers can embed operator-specific data.
-        let view: Object = [
+        var view: Object = [
             "host": URL(string: service.baseURL)?.host ?? "",
             "method": packet.string("method"), "body": packet.object("body"),
-            "effort": packet.string("appliedEffort"), "format": service.provider,
+            "requestedEffort": depth, "plannedEffort": input.string("depth"),
+            "includedInstructions": usePrompt, "effort": packet.string("appliedEffort"),
+            "effortReceipt": try Encode.object(EffortReceipt(packet)), "format": service.provider,
         ]
+        if let issue = packet["compatibilityIssue"] as? String {
+            view["compatibilityIssue"] = describe(VeyFault.native(issue))
+        }
         let json = try JSONSerialization.data(
             withJSONObject: view, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys])
         return String(decoding: json, as: UTF8.self)
@@ -52,26 +74,32 @@ enum ModelLab {
         func ms() -> Int { Int((ProcessInfo.processInfo.systemUptime - t) * 1000) }
         var result = Comparison(
             id: service.id, name: service.title, format: service.provider, model: service.model,
-            host: URL(string: service.baseURL)?.host ?? "", effort: prefs.effort, text: "", elapsedMs: 0,
-            failed: false)
+            host: URL(string: service.baseURL)?.host ?? "", requestedEffort: prefs.effort,
+            includedInstructions: usePrompt, effort: "", text: "", elapsedMs: 0, failed: false)
         do {
             let plan = try prepared(prompt, depth: prefs.effort, usePrompt: usePrompt)
+            result.plannedEffort = plan.string("depth")
             try Task.checkCancellation()
             let route = try prefs.route(service)
             let data = try await ChatTransport.receive(
                 Exchange(), route: route, service: service,
                 system: plan.string("system"), messages: plan.objects("messages"), tools: [],
                 effort: plan.string("depth"),
-                stream: service.stream, budget: 4096,
+                stream: service.stream, budget: 4096, comparison: true,
                 onDelta: { value in
                     if result.firstTextMs == nil && !value.isEmpty { result.firstTextMs = ms() }
                 })
             result.text = data.text
-            result.effort = data.effort.isEmpty ? plan.string("depth") : data.effort
+            result.effort = data.effort
+            result.effortReceipt = data.effortReceipt
+            result.reasoningTokens = data.usage["reasoningTokens"] as? Int
+            result.refused = data.refused
             result.inputTokens = data.usage["inputTokens"] as? Int
             result.outputTokens = data.usage["outputTokens"] as? Int
             result.cacheRead = data.usage["cachedTokens"] as? Int
-            result.failed = data.incomplete
+            result.failed =
+                data.incomplete || data.refused || !data.calls.isEmpty
+                || data.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         } catch {
             result.failed = true
             result.text = describe(error)
@@ -154,6 +182,7 @@ struct CompareView: View {
                     }
                 }
             } footer: {
+                Text(L("The API value shows the request setting. A service may interpret it differently."))
                 Text(
                     L(
                         "The preview shows the request body without credentials. Results are held in this view until you close or export them."
@@ -161,9 +190,26 @@ struct CompareView: View {
             }
             ForEach(results) { row in
                 Section(row.name) {
-                    Text(row.host + " · " + row.model + " · " + row.effort)
-                        .font(.caption).foregroundStyle(.secondary)
-                    if row.failed {
+                    Text(row.host + " · " + row.model).font(.caption).foregroundStyle(.secondary)
+                    LabeledContent(L("Selected depth"), value: L(row.requestedEffort.capitalized))
+                    if let plan = row.plannedEffort, plan != row.requestedEffort {
+                        LabeledContent(L("Planned depth"), value: L(plan.capitalized))
+                    }
+                    if row.effortReceipt?.field?.hasSuffix(".thinkingBudget") == true {
+                        LabeledContent(L("Thinking budget (tokens)"), value: row.apiSetting)
+                    } else {
+                        LabeledContent(L("API effort"), value: row.apiSetting)
+                    }
+                    if let limit = row.effortReceipt?.outputLimit {
+                        LabeledContent(L("Output token limit"), value: "\(limit)")
+                    }
+                    if let tokens = row.reasoningTokens {
+                        LabeledContent(L("Reasoning tokens"), value: "\(tokens)")
+                    }
+                    if row.refused {
+                        Label(L("Response declined"), systemImage: "exclamationmark.circle").foregroundStyle(
+                            .orange)
+                    } else if row.failed {
                         Label(L("Incomplete"), systemImage: "exclamationmark.circle").foregroundStyle(.orange)
                     }
                     if let t = row.firstTextMs { LabeledContent(L("First text"), value: "\(t) ms") }
@@ -171,14 +217,19 @@ struct CompareView: View {
                     if let input = row.inputTokens { LabeledContent(L("Input tokens"), value: "\(input)") }
                     if let output = row.outputTokens { LabeledContent(L("Output tokens"), value: "\(output)") }
                     if let cache = row.cacheRead { LabeledContent(L("Cached"), value: "\(cache)") }
-                    Text(verbatim: row.text).textSelection(.enabled)
-                    Button(L("Copy")) { Platform.copy(row.text) }
+                    if row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(describe(VeyFault.native("no_text"))).foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: row.text).textSelection(.enabled)
+                        Button(L("Copy")) { Platform.copy(row.text) }
+                    }
                 }
             }
         }
         .formStyle(.grouped)
         .onAppear {
-            requestedDepth = app.prefs.depth; if selected.isEmpty { selected = Set(services.prefix(2).map(\.id)) }
+            requestedDepth = min(max(0, app.prefs.depth), app.prefs.effortNames.count - 1)
+            if selected.isEmpty { selected = Set(services.prefix(2).map(\.id)) }
         }
         .onDisappear { stop() }
         .sheet(item: $receipt) { preview in

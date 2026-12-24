@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: MIT
+import Foundation
+
+private struct Failure: Error, CustomStringConvertible {
+    let description: String
+}
+private func check(_ value: Bool, _ label: String, line: Int = #line) throws {
+    if !value { throw Failure(description: "Effort check failed at line \(line) for \(label)") }
+}
+
+private let depths = ["auto", "low", "medium", "high", "max"]
+private let standard = ["-", "low", "medium", "high", "max"]
+private let extended = ["-", "low", "medium", "high", "xhigh"]
+private let capped = ["-", "low", "medium", "high", "high"]
+private let omitted = ["-", "-", "-", "-", "-"]
+private let gemini = ["-", "LOW", "MEDIUM", "HIGH", "HIGH"]
+private let neon = ["-", "LOW", "MEDIUM", "HIGH", "XHIGH"]
+private let custom = "https://gateway.invalid/v1"
+
+private struct Profile {
+    let service: Service
+    let expected: [String]
+    let path: String
+    let label: String
+    init(_ provider: String, _ model: String, _ values: [String], endpoint: String? = nil) {
+        var s = Service.preset(.chat, provider)
+        if let endpoint { s.baseURL = endpoint }
+        s.stream = false
+        s.model = model
+        service = s
+        label = provider + "/" + model + (endpoint == nil ? "/provider" : "/custom")
+        expected = values
+        switch provider {
+        case "openai-responses": path = "reasoning.effort"
+        case "anthropic": path = "output_config.effort"
+        case "google":
+            path =
+                "generationConfig.thinkingConfig."
+                + (model == "gemini-2.5-flash-lite" ? "thinkingBudget" : "thinkingLevel")
+        default: path = "reasoning_effort"
+        }
+    }
+}
+
+private func lookup(_ body: Object, _ path: String) -> String {
+    var component: Any = body
+    for key in path.split(separator: ".") {
+        guard let next = (component as? Object)?[String(key)] else { return "-" }
+        component = next
+    }
+    return String(describing: component)
+}
+
+private let profiles = [
+    Profile("openai-responses", "gpt-6.3-astra", standard),
+    Profile("openai-responses", "gpt-6.2-sol", standard),
+    Profile("openai-responses", "gpt-6.1-terra", standard),
+    Profile("openai-responses", "gpt-6-luna", standard),
+    Profile("openai", "gpt-6.3-astra", extended),
+    Profile("openai", "gpt-5.5", extended),
+    Profile("openai-responses", "gpt-5.4-2026-03-05", extended),
+    Profile("openai-responses", "gpt-5.3-codex", extended),
+    Profile("openai-responses", "gpt-5.2-pro", ["-", "medium", "medium", "high", "xhigh"]),
+    Profile("openai-responses", "gpt-5-pro", ["-", "high", "high", "high", "high"]),
+    Profile("openai-responses", "gpt-5.1-codex-max", extended),
+    Profile("openai", "gpt-5.1", capped),
+    Profile("openai", "gpt-5", capped),
+    Profile("openai", "o3-mini", capped),
+    Profile("openai", "gpt-4o", omitted),
+    Profile("anthropic", "claude-opus-5-6", standard),
+    Profile("anthropic", "claude-sonnet-5-6", standard),
+    Profile("anthropic", "claude-haiku-5-5", standard),
+    Profile("anthropic", "claude-opus-4-8", standard),
+    Profile("anthropic", "claude-sonnet-4-6", standard),
+    Profile("anthropic", "claude-opus-4-5", capped),
+    Profile("anthropic", "claude-haiku-4-5", omitted),
+    Profile("google", "gemini-4-carbon", gemini),
+    Profile("google", "gemini-4-neon", neon),
+    Profile("google", "gemini-4-hydrogen", neon),
+    Profile("google", "gemini-helium", neon),
+    Profile("google", "gemini-3.8-flash", gemini),
+    Profile("google", "gemini-3.1-pro-preview", gemini),
+    Profile("google", "gemini-3-pro-preview", ["-", "LOW", "HIGH", "HIGH", "HIGH"]),
+    Profile("google", "gemini-2.5-flash-lite", ["-", "512", "1024", "2048", "3072"]),
+    Profile("deepseek", "deepseek-flash", ["-", "low", "high", "high", "max"]),
+    Profile("deepseek", "deepseek-v4-pro", ["-", "low", "high", "high", "max"]),
+    Profile("openai", "gpt-6.3-astra", extended, endpoint: custom),
+    Profile("openai", "gpt-60-local", omitted, endpoint: custom),
+    Profile("openai-responses", "private-model", omitted, endpoint: custom),
+    Profile("deepseek", "deepseek-custom", omitted, endpoint: custom),
+    Profile("anthropic", "claude-sonnet-5-private", omitted, endpoint: custom),
+    Profile("google", "gemini-4-custom", omitted, endpoint: custom),
+]
+
+@main
+private struct Checks {
+    static func compare(_ profile: Profile, depth: Int, usePrompt: Bool) async throws -> String {
+        var prefs = Preferences()
+        prefs.depth = depth
+        let requested = depths[depth]
+        let plan = depth == 0 && usePrompt ? 2 : depth
+        let value = profile.expected[plan]
+        let service = profile.service
+        let json = try ModelLab.preview(service, prompt: "Hello", depth: requested, usePrompt: usePrompt)
+        let preview = try Native.object(Data(json.utf8))
+        let view = preview.object("effortReceipt")
+        let actual = lookup(preview.object("body"), profile.path)
+        let label = profile.label + "/" + requested
+        try check(actual == value, label)
+        try check(preview.string("requestedEffort") == requested, label)
+        try check(preview.string("plannedEffort") == depths[plan], label)
+        try check(preview.flag("includedInstructions") == usePrompt, label)
+        try check(view.integer("outputLimit") == 4096, label)
+        try check(view.string("field") == (value == "-" ? "" : profile.path), label)
+        try check((view["value"] as? String ?? "-") == value, label)
+        let mode =
+            value == "-"
+            ? (plan == 0 ? "default" : "unmapped")
+            : value.lowercased() == depths[plan] ? "native" : "mapped"
+        try check(view.string("source") == mode, label)
+        if service.provider == "anthropic", service.model.contains("-4-"), !service.model.hasSuffix("-4-5"),
+            actual != "-"
+        {
+            try check(view.string("thinkingType") == "adaptive", label)
+        }
+        if service.provider == "deepseek" && actual != "-" {
+            try check(view.string("thinkingType") == "enabled", label)
+        }
+        let row = await ModelLab.run(service, prefs: prefs, prompt: "Hello", usePrompt: usePrompt)
+        let exported = try Encode.object(row)
+        let posted = try Native.object(await Fixture.shared.body)
+        try check((preview.object("body") as NSDictionary).isEqual(to: posted), label)
+        try check(row.text == "ok" && !row.failed && !row.refused, label)
+        try check(exported.string("effort") == preview.string("effort"), label)
+        try check(exported.string("requestedEffort") == requested && row.plannedEffort == depths[plan], label)
+        try check((exported.object("effortReceipt") as NSDictionary).isEqual(to: view), label)
+        if service.provider != "anthropic" { try check(row.reasoningTokens == 9, label) }
+        if value == "-" {
+            let expected =
+                plan == 0
+                ? L("Service default") : usePrompt ? L("Vey instructions only") : L("No effort field sent")
+            try check(row.apiSetting == expected, label)
+        } else {
+            try check(row.apiSetting == value, label)
+        }
+        return actual
+    }
+
+    static func failures() async throws {
+        let prefs = Preferences()
+        var service = profiles[4].service
+        var original = await Fixture.shared.requests
+        service.extra = #"{"temperature":0.5}"#
+        let preview = try ModelLab.preview(service, prompt: "Hello", depth: "max", usePrompt: false)
+        try check(preview.contains("temperature"), "temperature preview")
+        let conflict = await ModelLab.run(service, prefs: prefs, prompt: "Hello", usePrompt: true)
+        try check(conflict.failed && conflict.text.contains("temperature"), "specific failure")
+        try check(conflict.effort.isEmpty && conflict.effortReceipt == nil, "failed request report")
+        try check(await Fixture.shared.requests == original, "no HTTP on incompatibility")
+        service.extra = ""
+        service.keyID = "unused"
+        _ = try ModelLab.preview(service, prompt: "Hello", depth: "high", usePrompt: false)
+        service.extra = #"{"headers":{}}"#
+        do {
+            _ = try ModelLab.preview(service, prompt: "Hello", depth: "high", usePrompt: true)
+            throw Failure(description: "unexpected unvalidated custom parameters")
+        } catch VeyFault.config {}
+        service = profiles[4].service
+        for id in ["declined", "partial", "call", "http", "empty"] {
+            service.id = id
+            let row = await ModelLab.run(service, prefs: prefs, prompt: "Verify this", usePrompt: true)
+            try check(row.failed && row.plannedEffort == "high", id)
+            try check((id == "declined") == row.refused, id)
+            try check((id == "http") == (row.effortReceipt == nil), id)
+        }
+        for (prompt, expected) in [
+            ("Translate this", "low"), ("Hello", "medium"), ("Verify this", "high"),
+            ("验证", "high"), ("翻訳", "low"),
+        ] {
+            let plan = try ModelLab.prepared(prompt, depth: "auto", usePrompt: true)
+            try check(plan.string("depth") == expected, "automatic planning")
+        }
+        let tool: Object = ["name": "sample", "description": "Offline sample", "inputSchema": ["type": "object"]]
+        service = profiles[4].service
+        original = await Fixture.shared.requests
+        do {
+            _ = try await ChatTransport.receive(
+                Exchange(), route: prefs.route(service), service: service, system: "",
+                messages: [["role": "user", "content": "Hello"]], tools: [tool], effort: "max", stream: false)
+            throw Failure(description: "unsupported tools should have stopped before HTTP")
+        } catch VeyFault.native("responses_tools") {}
+        try check(await Fixture.shared.requests == original, "incompatible tools")
+        service.baseURL = custom
+        service.extra = #"{"temperature":0.5}"#
+        _ = try await ChatTransport.receive(
+            Exchange(), route: prefs.route(service), service: service, system: "",
+            messages: [["role": "user", "content": "Hello"]], tools: [tool], effort: "max", stream: false)
+        try check(await Fixture.shared.requests == original + 1, "compatible custom endpoint")
+        service.stream = true
+        let streamed = await ModelLab.run(service, prefs: prefs, prompt: "Hello", usePrompt: true)
+        try check(!streamed.failed && streamed.text == "ok" && streamed.effort == "medium", "stream")
+        try check(streamed.reasoningTokens == nil, "custom endpoint usage must stay optional")
+        for provider in ["openai", "deepseek"] {
+            var native = Service.preset(.chat, provider)
+            if provider == "openai" { native.model = "gpt-6.3-astra" }
+            native.stream = true
+            let raw = try ModelLab.preview(native, prompt: "Hello", depth: "auto", usePrompt: true)
+            let preview = try Native.object(Data(raw.utf8)).object("body")
+            try check(preview.object("stream_options").flag("include_usage"), "stream usage preview")
+            let row = await ModelLab.run(native, prefs: prefs, prompt: "Hello", usePrompt: true)
+            let posted = try Native.object(await Fixture.shared.body)
+            try check(!row.failed && row.reasoningTokens == 9, "terminal usage chunk")
+            try check((preview as NSDictionary).isEqual(to: posted), "stream usage payload")
+        }
+    }
+
+    static func main() async {
+        do { try await suite() } catch let issue as Failure {
+            FileHandle.standardError.write(Data((issue.description + "\n").utf8))
+            exit(1)
+        } catch {
+            FileHandle.standardError.write(Data("Unexpected offline fixture error\n".utf8))
+            exit(1)
+        }
+    }
+
+    static func suite() async throws {
+        print("Provider/model/endpoint\tPath\tAuto\tLow\tMedium\tHigh\tMax\tAuto with instructions")
+        for profile in profiles {
+            var values = [profile.label, profile.path]
+            for i in depths.indices {
+                values.append(try await compare(profile, depth: i, usePrompt: false))
+            }
+            for i in depths.indices {
+                let value = try await compare(profile, depth: i, usePrompt: true)
+                if i == 0 { values.append(value) }
+            }
+            print(values.joined(separator: "\t"))
+        }
+        try await failures()
+        try check(await Fixture.shared.requests == profiles.count * 10 + 9, "unexpected retry or missing call")
+    }
+}

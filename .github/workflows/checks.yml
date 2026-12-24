@@ -37,6 +37,7 @@ jobs:
       - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - run: python3 platforms/apple-extensions/Tests/verify-project.py
       - run: tests/apple-settings/run.sh
+      - run: bash tests/apple-effort/run.sh | cmp - tests/apple-effort/matrix.tsv
       - run: tests/apple-transfer/run.sh
       - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh

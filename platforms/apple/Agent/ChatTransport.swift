@@ -1,5 +1,22 @@
 import Foundation
 
+/// The serialized request settings are independent of usage reported by the backend.
+struct EffortReceipt: Codable, Sendable {
+    let source: String
+    let field: String?
+    let value: String?
+    let thinkingType: String?
+    let outputLimit: Int?
+
+    init(_ packet: Object) {
+        source = packet.string("effortSource")
+        field = packet["effortField"] as? String
+        value = packet["effortValue"] as? String
+        thinkingType = packet["thinkingType"] as? String
+        outputLimit = packet["outputLimit"] as? Int
+    }
+}
+
 struct Answer {
     var text = ""
     var calls = [Object]()
@@ -8,6 +25,7 @@ struct Answer {
     var incomplete = false
     var refused = false
     var effort = ""
+    var effortReceipt: EffortReceipt?
     mutating func add(_ batch: Object) {
         text += batch.string("text")
         calls += batch.objects("calls")
@@ -19,10 +37,15 @@ struct Answer {
 }
 
 enum ChatTransport {
+    static func labUsage(_ provider: String, root: String) -> Bool {
+        (provider == "openai" && root == "https://api.openai.com/v1")
+            || (provider == "deepseek" && root == "https://api.deepseek.com")
+    }
+
     static func receive(
         _ exchange: Exchange, route: ServiceRoute, service: Service, system: String,
         messages: [Object], tools: [Object], effort: String, stream: Bool,
-        incremental: Bool = false, budget: Int = 8192,
+        incremental: Bool = false, budget: Int = 8192, comparison: Bool = false,
         onDelta: (String) async -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
         var params: Object = [
@@ -30,12 +53,15 @@ enum ChatTransport {
             "baseURL": route.baseURL, "system": system, "messages": messages,
             "scope": route.id, "stream": stream, "effort": effort, "maxTokens": budget, "allowLocalHTTP": true,
         ]
+        if comparison && stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
         if !tools.isEmpty { params["tools"] = tools }
         if !service.extra.isEmpty { params["params"] = try Native.object(Data(service.extra.utf8)) }
         let packet = try exchange.run(params)
+        if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
         let request = try Native.request(packet, for: route)
         var answer = Answer()
         answer.effort = packet.string("appliedEffort")
+        answer.effortReceipt = EffortReceipt(packet)
         if stream {
             let decoder = try exchange.stream(route.provider, incremental: incremental)
             var buffered = Data(), textBuffer = ""
@@ -78,7 +104,8 @@ enum ChatTransport {
         }
         guard answer.done else { throw NetworkFault.response }
         if answer.refused { answer.calls.removeAll() }
-        if answer.calls.isEmpty && answer.text.isEmpty { throw VeyFault.native("no_text") }
+        // The lab can still report a refusal or an exhausted output budget without visible text.
+        if answer.calls.isEmpty && answer.text.isEmpty && !comparison { throw VeyFault.native("no_text") }
         return answer
     }
 
