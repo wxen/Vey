@@ -77,9 +77,10 @@ bool prepareSample(int locale) {
     auto timestamp=duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     Json spec{{"id","sample"},{"provider","openai"},{"name",labels[locale]},
         {"baseURL","https://demo.invalid/v1"},{"model","offline-calculator"},{"stream",true}};
-    call({{"op","service.save"},{"value",spec}});
+    auto config=call({{"op","service.save"},{"value",spec}});
     auto begin=steady_clock::now();
     auto reply=call({{"op","chat"},{"serviceId","sample"},{"tools",true},
+        {"approvedService","sample"},{"approvedRevision",config["revision"]},
         {"messages",Json::array({{{"role","user"},{"content",questions[locale]}}})}});
     if (reply.at("info").at("calls")!=1 || reply.at("text")!=answers[locale]) return false;
     auto info=reply.at("info");

@@ -29,7 +29,11 @@ final class Fixture implements AutoCloseable {
     volatile String failure = "";
     volatile CountDownLatch finish = new CountDownLatch(1);
     final AtomicInteger calls = new AtomicInteger();
+    final AtomicInteger registryPrimary = new AtomicInteger();
+    final AtomicInteger registryMirror = new AtomicInteger();
+    volatile boolean denyPrimary;
     final AtomicInteger turns = new AtomicInteger();
+    final AtomicInteger imageResults = new AtomicInteger();
     final AtomicInteger connects = new AtomicInteger();
     final AtomicInteger toolResults = new AtomicInteger();
 
@@ -104,6 +108,7 @@ final class Fixture implements AutoCloseable {
         String start=line(in);
         int length=0;
         boolean proxyAuth=false;
+        String authorization="";
         for(int i=0;i<50;i++) {
             String header=line(in);
             if(header.isEmpty()) break;
@@ -113,9 +118,29 @@ final class Fixture implements AutoCloseable {
                 proxyAuth=true;
                 continue;
             }
-            if (header.toLowerCase(Locale.ROOT).contains("authorization:"))
-                throw new IllegalStateException("Fixture expects no credential");
+            if (header.toLowerCase(Locale.ROOT).startsWith("authorization:")) {
+                if(!authorization.isEmpty()) throw new IllegalStateException("Repeated credential");
+                authorization=header.substring(header.indexOf(':')+1).trim();
+            }
         }
+        if (start.equals("GET /v1/catalog.json HTTP/1.1")||start.equals("GET /v1/mirror.json HTTP/1.1")) {
+            boolean primary=start.contains("catalog.json");
+            if (!(primary?"Bearer qa-primary":"Bearer qa-secondary").equals(authorization))
+                throw new IllegalStateException("Unexpected credential slot");
+            if(primary) {
+                registryPrimary.incrementAndGet();
+                write(out,"HTTP/1.1 "+(denyPrimary?"401 Unauthorized":"503 Unavailable")+
+                    "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            } else {
+                registryMirror.incrementAndGet();
+                String result="{\"schema\":1,\"plugins\":[{\"kind\":\"model-provider\",\"adapter\":\"sub2api\","+
+                        "\"id\":\"sub2api\",\"version\":\"1.0.0\"}]}";
+                write(out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+
+                    result.length()+"\r\nConnection: close\r\n\r\n"+result);
+            }
+            return;
+        }
+        if(!authorization.isEmpty())throw new IllegalStateException("Unexpected credential");
         if (start.startsWith("CONNECT ")) {
             if (!proxyAuth || !start.equals("CONNECT 127.0.0.1:"+listener.getLocalPort()+" HTTP/1.1"))
                 throw new IllegalStateException("Proxy route mismatch");
@@ -129,7 +154,7 @@ final class Fixture implements AutoCloseable {
             write(out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+body.length()+"\r\n\r\n"+body);
             return;
         }
-        if(!start.equals("POST /v1/chat/completions HTTP/1.1") || length<1 || length>128*1024)
+        if(!start.equals("POST /v1/chat/completions HTTP/1.1") || length<1 || length>3200*1024)
             throw new IllegalArgumentException();
         byte[] raw=new byte[length];
         for(int n=0; n<length;) {
@@ -144,6 +169,37 @@ final class Fixture implements AutoCloseable {
         String role=last.getString("role"), content=last.getString("content");
         calls.incrementAndGet();
         write(out,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+        if (last.optJSONArray("content")!=null) {
+            JSONArray parts=last.getJSONArray("content");
+            if (parts.length()!=2 || !parts.getJSONObject(0).getString("type").equals("text") ||
+                    !parts.getJSONObject(1).getString("type").equals("image_url"))
+                throw new IllegalArgumentException("Unexpected content parts");
+            String url=parts.getJSONObject(1).getJSONObject("image_url").getString("url");
+            String prefix="data:image/jpeg;base64,";
+            if (!url.startsWith(prefix))throw new IllegalStateException("Expected JPEG");
+            byte[] pixels=android.util.Base64.decode(url.substring(prefix.length()),android.util.Base64.DEFAULT);
+            if (pixels.length>2*1024*1024 || new String(pixels,StandardCharsets.ISO_8859_1).contains("VEYSYNTHETICMARKER"))
+                throw new IllegalStateException("Metadata or size");
+            android.media.ExifInterface metadata=new android.media.ExifInterface(new java.io.ByteArrayInputStream(pixels));
+            if (metadata.getAttribute(android.media.ExifInterface.TAG_MAKE)!=null ||
+                    metadata.getAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE)!=null)
+                throw new IllegalStateException("Unexpected EXIF data");
+            android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeByteArray(pixels,0,pixels.length);
+            if (image==null || image.getWidth()!=768 || image.getHeight()!=1536 ||
+                    android.graphics.Color.red(image.getPixel(200,200))>60 ||
+                    android.graphics.Color.red(image.getPixel(200,1300))<200)
+                throw new IllegalStateException("Incorrect image size or orientation");
+            image.recycle();
+            imageResults.incrementAndGet();
+            String answer=language.equals("zh")?"上半部分是青绿色，下半部分是珊瑚红。":
+                    language.equals("ja")?"上半分は青緑色で、下半分はコーラルレッドです。":
+                    "The upper half is teal and the lower half is coral.";
+            write(out,event(new JSONObject().put("content",answer),null));
+            turns.incrementAndGet();
+            write(out,event(new JSONObject(),"stop")+"data: [DONE]\n\n");
+            return;
+        }
+        if (body.toString().contains("data:image/"))throw new IllegalStateException("Image replayed");
         if("user".equals(role) && content.contains("6 × 7")) {
             if (!body.optString("tools").contains("calculate")) throw new IllegalStateException("Tool not selected");
             String args="{\"a\":6,\"b\":7,\"operation\":\"multiply\"}";

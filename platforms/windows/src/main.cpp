@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "platform.h"
+#include "photo.h"
 #include <WebView2.h>
 #include <curl/curl.h>
 #include <dwmapi.h>
@@ -121,7 +122,12 @@ class Window {
     WindowsHost host;
     std::mutex mutex;
     std::condition_variable signal;
-    std::deque<std::pair<std::string,std::string>> queue;
+    struct Job {
+        std::string id;
+        std::string raw;
+        fs::path picked;
+    };
+    std::deque<Job> queue;
     std::deque<std::string> replies;
     std::set<std::string> active;
     std::vector<std::thread> workers;
@@ -143,6 +149,7 @@ public:
         if (controller) controller->Close();
         view.Reset();
         controller.Reset();
+        photo::discard();
         if (loader) FreeLibrary(loader);
     }
 
@@ -167,18 +174,24 @@ public:
     }
     void background() {
         while (true) {
-            std::pair<std::string,std::string> item;
+            Job item;
             {
                 std::unique_lock<std::mutex> lock(mutex);
                 signal.wait(lock,[this]{return exiting || !queue.empty();});
                 if (exiting) return;
                 item=std::move(queue.front());
                 queue.pop_front();
-                active.insert(item.first);
+                active.insert(item.id);
             }
-            auto data=run(host,item.second);
-            {Guard lock(mutex);active.erase(item.first);}
-            post(std::move(data));
+            if(item.picked.empty()) {
+                post(run(host,item.raw));
+            } else {
+                try {status(item.id,preparePhoto(item.id,item.picked));}
+                catch(const std::exception& e) {
+                    status(item.id,nullptr,std::string(e.what())=="image_large"?"image_large":"image");
+                }
+            }
+            {Guard lock(mutex);active.erase(item.id);}
         }
     }
     void dictate(const std::string& id) {
@@ -214,7 +227,7 @@ public:
                 bool queued=false;
                 {
                     Guard lock(mutex);
-                    for (auto it=queue.begin();it!=queue.end();++it) if (it->first==target) {
+                    for (auto it=queue.begin();it!=queue.end();++it) if (it->id==target) {
                         queue.erase(it);
                         queued=true;
                         break;
@@ -246,10 +259,12 @@ public:
             } else if (op=="stopSpeaking") {
                 if (speaker) speaker->Speak(nullptr,SPF_PURGEBEFORESPEAK,nullptr);
             } else {
+                // Paths always originate in the native picker, never in web messages.
+                auto picked=op=="image"?selectPhoto(window):fs::path{};
                 {
                     Guard lock(mutex);
                     if (queue.size()<32 && !exiting) {
-                        queue.emplace_back(id,raw);
+                        queue.push_back({id,raw,std::move(picked)});
                         signal.notify_one();
                         return;
                     }

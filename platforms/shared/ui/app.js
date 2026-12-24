@@ -18,6 +18,7 @@ const replace = (element, ...children) => element.replaceChildren(...children.fl
 const label = (...args) => dom("span", {class:"ellipsis"}, ...args);
 const spacer = () => dom("div",{class:"spacer"});
 const paths = {
+  image:"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M3 16l6-6 5 5 3-3 4 4M15 7h.1",
   plus:"M12 5v14M5 12h14", close:"M6 6l12 12M6 18 18 6",
   arrow:"M12 19V5M5 12l7-7 7 7", down:"M6 9l6 6 6-6", right:"M9 6l6 6-6 6", back:"M15 6l-6 6 6 6",
   check:"M5 12l4 4L19 6", more:"M5 12h.01 M12 12h.01 M19 12h.01",
@@ -74,14 +75,17 @@ const defaults = {
   language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",hold:false,
-  plugin:null,repositories:[],registryProxy:""
+  confirmEvery:true,plugin:null,repositories:[],registryProxy:""
 };
 let preferences={...defaults}, config={services:[],proxies:[]}, notes=[], index={items:[],last:""};
+let selectedImage=null, picking=false, confirming=false;
 let state, platform={}, selectedFile="", research=false, running=null, listening=null, speaking=null;
 let searchTerm="", toastTimeout, connected=false, initialized=false, sequence=0, channel;
 const inbox=new Map();
 const uuid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n=>n.toString(16).padStart(2,"0")).join("");
 const errorMap = {
+  consent:"approvalChanged",image:"imageError",image_large:"imageLarge",unsupported_image:"imageDisabled",
+  image_expired:"imageReattach",
   dns:"errorDNS",pluginInUse:"pluginInUse",invalid:"errorInvalid",provider:"errorProvider",http:"errorHttp",network:"errorNetwork",timeout:"errorTimeout",
   tls:"errorTls",truncated:"errorIncomplete",proxy_auth:"errorProxyAuth",proxy:"errorProxy",endpoint:"errorEndpoint",
   replace_key:"errorKey",in_use:"errorInUse",rate:"errorRate",concurrency:"errorRate",context:"errorContext",
@@ -112,7 +116,7 @@ const muted=key=>dom("p",{class:"muted"},t(key));
 const group=(...children)=>dom("div",{class:"rows"},...children);
 const heading=key=>dom("div",{class:"section-title"},t(key));
 const brand=()=>dom("img",{src:"mark.png",class:"brand",alt:""});
-const models=()=>config.services.filter(s=>!["mcp","exa"].includes(s.provider));
+const models=()=>config.services.filter(s=>!["mcp","exa","registry"].includes(s.provider));
 const service=()=>models().find(s=>s.id===preferences.model) || models()[0];
 const proxyName=key=>config.proxies.find(p=>p.id===key)?.name || t("direct");
 const validConnector=(key,provider)=>config.services.some(s=>s.id===key&&s.provider===provider);
@@ -331,10 +335,11 @@ function settings() {
     group(
       item("sliders",t("behavior"),()=>behavior(settings)),
       item("memory",t("memory"),()=>memories(settings),String(notes.length)),
+      item("shield",t("sendPrivacy"),()=>privacy(settings)),
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.0 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.0.2 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -372,6 +377,10 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   route.addEventListener("change",()=>{fallbackField.hidden=!route.value;});
   const legacyField=toggle("legacy",legacy,v=>legacy=v);
   legacyField.hidden=type!=="mcp";
+  let images=!!previous.images;
+  const photoFlag=toggle("allowImages",images,v=>images=v,"allowImagesNote");
+  photoFlag.id="modelImages";
+  photoFlag.hidden=connector||!visionProvider(type);
   const formatNote=dom("p",{class:"muted"},plugin?t("catalogNote"):t("serviceNote"));
   choices.addEventListener("change",()=>{
     const next=choices.value;
@@ -380,6 +389,9 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     model.value="";
     key.value="";
     legacyField.hidden=next!=="mcp";
+    photoFlag.hidden=connector||!visionProvider(next);
+    images=false;
+    photoFlag.querySelector("input").checked=false;
   });
   const buttons=[];
   if(previous.id) buttons.push(action(t("delete"),async()=>{
@@ -392,12 +404,12 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   },"danger"));
   const fields=[formatNote,field(t("format"),choices),field(t("name"),name),field(t("url"),url),
     field(t("api"),key),clear,connector?null:field(t("modelId"),model),field(t("proxy"),route),fallbackField,
-    connector?legacyField:toggle("stream",stream,v=>stream=v)];
+    connector?legacyField:toggle("stream",stream,v=>stream=v),photoFlag];
   const editor=form(fields,async()=>{
     const provider=choices.value,id=previous.id||uuid();
     const value={id,provider,name:name.value.trim()||name.placeholder,baseURL:url.value.trim(),
       apiKey:key.value.trim(),clearKey,model:connector?"":model.value.trim(),proxyId:route.value,
-      stream,legacy,fallback,plugin:plugin?"sub2api":""};
+      stream,legacy,fallback,images:visionProvider(provider)&&images,plugin:plugin?"sub2api":""};
     validation(value.name&&value.baseURL&&(connector||value.model));
     config=await rpc("service.save",{value});
     key.value="";
@@ -670,8 +682,8 @@ function plugins(up) {
     const rows=[];
     for (const p of catalog) {
       const desc=p.description[languages[locale]]||p.description.en||"";
-      if (!(p.name+" "+desc).toLowerCase().includes(query)) continue;
-      const selected=preferences.plugin?.id===p.id;
+      if (!(p.name+" "+desc+" "+p.source).toLowerCase().includes(query)) continue;
+      const selected=preferences.plugin?.id===p.id && preferences.plugin?.registryId===p.registryId;
       const button=action(selected?t("uninstall"):t("install"),async()=>{
         if (selected && config.services.some(s=>s.plugin===p.id)) throw {error:"pluginInUse"};
         preferences.plugin=selected?null:p;
@@ -704,37 +716,106 @@ function plugins(up) {
       }
       if (endpoints===official && !remoteOfficial) entries.push(...builtInCatalog);
     }
-    if(preferences.plugin&&!entries.some(p=>p.id===preferences.plugin.id))entries.push(preferences.plugin);
+    const failures=[];
+    for (const service of registryServices()) {
+      try {
+        const data=await rpc("registry.check",{serviceId:service.id});
+        for (const item of data.items)entries.push({...item,registryId:service.id,source:registryLabel(service,data.mirror)});
+      } catch (e) {failures.push(service.name+" · "+reason(e));}
+    }
+    if(preferences.plugin&&!entries.some(p=>p.id===preferences.plugin.id&&p.registryId===preferences.plugin.registryId))
+      entries.push(preferences.plugin);
     catalog=entries;
     refresh.disabled=false;redraw();
     if(!remoteOfficial) results.prepend(muted(lookupIssue||"errorCatalog"),muted("offlineIndex"));
     else if(!entries.length) results.append(muted("unavailable"));
+    for (const failure of failures)results.append(dom("p",{class:"error"},failure));
   },"primary stretch","retry");
   page(t("plugins"),[muted("catalogNote"),refresh,search,results,
     action(t("repositories"),repoPage,"secondary stretch","settings")],up);
 }
+function registryServices() {return config.services.filter(item=>item.provider==="registry");}
+function registryLabel(service,mirror) {
+  return [service.name,new URL(mirror?service.mirrorURL:service.baseURL).host,mirror?t("usingMirror"):""]
+    .filter(Boolean).join(" · ");
+}
+function registryEditor(old,up) {
+  const name=input(old.name||"","",{required:true,maxLength:110});
+  const primary=input(old.baseURL||"","https://…/index.json",{type:"url",required:true,maxLength:1024,
+    autocapitalize:"off",id:"registryURL"});
+  const token=input("",old.hasKey?t("keySaved"):t("optional"),
+    {type:"password",autocomplete:"new-password",maxLength:4096,id:"registryKey"});
+  const mirror=input(old.mirrorURL||"","https://…/index.json",{type:"url",maxLength:1024,
+    autocapitalize:"off",id:"mirrorURL"});
+  const backup=input("",old.hasMirrorKey?t("keySaved"):t("optional"),
+    {type:"password",autocomplete:"new-password",maxLength:4096,id:"mirrorKey"});
+  const route=select(proxyOptions(),old.proxyId||"");
+  let clearKey=false,clearMirrorKey=false,fallback=!!old.fallback;
+  const direct=toggle("fallback",fallback,v=>fallback=v,"fallbackNote");
+  direct.hidden=!route.value;
+  route.addEventListener("change",()=>direct.hidden=!route.value);
+  const fields=[muted("registryPrivacy"),field(t("name"),name),field(t("indexURL"),primary,t("githubIndex")),
+    field(t("bearer"),token),
+    old.hasKey?toggle("clearKey",false,v=>{clearKey=v;token.disabled=v;if(v)token.value="";}):null,
+    field(t("mirrorURL"),mirror,t("mirrorNote")),field(t("mirrorKey"),backup),
+    old.hasMirrorKey?toggle("clearMirrorKey",false,v=>{clearMirrorKey=v;backup.disabled=v;if(v)backup.value="";}):null,
+    field(t("proxy"),route),direct];
+  const buttons=old.id?[action(t("delete"),async()=>{
+    if(!await ask(old.name,[muted("deleteNote")],t("delete"),t("cancel"),true)) return;
+    config=await rpc("service.delete",{value:{id:old.id}});
+    if(preferences.plugin?.registryId===old.id) {
+      preferences.plugin={...builtInCatalog[0]};
+      await savePrefs();
+    }
+    catalog=[...builtInCatalog];
+    up();
+  },"danger")]:[];
+  const editor=form(fields,async()=>{
+    validation(name.value.trim() && (!backup.value.trim() || mirror.value.trim()));
+    validation(old.id || registryServices().length<12);
+    config=await rpc("service.save",{value:{id:old.id||uuid(),provider:"registry",name:name.value.trim(),
+      baseURL:primary.value.trim(),apiKey:token.value.trim(),clearKey,mirrorURL:mirror.value.trim(),
+      mirrorKey:backup.value.trim(),clearMirrorKey,proxyId:route.value,fallback}});
+    token.value=backup.value="";
+    catalog=[...builtInCatalog];
+    up();
+    notify(t("saved"));
+  },buttons);
+  page(t(old.id?"edit":"addRepo"),[editor],up);
+}
 function repositories(up) {
   const here=()=>repositories(up);
-  const url=input("","https://…/index.json",{type:"url",required:true,maxLength:1024});
   const list=preferences.repositories.map(address=>dom("div",{class:"card"},dom("p",{},address),
     action(t("delete"),async()=>{
       preferences.repositories=preferences.repositories.filter(x=>x!==address);
-      catalog=[];
+      catalog=[...builtInCatalog];
       await savePrefs();here();
     },"danger","trash")));
   const route=select(proxyOptions(),preferences.registryProxy,async v=>{
     preferences.registryProxy=v;await savePrefs();
   });
-  page(t("repositories"),[heading("official"),dom("p",{},official.join(" · ")),field(t("proxy"),route),...list,
-    form([field(t("addRepo"),url)],async()=>{
-      let parsed;
-      try {parsed=new URL(url.value.trim());} catch {throw {error:"endpoint"};}
-      if(parsed.protocol!=="https:" || parsed.username||parsed.password||parsed.search||parsed.hash||
-        !/^[\w./~-]+$/.test(parsed.pathname)) throw {error:"endpoint"};
-      validation(preferences.repositories.length<12&&!preferences.repositories.includes(parsed.href));
-      preferences.repositories.push(parsed.href);
-      await savePrefs();here();
-    })],up);
+  const custom=registryServices().map(service=>{
+    const status=dom("p",{"aria-live":"polite",class:"registry-result",hidden:true});
+    const check=action(t("verify"),async()=>{
+      check.disabled=true;
+      status.hidden=false;
+      status.textContent=t("loading");
+      try {
+        const data=await rpc("registry.check",{serviceId:service.id});
+        const source=registryLabel(service,data.mirror);
+        status.textContent=[t("connected"),source,...data.items.map(e=>e.name+" "+e.version)].join(" · ");
+        catalog=catalog.filter(e=>e.registryId!==service.id);
+        for(const item of data.items)catalog.push({...item,source,registryId:service.id});
+      } catch(e) {status.textContent=reason(e);}
+      finally {check.disabled=false;}
+    },"secondary","retry");
+    return dom("div",{class:"card registry"},dom("h3",{},service.name),
+      dom("p",{},service.baseURL),service.mirrorURL?dom("p",{},t("mirrorURL")+" · "+service.mirrorURL):null,
+      dom("p",{},proxyName(service.proxyId)),dom("div",{class:"inline-actions"},
+        action(t("edit"),()=>registryEditor(service,here),"secondary","new"),check),status);
+  });
+  page(t("repositories"),[heading("official"),dom("p",{},official.join(" · ")),field(t("proxy"),route),
+    ...list,heading("customCatalogs"),...custom,action(t("addRepo"),()=>registryEditor({},here),"primary stretch","plus")],up);
 }
 
 let initialShare="", historyOffset=60;
@@ -806,16 +887,18 @@ async function persist(thread=state) {
   renderHistory();
 }
 async function canLeave() {
-  if(running || listening) {notify(t("errorBusy"));return false;}
+  if(running || listening || confirming || picking) {notify(t("errorBusy"));return false;}
   if(state.temporary&&state.messages.length) return ask(t("discard"),[muted("discardNote")],t("yes"),t("cancel"),true);
-  if($("draft").value.trim()||selectedFile) return ask(t("draftLost"),[muted("discardNote")]);
+  if($("draft").value.trim()||selectedFile||selectedImage) return ask(t("draftLost"),[muted("discardNote")]);
   return true;
 }
 function switchThread(next,draft="") {
   state=next;
   closePanel();
   sidebarIfNarrow();
-  selectedFile="";research=false;historyOffset=60;
+  selectedFile="";
+  if(selectedImage)discardImage();
+  research=false;historyOffset=60;
   $("draft").value=draft;
   if(speaking) void stopSpeaking();
   render();
@@ -835,8 +918,8 @@ async function openChat(id) {
   await saveIndex();
 }
 async function branch(position,edit=false,send=false) {
-  if(running||listening)throw {error:"busy"};
-  if($("draft").value.trim()&&!await ask(t("draftLost"),[])) return;
+  if(running||listening||picking||confirming)throw {error:"busy"};
+  if(($("draft").value.trim()||selectedFile||selectedImage)&&!await ask(t("draftLost"),[])) return;
   const source=state;
   const copy=newState(source.temporary);
   copy.messages=source.messages.slice(0,edit?position:position+1);
@@ -844,7 +927,8 @@ async function branch(position,edit=false,send=false) {
   copy.branch=source.temporary?null:{id:source.id,position};
   switchThread(copy,edit?source.messages[position].text:"");
   await persist(copy);
-  if(send) await sendMessage();
+  if(edit&&source.messages[position].photo)notify(t("imageReattach"));
+  else if(send) await sendMessage();
   else $("draft").focus();
 }
 function markdown(thread) {
@@ -925,9 +1009,11 @@ function renderControls() {
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
   replace($("modes"),...modes);
-  $("attachment").hidden=!selectedFile;
+  $("attachment").hidden=!selectedFile&&!selectedImage&&!picking;
   replace($("attachment"),selectedFile?chip(t("attachment")+" · "+selectedFile.length+" "+t("characters"),"attach",
       ()=>{selectedFile="";renderControls();}):null);
+  if(selectedImage)$("attachment").append(photoPreview(selectedImage,true));
+  if(picking)$("attachment").append(muted("loading"));
   const draft=$("draft");
   draft.placeholder=listening?t("listening"):t("message");
   draft.setAttribute("aria-label",t("message"));
@@ -951,6 +1037,8 @@ function renderControls() {
     action(t("attach"),attach,"control","attach"),action(t("research"),chooseResearch,"control","research"),
     action(t("tools"),()=>tools(null),"control","plug"));
   else replace(extra);
+  if(active)extra.append(dom("button",{type:"button",class:"destination",title:t("sendPrivacy"),
+      onclick:()=>privacy(null)},icon("shield",13),label(recipient(active)+" · "+proxyName(active.proxyId))));
   autoSize();
 }
 function render() {
@@ -1030,6 +1118,8 @@ function turn(message,position) {
   const user=message.role==="user";
   const content=dom("article",{class:"turn "+(user?"user":"assistant")});
   if(!user) content.append(dom("div",{class:"turn-label"},brand(),label(message.model||"Vey")));
+  if(user && message.photo)content.append(dom("span",{class:"turn-image"},icon("image",16),
+    message.photo.width+" × "+message.photo.height+" · "+t("imageOnce")));
   if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
   if(message.failure) content.append(dom("div",{class:"failure"},reason(message.failure)));
   if(message.partial)content.append(muted("partial"));
@@ -1065,7 +1155,102 @@ function renderMessages(older=false) {
   });
 }
 
+
+// The choice to remember an approval lasts only in this renderer session.
+// Model, service revision, conversation and enabled data classes all scope it.
+const permissions=new Set();
+function permissionKey(model) {
+  return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId,
+    preferences.notes&&!state.temporary,preferences.instructions,preferences.tools]);
+}
+function recipient(model) {
+  return new URL(model.baseURL).host;
+}
+function describeImage(value) {
+  return [t("image"),value.width+" × "+value.height,formatBytes(value.bytes)].join(" · ");
+}
+function photoPreview(value,remove=false) {
+  const picture=dom("img",{src:"data:image/jpeg;base64,"+value.preview,alt:t("preview")});
+  return dom("div",{class:"photo-receipt"},picture,
+    dom("div",{},dom("strong",{},describeImage(value)),dom("p",{},t("cleanImage"))),spacer(),
+    remove?ico("close",t("discardImage"),discardImage):null);
+}
+function disclosure(model) {
+  const routes=[model,...config.services.filter(s=>s.id===preferences.mcpId||s.id===preferences.searchId)];
+  const details=routes.map(s=>dom("div",{class:"recipient"},
+    dom("strong",{},recipient(s)),
+    dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId)].join(" · ")),
+    s.fallback?dom("p",{class:"error"},t("fallbackNote")):null));
+  const scope=[t("sendQuestion")];
+  if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
+  if(preferences.instructions.trim())scope.push(t("instructions"));
+  if(!state.temporary&&preferences.notes&&notes.length)scope.push(t("sendMemory"));
+  if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
+  if(preferences.tools||preferences.mcpId||preferences.searchId)scope.push(t("toolData"));
+  return [muted("sendNotice"),...details,dom("p",{class:"scope"},scope.join(" · ")),
+    selectedImage?photoPreview(selectedImage):null,selectedImage?muted("imageNotice"):null,
+    research?muted("researchNote"):null,routes.length>1?muted("connectorConsent"):null];
+}
+function privacy(up=null) {
+  const chosen=service();
+  page(t("sendPrivacy"),[
+    ...(chosen?disclosure(chosen):[muted("sendNotice")]),
+    toggle("confirmEvery",preferences.confirmEvery,async active=>{
+      permissions.clear();preferences.confirmEvery=active;await savePrefs();
+    },"confirmEveryNote"),
+    action(t("forgetApprovals"),()=>{permissions.clear();notify(t("clearedApprovals"));},"secondary stretch","shield")
+  ],up);
+}
+async function approveSend(model) {
+  const key=permissionKey(model);
+  const oneTime=!!(selectedImage||selectedFile||research);
+  if(!oneTime&&!preferences.confirmEvery&&permissions.has(key))return true;
+  const decision=await ask(t("sendToModel"),[...disclosure(model),
+    !oneTime&&!preferences.confirmEvery?muted("rememberApproval"):null],t("send"));
+  if(!decision)return false;
+  if(service()?.id!==model.id||permissionKey(model)!==key)throw {error:"consent"};
+  if(!oneTime&&!preferences.confirmEvery)permissions.add(key);
+  return true;
+}
+function visionProvider(type) {
+  return ["openai","openai-responses","anthropic","google"].includes(type);
+}
+function discardImage() {
+  const photo=selectedImage;
+  selectedImage=null;
+  if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
+  if(initialized)renderControls();
+}
+async function attachImage() {
+  if(picking||running||confirming)throw {error:"busy"};
+  const model=service();
+  if(!model) {selectModel();return;}
+  if(!model.images||!visionProvider(model.provider)) {
+    page(t("image"),[muted("imageDisabled"),
+      visionProvider(model.provider)?action(t("edit"),()=>serviceEditor(model,closePanel),"primary stretch","settings"):null,
+      action(t("model"),selectModel,"secondary stretch","model")],addMenu);
+    return;
+  }
+  if(research) {notify(t("imageResearch"));return;}
+  closePanel();
+  const thread=state.id;
+  picking=true;
+  renderControls();
+  try {
+    const photograph=await rpc("image");
+    if(thread!==state.id || model.id!==service()?.id){
+      await rpc("image.clear",{token:photograph.token});
+      throw {error:"consent"};
+    }
+    selectedImage=photograph;
+  } finally {
+    picking=false;
+    renderControls();
+  }
+}
+
 async function chooseResearch() {
+  if(selectedImage) {notify(t("imageResearch"));return;}
   closePanel();
   if(research)research=false;
   else research=await ask(t("research"),[muted("researchNote")]);
@@ -1073,7 +1258,7 @@ async function chooseResearch() {
   if(research)$("draft").focus();
 }
 function addMenu() {
-  const list=[item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
+  const list=[item("image",t("attachImage"),attachImage),item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
     item("plug",t("tools"),()=>tools(addMenu)),item("memory",t("memory"),()=>memories(addMenu)),
     item("temporary",t(state.temporary?"normal":"temporary"),()=>freshChat(!state.temporary)),
     item("settings",t("settings"),settings)];
@@ -1122,7 +1307,7 @@ function autoSize() {
   draft.style.height="auto";
   draft.style.height=draft.scrollHeight+"px";
   const send=$("send");
-  if(send)send.disabled=!running&&(!!listening||(!draft.value.trim()&&!selectedFile));
+  if(send)send.disabled=!running&&(!!listening||picking||confirming||(!draft.value.trim()&&!selectedFile&&!selectedImage));
 }
 function setupInput() {
   const draft=$("draft");
@@ -1238,20 +1423,30 @@ async function runResearch(task,request) {
   request.messages=[...request.messages.slice(0,-1),...merged.messages];
 }
 async function sendMessage() {
-  const question=$("draft").value.trim();
-  if(running || listening || (!question && !selectedFile))return;
+  const question=$("draft").value.trim()||(!selectedFile&&selectedImage?t("imagePrompt"):"");
+  if(running || listening || confirming || picking || (!question && !selectedFile))return;
   const model=service();
   if(!model){selectModel();return;}
+  if(selectedImage&&(!model.images||!visionProvider(model.provider)))throw {error:"unsupported_image"};
+  if(selectedImage&&research){notify(t("imageResearch"));return;}
+  confirming=true;
+  autoSize();
+  try {if(!await approveSend(model))return;}
+  finally {confirming=false;autoSize();}
+  const photo=selectedImage;
+  selectedImage=null;
   const task={requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0};
   running=task;
   const started=performance.now();
   const text=[question,selectedFile?t("attachment")+"\n\n"+selectedFile:""].filter(Boolean).join("\n\n");
   const message={role:"user",text};
+  if(photo)message.photo={width:photo.width,height:photo.height,bytes:photo.bytes};
   state.messages.push(message);
   if(!state.title)state.title=readableTitle(question||t("attachment"));
   $("draft").value="";
   selectedFile="";
-  const request={serviceId:model.id,depth:preferences.depth,description:preferences.description,
+  const request={serviceId:model.id,approvedService:model.id,approvedRevision:config.revision||0,
+    imageToken:photo?.token||"",approvedImage:photo?.token||"",depth:preferences.depth,description:preferences.description,
     instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
     mcpId:preferences.mcpId,searchId:preferences.searchId,incremental:preferences.incremental,
     memories:preferences.notes&&!state.temporary?notes:[],research,
@@ -1278,6 +1473,7 @@ async function sendMessage() {
     reply.failure={error:task.cancelled?"cancelled":e?.error||"internal",status:e?.status||0};
   } finally {
     if (task.frame)cancelAnimationFrame(task.frame);
+    if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
     state.messages.push(reply);
     running=null;
     $("output").textContent="";

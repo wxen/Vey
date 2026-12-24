@@ -321,3 +321,19 @@ dialog header .ico+h2 { padding-left:0; }
 @media(prefers-reduced-motion: reduce) {
   *,*::before,*::after {transition:none !important; animation:none !important; scroll-behavior:auto !important;}
 }
+#footnote .destination { display:flex; max-width:100%; min-width:0; min-height:24px; gap:5px; font-size:12px; color:var(--dim); font-weight:450; }
+#footnote .destination svg { flex: none; }
+.photo-receipt { display:flex; align-items:center; gap:10px; width:100%; min-width:0; padding:8px; background:var(--tint); border-radius:14px; }
+.photo-receipt img { width:62px; height:58px; flex:none; object-fit:contain; border-radius:9px; background:white; }
+.photo-receipt strong { font-size:13px; font-weight:560; overflow-wrap:anywhere; }
+.photo-receipt p { font-size:12px; color:var(--dim); }
+.recipient { padding:12px 15px; background:var(--tint); border-radius:14px; overflow-wrap:anywhere; }
+.recipient strong {font-weight:600; font-size:16px;}
+.recipient p { margin-top:4px; }
+.turn-image { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:var(--dim); padding:3px 6px 7px; }
+#confirm .button-row { position:sticky; bottom:0; padding:7px 0 4px; background:var(--sheet); backdrop-filter:var(--frost); }
+@media (max-width:600px) {
+  #footnote .destination { flex-basis:100%; }
+  .photo-receipt img {width:48px;height:48px;}
+  .photo-receipt .ico {width:32px;height:32px;}
+}

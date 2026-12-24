@@ -23,7 +23,7 @@ def compile_core(compiler: Path | str, out: Path, native: list[Path], flags: lis
     out.mkdir(parents=True, exist_ok=True)
     includes = [ROOT / "vendor", SHARED / "native"]
     sources = [SHARED / "native/engine.cpp", *native]
-    inputs = [ROOT / "vendor/nlohmann/json.hpp", SHARED / "native/engine.h"]
+    inputs = [ROOT / "vendor/nlohmann/json.hpp", *sorted((SHARED/"native").glob("*.h*"))]
     for folder in sorted({path.parent for path in native}):
         inputs.extend(sorted(folder.glob("*.h*")))
     for name, filename in SDK_FILES.items():

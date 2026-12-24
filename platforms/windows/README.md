@@ -7,8 +7,9 @@ The C++17 Win32 application embeds the common offline UI in [Microsoft Edge WebV
 - Static libcurl uses the Windows Schannel trust store. HTTPS proxy credentials are isolated to CONNECT. Provider redirects and implicit proxy environment variables are disabled. Only the public, unauthenticated built-in catalog can follow its exact Gitee download path.
 - Speech uses local Windows SAPI components. Dictation and playback depend on installed recognition and voice packs. Vey never installs a language pack automatically.
 - The Store icon remains fixed. File import uses the native picker for UTF-8 text up to 256 KiB. Exports contain human-readable Markdown.
+- The native image dialog accepts JPEG and PNG files on a local drive. A worker uses Windows Imaging Component to orient, downsample and flatten each image before re-encoding. The coordinator strips metadata and requests confirmation before sending. See [image limits](../shared/README.md#image-input).
 
-## Build 1.0.1.0
+## Build 1.0.2.0
 
 Use Python 3.12+, CMake 3.29+, Ninja and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases) with its compiler prefix on PATH. The verified cross-build used LLVM-MinGW 20261215 UCRT, WebView2 SDK 1.0.4402.50 and libcurl 8.24.0. Artwork packaging uses the macOS sips tool or ImageMagick. The build fetches pinned libcurl and WebView2 archives over HTTPS and verifies their SHA-256 digests before unpacking. Runtime license notices ship with the application.
 
@@ -47,6 +48,14 @@ python3 platforms/windows/tests/build_sample.py --cache "$C" --build "$D" --outp
 ~~~
 
 [The sample builder](tests/build_sample.py) reuses the actual core objects, the Win32 shell and packaged WebView2 assets. It generates temporary copies of the shell sources, switches the shell to a dedicated profile and replaces the production network and record adapters with [a deterministic local fixture](tests/sample.cpp). Launch VeySample.exe on a Windows test desktop that can fit a 1536 × 960 client. The test writes only its own visible client area to SampleScreenshots, moves through three localizations and exits. The visible label identifies the local demo. The fixture checks that the SDK selected the calculator, executed exactly one call and supplied 42 as the result before returning a prewritten explanation.
+
+Use the separate image scenario to verify uploads without touching personal files. It builds a one-purpose test executable with a synthetic JPEG, an offline model and a test-only local UI driver. It captures the confirmation and result, checks that decline sends nothing, verifies pixel orientation and validates that a follow-up contains no image. The test requires an unobscured 1536 × 960 client. Run it in the same extracted test folder as the portable UI assets.
+
+~~~sh
+python3 platforms/windows/tests/build_sample.py --images --cache "$C" --build "$D" --output "$LAB/VeyPictures.exe"
+~~~
+
+The audit file in SampleScreenshots contains one line per locale. Each passing line records the two expected model requests. The application bundle contains none of the QA executables or drivers.
 
 For an explicit foreground screenshot of an empty QA installation, build [the window checker](tests/window.cpp) and place it alongside that installation's Vey.exe. Press Capture Vey while the client is visible. The helper verifies the window class, title, owner executable path, dimensions and foreground visibility. Use a dedicated test profile with no private data. This helper requires a work area of at least 2200 × 1100 physical pixels.
 

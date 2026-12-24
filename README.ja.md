@@ -10,7 +10,7 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
   <img src="docs/screenshots/android-ja-appearance.png" width="30%" alt="言語、テーマ、文字サイズと間隔の設定">
 </p>
 
-Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.png)
+Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
 
 ## 最初のチャット
 

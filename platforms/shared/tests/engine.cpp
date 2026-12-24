@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../native/engine.h"
+#include "../native/photo.h"
 #include <cassert>
 #include <iostream>
 #include <map>
@@ -34,6 +35,10 @@ struct Mock final : Host {
     }
     Json call(Json payload,std::string error = "") {
         payload["id"] = "test-"+std::to_string(++sequence);
+        if(payload.value("op","")=="chat" && !payload.contains("approvedRevision")) {
+            payload["approvedService"]=payload.at("serviceId");
+            payload["approvedRevision"]=Json::parse(data.at("services")).value("revision",0);
+        }
         auto reply = Json::parse(run(*this,payload.dump()));
         if (reply.value("ok",false) != error.empty() || reply.value("error","") != error) {
             std::cerr << payload.at("op") << ": expected '" << error << "', got "
@@ -191,7 +196,156 @@ void externalLoop(bool allow) {
     m.call(payload);
     assert(turns==2 && dispatched==(allow ? 1 : 0));
 }
+// Synthetic marker stream, only for testing the post-encoder boundary.
+Bytes markerFixture() {
+    Bytes value;
+    for(unsigned byte : {0xff,0xd8,0xff,0xe1,0,8,65,66,67,68,69,70,0xff,0xfe,0,4,71,72,
+                        0xff,0xc0,0,11,8,0,2,0,4,1,1,0x11,0,
+                        0xff,0xda,0,8,1,1,0,0,63,0,0x23,0xff,0,0x20,0xff,0xd9,0x01})
+        value.push_back(static_cast<char>(byte));
+    return value;
+}
+void media() {
+    assert(photo::base64("any carnal pleasure.")=="YW55IGNhcm5hbCBwbGVhc3VyZS4=");
+    auto source=markerFixture();
+    auto normal=photo::strip(source,1024,64);
+    assert(normal.width==4 && normal.height==2 && normal.pixels.find("ABCDEF")==std::string::npos &&
+           normal.pixels.find("GH")==std::string::npos && normal.pixels.back()==static_cast<char>(0xd9));
+    auto encoded=photo::base64(normal.pixels);
+    for (size_t n=0;n<source.size()-1;n++) {
+        try {
+            photo::strip(source.substr(0,n),1024,64);
+            assert(false);
+        } catch (const std::exception&) {}
+    }
+    try {photo::strip(source,1024,3);assert(false);} catch(const std::exception&) {}
+    try {photo::strip(source,1,64);assert(false);} catch(const std::exception&) {}
+    Mock m;
+    auto profile=demoService();
+    profile["stream"]=false;
+    auto first=m.call({{"op","service.save"},{"value",profile}});
+    auto payload=chat();
+    payload["tools"]=false;
+    payload["imageToken"]="frame";
+    payload["approvedImage"]="frame";
+    auto staged=photo::stage("frame",source,source);
+    assert(staged["width"]==4 && staged["height"]==2 && !staged.contains("data"));
+    m.call(payload,"unsupported_image");
+    profile["images"]=true;
+    m.call({{"op","service.save"},{"value",profile}});
+    auto mismatch=payload;
+    mismatch["approvedService"]="model";
+    mismatch["approvedRevision"]=first["revision"];
+    m.call(mismatch,"consent");
+    mismatch["approvedService"]="other";
+    mismatch["approvedRevision"]=first["revision"].get<int>()+1;
+    m.call(mismatch,"consent");
+    mismatch=payload;
+    mismatch["approvedImage"]="another";
+    m.call(mismatch,"consent");
+    mismatch=payload;
+    mismatch["research"]=true;
+    m.call(mismatch,"consent");
+    assert(m.requests.empty());
+    m.transport=[&](const Request& req,const Sink& sink){
+        auto body=Json::parse(req.body);
+        const auto& parts=body.at("messages").back().at("content");
+        assert(parts.size()==2 && parts.at(0).at("type")=="text" &&
+            parts.at(1).at("image_url").at("url")==std::string("data:image/jpeg;base64,")+encoded);
+        return plain(sink,"Recognized");
+    };
+    assert(m.call(payload).at("text")=="Recognized");
+    m.call(payload,"image_expired");
+    assert(m.requests.size()==1);
+    for (auto& entry:m.data) assert(entry.second.find(encoded)==std::string::npos);
+    for (auto& event:m.events) assert(event.dump().find(encoded)==std::string::npos);
+    photo::stage("other",source,source);
+    photo::discard("unrelated");
+    assert(photo::take("other")==encoded);
+    photo::stage("last",source,source);
+    m.call({{"op","image.clear"},{"token","last"}});
+    assert(photo::take("last").empty());
+    for (const std::string type : {"openai-responses","anthropic","google","deepseek"}) {
+        profile["provider"]=type;
+        profile["model"]=type=="google"?"gemini-2.5-flash":"demo";
+        auto visible=m.call({{"op","service.save"},{"value",profile}});
+        assert(visible.at("services").at(0).at("images")==Json(type!="deepseek"));
+        photo::stage("frame",source,source);
+        bool transmitted=false;
+        m.transport=[&](const Request& req,const Sink&){
+            transmitted=true;
+            auto body=Json::parse(req.body);
+            if (type=="openai-responses") {
+                const auto& p=body.at("input").back().at("content").back();
+                assert(p.at("type")=="input_image" && p.at("image_url")==std::string("data:image/jpeg;base64,")+encoded);
+            } else if(type=="anthropic") {
+                const auto& p=body.at("messages").back().at("content").back();
+                assert(p.at("type")=="image" && p.at("source").at("data")==encoded &&
+                       p.at("source").at("media_type")=="image/jpeg");
+            } else if(type=="google") {
+                const auto& p=body.at("contents").back().at("parts").back().at("inlineData");
+                assert(p.at("mimeType")=="image/jpeg" && p.at("data")==encoded);
+            } else assert(false);
+            return Response{418,0,{},{}};
+        };
+        m.call(payload,type=="deepseek"?"unsupported_image":"http");
+        assert(transmitted==(type!="deepseek"));
+        photo::discard();
+    }
+}
+void privateRegistries() {
+    Mock m;
+    Json profile={{"id","catalog"},{"name","Private catalog"},{"provider","registry"},
+        {"baseURL","https://api.github.com/repos/testing/catalog/contents/index.json"},
+        {"apiKey","syntheticSecretPrimary"},{"mirrorURL","https://mirror.example/sub/index.json"},
+        {"mirrorKey","syntheticSecretMirror"}};
+    auto save=[&](std::string reason=""){
+        return m.call({{"op","service.save"},{"value",profile}},reason);
+    };
+    auto saved=save();
+    assert(saved["services"][0]["hasKey"] && saved["services"][0]["hasMirrorKey"]);
+    int firstCode=503;
+    bool anonymous=false;
+    m.transport=[&](const Request& req,const Sink& sink) {
+        if(req.url=="https://api.github.com/repos/testing/catalog/contents/index.json") {
+            assert(req.headers.at("Accept")=="application/vnd.github.raw+json");
+            assert(req.headers.at("Authorization")=="Bearer syntheticSecretPrimary");
+            return Response{firstCode,0,{},{}};
+        }
+        assert(req.url=="https://mirror.example/sub/index.json");
+        assert(req.headers.at("Accept")=="application/json");
+        assert(!req.headers.contains("X-GitHub-Api-Version"));
+        if(anonymous)assert(!req.headers.contains("Authorization"));
+        else assert(req.headers.at("Authorization")=="Bearer syntheticSecretMirror");
+        sink(R"({"schema":1,"plugins":[{"kind":"model-provider","adapter":"sub2api","id":"sub2api","version":"1.0.0"}]})");
+        return Response{200,0,{},{}};
+    };
+    Json query={{"op","registry.check"},{"serviceId","catalog"}};
+    auto response=m.call(query);
+    assert(response.at("mirror")==true && response.at("items").size()==1 && m.requests.size()==2);
+    for(int blocked:{302,401,403,407,429}) {
+        firstCode=blocked;
+        auto before=m.requests.size();
+        m.call(query,"http");
+        assert(m.requests.size()==before+1);
+    }
+    profile["apiKey"]="";
+    profile["mirrorKey"]="";
+    profile["mirrorURL"]="https://different.example/index.json";
+    save("replace_key");
+    profile["mirrorURL"]="https://mirror.example/sub/index.json";
+    profile["clearMirrorKey"]=true;
+    anonymous=true;
+    assert(save()["services"][0]["hasMirrorKey"]==false);
+    firstCode=404;
+    assert(m.call(query).at("mirror")==true);
+    auto invalid=chat();
+    invalid["serviceId"]="catalog";
+    m.call(invalid,"provider");
+}
 int main() {
+    privateRegistries();
+    media();
     policies();
     localLoop();
     externalLoop(false);

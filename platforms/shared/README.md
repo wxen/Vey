@@ -18,6 +18,16 @@ The key editor sends a replacement secret to the host and clears the field after
 
 The operating system and the user's network can still impose their own routing. These applications never change system proxy settings. Proxy concurrency and rolling rate limits apply within one process. Counters are persisted on the device. Transfer estimates cover request bodies and accepted response bytes. Resetting the service, changing devices or restarting the process does not provide a provider-level quota guarantee.
 
+## Sending data to a model
+
+Before sending, Vey shows the destination host, model, route, active data categories and any selected connector. Confirm every message is on by default. Turning it off allows the first text approval to apply to the same conversation and service until Vey closes. A service, credential or route change invalidates prior approvals. Attachments and research always need fresh confirmation. Cancelling leaves the draft and any staged attachment in place. The provider handles submitted data under its own privacy and retention policy.
+
+## Image input
+
+Enable image input in the model editor only for a model that accepts it. Supported adapters are OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and native Gemini. Pick one local JPEG or PNG. The input limit is 12 MiB, 36 megapixels and 8192 pixels per side. Vey corrects orientation, flattens transparency on white and encodes a new JPEG with a longest side of at most 1536 pixels and a 2 MiB ceiling. The native coordinator discards application metadata, comments and trailing bytes. Visible personal information can remain in the pixels.
+
+The WebView gets a small preview and a single-use reference. The full image stays in native memory until the approved turn, replacement or removal. Only its dimensions and byte count are stored with the transcript. Subsequent turns and branches require a new selection to resend an image. Images are excluded from parallel research. Context estimates are for text and do not estimate the provider's vision charges.
+
 ## Conversation semantics
 
 - The coordinator builds a model request from visible text and explicit preferences. It keeps provider-specific continuity data in a task-scoped SDK context. That state is discarded after the turn. No hidden model state is written into progress updates or exports.
@@ -29,7 +39,11 @@ The operating system and the user's network can still impose their own routing. 
 
 ## Catalog and plugins
 
-The catalog reads the [GitHub index](https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json) and falls back to [Gitee](https://gitee.com/wxever/vey-plugins/raw/main/index.json). The exact built-in Gitee index can issue one temporary redirect to the matching raw.giteeusercontent.com path. This exception applies only to a GET with an empty header set and body. A bundled Sub2API description remains available offline. Additional HTTPS indexes can be added in Settings → Plugins. Refresh is explicit. Version 1 accepts the supported Sub2API model provider adapter only. A catalog cannot install code or provide a credential destination. Users supply the endpoint, key, model and route in the normal service editor. A probe checks the model list and reads supported numerical usage fields when available.
+The catalog reads the [GitHub index](https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json) and falls back to [Gitee](https://gitee.com/wxever/vey-plugins/raw/main/index.json). The exact built-in Gitee index can issue one temporary redirect to the matching raw.giteeusercontent.com path. This exception applies only to a GET with an empty header set and body. A bundled Sub2API description remains available offline. Additional HTTPS indexes can be added in Settings → Plugins → Repositories. Refresh is explicit. Custom indexes support an optional read-only Bearer token and a separate HTTPS mirror with its own optional token. Each key is bound to the exact URL and stored in the operating system's protected records. The mirror is eligible on network failure, timeout, DNS failure, HTTP 404 or HTTP 5xx. Authentication rejection, TLS failure, redirects and incompatible metadata do not trigger it. The primary token is never copied to the mirror.
+
+For a private GitHub repository, use the [Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content) URL ending in /repos/OWNER/REPO/contents/index.json. Vey requests the raw representation on api.github.com. Restrict the fine-grained token to Contents read access for that repository. Other hosts need an endpoint serving the JSON directly over HTTPS and supporting Bearer authorization for private access. Do not put tokens in URLs.
+
+Version 1 accepts the supported Sub2API model provider adapter only. A catalog cannot install code or provide a credential destination. Users supply the endpoint, key, model and route in the normal service editor. A probe checks the model list and reads supported numerical usage fields when available.
 
 ## Verification
 

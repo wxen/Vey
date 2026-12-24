@@ -50,7 +50,7 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String START = ORIGIN + "/index.html";
-    private static final int PICK = 10, SAVE = 11, RECORD = 12;
+    private static final int PICK = 10, SAVE = 11, RECORD = 12, IMAGE = 13;
     private static final int MAX_ATTACHMENT = 256 * 1024;
     private static final Map<String,String> ASSETS;
     static {
@@ -258,20 +258,26 @@ public final class MainActivity extends Activity {
                     startActivity(Intent.createChooser(share,"Vey"));
                     result(id,true,null);
                     return;
+                case "image":
                 case "open":
                 case "export":
                     if (fileId != null) {result(id,null,"busy"); return;}
                     boolean save = "export".equals(request.getString("op"));
+                    boolean image = "image".equals(request.getString("op"));
                     Intent picker = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
                     picker.addCategory(Intent.CATEGORY_OPENABLE);
                     if (save) {
                         picker.setType("text/markdown").putExtra(Intent.EXTRA_TITLE,"Vey.md");
                         export = request.getString("text");
+                    } else if (image) {
+                        picker.setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png"})
+                              .putExtra(Intent.EXTRA_LOCAL_ONLY,true);
                     } else {
                         picker.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/*","application/json"});
                     }
-                    startActivityForResult(picker,save ? SAVE : PICK);
                     fileId = id;
+                    try {startActivityForResult(picker,save ? SAVE : image ? IMAGE : PICK);}
+                    catch (Exception ex) {fileId=export=null;throw ex;}
                     return;
                 case "listen":
                     if (listenId != null) {result(id,null,"busy"); return;}
@@ -302,7 +308,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int state, Intent data) {
         super.onActivityResult(code,state,data);
-        if ((code != PICK && code != SAVE) || fileId == null) return;
+        if ((code != IMAGE && code != PICK && code != SAVE) || fileId == null) return;
         String id = fileId, contents = export;
         fileId = export = null;
         if (state != RESULT_OK || data == null || data.getData() == null) {
@@ -313,7 +319,16 @@ public final class MainActivity extends Activity {
         if (!"content".equals(uri.getScheme())) {result(id,null,"file"); return;}
         files.execute(() -> {
             try {
-                if (code == PICK) {
+                if (code == IMAGE) {
+                    try {
+                        byte[][] photo=Photo.prepare(getContentResolver(),uri);
+                        result(id,bridge.stage(id,photo),null);
+                    } catch (Photo.Limit | OutOfMemoryError error) {
+                        result(id,null,"image_large");
+                    } catch (Exception error) {
+                        result(id,null,"image");
+                    }
+                } else if (code == PICK) {
                     try (InputStream in = getContentResolver().openInputStream(uri)) {
                         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                         byte[] chunk = new byte[8192];

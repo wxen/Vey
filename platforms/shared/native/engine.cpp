@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "engine.h"
+#include "photo.h"
 #include <ai_providers.h>
 #include <vey/agents.h>
 #include <vey/tools.h>
@@ -194,6 +195,8 @@ Json publicConfig(Json config) {
     for (auto& s : config.at("services")) {
         s["hasKey"] = !s.value("apiKey","").empty();
         s.erase("apiKey");
+        if(s.value("provider","")=="registry")s["hasMirrorKey"]=!s.value("mirrorKey","").empty();
+        s.erase("mirrorKey");
     }
     for (auto& p : config.at("proxies")) p.erase("url");
     return config;
@@ -253,7 +256,7 @@ Json update(Host& host, const Json& input, const std::string& op) {
         } else {
             auto providerName = field(data,"provider",32);
             static const std::set<std::string> names{
-                "openai","openai-responses","anthropic","google","deepseek","mcp","exa"
+                "openai","openai-responses","anthropic","google","deepseek","mcp","exa","registry"
             };
             check(names.count(providerName) > 0);
             item["provider"] = providerName;
@@ -266,12 +269,34 @@ Json update(Host& host, const Json& input, const std::string& op) {
             }
             item["baseURL"] = base;
             item["apiKey"] = apiKey;
+            if (providerName=="registry") {
+                auto mirrorURL=field(data,"mirrorURL",1024,true);
+                auto token=field(data,"mirrorKey",4096,true);
+                if (!mirrorURL.empty()) {
+                    endpoint(mirrorURL);
+                    check(mirrorURL!=base,"endpoint");
+                }
+                if(token.empty() && !data.value("clearMirrorKey",false)) {
+                    token=old.value("mirrorKey","");
+                    check(token.empty() || old.value("mirrorURL","")==mirrorURL,"replace_key");
+                }
+                check(!mirrorURL.empty() || token.empty(),"endpoint");
+                for (const auto* value:{&apiKey,&token}) {
+                    check(std::all_of(value->begin(),value->end(),[](unsigned char c) {
+                        return c>32 && c<127;
+                    }),"invalid");
+                }
+                item["mirrorURL"]=mirrorURL;
+                item["mirrorKey"]=token;
+            }
             auto proxy = field(data,"proxyId",64,true);
             if (!proxy.empty()) get(config["proxies"],proxy);
             item["proxyId"] = proxy;
             item["fallback"] = !proxy.empty() && data.value("fallback",false);
-            item["model"] = field(data,"model",256,providerName == "mcp" || providerName == "exa");
+            item["model"] = field(data,"model",256,providerName == "mcp" || providerName == "exa" || providerName=="registry");
             item["stream"] = data.value("stream",true);
+            item["images"] = data.value("images",false) && (providerName=="openai" ||
+                providerName=="openai-responses" || providerName=="google" || providerName=="anthropic");
             item["plugin"] = data.value("plugin","") == "sub2api" ? "sub2api" : "";
             item["legacy"] = data.value("legacy",false);
         }
@@ -281,6 +306,7 @@ Json update(Host& host, const Json& input, const std::string& op) {
             list.push_back(item);
         }
     }
+    config["revision"] = config.value("revision",int64_t(0))+1;
     host.write("services",config.dump());
     return publicConfig(config);
 }
@@ -288,9 +314,10 @@ struct Route {
     Json service;
     Json proxy;
 };
-Route resolve(Host& host, std::string key) {
+Route resolve(Host& host, std::string key, int64_t revision = -1) {
     Lock guard(storageMutex);
     auto cfg = readConfig(host);
+    check(revision==-1 || cfg.value("revision",int64_t(0))==revision,"consent");
     auto service = get(cfg["services"],key);
     auto route = service.value("proxyId","");
     return {service, route.empty() ? Json::object() : get(cfg["proxies"],route)};
@@ -447,6 +474,10 @@ struct Task {
             proxy = get(cfg["proxies"],proxyId);
         }
         auto raw = buffer({{{"baseURL",url}},proxy}, {"","GET",url,Json::object(),{},{}},512*1024);
+        return decodeCatalog(raw);
+    }
+
+    Json decodeCatalog(const Bytes& raw) {
         auto payload = decode(raw,"catalog");
         check(payload.value("schema",0)==1 && payload.at("plugins").is_array() &&
               payload.at("plugins").size() <= 512, "catalog");
@@ -464,6 +495,38 @@ struct Task {
                              {"description",desc}});
         }
         return items;
+    }
+
+    Json privateCatalog(const Json& input) {
+        auto route=resolve(host,id(input,"serviceId"));
+        const auto& saved=route.service;
+        check(saved.value("provider","")=="registry","catalog");
+        auto fetch=[&](bool mirror) {
+            auto url=saved.at(mirror?"mirrorURL":"baseURL").get<std::string>();
+            auto key=saved.value(mirror?"mirrorKey":"apiKey","");
+            endpoint(url);
+            Json headers={{"Accept","application/json"},{"User-Agent","Vey/1.0.2"}};
+            if(origin(url)=="https://api.github.com") {
+                headers["Accept"]="application/vnd.github.raw+json";
+                headers["X-GitHub-Api-Version"]="2026-03-10";
+            }
+            if(!key.empty()) headers["Authorization"]="Bearer "+key;
+            // Credentials never leave their own origin. Derive a fresh request
+            // from the selected slot instead of reusing the first request.
+            Route target{{{"name",saved.at("name")},{"baseURL",url},
+                          {"fallback",saved.value("fallback",false)}},route.proxy};
+            auto raw=buffer(target,{"","GET",url,std::move(headers),{},{}},512*1024);
+            check(key.size()<8 || raw.find(key)==std::string::npos,"catalog");
+            return Json{{"items",decodeCatalog(raw)},{"mirror",mirror}};
+        };
+        try {return fetch(false);}
+        catch(const Failure& e) {
+            live();
+            const bool available=e.code=="network" || e.code=="dns" || e.code=="timeout" ||
+                (e.code=="http" && (e.status==404 || (e.status>=500 && e.status<=599)));
+            if (!available || saved.value("mirrorURL","").empty()) throw;
+        }
+        return fetch(true);
     }
 
     Json probe(const Json& input) {
@@ -569,10 +632,22 @@ struct Task {
     }
 
     Json chat(const Json& input) {
-        const auto route = resolve(host,id(input,"serviceId"));
+        // Resolve only the settings revision the local confirmation described.
+        // A concurrent endpoint, credential or route edit invalidates consent.
+        const auto revision=input.value("approvedRevision",int64_t(-1));
+        check(revision>=0 && input.value("approvedService","")==id(input,"serviceId"),"consent");
+        const auto route = resolve(host,id(input,"serviceId"),revision);
         const auto& s = route.service;
         auto mode = s.value("provider","");
-        check(mode != "mcp" && mode != "exa","provider");
+        check(mode != "mcp" && mode != "exa" && mode!="registry","provider");
+        auto token=field(input,"imageToken",64,true);
+        std::string picture;
+        if (!token.empty()) {
+            check(s.value("images",false),"unsupported_image");
+            check(input.value("approvedImage","")==token && !input.value("research",false),"consent");
+            picture=photo::take(token);
+            check(!picture.empty(),"image_expired");
+        }
         Json messages = Json::array();
         check(input.at("messages").is_array() && !input.at("messages").empty(),"invalid");
         for (const auto& m : input.at("messages")) {
@@ -585,14 +660,14 @@ struct Task {
         Peer peer{};
         auto mcp = field(input,"mcpId",64,true);
         if (!mcp.empty()) {
-            peer.route = resolve(host,mcp);
+            peer.route = resolve(host,mcp,revision);
             auto more = discover(peer);
             catalog.insert(catalog.end(),more.begin(),more.end());
         }
         auto exa = field(input,"searchId",64,true);
         Route search;
         if (!exa.empty()) {
-            search = resolve(host,exa);
+            search = resolve(host,exa,revision);
             check(search.service.value("provider","") == "exa","tool");
             catalog.push_back({{"name","web_search"},{"pinned",true},
                 {"description","Search the public web for recent sources using a concise query."},
@@ -613,6 +688,19 @@ struct Task {
             {"toolCount",schemas.size()}};
         progress("prepared", info);
         messages = plan.at("messages");
+        if (!picture.empty()) {
+            // Rank and compact text first. Image bytes never enter memory
+            // retrieval, provider-independent text budgets, or progress events.
+            auto& active=messages.back();
+            check(active.at("role")=="user" && active.at("content").is_string(),"image");
+            auto text=std::move(active.at("content"));
+            Json parts=Json::array();
+            parts.push_back({{"type","text"},{"text",std::move(text)}});
+            parts.push_back({{"type","image"},{"mimeType","image/jpeg"}});
+            parts.back()["data"]=std::move(picture);
+            active["content"]=std::move(parts);
+            info["image"]=true;
+        }
         auto scope = id(s);
         auto context = std::unique_ptr<aip_context,decltype(&aip_context_free)>(aip_context_new(),aip_context_free);
         check(context != nullptr,"provider");
@@ -775,8 +863,10 @@ struct Task {
             } else host.erase(name);
             return true;
         }
+        if (op=="image.clear") {photo::discard(id(input,"token"));return true;}
         if (op=="chat") return chat(input);
         if (op=="catalog") return plugins(input);
+        if (op=="registry.check") return privateCatalog(input);
         if (op=="probe") return probe(input);
         if (op=="mcp") {
             Peer peer{};

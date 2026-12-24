@@ -10,7 +10,7 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
   <img src="docs/screenshots/android-zh-appearance.png" width="30%" alt="调整语言、主题、字号和间距">
 </p>
 
-以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.png)
+以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
 
 ## 开始第一段对话
 

@@ -26,6 +26,8 @@ public final class DeviceTest extends Instrumentation {
     private WebView web;
     private Activity activity;
     private Fixture fixture;
+    private boolean staging;
+    private static final android.net.Uri SYNTHETIC=android.net.Uri.parse("content://app.wxen.vey.staging.image/test");
     private String stage="setup";
     private boolean ownService;
 
@@ -78,10 +80,15 @@ public final class DeviceTest extends Instrumentation {
         js(expression+".click()");
     }
     private void waitGone(String selector) throws Exception {waitFor("!"+query(selector));}
-    private void send(String message) throws Exception {
+    private void setDraft(String message) throws Exception {
         js("const d=document.getElementById('draft');d.value="+JSONObject.quote(message)+
             ";d.dispatchEvent(new Event('input',{bubbles:true}))");
+    }
+    private void send(String message) throws Exception {
+        setDraft(message);
         click("#send");
+        waitFor(query("#confirm .recipient")+".textContent.includes('127.0.0.1')");
+        click("#confirm .primary");
     }
     private void capture(String name) throws Exception {
         waitFor(query("#toast")+".hidden");
@@ -124,7 +131,7 @@ public final class DeviceTest extends Instrumentation {
         waitFor(query("#panel form"));
         js("const f=document.querySelector('#panel form');const fields=f.querySelectorAll('input:not([type=checkbox])');"+
             "fields[0].value='Vey Lab';fields[1].value="+JSONObject.quote(fixture.endpoint())+";fields[3].value='demo';"+
-            "f.requestSubmit()");
+            "document.querySelector('#modelImages input').click();f.requestSubmit()");
         waitFor(query("#actions .model")+".textContent==='Vey Lab'");
         ownService=true;
         waitGone("#panel[open]");
@@ -148,6 +155,66 @@ public final class DeviceTest extends Instrumentation {
         click("#panel .row.danger");
         click("#confirm button.danger");
         waitGone(".turn");
+    }
+
+    private void picture(String language) throws Exception {
+        step(language+"-image-pick");
+        final boolean[] intercepted = {false};
+        ActivityMonitor monitor = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                // Consume every outgoing activity while this monitor is installed.
+                // No real picker, user media, or permission dialog is opened.
+                if (Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction()) &&
+                        "image/*".equals(intent.getType()) && intent.hasCategory(Intent.CATEGORY_OPENABLE)
+                        && intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false)) {
+                    intercepted[0]=true;
+                    return new ActivityResult(Activity.RESULT_OK,new Intent().setData(SYNTHETIC));
+                }
+                return new ActivityResult(Activity.RESULT_CANCELED,null);
+            }
+        };
+        step(language+"-image-visible");
+        if(getTargetContext().getPackageManager().resolveContentProvider("app.wxen.vey.staging.image",0)==null)
+            throw new IllegalStateException("Provider unavailable");
+        step(language+"-image-provider");
+        try(java.io.InputStream fake=getTargetContext().getContentResolver().openInputStream(SYNTHETIC)) {
+            if(fake==null||fake.read()!=255)throw new IllegalStateException("Fixture missing");
+        }
+        step(language+"-image-open");
+        addMonitor(monitor);
+        try {
+            click("#actions button:first-child");
+            click("#panel .row:first-child");
+            step(language+"-image-render");
+            waitFor(query("#attachment .photo-receipt img")+".naturalWidth>0");
+            if(!intercepted[0])throw new IllegalStateException("Picker monitor was not called");
+        } finally {removeMonitor(monitor);}
+        int count=fixture.calls.get();
+        String question="en".equals(language)?"Which colors are at the top and bottom?":
+                "zh".equals(language)?"图片上半部分和下半部分分别是什么颜色？":"上半分と下半分は何色ですか？";
+        step(language+"-image-decline");
+        setDraft(question);
+        click("#send");
+        waitFor(query("#confirm .photo-receipt img")+".naturalWidth>0");
+        waitFor(query("#confirm .recipient")+".textContent.includes('127.0.0.1')");
+        capture("android-"+language+"-consent");
+        click("#confirm .secondary");
+        waitGone("#confirm[open]");
+        if(fixture.calls.get()!=count || !"true".equals(js("return !!document.querySelector('#attachment img') && "+
+           "document.querySelector('#draft').value==="+JSONObject.quote(question))))
+            throw new IllegalStateException("Declined request changed state");
+        step(language+"-image-submit");
+        send(question);
+        waitFor(query("#messages .assistant .prose"));
+        waitFor(query("#messages .turn-image"));
+        waitGone("#attachment img");
+        if(fixture.calls.get()!=count+1)throw new IllegalStateException("Image count mismatch");
+        step(language+"-image-not-replayed");
+        send("follow up");
+        waitFor(query("#messages .assistant:last-child .prose")+".textContent==='Ready.'");
+        if(fixture.calls.get()!=count+2 || !fixture.failure.isEmpty())
+            throw new IllegalStateException("Unexpected data in follow-up");
+        deleteCurrentChat();
     }
 
     private void round(String language,String question) throws Exception {
@@ -198,6 +265,7 @@ public final class DeviceTest extends Instrumentation {
         }
         step(language+"-remove");
         deleteCurrentChat();
+        if(staging)picture(language);
         deleteService();
         waitFor("document.querySelectorAll('#history .side-row').length===0");
     }
@@ -216,7 +284,8 @@ public final class DeviceTest extends Instrumentation {
            "choose.click(); const route=form.querySelector('select');route.selectedIndex=1;"+
            "route.dispatchEvent(new Event('change'));"+
            (fallback?"[...form.querySelectorAll('input')].at(-1).click();":"")+"form.requestSubmit()");
-        waitFor(query("#panel .panel-body .primary"));
+        waitFor(query("#panel .panel-body > button.primary"));
+        waitGone("#panel form");
         click("#panel header button:last-child");
     }
 
@@ -264,12 +333,54 @@ public final class DeviceTest extends Instrumentation {
         waitGone("#panel[open]");
     }
 
+    private void privateCatalog() throws Exception {
+        step("private-registry");
+        click("#bar .expand");
+        click("#sidebar .side-bottom button:last-child");
+        click("#panel .rows:first-child button:nth-child(4)");
+        click("#panel .panel-body > button:last-child");
+        click("#panel .panel-body > button.primary");
+        waitFor(query("#registryURL"));
+        String root=fixture.endpoint();
+        js("const f=document.querySelector('#panel form'); f.querySelector('input').value='QA Registry';"+
+           "f.querySelector('#registryURL').value="+JSONObject.quote(root+"/catalog.json")+";"+
+           "f.querySelector('#registryKey').value='qa-primary';"+
+           "f.querySelector('#mirrorURL').value="+JSONObject.quote(root+"/mirror.json")+";"+
+           "f.querySelector('#mirrorKey').value='qa-secondary';f.requestSubmit()");
+        waitFor(query("#panel .registry"));
+        if(fixture.registryPrimary.get()!=0 || fixture.registryMirror.get()!=0)
+            throw new IllegalStateException("Unexpected catalog request before check");
+        step("private-registry-mirror");
+        click("#panel .registry .inline-actions button:last-child");
+        waitFor(query("#panel .registry-result")+".textContent.includes('Sub2API')");
+        if(fixture.registryPrimary.get()!=1 || fixture.registryMirror.get()!=1 || !fixture.failure.isEmpty())
+            throw new IllegalStateException("Expected one authenticated mirror request");
+        step("private-registry-auth-failure");
+        fixture.denyPrimary=true;
+        click("#panel .registry .inline-actions button:last-child");
+        waitFor(query("#panel .registry-result")+".textContent.includes('401')");
+        if(fixture.registryPrimary.get()!=2 || fixture.registryMirror.get()!=1)
+            throw new IllegalStateException("Authentication failure fell back");
+        step("private-registry-secret-redaction");
+        click("#panel .registry .inline-actions button:first-child");
+        waitFor(query("#registryKey"));
+        if(!"true".equals(js("return !document.querySelector('#registryKey').value && "+
+                "!document.querySelector('#mirrorKey').value && !document.querySelector('#panel').innerText.includes('qa-primary')")))
+            throw new IllegalStateException("A credential reached the presentation layer");
+        click("#panel form .danger");
+        click("#confirm button.danger");
+        waitGone("#panel form");
+        waitGone("#panel .registry");
+        click("#panel header button:last-child");
+        waitGone("#panel[open]");
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         int code=Activity.RESULT_CANCELED;
         try {
             fixture = new Fixture(getContext());
-            Intent start = new Intent(Intent.ACTION_MAIN).setClassName("app.wxen.vey","app.wxen.vey.MainActivity")
+            Intent start = new Intent(Intent.ACTION_MAIN).setClassName(getTargetContext().getPackageName(),"app.wxen.vey.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             activity=startActivitySync(start);
             runOnMainSync(()->web=find(activity.getWindow().getDecorView()));
@@ -277,20 +388,34 @@ public final class DeviceTest extends Instrumentation {
             waitFor(query("#app")+"&&!"+query("#app")+".hidden");
             if (!"true".equals(js("return !document.querySelector('#history .side-row')&&!!document.querySelector('#actions .model.setup')")))
                 throw new IllegalStateException("Fresh installation required");
+            staging=getTargetContext().getPackageName().equals("app.wxen.vey.staging");
+            if(staging){
+            step("probe-image-provider");
+            try (java.io.InputStream image=getTargetContext().getContentResolver().openInputStream(SYNTHETIC)) {
+                if (image.read()!=255)throw new IllegalStateException("Badge");
+            }
+            }
             round("en","Calculate 6 × 7 and explain how.");
             round("zh","计算 6 × 7，并说明方法。");
             round("ja","6 × 7 を計算して、方法も説明してください。");
             routes();
+            privateCatalog();
             step("restore");
             selectLanguage("system");
             waitGone("#panel[open]");
             step("counts");
-            if (fixture.toolResults.get()!=3||fixture.turns.get()!=5) throw new IllegalStateException("Count mismatch");
+            if (fixture.toolResults.get()!=3||fixture.turns.get()!=(staging?11:5)||fixture.imageResults.get()!=(staging?3:0)) throw new IllegalStateException("Count mismatch");
             result.putString("veyResult","pass");
             code=Activity.RESULT_OK;
         } catch (Throwable e) {
             result.putString("veyResult","failed-"+stage+"-"+e.getClass().getSimpleName());
+            if(stage.endsWith("-image-provider") && e.getMessage()!=null) result.putString("veyCause",
+                e.getMessage().matches("[A-Za-z]{1,55}")?e.getMessage():"provider_unavailable");
             result.putString("veyCleanup",ownService?"fixture-present":"no-service");
+            if(ownService)try {
+                result.putString("veyView",js("return [!!document.querySelector('#panel[open]'),!!document.querySelector('#attachment img'),"+
+                  "document.querySelector('#toast').textContent.includes('image'),document.querySelector('#toast').textContent.includes('large')]"));
+            } catch(Exception ignored){}
             if(fixture!=null)result.putString("veyServer",fixture.failure+"-calls-"+fixture.calls.get()+
                     "-tools-"+fixture.toolResults.get()+"-turns-"+fixture.turns.get());
         } finally {

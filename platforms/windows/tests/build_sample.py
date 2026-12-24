@@ -24,7 +24,10 @@ def main():
     p.add_argument("--cache",type=Path,default=ROOT/".build/windows/dependencies")
     p.add_argument("--build",type=Path,default=ROOT/".build/windows")
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--images",action="store_true",help="Exercise a generated image in the local test shell")
     args=p.parse_args()
+    expected="VeyPictures.exe" if args.images else "VeySample.exe"
+    if args.output.name!=expected: p.error(f"Output filename must be {expected}")
     objects=args.build/"x64"
     webview=args.cache/f"webview2-{WEBVIEW_VERSION}"/"build/native/include"
     curl=args.cache/f"curl-{CURL_VERSION}"
@@ -74,17 +77,20 @@ static bool snapshot() {
         SetWindowPos(window,HWND_TOP,(area.left+area.right-dx)/2,(area.top+area.bottom-dy)/2,dx,dy,0);
         ShowWindow(window,mode);''')
         app=app.replace('#include "platform.h"','#include "platform.h"\n'+frame)
+        if args.images:
+            import image_case
+            app=image_case.integrate(app)
         (work/"sample-main.cpp").write_text(app)
         # This test substitutes memory records and an offline transport. It
         # links neither the production network object nor the DPAPI record code.
-        sources=[work/"sample-main.cpp",work/"sample-records.cpp",HERE/"sample.cpp"]
+        sources=[work/"sample-main.cpp",work/"sample-records.cpp",HERE/("image_sample.cpp" if args.images else "sample.cpp")]
         command=["x86_64-w64-mingw32-clang++","-std=c++17","-Os","-DNDEBUG","-DUNICODE","-D_UNICODE",
             "-D_WIN32_WINNT=0x0A00","-DNTDDI_VERSION=0x0A000006","-DCURL_STATICLIB","-I"+str(curl/"include"),
             "-I"+str(webview),"-I"+str(SRC),"-I"+str(ROOT/"vendor"),"-I"+str(ROOT/"platforms/shared/native"),
             "-static","-municode","-mwindows","-s",*sources,
-            *[objects/(name+".o") for name in ["engine","agents","tools","ai_providers"]],
+            *[objects/(name+".o") for name in ["engine","agents","tools","ai_providers","photo"]],
             args.cache/f"curl-{CURL_VERSION}-x64"/"lib/libcurl.a",
-            "-lsapi","-lole32","-loleaut32","-luuid","-ldwmapi","-lshell32","-lgdi32","-lgdiplus",
+            "-lsapi","-lwindowscodecs","-lole32","-loleaut32","-luuid","-ldwmapi","-lshell32","-lgdi32","-lgdiplus",
             "-ladvapi32","-lbcrypt","-lcrypt32","-lsecur32","-lws2_32","-liphlpapi","-o",args.output]
         subprocess.run(command,check=True)
 

@@ -19,6 +19,8 @@ std::wstring wide(std::string_view text);
 std::string utf8(std::wstring_view text);
 fs::path directory();
 fs::path executableDir();
+fs::path selectPhoto(HWND owner);
+Json preparePhoto(const std::string& token,const fs::path& path);
 void clipboard(HWND owner, const std::string& text);
 std::string selectFile(HWND owner, bool writing, const std::string& text);
 

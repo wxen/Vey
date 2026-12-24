@@ -17,7 +17,7 @@ sys.path.insert(0,str(HERE.parent/"shared"))
 from build_support import BRAND, ROOT, compile_core, notices, resize_png, stage_web
 
 MACHINES = {"x64":"x86_64","arm64":"aarch64"}
-VERSION = "1.0.1.0"
+VERSION = "1.0.2.0"
 
 
 def icon(folder: Path) -> None:
@@ -49,7 +49,7 @@ def compile_app(args, arch: str, work: Path) -> Path:
              "-DCURL_STATICLIB","-I"+str(curl/"include"),"-I"+str(webview/"build/native/include")]
     objects = compile_core(compiler,args.build/arch,sorted((HERE/"src").glob("*.cpp")),flags,args.jobs)
     subprocess.run([compiler,"-static","-municode","-mwindows","-Wl,--gc-sections,--dynamicbase,--nxcompat",
-                    "-Wl,--high-entropy-va","-s",*objects,work/"Vey.res.o",lib,"-lsapi","-lole32","-loleaut32",
+                    "-Wl,--high-entropy-va","-s",*objects,work/"Vey.res.o",lib,"-lsapi","-lwindowscodecs","-lole32","-loleaut32",
                     "-luuid","-ldwmapi","-lshell32","-lgdi32","-ladvapi32","-lbcrypt","-lcrypt32","-lsecur32",
                     "-lws2_32","-liphlpapi","-o",binaries/"Vey.exe"],check=True)
     shutil.copy2(webview/"build/native"/arch/"WebView2Loader.dll",binaries/"WebView2Loader.dll")

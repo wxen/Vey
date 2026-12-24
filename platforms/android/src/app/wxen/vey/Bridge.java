@@ -16,6 +16,14 @@ final class Bridge implements AutoCloseable {
     static { System.loadLibrary("vey"); }
 
     private native byte[] run(byte[] command);
+    private static native byte[] stagePhoto(byte[] token,byte[] pixels,byte[] preview);
+    private static native void discardPhoto();
+    synchronized JSONObject stage(String id,byte[][] photo) throws Exception {
+        if (closed) throw new IllegalStateException();
+        byte[] result=stagePhoto(utf8(id),photo[0],photo[1]);
+        if(result==null)throw new IllegalArgumentException();
+        return new JSONObject(string(result));
+    }
     private static native void cancel(byte[] id);
     private static native void answer(byte[] id, byte[] challenge, boolean allow);
     private static native boolean receive(long handle, byte[] bytes, int count);
@@ -94,8 +102,9 @@ final class Bridge implements AutoCloseable {
         if (!closed) notify.accept("{\"id\":"+JSONObject.quote(id)+",\"ok\":false,\"error\":\"internal\"}");
     }
 
-    @Override public void close() {
+    @Override public synchronized void close() {
         closed = true;
+        discardPhoto();
         for (String id : running) stop(id);
         workers.shutdownNow();
         transport.close();

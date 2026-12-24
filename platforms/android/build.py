@@ -88,6 +88,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--build",type=Path,default=ROOT/".build/android")
     p.add_argument("--output",type=Path)
+    p.add_argument("--staging",action="store_true",help="Use an isolated test package without replacing Vey")
     p.add_argument("--abis",nargs="+",choices=tuple(ABIS),default=["arm64-v8a","armeabi-v7a","x86_64"])
     p.add_argument("--jobs",type=int,default=3)
     p.add_argument("--keystore",type=Path)
@@ -95,7 +96,8 @@ def main():
     args = p.parse_args()
     args.build = args.build.resolve()
     args.build.mkdir(parents=True,exist_ok=True)
-    output = (args.output or args.build/("Vey.apk" if args.keystore else "Vey-development.apk")).resolve()
+    default = "Vey-staging.apk" if args.staging else "Vey.apk" if args.keystore else "Vey-development.apk"
+    output = (args.output or args.build/default).resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
     sdk = Path(os.getenv("ANDROID_HOME","."))
     jar = Path(os.getenv("ANDROID_JAR",sdk/"platforms/android-36/android.jar")).resolve()
@@ -113,13 +115,24 @@ def main():
         stage_web(assets,True)
         notices(assets/"notices")
         subprocess.run([exe("aapt2"),"compile","--dir",resources,"-o",work/"res.zip"],check=True)
-        subprocess.run([exe("aapt2"),"link","-I",jar,"--manifest",HERE/"AndroidManifest.xml",
+        manifest = HERE/"AndroidManifest.xml"
+        if args.staging:
+            data = manifest.read_text().replace('package="app.wxen.vey"','package="app.wxen.vey.staging"')
+            data = data.replace('android:label="Vey"','android:label="Vey Staging"')
+            data = data.replace("</application>",'<provider android:name="app.wxen.vey.qa.TestImageProvider" '
+                                'android:authorities="app.wxen.vey.staging.image" android:exported="false"/></application>')
+            data = data.replace('android:name=".MainActivity"','android:name="app.wxen.vey.MainActivity"')
+            data = data.replace('android:targetActivity=".MainActivity"','android:targetActivity="app.wxen.vey.MainActivity"')
+            manifest = work/"AndroidManifest.xml"
+            manifest.write_text(data)
+        subprocess.run([exe("aapt2"),"link","-I",jar,"--manifest",manifest,
                         "-A",assets,"--min-sdk-version","26","--target-sdk-version","36",
                         "-o",work/"base.apk",work/"res.zip"],check=True)
         classes = work/"classes"
         classes.mkdir()
         subprocess.run(["javac","--release","8","-encoding","UTF-8","-g:none","-cp",jar,
-                        "-d",classes,*sorted((HERE/"src").rglob("*.java"))],check=True)
+                        "-d",classes,*sorted((HERE/"src").rglob("*.java")),
+                        *([HERE/"tests/staging/TestImageProvider.java"] if args.staging else [])],check=True)
         subprocess.run([exe("d8"),"--min-api","26","--lib",jar,"--release","--output",work,
                         *sorted(classes.rglob("*.class"))],check=True)
         with zipfile.ZipFile(work/"base.apk","a") as package:

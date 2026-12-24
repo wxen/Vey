@@ -12,11 +12,11 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Research | Three angles, optional configured search, local documents and synthesis | Three analyses, optional configured tools and synthesis |
 | Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa |
 | Service controls | Per-service HTTPS CONNECT, explicit authentication fallback, optional backup key and service routing, counters | Per-service proxy, authenticated CONNECT, explicit authentication fallback, counters and manual model selection |
-| Connectors | Static catalogs, Sub2API, Telegram, Slack and unencrypted Matrix | Static catalogs and Sub2API |
-| Documents | PDF and image OCR, text, Office Open XML, OpenDocument, CSV and RTF previews | User-selected UTF-8 text up to 256 KiB |
+| Connectors | Static catalogs, Sub2API, Telegram, Slack and unencrypted Matrix | Public and private static catalogs with separate mirror keys and Sub2API |
+| Documents | PDF and image OCR, text, Office Open XML, OpenDocument, CSV and RTF previews | User-selected UTF-8 text up to 256 KiB and a single native JPEG or PNG attachment |
 | Output | Markdown, plain text, structured JSON, share sheets, isolated HTML preview | Markdown, copy and system file export |
 | Voice | System recognition when available, recorded and streaming transcription, speech playback, WebSocket duplex adapters and an interruptible turn-by-turn mode | Installed local recognizers and speech engines |
-| Images and video | Explicit provider requests and image edits, optional live image or window still where supported | No integrated media-generation panel in this version |
+| Images and video | Explicit provider requests and image edits, optional live image or window still where supported | Image input with native re-encoding and metadata removal. No integrated generation panel |
 | Devices | Foreground Apple peer discovery, verified pairing, selected chats, notes, appearance and live updates | No peer synchronization client in this version |
 | Automation | App Intents, Shortcuts, iOS widgets, phase-only Live Activities, local reminders and foreground tools | Android share targets, file and clipboard actions |
 | Appearance | Native glass on 26+, older material or solid fallback, custom themes, type and wallpaper | Local adaptive glass styling, accent, type and spacing |

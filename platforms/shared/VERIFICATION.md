@@ -1,4 +1,4 @@
-# Cross-platform verification · 1.0.1
+# Cross-platform verification · 1.0.2
 
 The Windows and Android builds share the native coordinator, provider codecs and local UI. A browser layout preview, a loopback test and an authenticated provider call answer different questions. Keep their evidence separate.
 
@@ -13,11 +13,14 @@ The Windows and Android builds share the native coordinator, provider codecs and
 | Tools | Time, arithmetic, approved MCP calls, optional Exa search | Same |
 | Research | Three model reviews followed by synthesis | Same |
 | File entry and export | Native file dialog, UTF-8 text, Markdown | Storage Access Framework, UTF-8 text, Android share intents, Markdown |
+| Image input | Windows Imaging Component, one JPEG or PNG | Android BitmapFactory and ExifInterface, one JPEG or PNG |
+| Model approval | Confirm by default. Optional session-only approval for text | Same |
+| Private plugin indexes | Primary and mirror credentials bound to separate URLs | Same |
 | Speech | Local SAPI voice and in-process recognition if installed | Offline voice and Android 12+ on-device speech recognition if available |
 | Appearance | Color, type, theme, spacing, transparency. Fixed Store icon | Same settings, plus guarded Android 13+ launcher aliases |
 | Language | English, Simplified Chinese, Japanese | Same |
 
-The clients do not ship a model or an owner API key. Connecting to a provider sends the selected context, instructions, enabled memories and any authorized tool output to that service. The network route is chosen independently per service. The package does not alter OS proxies. Text files over 256 KiB, image and binary attachments, local OCR and full-duplex media are outside this version's text-file path. Research requires explicit selection. The Sub2API adapter requires a separately managed gateway. No server account is included or assumed.
+The clients do not ship a model or an owner API key. Connecting to a provider sends the selected context, instructions, enabled memories and any authorized tool output to that service. The network route is chosen independently per service. The package does not alter OS proxies. Text files over 256 KiB, PDF extraction, local OCR and full-duplex media are outside this version's attachment path. Binary files are limited to JPEG and PNG input through a separate native image flow. Research requires explicit selection. The Sub2API adapter requires a separately managed gateway. No server account is included or assumed.
 
 ## Release checks
 
@@ -25,10 +28,10 @@ The clients do not ship a model or an owner API key. Connecting to a provider se
 |---|---|---|
 | C++17 integration | AddressSanitizer and UndefinedBehaviorSanitizer | Synthetic HTTP responses exercise split UTF-8, truncated events, cancellation, tool schemas, permission decisions, proxy policy, protected-record routing and catalog filtering |
 | Common UI | Eight isolated browser configurations | Three locales at desktop and mobile widths, plus compact Japanese and tablet Chinese dark layouts. Full interaction checks cover chat, notes, branches, markup, research, cancellation, plugin setup, reload and temporary conversations |
-| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.0.1, version code 2, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
+| Android packaging | Android SDK 36, NDK r29, JDK 17 | Development APK version 1.0.2, version code 3, v2/v3 signature, verified 16 KiB ZIP and ELF alignment, ARM64, ARMv7 and x86-64 library slices |
 | Android hardware | One ARM64 phone, API 31, WebView 114 | Cold start, protected profile restoration, three languages, offline plugin installation and removal, a streamed, instrumented conversation against a loopback TLS endpoint, branching, interrupted-stream recovery, proxy assignment and the opt-in direct retry |
 | Android transport | Isolated on-device process | TLS origin returned 200, nested TLS CONNECT returned 200, rejected CONNECT returned 407. Fixture checks chunked bytes, session metadata and separation of proxy and provider authentication |
-| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.0.1.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
+| Windows packages | LLVM-MinGW x64 and ARM64 | Both 1.0.2.0 binaries cross-compiled. Microsoft MSIX SDK unpacked each MSIX and both embedded bundle architectures. Payload bytes and package family matched |
 | Windows hardware | Windows 11 x64 | The portable executable ran with the installed WebView2 runtime. Main window, language persistence, reasoning slider, appearance, settings and online plugin refresh were observed. A credential-free transport probe returned HTTP 200 and valid catalogs from GitHub and Gitee |
 | Windows offline sample | Dedicated x64 test executable | The real coordinator, local calculator, SSE decoder and WebView2 rendered three localized album examples. The scripted model response was gated on the correct tool result and clearly labeled as a local demo |
 
@@ -43,9 +46,9 @@ The Android API 31 device does not expose the alternate-icon control. The Androi
 3. For a Windows package, run the commands below in a new verification directory. The signature-skip option applies only to unsigned Store candidates in this local read-back check. Never disable OS signature checks to install an app.
 
 ~~~sh
-makemsix unpack -p Vey-1.0.1.0-x64.msix -d verify-x64 -ss
-makemsix unpack -p Vey-1.0.1.0-arm64.msix -d verify-arm64 -ss
-makemsix unbundle -p Vey-1.0.1.0.msixbundle -d verify-bundle -ss -sl -sp -extract-all
+makemsix unpack -p Vey-1.0.2.0-x64.msix -d verify-x64 -ss
+makemsix unpack -p Vey-1.0.2.0-arm64.msix -d verify-arm64 -ss
+makemsix unbundle -p Vey-1.0.2.0.msixbundle -d verify-bundle -ss -sl -sp -extract-all
 ~~~
 
 4. Match each architecture, package family, executable and WebView2 loader. Verify that the manifest lists the same three languages and that the application has no installer, embedded browser account or private credentials.
@@ -71,7 +74,11 @@ The project does not embed Sub2API server code, third-party prompt archives, acc
 
 The initial Windows candidate set a libcurl option for .netrc after the corresponding feature had been removed from the static library. The Windows probe reproduced an unknown-option result before transport. Version 1.0.1.0 removes that setter, keeps the feature disabled at build time and reports setup errors through the network error channel. A second issue was a temporary URL returned by the public Gitee catalog. Version 1.0.1 adds a single, narrowly scoped HTTPS redirect exception for the exact official index on Android and Windows. Provider, MCP and custom catalog redirects remain blocked.
 
-The Android patch changed the manifest and Java transport. The three native slices are byte-identical to the earlier clean NDK build. The test installation's SHA-256 matched the final local APK. The complete instrumented regression suite passed on the installed version after the test waited for asynchronous proxy deletion to finish before closing the settings page.
+For 1.0.2, a separate Android staging package exercised the visible UI, native image path, provider codecs and local HTTPS fixture. Its ARM64 native library and UI assets were byte-identical to the production candidate. The fixture returned a generated two-color JPEG through an intercepted picker intent. No personal media library was opened. The installed development APK was upgraded in place using the existing signing identity. Its SHA-256 matched the final artifact, and the package manager reported the original installation time and application UID.
+
+On both Android ARM64 and Windows x64, the generated 2400 × 1200 JPEG had orientation 6 and a synthetic camera name. The Android fixture included artificial GPS tags. Tests verified the corrected 768 × 1536 output, expected pixel locations, removal of source metadata, zero requests on decline and no image data on the following turn. The Windows fixture substituted a generated file path for the native picker and a test transport for the network. It exercised the same WIC code and coordinator used in the package. The four supported wire formats were checked in native adapter tests. Live vision inference, real private repository credentials and selections from a personal photo library were deliberately excluded.
+
+The Android device test sent synthetic primary and mirror tokens over loopback. A 503 selected the mirror with only its own credential. A 401 produced no mirror request. The tests also verified that reopening the editor never returned the saved keys. The Windows hardware test read back all sixteen portable payload files and compared them to their original package bytes.
 
 Run the independent Python archive checks without a device or external packages.
 

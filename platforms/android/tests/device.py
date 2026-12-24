@@ -23,7 +23,9 @@ def main():
     p.add_argument("--apk",type=Path,required=True,help="The exact APK already installed on the disposable test profile")
     p.add_argument("--output",type=Path,required=True,help="Private evidence directory")
     p.add_argument("--serial",help="Optional adb serial. Otherwise use the single USB device.")
+    p.add_argument("--staging",action="store_true",help="Test the separate staging app")
     args=p.parse_args()
+    target=APP+".staging" if args.staging else APP
     sdk=Path(os.getenv("ANDROID_HOME","."))
     jar=Path(os.getenv("ANDROID_JAR",sdk/"platforms/android-36/android.jar")).resolve()
     bt=Path(os.getenv("ANDROID_BUILD_TOOLS",sdk/"build-tools/36.0.0")).resolve()
@@ -34,7 +36,7 @@ def main():
     def shell(*parts:str)->str:
         return subprocess.check_output([*adb,"shell",*parts],text=True,timeout=20).strip()
 
-    package=shell("pm","path",APP).removeprefix("package:")
+    package=shell("pm","path",target).removeprefix("package:")
     if not re.fullmatch(r"/data/app/[a-zA-Z0-9/_=~.-]+/base\.apk",package):
         raise SystemExit("Install the local development APK on an empty test profile first.")
     if shell("sha256sum",package).split()[0] != hashlib.file_digest(args.apk.open("rb"),"sha256").hexdigest():
@@ -49,7 +51,10 @@ def main():
         subprocess.run(["keytool","-genkeypair","-keyalg","RSA","-keysize","2048","-alias","tls",
             "-validity","2","-ext","SAN=IP:127.0.0.1","-dname","CN=localhost","-storetype","PKCS12",
             "-storepass","loopback-fixture","-J-Dkeystore.pkcs12.legacy","-keystore",assets/"fixture.p12"],check=True)
-        subprocess.run([bt/"aapt2","link","-I",jar,"--manifest",TEST/"AndroidManifest.xml",
+        manifest=root/"AndroidManifest.xml"
+        manifest.write_text((TEST/"AndroidManifest.xml").read_text().replace('android:targetPackage="'+APP+'"',
+                            'android:targetPackage="'+target+'"'))
+        subprocess.run([bt/"aapt2","link","-I",jar,"--manifest",manifest,
             "-A",assets,"-o",root/"qa.apk"],check=True)
         subprocess.run(["javac","--release","8","-encoding","UTF-8","-cp",jar,"-d",classes,
                         *sorted(TEST.glob("*.java"))],check=True)

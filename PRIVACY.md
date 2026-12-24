@@ -14,7 +14,7 @@ A temporary chat skips normal chat history and cross-chat memory. Clipboard entr
 
 | Action | Recipient and purpose |
 | --- | --- |
-| Add or test a service | The endpoint you specify receives its own authorization information and the request needed to discover or test capabilities. A connection test can use a small example query. |
+| Add or test a service | The endpoint you specify receives its own authorization information and the request needed to discover or test capabilities. A connection test can use a small example query. Review the destination before sending. Image uploads require a new confirmation. Removing metadata does not hide people, text or other information visible in an image. |
 | Send a chat or run research | Your configured provider receives your request and relevant conversation text, instructions, selected memory, attached data and tool results. Research can send several requests. If you turn on provider fallback, a failure can route the request to another configured provider. |
 | Use memory or a second model | Relevant saved notes may be included in future requests. Optional automatic memory can send recent messages to its own model. A progress model can receive action names and brief public status information. |
 | Use tools or search | The selected server, site or search engine receives the approved request. A tool result can be included in a later model request. Direct search on Apple platforms uses DuckDuckGo when enabled and no search service is configured. Calendar access is requested for actions that need calendar information. |

@@ -128,3 +128,15 @@ extern "C" JNIEXPORT jboolean JNICALL Java_app_wxen_vey_Bridge_stopped(
     auto* stream = reinterpret_cast<Slice*>(handle);
     return !stream || stream->cancelled.load();
 }
+
+#include "../shared/native/photo.h"
+extern "C" JNIEXPORT jbyteArray JNICALL Java_app_wxen_vey_Bridge_stagePhoto(
+        JNIEnv* env, jclass, jbyteArray token, jbyteArray pixels, jbyteArray preview) {
+    try {
+        return makeBytes(env,vey::client::photo::stage(readBytes(env,token),
+            readBytes(env,pixels),readBytes(env,preview)).dump());
+    } catch (...) {return nullptr;}
+}
+extern "C" JNIEXPORT void JNICALL Java_app_wxen_vey_Bridge_discardPhoto(JNIEnv*,jclass) {
+    vey::client::photo::discard();
+}

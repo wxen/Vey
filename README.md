@@ -10,7 +10,7 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
   <img src="docs/screenshots/android-en-appearance.png" width="30%" alt="Choose language, theme, text size and spacing">
 </p>
 
-These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.png)
+These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
 
 ## Start a conversation
 
