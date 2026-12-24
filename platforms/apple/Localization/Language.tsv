@@ -1,0 +1,416 @@
+A configured speech service receives the text you ask it to read. Private chats use the system voice.	已配置的语音服务会收到需要朗读的文字。临时对话使用系统语音。	設定した音声サービスには読み上げるテキストが送信されます。一時チャットではシステムの音声を使います。
+A plugin selects a built-in adapter. Only enter gateway credentials for an endpoint you trust.	插件使用内置适配器。请只为可信网关填写凭证。	プラグインは内蔵アダプターを使用します。認証情報は信頼できる接続先にのみ入力してください。
+API format	接口格式	API 形式
+API key or read token	API 密钥或只读令牌	API キーまたは読み取りトークン
+API root including version	含版本号的 API 根地址	バージョンを含む API のベース URL
+Accent	强调色	アクセント
+Account	账号	アカウント
+Activity	活动记录	アクティビティ
+Add a Telegram bot, Slack app or Matrix connection in Services.	请在服务中添加 Telegram 机器人、Slack 应用或 Matrix 连接。	サービスで Telegram ボット、Slack アプリ、または Matrix 接続を追加してください。
+Add a key for this device in Services.	请在“服务”中为此设备添加密钥。	「サービス」でこの端末にキーを追加してください。
+Add a model	添加模型	モデルを追加
+Add or choose a tool	添加附件或选择工具	添付ファイルまたはツールを選択
+Add or enable a service in Settings.	请在设置中添加或启用服务。	設定でサービスを追加または有効にしてください。
+Add proxy	添加代理	プロキシを追加
+Add reminder	添加提醒	リマインダーを追加
+Add repository	添加仓库	リポジトリを追加
+Add service	添加服务	サービスを追加
+Add skill	添加技能	スキルを追加
+Agent	智能体	エージェント
+All	全部	すべて
+All chats	所有对话	すべてのチャット
+All services	全部服务	すべてのサービス
+Allow direct retry if proxy credentials fail	代理认证失败时允许直连重试	プロキシ認証に失敗したら直接再接続
+Allow once	允许一次	今回のみ許可
+Allow this tool call?	允许这次工具调用吗？	このツールを実行しますか？
+Allow tools	允许使用工具	ツールを許可
+Allow web search without asking each time	允许联网搜索时跳过逐次确认	毎回確認せずにウェブ検索を許可
+Always include when memory is on	开启记忆时始终加入此条	メモリ使用時は常に含める
+App icon	应用图标	アプリアイコン
+App language	跟随应用语言	アプリの言語
+Appearance	外观	外観
+Apply	应用	適用
+Apply routing changes?	应用路由更改吗？	経路の変更を適用しますか？
+Apply to selected services	应用到所选服务	選択したサービスに適用
+Archive	归档	アーカイブ
+Attach a file	添加文件	ファイルを添付
+Attachment	附件	添付ファイル
+Auto	自动	自動
+Available	可用	利用可能
+Backup key for rate limits	遇到限额时使用的备用密钥	利用制限時の予備キー
+Bloom	花形	花
+Branch	分支	分岐
+Bundled catalog · offline	内置目录 · 离线副本	内蔵カタログ · オフライン
+Calculate	计算	計算
+Calculator	计算器	電卓
+Calendar	日历	カレンダー
+Canvas	画布	キャンバス
+Channel ID	频道 ID	チャンネル ID
+Chat	对话	チャット
+Chat instructions	对话指令	チャットの指示
+Chats	对话	チャット
+Check	检查	確認
+Check connection	检查连接	接続テスト
+Check enabled models?	检查已启用的模型吗？	有効なモデルを確認しますか？
+Check model endpoints	批量检查模型连接	モデル接続を一括確認
+Check the address, model and fields before saving.	请检查服务地址、模型和参数。	保存する前にアドレス、モデル、各項目を確認してください。
+Check the proxy address and credentials.	请检查代理地址和凭证。	プロキシの URL と認証情報を確認してください。
+Check the service URL, network and proxy settings.	请检查服务地址、网络和代理设置。	接続先 URL、ネットワーク、プロキシ設定を確認してください。
+Check the service format, model and API root.	请检查接口格式、模型和 API 根地址。	サービスの形式、モデル、API のベース URL を確認してください。
+Checking findings against the question	正在对照问题核实结果	質問と調査結果を照合中
+Checking sources	正在查证资料	資料を確認中
+Checkpoint	上下文摘要	会話の要約
+Choose a discovered model	从可用模型中选择	取得したモデルから選択
+Choose an image	选择图片	画像を選択
+Clear	清除	クリア
+Clear local counters	清除本机计数	端末の集計をリセット
+Code	代码	コード
+Collect local request details	在本机记录请求详情	リクエスト情報を端末に記録
+Comparing three approaches	正在从三个角度比较	3 つの観点を比較中
+Completed	已完成	完了
+Concurrency	并发上限	同時接続数
+Configure a connection	配置连接	接続を設定
+Configured transcription service	使用已配置的转写服务	設定済みの文字起こしサービス
+Connect a live model to talk.	接入实时模型即可开始通话。	リアルタイムモデルを設定すると通話できます。
+Connect a model	接入模型	モデルに接続
+Connected	已连接	接続済み
+Connecting to	正在连接	接続中
+Connecting…	正在连接…	接続中…
+Connection	连接	接続
+Connection ended	连接已结束	接続終了
+Context budget	上下文预算	コンテキスト上限
+Copy	复制	コピー
+Corner radius	圆角	角の丸み
+Could not open local storage. Check available space.	无法打开本地存储，请检查可用空间。	ローカルストレージを開けません。空き容量を確認してください。
+Counters reflect app payloads on this device. They exclude protocol overhead and are not provider billing totals.	只统计此设备上 Vey 传输的内容，不含协议开销。实际计费以服务商为准。	端末上のアプリの通信量を集計します。通信プロトコルの分は除きます。課金額は各社でご確認ください。
+Create checkpoint	生成上下文摘要	会話を要約
+Create image	生成图片	画像を生成
+Create video	生成视频	動画を生成
+Credentials	凭证	認証情報
+Custom accent	自选强调色	アクセントの色指定
+Custom parameters	自定义参数	カスタムパラメーター
+Dark	深色	ダーク
+Dark background	深色背景	ダーク背景
+Deep research	深度研究	詳細リサーチ
+Delete	删除	削除
+Delete this chat?	删除这段对话吗？	このチャットを削除しますか？
+Delete this entry?	删除此条目吗？	この項目を削除しますか？
+Delete this proxy?	删除这个代理吗？	このプロキシを削除しますか？
+Delete this repository?	删除这个仓库吗？	このリポジトリを削除しますか？
+Delete this service?	删除这项服务吗？	このサービスを削除しますか？
+Describe a page or interactive idea	描述你想做的页面或交互	作成するページや動作を説明
+Describe a video	描述想生成的视频	作りたい動画を説明
+Describe an image or attach one to edit	描述图片，或添加要编辑的图片	画像を説明するか編集用の画像を添付
+Describe the attached file.	请介绍附件内容。	添付ファイルの内容を説明してください。
+Description model	进度描述模型	進捗説明用モデル
+Details	详细信息	詳細
+Developer	开发者工具	開発者ツール
+Diagnostics	诊断	診断
+Dictate	语音输入	音声入力
+Dictation	语音输入方式	音声入力方法
+Direct	直连	直接接続
+Direct requests can disclose your source IP.	直连时服务商可以看到你的来源 IP。	直接接続では送信元 IP が相手に伝わります。
+Direct retry exposes the device’s source IP to this service. TLS errors never trigger it.	直连重试会向服务商暴露设备来源 IP。TLS 错误不会触发重试。	直接再接続ではサービス側に送信元 IP が伝わります。TLS エラーでは再接続しません。
+Direct web search	直连网页搜索	ウェブを直接検索
+Disabled	已停用	無効
+Discard	丢弃	破棄
+Display name	显示名称	表示名
+Document	文档	文書
+Done	完成	完了
+Draft	填入草稿	下書きに挿入
+Draft a message	起草消息	メッセージを下書き
+Duplicate without keys	复制配置，不含密钥	キーを除いて複製
+Edit	编辑	編集
+Edit in a branch	在分支中编辑	分岐して編集
+Edit multiple routes	批量设置路由	複数の経路を編集
+Enable tools	启用工具	ツールを有効にする
+Enabled	启用	有効
+End call	结束通话	通話を終了
+Enter text to read aloud	输入要朗读的文字	読み上げるテキストを入力
+Enter the separate setup key once. Your own encrypted service settings will be imported into this device’s keychain. You can edit or remove them later.	首次使用时输入单独提供的解锁码。服务凭证将解密后写入这台设备的钥匙串，你可以随时编辑或删除。	初回のみ別途提供された設定キーを入力してください。サービスの認証情報は端末のキーチェーンに保存され、後から編集や削除ができます。
+Entry	条目	項目
+Every day	每天	毎日
+Explain milestones	说明阶段进展	節目ごとに説明
+Export	导出	書き出す
+Fetch messages	获取消息	メッセージを取得
+Files are parsed on this device. Save the extracted text to let enabled chats search it. Review the preview for missing pages.	文件在本机解析。保存后，开启知识库的对话可以搜索提取的文字。请在预览中检查有无缺页。	端末上で解析します。抽出したテキストを保存すると、ナレッジを有効にしたチャットから検索できます。プレビューで欠落を確認してください。
+Find a service	查找服务	サービスを検索
+Finding relevant tools	正在选择相关工具	関連ツールを選択中
+Finish dictation	完成转写	音声入力を完了
+Flat	平面	フラット
+Fold	双片	折り
+Format	格式	形式
+Glass	玻璃	ガラス
+Grant access in system settings to use this feature.	请在系统设置中允许相关权限。	システム設定でアクセスを許可してください。
+HTTPS proxy URL	HTTPS 代理地址	HTTPS プロキシ URL
+High	高	高
+Hold input field	长按输入框	入力欄を長押し
+Image	图片	画像
+Image generation	图片生成	画像生成
+Import theme	导入主题	テーマを読み込む
+Install	安装	インストール
+Install this connector?	安装这个连接器吗？	このコネクターをインストールしますか？
+Installed	已安装	インストール済み
+Instructions	自定义指令	カスタム指示
+Keys stay in this device’s keychain. Re-enter a key when you change the destination. Local services can use a blank key.	密钥保存在此设备的钥匙串中。更改服务地址后需重新填写密钥。本地服务可留空。	キーは端末のキーチェーンに保存されます。接続先を変更したら再入力してください。ローカル接続なら空欄でも構いません。
+Knowledge	知识库	ナレッジ
+Language	语言	言語
+Latest message	最新消息	最新のメッセージ
+Library	资料库	ライブラリ
+Light	浅色	ライト
+Light background	浅色背景	ライト背景
+Line spacing	行间距	行間
+Liquid Glass	液态玻璃	Liquid Glass
+Listening…	正在聆听…	聞き取り中…
+Live voice	实时语音	リアルタイム音声
+Load earlier messages	加载更早的消息	以前のメッセージを読み込む
+Local data	本地数据	ローカルデータ
+Local storage · Your own services	本机存储 · 自选服务	端末に保存 · サービスは自分で選択
+Low	低	低
+MCP servers	MCP 服务	MCP サーバー
+Manage services	管理服务	サービス管理
+Matte	磨砂	すりガラス
+Max	最高	最大
+Medium	中	中
+Memory	记忆	メモリ
+Memory model	记忆模型	メモリ用モデル
+Message	消息	メッセージ
+Message Vey	给 Vey 发消息	Vey にメッセージ
+Message actions	消息操作	メッセージの操作
+Messages	消息	メッセージ
+Messages stay in a separate local inbox. Vey never replies automatically. Only unencrypted Matrix rooms are supported.	消息保存在独立的本地收件箱。Vey 不会自动回复。Matrix 只支持未加密的房间。	メッセージは端末の専用受信箱に保存されます。自動返信はしません。Matrix は暗号化されていないルームのみ対応します。
+Messaging	即时消息	メッセージ連携
+Mode	模式	モード
+Model ID	模型 ID	モデル ID
+Models and tools	模型与工具	モデルとツール
+Monospaced	等宽	等幅
+More	更多	その他
+Name	名称	名前
+Native	原生	標準
+New chat	新对话	新しいチャット
+New document	新建文档	文書を作成
+New note	新建记忆	メモを作成
+New skill	新建技能	新規スキル
+No archived chats	没有已归档的对话	アーカイブはありません
+No chats yet	暂无对话	チャットはまだありません
+No external sources were available. Comparing independent analyses.	没有可用的外部资料，正在比较独立分析。	外部資料がないため、独立した分析を比較します。
+No local diagnostics yet.	暂无本机诊断记录。	診断記録はありません。
+No matching plugins	没有匹配的插件	一致するプラグインはありません
+No speech was recognized.	未识别出语音。	音声を認識できませんでした。
+None	无	なし
+Nothing saved yet.	尚未保存内容。	保存された項目はありません。
+Numeric sampling controls only. Authentication, content and routing fields are reserved.	只接受数值采样参数。认证、消息和路由由应用管理。	数値形式の生成パラメーターに対応します。認証、内容、経路はアプリが管理します。
+OK	好	OK
+Offer direct web search without an API key	未配置密钥时提供直连搜索	API キーなしの直接検索を提供
+On device · Performance	本机识别 · 性能	端末上 · 速度優先
+On device · Quality	本机识别 · 质量	端末上 · 品質優先
+On this device	本机	この端末
+On-device speech is unavailable for this language. Download the language or select a transcription service.	设备暂不支持此语言的本地识别。请下载语言包，或选择转写服务。	この言語の端末上での認識は利用できません。言語をダウンロードするか、文字起こしサービスを選んでください。
+Opacity	不透明度	不透明度
+Open one ongoing chat	始终打开同一段长对话	いつも同じチャットを開く
+Open voice conversation	打开语音对话	音声チャットを開く
+Or paste an HTTPS proxy URL	或粘贴 HTTPS 代理地址	または HTTPS プロキシ URL を貼り付け
+Outgoing message	发送消息	送信メッセージ
+Photo library	照片图库	写真ライブラリ
+Pin	置顶	ピン留め
+Pinned	已置顶	ピン留め済み
+Plain text	纯文本	標準テキスト
+Play	播放	再生
+Plugin repositories	插件仓库	プラグインリポジトリ
+Plugins	插件	プラグイン
+Preparing your request	正在准备请求	リクエストを準備中
+Preview	预览	プレビュー
+Preview blocks external resources, navigation, device access and persistent website storage. Only run code you trust.	预览会阻止外部资源、页面跳转和设备访问，也不会持久保存网站数据。请只运行可信代码。	プレビューでは外部リソース、画面遷移、端末へのアクセス、サイトデータの永続保存を制限します。信頼できるコードだけを実行してください。
+Priority	优先级	優先順位
+Privacy	隐私	プライバシー
+Private chat	临时对话	一時チャット
+Progress updates	进度说明	進捗の表示
+Proxies	代理管理	プロキシ管理
+Proxy	代理	プロキシ
+Quality adds punctuation. Performance uses larger audio buffers. On-device recognition never switches to a network service. Hold to speak, then release to keep or slide up to discard.	质量档自动加标点，性能档使用更大的音频缓冲区。本机识别不会自动联网。长按说话时，松手保留，上滑丢弃。	品質優先では句読点を追加し、速度優先では音声バッファを大きくします。端末上の認識が勝手に通信に切り替わることはありません。長押しして話し、離すと保持、上にスワイプすると破棄します。
+Quota reached. Trying the backup key.	已达到限额，正在尝试备用密钥。	上限に達したため予備キーを試しています。
+Raw index URL	索引文件直链	インデックスの直接 URL
+Read a file	阅读文件	ファイルを読む
+Read aloud	朗读	読み上げ
+Read replies aloud	自动朗读回复	返信を読み上げる
+Reading	阅读	読みやすさ
+Reading locally	正在本机读取	端末で読み込み中
+Reading tool results	正在核对工具结果	ツールの結果を確認中
+Reading width	正文宽度	本文の幅
+Ready when you are.	准备好了，随时可以开始。	いつでも始められます。
+Recent	最近	最近
+Recognition	语音识别	音声認識
+Reduce motion	减弱动态效果	視差効果を減らす
+Refresh catalogs	刷新目录	カタログを更新
+Related routes will be disabled. Delete them under Services to erase their keys.	关联路由将停用。若要清除密钥，请在“服务”中删除相应连接。	関連する経路を無効にします。キーも消去するには「サービス」で接続を削除してください。
+Release to discard	松手丢弃	離すと破棄
+Reminder	提醒内容	リマインダー
+Reminders run on this device. Prompts are never sent to a model in the background.	提醒由本机触发。后台不会自动把提示词发给模型。	端末上で通知します。バックグラウンドでモデルに指示を送信することはありません。
+Remove	移除	取り除く
+Remove backup key	移除备用密钥	予備キーを消去
+Remove checkpoint	移除摘要	要約を消去
+Remove saved key	移除已存密钥	保存済みキーを消去
+Remove star	取消收藏	スターを外す
+Remove wallpaper	移除壁纸	壁紙を削除
+Replace saved backup key	替换已存备用密钥	予備キーを置き換える
+Replace saved key	替换已存密钥	保存済みキーを置き換える
+Replace the proxy URL	替换代理地址	プロキシ URL を変更
+Request details	请求详情	リクエストの詳細
+Requests per minute	每分钟请求上限	1 分あたりのリクエスト数
+Research	研究	リサーチ
+Research passes complete	轮研究已完成	件の調査が完了
+Reset appearance	重置外观	外観をリセット
+Restore	恢复	復元
+Restore official repositories	恢复官方仓库	公式リポジトリを復元
+Review and send	检查并发送	確認して送信
+Room or channel ID	房间或频道 ID	ルームまたはチャンネル ID
+Rounded	圆体	丸ゴシック
+Run JavaScript in the isolated preview	在隔离预览中运行 JavaScript	分離したプレビューで JavaScript を実行
+Running tool	正在使用工具	ツールを実行中
+Save file	保存文件	ファイルを保存
+Save to memory	保存为记忆	メモリに保存
+Script	手写	手書き
+Search	搜索	検索
+Search chats	搜索对话	チャットを検索
+Search plugins	搜索插件	プラグインを検索
+Search titles and messages	搜索标题和消息	タイトルとメッセージを検索
+Select all	全选	すべて選択
+Select model	选择模型	モデルを選択
+Selected services will use the chosen proxy.	所选服务将使用指定的代理。	選択したサービスに指定のプロキシを適用します。
+Send	发送	送信
+Send this message?	发送这条消息吗？	このメッセージを送信しますか？
+Send with Return on desktop	桌面端按回车键发送	デスクトップでは Return で送信
+Separate model	独立模型	別のモデル
+Serif	衬线	明朝体
+Service unavailable. Trying the next configured route.	当前服务不可用，正在尝试下一条路由。	サービスを利用できないため、次の経路を試しています。
+Services	服务	サービス
+Set as default	设为默认	デフォルトに設定
+Settings	设置	設定
+Settings could not be read. The original file has been preserved.	设置读取失败，原文件已保留。	設定を読み込めません。元のファイルは保持されています。
+Setup key	解锁码	設定キー
+Share	分享	共有
+Share file	分享文件	ファイルを共有
+Share image	分享图片	画像を共有
+Share theme JSON	分享主题 JSON	テーマ JSON を共有
+Shortcuts	快捷指令	ショートカット
+Show suggestions	显示建议	候補を表示
+Show tool activity	显示工具活动	ツールの動作を表示
+Skills	技能	スキル
+Skip	跳过	スキップ
+Solid	实色	単色
+Source	源代码	ソース
+Source code	项目源码	ソースコード
+Star	收藏	スターを付ける
+Starred messages	收藏的消息	スター付きメッセージ
+Start call	开始通话	通話を開始
+Start completed read-only calls while streaming	流式输出时提前执行完整的只读调用	ストリーミング中に確定した読み取り処理を実行
+Stop	停止	停止
+Stop reading	停止朗读	読み上げを停止
+Stopped	已停止	停止しました
+Storage	存储	ストレージ
+Stream responses	流式输出	ストリーミング応答
+Suggest and save durable facts	提取并保存长期信息	長く使える情報を抽出し保存
+Surface	材质	素材
+System	跟随系统	システム
+Tags, separated by commas	标签，用英文逗号分隔	タグをコンマで区切って入力
+Take a photo	拍照	写真を撮る
+Talk	通话	話す
+Tap microphone	点按麦克风	マイクをタップ
+Task	任务	タスク
+Tasks	任务	タスク
+Test search	测试搜索	検索をテスト
+Text size	字号	文字サイズ
+Text to speech	语音合成	音声合成
+The description model receives public action labels. Direct search sends a query to DuckDuckGo when no search provider is configured.	描述模型只接收可公开的动作标签。未配置搜索服务时，直连搜索会将搜索词发送给 DuckDuckGo。	説明用モデルには公開可能な操作名だけが送られます。検索サービスの設定がない場合、直接検索は DuckDuckGo に検索語を送ります。
+The model reached its output limit.	模型已达到输出上限。	モデルの出力上限に達しました。
+The model returned no displayable content. Try a different model or a larger output budget.	模型没有返回可显示的内容。请更换模型或提高输出上限。	表示できる内容がありません。別のモデルを使うか出力上限を増やしてください。
+The operation could not finish. Check the service or file and try again.	操作未完成，请检查服务或文件后重试。	操作を完了できません。サービスまたはファイルを確認して再試行してください。
+The proxy could not authenticate. Check the proxy settings.	代理认证失败，请检查代理设置。	プロキシの認証に失敗しました。設定を確認してください。
+The selected model runs first. Lower priority numbers run next. Automatic fallback can send a request to another provider. It stops after output or a tool call.	先使用选定的模型，备用服务按优先级数字从小到大排列。自动回退可能将请求发送给另一家服务商。开始输出或执行工具后就不再切换。	選んだモデルの後に優先番号の小さい順で試します。自動切り替えでは別の提供者にリクエストが届く場合があります。応答やツール実行の開始後は切り替えません。
+The service changed its destination. Check the endpoint before continuing.	请求目标发生变化，请先核对服务地址。	接続先が変わりました。続ける前に URL を確認してください。
+The service is rate limited. Try again later or select another model.	服务已限流，请稍后重试或更换模型。	利用制限に達しました。時間をおくか、別のモデルを選んでください。
+The service queue is full. Please try again.	服务队列已满，请稍后重试。	リクエストが混み合っています。しばらくしてから再試行してください。
+The service rejected this key. Check the key and its permissions.	服务拒绝了此密钥，请检查密钥和权限。	キーが拒否されました。キーと権限を確認してください。
+The service returned HTTP	服务返回 HTTP	サービスの応答 HTTP
+The system could not change this icon.	系统未能更换此图标。	アイコンを変更できませんでした。
+The tool loop reached its limit.	工具调用已达上限。	ツールの呼び出し回数が上限に達しました。
+Thinking depth	思考深度	思考の深さ
+This chat	当前对话	このチャット
+This chat stays out of history and memory.	此对话不会写入历史或记忆。	履歴やメモリに残りません。
+This file could not be read.	无法读取此文件。	ファイルを読み込めません。
+This file or response exceeds the size limit.	文件或响应超过大小限制。	ファイルまたは応答のサイズが上限を超えました。
+This turn exceeds the context budget. Shorten it or increase the limit.	本轮超出上下文预算。请缩短内容或提高上限。	コンテキストの上限を超えました。内容を短くするか上限を増やしてください。
+Thread	对话	チャット
+Time	时间	時間
+Timeout	超时时间	タイムアウト
+Tint my messages	为我的消息着色	自分のメッセージに色を付ける
+Title	标题	タイトル
+Tool access declined.	已拒绝工具调用。	ツール実行を許可しませんでした。
+Tool list unavailable	无法获取工具列表	ツール一覧を取得できません
+Tool response received	已收到工具反馈	ツールの応答を受信しました
+Tool rounds	工具调用轮次	ツールの最大ラウンド数
+Tools and plugins	工具与插件	ツールとプラグイン
+Topic	主题	トピック
+Transcribing…	正在转写…	文字起こし中…
+Transcription	语音转写	文字起こし
+Try the next route on service failure	服务不可用时尝试备用路由	サービス障害時に予備経路を試す
+Type	类型	種類
+Type an expression, for example 18 × 24	输入算式，例如 18 × 24	数式を入力（例 18 × 24）
+Typeface	字体	書体
+Unable to unlock. Check the setup key.	无法解锁，请检查解锁码。	ロックを解除できません。設定キーを確認してください。
+Uninstall	卸载	アンインストール
+Uninstall connector?	卸载此连接器吗？	コネクターを削除しますか？
+Unknown source	未知来源	不明な提供元
+Unlimited	不限	無制限
+Unlock	解锁	ロック解除
+Unlock your device and try accessing the keychain again.	请解锁设备，然后重新访问钥匙串。	端末のロックを解除してからキーチェーンに再度アクセスしてください。
+Unlock your preset	解锁预设	プリセットを解除
+Unpin	取消置顶	ピン留めを解除
+Untitled	未命名	無題
+Update	更新	アップデート
+Updated	已更新	更新済み
+Use an HTTPS proxy URL with its own username and password. A proxy in use must be detached before deletion. Settings affect only Vey.	使用带独立账号和密码的 HTTPS 代理地址。删除前请先解除服务关联。此设置只影响 Vey。	専用のユーザー名とパスワードを持つ HTTPS プロキシ URL を指定します。削除前に関連付けを解除してください。設定は Vey にのみ適用します。
+Use cross-chat memory	开启跨对话记忆	チャット間でメモリを共有
+Use current chat as the ongoing chat	把当前对话设为常用长对话	このチャットを起動時に開く
+Use knowledge in chats	在对话中使用知识库	チャットでナレッジを使う
+Use room	使用该房间	このルームを使用
+Use transcript	使用转写文本	文字起こしを使う
+Version	版本	バージョン
+Vey has no account system. Your configured services can receive the content you send to them.	Vey 不设账号。你配置的服务会收到你发给它们的内容。	Vey のアカウントは不要です。設定したサービスは送信した内容を受け取ります。
+Vey will request model lists from each active chat provider. It will not send chat history.	Vey 将向已启用的对话服务请求模型列表，不发送历史对话。	有効なサービスからモデル一覧を取得します。チャット履歴は送信しません。
+Video generation	视频生成	動画生成
+Voice ID	音色 ID	音声 ID
+Voice and input	语音与输入	音声と入力
+Voice audio goes to the selected live service. The microphone is active only during this call.	通话音频会发送给所选的实时服务。麦克风只在通话中启用。	音声は選択したリアルタイムサービスに送信されます。マイクは通話中のみ有効です。
+Voice chat	语音对话	音声チャット
+Wallpaper	壁纸	壁紙
+Web page	网页	ウェブページ
+Web search	联网搜索	ウェブ検索
+Website	网站	ウェブサイト
+What should we investigate?	想深入研究什么？	何を詳しく調べますか？
+What’s on your mind?	想聊点什么？	何を話しましょうか？
+Workspace	工作区	ワークスペース
+Write	创作	作成
+You	你	あなた
+Your messages will look like this.	你的消息会这样显示。	メッセージはこのように表示されます。
+Your user ID	你的用户 ID	自分のユーザー ID
+bytes	字节	バイト
+entries	项	件
+estimated input tokens	个预计输入词元	推定入力トークン
+failed	次失败	件失敗
+requests	次请求	件のリクエスト
+services	项服务	件のサービス
+sources	个来源	件の資料
+sources available	份可用资料	件の資料を確認
+web	网页	ウェブ
+Saved notes used	条已引用的记忆	件のメモリを参照
+Older messages kept locally	条较早的消息仅保留在本机	件の過去のメッセージを端末に保持
+Cached	缓存	キャッシュ
+Only selected notes can enter model requests. Automatic memory sends recent user messages to the chosen model. Private chats never use these notes.	模型只能读取选中的记忆。自动记忆会将最近的用户消息发送给指定模型。临时对话不会使用这些记忆。	選択したメモリだけをモデルに渡します。自動メモリは最近の入力を指定したモデルに送信します。一時チャットでは使いません。
+Selected	已选择	選択中
+Not selected	未选择	未選択
+Preparing…	正在准备…	準備中…
+Use nova-3 to upload after recording, or flux-general-multi to stream as you speak. Discarding a stream only clears the transcript.	选择 nova-3 在录音后上传，或选择 flux-general-multi 边说边传。流式识别时，丢弃操作只能清除转写文本。	nova-3 は録音後に送信し、flux-general-multi は発話中に送信します。ストリーミングで破棄できるのは文字起こしの結果のみです。
+The system is busy. Try changing the icon later.	系统暂时无法切换图标，请稍后重试。	現在はアイコンを変更できません。しばらくしてから再度お試しください。
+The system did not confirm this icon. Reopen Vey to check it.	系统没有确认图标变更。请重新打开 Vey 查看。	システムが変更を確認できませんでした。Vey を開き直して確認してください。
+Release to keep	松手保留	離して保持

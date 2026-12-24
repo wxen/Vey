@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <atomic>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <nlohmann/json.hpp>
+
+namespace vey::client {
+
+using Json = nlohmann::json;
+using Bytes = std::string;
+using Sink = std::function<bool(std::string_view)>;
+
+struct Request {
+    std::string id;
+    std::string method;
+    std::string url;
+    Json headers;
+    Bytes body;
+    std::string proxy;
+};
+
+struct Response {
+    int status = 0;
+    // Set only for the outer CONNECT response, never the origin status.
+    int proxyStatus = 0;
+    std::string error;
+    std::string session;
+};
+
+// All methods run on worker threads. request() must call the sink synchronously,
+// only for 2xx response bytes, and must not follow redirects.
+class Host {
+public:
+    virtual ~Host() = default;
+    virtual Bytes read(const std::string& name) = 0;
+    virtual void write(const std::string& name, const Bytes& plaintext) = 0;
+    virtual void erase(const std::string& name) = 0;
+    virtual void emit(const Json& event) = 0;
+    virtual Response request(const Request&, const Sink&, const std::atomic_bool& cancelled) = 0;
+};
+
+// A request has one terminal reply and zero or more progress events, all with
+// the same id. Hosts deliver cancel() independently of the worker queue.
+std::string run(Host&, std::string_view input);
+void cancel(const std::string& id);
+bool answer(const std::string& id, const std::string& challenge, bool approve);
+
+} // namespace vey::client

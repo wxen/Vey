@@ -1,0 +1,386 @@
+import Foundation
+import SwiftUI
+import Observation
+
+enum Panel: String, Identifiable {
+    case settings, services, proxies, memory, documents, library, live, theme, advanced, export, integrations, plugins, shortcuts, tasks, sync, invite, canvas, instructions, inspector
+    var id: String { rawValue }
+}
+enum Composition: String, CaseIterable, Identifiable {
+    case chat, research, image, video, speech, calculate, canvas
+    var id:String { rawValue }
+    var name:String {
+        switch self {
+        case .chat:"Chat"
+        case .research:"Deep research"
+        case .image:"Create image"
+        case .video:"Create video"
+        case .speech:"Read aloud"
+        case .calculate:"Calculator"
+        case .canvas:"Canvas"
+        }
+    }
+    var icon:String {
+        switch self {
+        case .chat:"bubble.left"
+        case .research:"globe"
+        case .image:"photo"
+        case .video:"video"
+        case .speech:"speaker.wave.2"
+        case .calculate:"function"
+        case .canvas:"rectangle.and.pencil.and.ellipsis"
+        }
+    }
+    var kind:ServiceKind? {
+        switch self {case .chat,.research,.canvas:.chat;case .image:.image;case .video:.video;case .speech:.speech;case .calculate:nil}
+    }
+}
+struct Attachment:Identifiable,Sendable {
+    var id=uuid()
+    var name:String
+    var text:String?
+    var image:Data?
+    var mime:String?
+}
+
+@Observable @MainActor
+final class Session {
+    var prefs:Preferences {
+        didSet {
+            if prefs.language != oldValue.language {
+                UserDefaults.standard.set(prefs.language,forKey:"vey.locale")
+            }
+            scheduleSave()
+        }
+    }
+    var panel:Panel?
+    var conversations=[Conversation]()
+    var current=Conversation(title:"")
+    var messages=[Message]()
+    var memory=[Recall]()
+    var documents=[Recall]()
+    var tasks=[SavedTask]()
+    var draft=""
+    var mode=Composition.chat
+    var attachment:Attachment?
+    var error:String?
+    var phase=""
+    var notices=[String]()
+    var response=""
+    var responseModel=""
+    var running=false
+    var preparing=false
+    var fileTicket=uuid()
+    var decision:Decision?
+    var hasOlder=false
+    var canvasText=""
+    var inspector=[String]()
+    var focusedMessage:String?
+    var keyboardFocus=0
+    var syncVersion=0
+    var manifestPreview:String?
+    let store:LocalStore
+    let installationID:String
+    @ObservationIgnored private var run:Task<Void,Never>?
+    @ObservationIgnored private var writer:Task<Void,Never>?
+    @ObservationIgnored private var resume:CheckedContinuation<Bool,Never>?
+    @ObservationIgnored private var token=uuid()
+    @ObservationIgnored private var loadingToken=uuid()
+    @ObservationIgnored private var started=false
+    @ObservationIgnored private var safeToWrite=true
+    @ObservationIgnored private var metrics=(input:0,output:0,cached:0)
+    @ObservationIgnored private var generated:[(String,String)]=[]
+    var selected:Service? {
+        prefs.ordered(.chat,preferred:current.modelID ?? prefs.selectedChat).first
+    }
+    var maySend:Bool {
+        !running && !preparing && (!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || attachment != nil)
+    }
+    init(){
+        let identity=UserDefaults.standard.string(forKey:"vey.installation") ?? uuid()
+        installationID=identity
+        UserDefaults.standard.set(identity,forKey:"vey.installation")
+        store=LocalStore(origin:identity)
+        do {prefs=try Preferences.load()}
+        catch {prefs=Preferences();safeToWrite=false; self.error=L("Settings could not be read. The original file has been preserved.")}
+        UserDefaults.standard.set(prefs.language,forKey:"vey.locale")
+    }
+    func start() async {
+        guard !started else {return}
+        started=true
+        await refresh()
+        try? await store.pruneLedger()
+        #if VEY_INTERNAL
+        if InternalImport.available && !prefs.services.contains(where:{$0.kind == .chat}) {panel = .invite}
+        #endif
+        if prefs.singleTimeline,let id=prefs.longID,let saved=conversations.first(where:{$0.id==id && !$0.archived}) {
+            await choose(saved)
+        }
+        if let queued=UserDefaults.standard.string(forKey:"vey.compose"),!queued.isEmpty {
+            draft=queued; UserDefaults.standard.removeObject(forKey:"vey.compose")
+        }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-appearance") {panel = .theme}
+        #endif
+    }
+    func refresh() async {
+        do {
+            conversations=try await store.threads()
+            memory=try await store.recalls()
+            documents=try await store.recalls(true)
+            tasks=try await store.tasks()
+        } catch {fail(error)}
+    }
+    func scheduleSave() {
+        guard safeToWrite else {return}
+        writer?.cancel()
+        writer=Task { [weak self] in
+            do {try await Task.sleep(nanoseconds:220_000_000)} catch {return}
+            self?.flush()
+        }
+    }
+    func flush() {
+        guard safeToWrite else {return}
+        do {try prefs.save()} catch {fail(error)}
+    }
+    func update(_ next:Preferences) throws {
+        guard safeToWrite else {throw VeyFault.config}
+        writer?.cancel()
+        try next.save()
+        prefs=next
+    }
+    func fail(_ fault:Error) {
+        if !(fault is CancellationError) {error=describe(fault)}
+    }
+    func record(_ text:String) {
+        if prefs.diagnostics {
+            inspector.insert(Date.now.formatted(date:.omitted,time:.standard)+"   "+text,at:0)
+            if inspector.count>160 {inspector.removeLast(inspector.count-160)}
+        }
+    }
+    func stop() {
+        run?.cancel()
+        resolve(false)
+    }
+    func ask(_ approval:Decision) async -> Bool {
+        guard running,!Task.isCancelled,decision==nil else {return false}
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { pending in
+                if Task.isCancelled {pending.resume(returning:false);return}
+                resume=pending; decision=approval
+            }
+        } onCancel:{[weak self] in Task {@MainActor in self?.resolve(false)}}
+    }
+    func resolve(_ allowed:Bool) {
+        let pending=resume
+        decision=nil;resume=nil
+        pending?.resume(returning:allowed)
+    }
+    private func resetTurn() {
+        token=uuid()
+        running=false;response="";phase="";notices=[];generated=[];responseModel=""
+        metrics=(0,0,0)
+    }
+    func fresh(privateMode:Bool=false) {
+        stop();resetTurn()
+        loadingToken=uuid()
+        fileTicket=uuid();preparing=false
+        current=Conversation(title:"",privateMode:privateMode)
+        messages=[];draft="";attachment=nil;mode = .chat;hasOlder=false
+        focusedMessage=nil
+        keyboardFocus+=1
+    }
+    func choose(_ entry:Conversation,scrollTo:String?=nil) async {
+        if current.id != entry.id || scrollTo != nil {stop();resetTurn()} else {return}
+        let id=uuid()
+        loadingToken=id
+        fileTicket=uuid();preparing=false
+        do {
+            let page=try await store.timeline(entry.id)
+            guard id==loadingToken else {return}
+            current=entry
+            messages=page.page
+            hasOlder=page.more
+            draft="";attachment=nil;mode = .chat
+            if let scrollTo {
+                while hasOlder && !messages.contains(where:{$0.id==scrollTo}) {
+                    let before=messages.count
+                    await older()
+                    if id != loadingToken || messages.count==before {break}
+                }
+            }
+            focusedMessage=scrollTo
+        } catch {fail(error)}
+    }
+    func older() async {
+        let thread=current.id,offset=messages.count
+        do {
+            let page=try await store.timeline(thread,offset:offset)
+            guard current.id==thread,messages.count==offset else {return}
+            hasOlder=page.more
+            messages.insert(contentsOf:page.page,at:0)
+        } catch {fail(error)}
+    }
+    func persist(_ entry:Conversation, messages batch:[Message] = []) async {
+        guard !entry.privateMode else {return}
+        do {
+            try await store.persist(entry,messages:batch)
+            let values=try await store.threads()
+            conversations=values
+        } catch {fail(error)}
+    }
+    func modify(_ entry:Conversation,_ change:(inout Conversation)->Void) {
+        var new=entry
+        change(&new)
+        if current.id==entry.id { current=new }
+        if let ix=conversations.firstIndex(where:{$0.id==entry.id}) {conversations[ix]=new}
+        Task { await persist(new) }
+    }
+    func delete(_ entry:Conversation) async {
+        if current.id==entry.id {fresh()}
+        do {
+            let rows=try await store.transcript(entry.id)
+            try await store.remove("thread",id:entry.id)
+            conversations.removeAll{$0.id==entry.id}
+            if prefs.longID==entry.id {prefs.longID=nil}
+            // Remove only attachment files that are not referenced by another branch.
+            for file in Set(rows.compactMap(\.imageLocal)) {
+                if try await !store.references(file) {
+                    try? FileManager.default.removeItem(at:Home.asset(file))
+                }
+            }
+        } catch {fail(error)}
+    }
+    func branch(_ message:Message,editing:Bool=false) async {
+        guard !running else {return}
+        do {
+            var rows = current.privateMode ? Array(messages.prefix(through:messages.firstIndex(where:{$0.id==message.id}) ?? 0)) :
+                try await store.transcript(current.id,until:message.id)
+            guard rows.last?.id==message.id else {throw VeyFault.invalidFile}
+            if editing {rows.removeLast()}
+            let parent=current
+            var thread=Conversation(title:L("Branch")+" · "+parent.title,privateMode:parent.privateMode,parentThread:parent.id,rootMessage:message.id)
+            thread.modelID=parent.modelID;thread.instructions=parent.instructions
+            rows=rows.map {var m=$0;m.id=uuid();return m}
+            if !thread.privateMode {try await store.fork(thread,messages:rows)}
+            fresh(privateMode:thread.privateMode)
+            current=thread
+            messages=Array(rows.suffix(80));hasOlder=rows.count>80
+            if editing {draft=message.text;keyboardFocus+=1}
+            await refresh()
+        } catch {fail(error)}
+    }
+    func toggleStar(_ message:Message) async {
+        guard let i=messages.firstIndex(where:{$0.id==message.id}) else {return}
+        messages[i].starred.toggle()
+        await persist(current,messages:[messages[i]])
+    }
+    func chooseModel(_ id:String) {
+        prefs.selectedChat=id
+        current.modelID=id
+        if !messages.isEmpty {let saved=current; Task {await persist(saved)}}
+    }
+    func accept(_ event:TurnEvent,for runID:String) {
+        guard token==runID,running else {return}
+        switch event {
+        case .phase(let text):phase=text;record(text)
+        case .delta(let value):response+=value
+        case .notice(let value):notices.append(value);record(value)
+        case .route(let value):responseModel=value;record(value)
+        case .detail(let value):record(value)
+        case .usage(let input,let output,let cached):
+            metrics.input+=input;metrics.output+=output;metrics.cached+=cached
+        case .media(let file,let kind):generated.append((file,kind))
+        }
+    }
+    func send() {
+        guard maySend else {return}
+        var text=draft.trimmingCharacters(in:.whitespacesAndNewlines)
+        let attach=attachment
+        if text.isEmpty {text=L("Describe the attached file.")}
+        var action=mode
+        if action == .chat && selected==nil {
+            if text.range(of:#"^[0-9\s\+\-*/^().%]+$"#,options:.regularExpression) != nil {action = .calculate}
+        }
+        if let kind=action.kind, prefs.ordered(kind).isEmpty {
+            panel = .services
+            return
+        }
+        guard text.utf8.count<=200_000 else {fail(NetworkFault.tooLarge);return}
+        resetTurn()
+        let runID=token
+        let time=max(ClockStamp.now,(messages.last?.time ?? 0)+1)
+        if current.title.isEmpty {current.title=String(text.prefix(52)).replacingOccurrences(of:"\n",with:" ")}
+        current.updated=time
+        if prefs.singleTimeline && prefs.longID==nil && !current.privateMode {prefs.longID=current.id}
+        let user=Message(role:"user",text:text,time:time,filename:attach?.name,attachmentExcerpt:attach?.text)
+        messages.append(user)
+        let thread=current
+        let snapshot=prefs
+        let visible=messages
+        running=true;draft="";attachment=nil;phase=L("Preparing your request")
+        let store=self.store
+        run=Task { [weak self] in
+            guard let self else {return}
+            do {
+                if !thread.privateMode {try await store.persist(thread,messages:[user])}
+                guard runID==self.token else {return}
+                if !thread.privateMode {self.conversations=try await store.threads()}
+                try Task.checkCancellation()
+                let events:EventSink={ [weak self] event in await self?.accept(event,for:runID) }
+                let allow:Permission={ [weak self] decision in await self?.ask(decision) ?? false }
+                switch action {
+                case .chat,.research,.canvas:
+                    var context=thread
+                    if action == .canvas {context.instructions+="\nReturn a self-contained accessible HTML artifact in one html code block. Use inline CSS and local data only."}
+                    let agent=Agent(prefs:snapshot,store:store,events:events,allow:allow)
+                    let turn=UserTurn(conversation:context,history:visible,research:action == .research,
+                                      image:attach?.image,mime:attach?.mime)
+                    try await agent.run(turn)
+                case .calculate:
+                    let expression=text.replacingOccurrences(of:"×",with:"*").replacingOccurrences(of:"÷",with:"/").replacingOccurrences(of:"−",with:"-")
+                    let answer=try Native.tools(["op":"local","name":"calculate","arguments":["expression":expression]])
+                    self.response=answer.string("text"); self.responseModel=L("On this device")
+                case .image,.video,.speech:
+                    guard let kind=action.kind else {throw VeyFault.unavailable}
+                    self.phase=L(action.name)
+                    let routes=snapshot.ordered(kind)
+                    guard let service=routes.first else {throw VeyFault.noProvider}
+                    self.responseModel=service.title
+                    let name=try await ToolBench.media(kind,prompt:text,image:attach?.image,route:snapshot.route(service))
+                    await events(.media(name,kind.rawValue))
+                }
+                try Task.checkCancellation()
+                await self.finish(id:runID,action:action,failure:nil)
+            }catch{await self.finish(id:runID,action:action,failure:error)}
+        }
+    }
+    private func finish(id:String,action:Composition,failure:Error?) async {
+        guard token==id else {return}
+        resolve(false)
+        let wasCancelled=Task.isCancelled || failure is CancellationError
+        if wasCancelled {notices.append(L("Stopped"))}
+        if let failure, !wasCancelled {fail(failure)}
+        let counts=metrics
+        let summary=counts.input+counts.output>0 ? "↑ \(counts.input)  ↓ \(counts.output)  "+L("Cached")+" \(counts.cached)" : nil
+        let nextTime=max(ClockStamp.now,(messages.last?.time ?? 0)+1)
+        var new=[Message]()
+        if !response.isEmpty || wasCancelled {
+            new.append(Message(role:"assistant",text:response,time:nextTime,sender:responseModel,
+                               notes:notices,complete:failure==nil && !wasCancelled,usage:summary))
+        }
+        for (file,content) in generated {
+            new.append(Message(role:"assistant",text:"",time:nextTime+new.count,sender:responseModel,
+                               contentType:content,notes:notices,imageLocal:file))
+        }
+        let completeText=response
+        response="";phase="";running=false;run=nil
+        messages+=new
+        current.updated=nextTime+new.count
+        let thread=current
+        if action == .canvas && !completeText.isEmpty {canvasText=completeText;panel = .canvas}
+        if failure == nil && prefs.readAloud && !completeText.isEmpty { VoiceReader.shared.say(completeText,prefs:prefs) }
+        if !new.isEmpty { await persist(thread,messages:new) }
+        if !wasCancelled && failure==nil && !thread.privateMode && !thread.title.isEmpty { await maintain(thread) }
+    }
+}

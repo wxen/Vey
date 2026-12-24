@@ -1,0 +1,50 @@
+# Android client
+
+The app supports Android 8.0 and above with an up-to-date WebView. The native coordinator is built for arm64-v8a, armeabi-v7a and x86_64. The manifest targets API 36. Each APK build verifies the package signature and 16 KiB native library alignment.
+
+## Build a test APK
+
+Install JDK 17, Python 3.12+, Android SDK Platform 36, Build Tools 36.0.0 and NDK r29. Set ANDROID_HOME to the SDK root and ANDROID_NDK_HOME to the NDK root. The resource packer uses the macOS sips tool or ImageMagick. The build also accepts explicit ANDROID_JAR and ANDROID_BUILD_TOOLS paths.
+
+~~~sh
+python3 platforms/android/build.py
+~~~
+
+The script invokes the NDK compiler, AAPT2, javac, D8, zipalign and apksigner. It does not download Gradle dependencies or install an emulator. Test builds use a generated development key in the private build directory. The key and password must remain outside source control. Keep this key locally for subsequent updates to the same test installation.
+
+For an owner-signed distribution APK, supply an existing PKCS#12 store and alias. Use a protected prompt or the VEY_ANDROID_STORE_PASSWORD environment variable. Do not put the password on the command line.
+
+~~~sh
+python3 platforms/android/build.py --keystore /path/to/release.p12 --alias vey
+~~~
+
+## Platform behavior
+
+- [Android Keystore](https://developer.android.com/privacy-and-security/keystore) holds a non-exportable AES key. The device stores authenticated GCM records with distinct nonces, record-specific associated data and atomic replacement under no-backup storage. Key access errors are surfaced without wiping the records.
+- A fixed HTTPS document origin maps only to packaged files. A [WebMessagePort](https://developer.android.com/reference/android/webkit/WebMessagePort) is transferred to the exact trusted origin. File access, mixed content, redirects to arbitrary web pages and WebView network loading are disabled.
+- The native network layer uses validated TLS for both the outer HTTPS proxy and each service. It bounds response headers, rejects ambiguous framing, streams response bytes into the native parser and closes the affected socket on cancellation. No global proxy or trust settings are modified.
+- Dictation requests microphone permission at the first use. It uses Android's on-device speech recognizer where supported. Voice availability depends on installed system recognition and voice packs. The client reports unavailability instead of silently delegating voice input to a remote service.
+- Share targets and text selection insert a draft without automatically sending it. The Storage Access Framework imports a selected UTF-8 text file up to 256 KiB and writes Markdown to a user-chosen destination.
+- Launcher icon selection is hidden until Android 13+, a resolvable launcher and all three declared aliases support [atomic component updates](https://developer.android.com/reference/android/content/pm/PackageManager#setComponentEnabledSettings(java.util.List)). Vey checks the resolved launcher entry after the change and restores the prior selection if validation fails. Earlier devices retain the default Script mark.
+
+## Checks
+
+Run the [shared integration tests](../shared/README.md) and install on a designated development device. Exercise a cold start, process recreation, localized settings, model create/edit/delete, a denied connector, temporary chat and the offline catalog. Check that collecting crash reports does not include prompts, access tokens or private keys.
+
+The [transport fixture](tests/TransportTest.java) runs only in a separate test process on loopback. It exercises a real TLS origin, a nested TLS CONNECT proxy, rejected authentication, request-header isolation, chunked response framing and MCP session metadata. Generate a disposable PKCS#12 certificate for 127.0.0.1 in a temporary test directory. Never import it into a device-wide trust store. It is not packaged into the app.
+
+### Instrument an installed development APK
+
+The separate [test-only APK](tests/instrumented/AndroidManifest.xml) runs against the actual installed binary. It uses the same locally generated development signing identity as the target. Run only on a dedicated, empty test profile with the device already unlocked. It does not install an emulator, reset user data or alter device trust settings.
+
+~~~sh
+adb -d install .build/android/Vey-development.apk
+python3 platforms/android/tests/device.py --build .build/android \
+  --apk .build/android/Vey-development.apk --output .build/android/evidence
+~~~
+
+The runner checks the installed package digest and refuses to replace any existing instrumentation package. It creates a short-lived loopback certificate inside a temporary directory. Trust is scoped to the instrumented application process. The local fixture implements a small Chat Completions exchange. The test operates the actual service editor, input, branch button and diagnostic panel. Each language requires a streamed calculator call, a validated result of 42, a partial UI update before the final event and a formatted answer. A cancellation check verifies that incomplete text stays out of the next request.
+
+Screenshots are copied directly from the application's WebView region using PixelCopy. They show a real device with a local fixture, without external model inference or account data. The generated development certificate and test application must never ship in the Store package. Keep the development identity private. A deployment build signed with a different key typically cannot update this test installation in place.
+
+See the [platform verification record and dependency notices](../shared/VERIFICATION.md).

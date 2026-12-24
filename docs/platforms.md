@@ -1,0 +1,33 @@
+# Platform coverage
+
+This matrix describes the code shipped from this tree. A native provider codec alone does not imply that every host exposes a feature. A Windows Store submission, an Apple development signature and an Android development installation are separate distribution states.
+
+| Capability | iPhone, iPad and Mac | Windows and Android |
+| --- | --- | --- |
+| Host | SwiftUI, platform APIs, C++17 and SQLite | C++17 coordinator, local HTML, CSS and JavaScript in WebView2 or Android WebView |
+| Minimum | iOS and iPadOS 17, macOS 14 | Windows 10 2004 with WebView2, Android 8 with a current WebView |
+| Chat and history | Persistent and temporary chats, search, stars, branches, optional ongoing chat, scoped notes | Persistent and temporary chats, search, branches, optional notes |
+| Credentials | Device Keychain, excluded from ordinary exports | Windows DPAPI or Android Keystore protected records |
+| Formats | Responses, Chat Completions, Messages, Gemini and DeepSeek | Same five families |
+| Research | Three angles, optional configured search, local documents and synthesis | Three analyses, optional configured tools and synthesis |
+| Tools | Local calculation, document and saved note retrieval, calendar, page extraction, search, approved HTTP MCP and media operations | Time, calculator, approved HTTP MCP and optional Exa |
+| Service controls | Per-service HTTPS CONNECT, explicit authentication fallback, optional backup key and service routing, counters | Per-service proxy, authenticated CONNECT, explicit authentication fallback, counters and manual model selection |
+| Connectors | Static catalogs, Sub2API, Telegram, Slack and unencrypted Matrix | Static catalogs and Sub2API |
+| Documents | PDF and image OCR, text, Office Open XML, OpenDocument, CSV and RTF previews | User-selected UTF-8 text up to 256 KiB |
+| Output | Markdown, plain text, structured JSON, share sheets, isolated HTML preview | Markdown, copy and system file export |
+| Voice | System recognition when available, recorded and streaming transcription, speech playback, WebSocket duplex adapters | Installed local recognizers and speech engines |
+| Images and video | Explicit provider requests and image edits, optional live image or window still where supported | No integrated media-generation panel in this version |
+| Devices | Foreground Apple peer discovery, verified pairing, selected chats, notes, appearance and live updates | No peer synchronization client in this version |
+| Automation | App Intents, Shortcuts, local notifications, foreground tools | Android share targets, file and clipboard actions |
+| Appearance | Native glass on 26+, older material or solid fallback, custom themes, type and wallpaper | Local adaptive glass styling, accent, type and spacing |
+| Launcher icons | iPhone and iPad use the system alternate-icon API when available. Mac retains the primary icon | Android 13+ uses guarded atomic launcher updates where supported. Windows and older Android retain the primary icon |
+
+## Intentional boundaries
+
+The public app has no bundled cloud credentials or default inference server. An ordinary model request requires the user to connect a service. The calculator, local reading, settings and saved data are available without a Vey account. A local chat history does not make a hosted model private. A service can process or retain what the user sends.
+
+The app does not run an arbitrary operating-system shell on the model's behalf. The Apple canvas is a web preview with scripts off by default. The app does not distribute a public relay, change VPN settings or provide unrestricted background execution. The first release has no public Internet peer relay, universal Bluetooth file-transfer protocol, continuous screen broadcast, dedicated Pipecat / LiveKit server, widgets, Dynamic Island activity or embedded full model weights. A system notification does not run a model.
+
+## What was checked
+
+See [Apple integration](apple-integration.md), [Windows and Android checks](../platforms/shared/VERIFICATION.md), [agent experiments](https://github.com/wxen/agents-sdk/blob/main/docs/evaluation.md), [client research](client-research.md) and the [verification record](verification.md). Only claim a feature on a host with an implementation and identify the test conditions. Some service operations are verified using fixtures because paid jobs and private account access require separate live validation.

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+#include "../shared/native/engine.h"
+#include <jni.h>
+#include <stdexcept>
+
+namespace {
+using namespace vey::client;
+
+void check(JNIEnv* env) {
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        throw std::runtime_error("platform");
+    }
+}
+
+Bytes readBytes(JNIEnv* env, jbyteArray input, jsize limit = -1) {
+    if (!input) throw std::runtime_error("null");
+    jsize n = env->GetArrayLength(input);
+    if (limit > n) throw std::runtime_error("bound");
+    if (limit >= 0) n = limit;
+    Bytes data(static_cast<size_t>(n),'\0');
+    env->GetByteArrayRegion(input,0,n,reinterpret_cast<jbyte*>(data.data()));
+    check(env);
+    return data;
+}
+
+jbyteArray makeBytes(JNIEnv* env, const Bytes& value) {
+    auto n = static_cast<jsize>(value.size());
+    auto result = env->NewByteArray(n);
+    check(env);
+    if (!result) throw std::bad_alloc();
+    env->SetByteArrayRegion(result,0,n,reinterpret_cast<const jbyte*>(value.data()));
+    check(env);
+    return result;
+}
+
+struct Slice {
+    const Sink& receive;
+    const std::atomic_bool& cancelled;
+};
+
+struct Frame {
+    JNIEnv* env;
+    explicit Frame(JNIEnv* e) : env(e) {
+        if (env->PushLocalFrame(12) != 0) throw std::bad_alloc();
+    }
+    ~Frame() {env->PopLocalFrame(nullptr);}
+};
+
+class AndroidHost final : public Host {
+    JNIEnv* env;
+    jobject bridge;
+    jclass type;
+    jmethodID method(const char* name, const char* signature) {
+        auto result = env->GetMethodID(type,name,signature);
+        check(env);
+        if (!result) throw std::runtime_error("method");
+        return result;
+    }
+public:
+    AndroidHost(JNIEnv* e, jobject o) : env(e),bridge(o),type(e->GetObjectClass(o)) { check(env); }
+    Bytes read(const std::string& name) override {
+        Frame frame(env);
+        auto value = env->CallObjectMethod(bridge,method("read","(Ljava/lang/String;)[B"),
+                                           env->NewStringUTF(name.c_str()));
+        check(env);
+        return readBytes(env,static_cast<jbyteArray>(value));
+    }
+    void write(const std::string& name, const Bytes& value) override {
+        Frame frame(env);
+        env->CallVoidMethod(bridge,method("write","(Ljava/lang/String;[B)V"),
+                            env->NewStringUTF(name.c_str()),makeBytes(env,value));
+        check(env);
+    }
+    void erase(const std::string& name) override {
+        Frame frame(env);
+        env->CallVoidMethod(bridge,method("erase","(Ljava/lang/String;)V"),env->NewStringUTF(name.c_str()));
+        check(env);
+    }
+    void emit(const Json& value) override {
+        Frame frame(env);
+        env->CallVoidMethod(bridge,method("emit","([B)V"),makeBytes(env,value.dump()));
+        check(env);
+    }
+    Response request(const Request& r, const Sink& receive, const std::atomic_bool& cancelled) override {
+        Frame frame(env);
+        Json req{{"id",r.id},{"method",r.method},{"url",r.url},{"headers",r.headers},
+                 {"body",r.body},{"proxy",r.proxy}};
+        Slice stream{receive,cancelled};
+        auto reply = env->CallObjectMethod(bridge,method("exchange","([BJ)[B"),
+                                           makeBytes(env,req.dump()),reinterpret_cast<jlong>(&stream));
+        check(env);
+        auto result = Json::parse(readBytes(env,static_cast<jbyteArray>(reply)));
+        return {result.value("status",0),result.value("proxyStatus",0),
+                result.value("error",""),result.value("session","")};
+    }
+};
+} // namespace
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_app_wxen_vey_Bridge_run(
+        JNIEnv* env, jobject owner, jbyteArray payload) {
+    try {
+        AndroidHost host(env,owner);
+        return makeBytes(env,vey::client::run(host,readBytes(env,payload)));
+    } catch (...) {return nullptr;}
+}
+
+extern "C" JNIEXPORT void JNICALL Java_app_wxen_vey_Bridge_cancel(
+        JNIEnv* env, jclass, jbyteArray payload) {
+    try {vey::client::cancel(readBytes(env,payload));} catch (...) {}
+}
+
+extern "C" JNIEXPORT void JNICALL Java_app_wxen_vey_Bridge_answer(
+        JNIEnv* env, jclass, jbyteArray payload, jbyteArray challenge, jboolean approve) {
+    try {vey::client::answer(readBytes(env,payload),readBytes(env,challenge),approve);} catch (...) {}
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_app_wxen_vey_Bridge_receive(
+        JNIEnv* env, jclass, jlong handle, jbyteArray bytes, jint count) {
+    try {
+        auto* stream = reinterpret_cast<Slice*>(handle);
+        return count >= 0 && stream && stream->receive(readBytes(env,bytes,count));
+    } catch (...) {return false;}
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_app_wxen_vey_Bridge_stopped(
+        JNIEnv*, jclass, jlong handle) {
+    auto* stream = reinterpret_cast<Slice*>(handle);
+    return !stream || stream->cancelled.load();
+}

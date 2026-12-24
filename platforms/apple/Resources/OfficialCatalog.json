@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "plugins": [
+    {
+      "id": "sub2api",
+      "name": "Sub2API",
+      "version": "1.0.0",
+      "kind": "model-provider",
+      "adapter": "sub2api",
+      "description": {
+        "en": "Use your own Sub2API gateway. Check usage, choose models and set fallback routes.",
+        "zh": "接入自己的 Sub2API 网关，查看用量、选择模型并设置备用路由。",
+        "ja": "自分の Sub2API ゲートウェイに接続して、使用量、モデル、予備の経路を管理します。"
+      }
+    }
+  ]
+}

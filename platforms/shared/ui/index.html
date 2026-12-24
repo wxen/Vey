@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>Vey</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="words.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="opening"><img src="mark.png" alt="Vey"></div>
+  <div id="app" hidden>
+    <button id="scrim" tabindex="-1" hidden></button>
+    <aside id="sidebar"></aside>
+    <main>
+      <header id="bar"></header>
+      <div id="stream">
+        <section id="welcome"></section>
+        <section id="messages"></section>
+        <section id="partial" hidden>
+          <div id="progress" role="status" aria-live="polite"></div>
+          <div class="prose" id="output"></div>
+        </section>
+      </div>
+      <footer>
+        <div id="composer">
+          <div id="attachment" hidden></div>
+          <div id="modes"></div>
+          <textarea id="draft" rows="1" maxlength="300000" autocomplete="off" autocapitalize="sentences"></textarea>
+          <div id="actions"></div>
+        </div>
+        <div id="footnote"></div>
+      </footer>
+    </main>
+  </div>
+  <dialog id="panel"></dialog>
+  <dialog id="confirm"></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

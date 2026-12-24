@@ -1,0 +1,48 @@
+# Vey
+
+[English](README.en.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
+Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iPad、Mac、Windows 和 Android。你可以选择模型服务，决定哪些工具可以参与对话，并把会话保存在设备上。无需注册 Vey 账号。
+
+<p align="center">
+  <img src="docs/screenshots/android-zh-home.png" width="30%" alt="在 Vey 中开始对话">
+  <img src="docs/screenshots/android-zh-calculator.png" width="30%" alt="本地演示对话中的计算器结果">
+  <img src="docs/screenshots/android-zh-appearance.png" width="30%" alt="调整语言、主题、字号和间距">
+</p>
+
+以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.png)
+
+## 开始第一段对话
+
+1. 打开 **设置 → 服务**，选择接口格式。已支持 OpenAI Responses、Chat Completions、Anthropic Messages、Gemini 和 DeepSeek 等格式。
+2. 填写可信的 API 根地址、模型 ID 和自己的密钥。聊天产品的订阅不一定包含 API 权限。公开版不附赠额度，也不预置开发者密钥或推理服务器。
+3. 代理留空时使用设备原有的网络路径，也可以为某个服务单独填写 HTTPS 代理。检查连接后，在对话中选择模型。
+4. 发送消息。想换个思路时，可以从之前的消息创建分支。临时对话不会写入本机会话历史或跨会话记忆。
+
+会话数据库保存在本机。使用网络服务时，你选择发送的提示词和相关上下文会交给对应的服务商。研究模式可能发出多次请求，费用可能高于单次回答。配置服务前请阅读[隐私说明](PRIVACY.md)。
+
+## 可调整的能力
+
+- 从自动到最高档选择思考深度。已识别的模型优先使用原生参数，必要时辅以提示词。
+- 按需开启记忆、工具服务和研究模式。客户端根据问题选择工具，流式增量调用默认关闭。
+- 查看各项服务的代理、限额与用量。只有明确启用，代理认证失败时才允许直连重试。
+- 调整语言、颜色、文字和玻璃材质。默认图标为手写 v，系统支持时可切换成双片 V 或花形。
+- 从[官方插件库](https://github.com/wxen/vey-plugins)、[Gitee 镜像](https://gitee.com/wxever/vey-plugins)或兼容仓库安装声明式连接器。使用 Sub2API 需要自己的网关。
+
+Apple 客户端还提供本地文档解析、图片文字识别、附近设备共享、画布和可选的实时语音与媒体服务。Windows 与 Android 使用共用的 C++ 调度模块，界面资源随应用一起安装。[平台清单](docs/platforms.md)说明了各端的具体差异和系统要求。
+
+## 构建
+
+用 Xcode 打开 [Vey.xcodeproj](Vey.xcodeproj)。iPhone 与 iPad 选择 Vey，Mac 选择 VeyMac。真机构建请指定自己的签名团队。公开版构建不依赖任何私有预设。SDK 源码版本锁定在 [vendor](vendor/sources.json)。其他平台请参考 [Windows 构建说明](platforms/windows/README.md)和 [Android 构建说明](platforms/android/README.md)。
+
+```sh
+python3 scripts/vendor_sdks.py --check
+scripts/test-store.sh
+platforms/shared/tests/build.sh
+```
+
+[架构设计](docs/architecture.md) · [验证记录](docs/verification.md) · [客户端调研](docs/client-research.md) · [SDK 维护](docs/maintenance.md) · [使用帮助](SUPPORT.md) · [安全报告](SECURITY.md)
+
+## 许可
+
+源代码采用 [MIT 许可证](LICENSE)，第三方内容保留[原有许可](THIRD_PARTY.md)。Vey 商标、应用图标及其绘制代码[另行保留权利](brand/NOTICE.md)。

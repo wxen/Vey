@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: MIT
+package app.wxen.vey;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.Socket;
+import java.net.SocketAddress;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+import org.json.JSONObject;
+
+/**
+ * A single HTTP/1.1 exchange. Each request explicitly chooses a direct socket
+ * or a TLS-wrapped CONNECT proxy. No redirect, cookie store, implicit retries,
+ * default proxy or network-wide overrides. The native layer owns route policy.
+ */
+final class Transport implements AutoCloseable {
+    private static final int TIMEOUT = 90000;
+    private final Map<String, Socket> sockets = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService limits = Executors.newSingleThreadScheduledExecutor();
+
+    interface Stream {
+        boolean receive(byte[] bytes, int size);
+        boolean cancelled();
+    }
+
+    void cancel(String id) {
+        Socket socket = sockets.get(id);
+        if (socket != null) close(socket);
+    }
+
+    public void close() {
+        for (Socket socket : sockets.values()) close(socket);
+        limits.shutdownNow();
+    }
+
+    private static void close(Socket socket) {
+        try { socket.close(); } catch (IOException ignored) {}
+    }
+
+    private static int port(URI uri) { return uri.getPort() < 0 ? 443 : uri.getPort(); }
+
+    private static SSLSocket tls(Socket socket, URI uri) throws IOException {
+        SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        SSLSocket ssl = (SSLSocket)factory.createSocket(socket, uri.getHost(), port(uri), true);
+        ssl.setUseClientMode(true);
+        ssl.setSoTimeout(TIMEOUT);
+        SSLParameters params = ssl.getSSLParameters();
+        params.setEndpointIdentificationAlgorithm("HTTPS");
+        ssl.setSSLParameters(params);
+        ssl.startHandshake();
+        return ssl;
+    }
+
+    // Keep the underlying network descriptor private. Conscrypt must wrap the
+    // tunnel's decrypted streams, never the descriptor of the outer TLS link.
+    private static final class Tunnel extends Socket {
+        private final SSLSocket outer;
+        Tunnel(SSLSocket outer) { this.outer = outer; }
+        @Override public InputStream getInputStream() throws IOException { return outer.getInputStream(); }
+        @Override public OutputStream getOutputStream() throws IOException { return outer.getOutputStream(); }
+        @Override public boolean isConnected() { return outer.isConnected(); }
+        @Override public boolean isClosed() { return outer.isClosed(); }
+        @Override public boolean isBound() { return outer.isBound(); }
+        @Override public InetAddress getInetAddress() { return outer.getInetAddress(); }
+        @Override public InetAddress getLocalAddress() { return outer.getLocalAddress(); }
+        @Override public int getPort() { return outer.getPort(); }
+        @Override public int getLocalPort() { return outer.getLocalPort(); }
+        @Override public SocketAddress getRemoteSocketAddress() { return outer.getRemoteSocketAddress(); }
+        @Override public int getSoTimeout() throws SocketException { return outer.getSoTimeout(); }
+        @Override public void setSoTimeout(int timeout) throws SocketException { outer.setSoTimeout(timeout); }
+        @Override public void setTcpNoDelay(boolean enabled) throws SocketException { outer.setTcpNoDelay(enabled); }
+        @Override public boolean getTcpNoDelay() throws SocketException { return outer.getTcpNoDelay(); }
+        @Override public void close() throws IOException { outer.close(); }
+    }
+
+    private static String line(InputStream input) throws IOException {
+        ByteArrayOutputStream line = new ByteArrayOutputStream();
+        for (int n = 0; n < 8192; n++) {
+            int b = input.read();
+            if (b < 0) throw new EOFException();
+            if (b == '\r') {
+                if (input.read() != '\n') throw new IOException();
+                return new String(line.toByteArray(), StandardCharsets.ISO_8859_1);
+            }
+            if (b == '\n' || b == 0) throw new IOException();
+            line.write(b);
+        }
+        throw new IOException();
+    }
+
+    static int headers(InputStream input, Map<String,String> values) throws IOException {
+        String[] parts = line(input).split(" ", 3);
+        if (parts.length < 2 || !(parts[0].equals("HTTP/1.1") || parts[0].equals("HTTP/1.0"))
+                || !parts[1].matches("[0-9]{3}")) throw new IOException();
+        int count = 0, total = 0;
+        values.clear();
+        while (true) {
+            String header = line(input);
+            if (header.isEmpty()) break;
+            if (++count > 160 || (total += header.length()) > 64 * 1024) throw new IOException();
+            int colon = header.indexOf(':');
+            if (colon <= 0 || header.charAt(colon - 1) <= ' ') throw new IOException();
+            String name = header.substring(0, colon).toLowerCase(Locale.US);
+            if ((name.equals("content-length") || name.equals("transfer-encoding")
+                    || name.equals("mcp-session-id") || name.equals("location")) && values.containsKey(name)) throw new IOException();
+            values.put(name, header.substring(colon + 1).trim());
+        }
+        return Integer.parseInt(parts[1]);
+    }
+
+    private static boolean read(InputStream input, Stream stream, byte[] buf, long length) throws IOException {
+        while (length != 0) {
+            if (stream.cancelled()) return false;
+            int n = input.read(buf, 0, length < 0 ? buf.length : (int)Math.min(length, buf.length));
+            if (n < 0) {
+                if (length > 0) throw new EOFException();
+                break;
+            }
+            if (!stream.receive(buf,n)) return false;
+            if (length > 0) length -= n;
+        }
+        return true;
+    }
+
+    static void body(InputStream input, Map<String,String> fields, Stream stream) throws IOException {
+        String encoding = fields.get("content-encoding");
+        if (encoding != null && !encoding.equalsIgnoreCase("identity")) throw new IOException();
+        String transfer = fields.get("transfer-encoding");
+        String length = fields.get("content-length");
+        byte[] chunk = new byte[16384];
+        if (transfer == null) {
+            if (length != null && !length.matches("[0-9]{1,10}")) throw new IOException();
+            read(input, stream, chunk, length == null ? -1 : Long.parseLong(length));
+            return;
+        }
+        if (length != null || !transfer.equalsIgnoreCase("chunked")) throw new IOException();
+        while (true) {
+            String hex = line(input).split(";", 2)[0];
+            if (!hex.matches("[0-9a-fA-F]{1,8}")) throw new IOException();
+            long n = Long.parseLong(hex,16);
+            if (n == 0) {
+                for (int i=0; i<32; i++) if (line(input).isEmpty()) return;
+                throw new IOException();
+            }
+            if (!read(input, stream, chunk, n)) return;
+            if (!line(input).isEmpty()) throw new IOException();
+        }
+    }
+
+    private static int tunnel(Socket socket, URI proxy, URI origin) throws IOException {
+        String destination = origin.getHost() + ":" + port(origin);
+        String login = proxy.getRawUserInfo();
+        if (login == null || !login.matches("[A-Za-z0-9_-]+:[A-Za-z0-9_-]+")) throw new IOException();
+        String auth = Base64.getEncoder().encodeToString(login.getBytes(StandardCharsets.US_ASCII));
+        String request = "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination +
+                "\r\nProxy-Authorization: Basic " + auth + "\r\n\r\n";
+        OutputStream stream = socket.getOutputStream();
+        stream.write(request.getBytes(StandardCharsets.US_ASCII));
+        stream.flush();
+        return headers(socket.getInputStream(), new HashMap<>());
+    }
+
+    private static void send(Socket socket, URI uri, JSONObject spec) throws Exception {
+        String path = uri.getRawPath();
+        if (path == null || path.isEmpty()) path = "/";
+        if (uri.getRawQuery() != null) path += "?" + uri.getRawQuery();
+        String method = spec.getString("method");
+        StringBuilder request = new StringBuilder(method).append(' ').append(path)
+                .append(" HTTP/1.1\r\nHost: ").append(uri.getRawAuthority())
+                .append("\r\nConnection: close\r\nAccept-Encoding: identity\r\n");
+        JSONObject fields = spec.getJSONObject("headers");
+        for (Iterator<String> it = fields.keys(); it.hasNext();) {
+            String key = it.next();
+            request.append(key).append(": ").append(fields.getString(key)).append("\r\n");
+        }
+        byte[] bytes = spec.getString("body").getBytes(StandardCharsets.UTF_8);
+        if (method.equals("POST")) request.append("Content-Length: ").append(bytes.length).append("\r\n");
+        request.append("\r\n");
+        OutputStream out = socket.getOutputStream();
+        out.write(request.toString().getBytes(StandardCharsets.UTF_8));
+        if (bytes.length > 0) out.write(bytes);
+        out.flush();
+    }
+
+    byte[] perform(JSONObject spec, Stream stream) throws Exception {
+        String id = spec.getString("id");
+        JSONObject result = new JSONObject();
+        URI origin = new URI(spec.getString("url"));
+        URI proxy = spec.getString("proxy").isEmpty() ? null : new URI(spec.getString("proxy"));
+        if (!"https".equals(origin.getScheme()) || origin.getRawUserInfo() != null ||
+                (proxy != null && !"https".equals(proxy.getScheme()))) throw new IOException();
+        URI target = proxy == null ? origin : proxy;
+        Socket raw = new Socket(Proxy.NO_PROXY);
+        sockets.put(id, raw);
+        ScheduledFuture<?> timeout = limits.schedule(() -> close(raw), 5, TimeUnit.MINUTES);
+        try (Socket ignored = raw) {
+            if (stream.cancelled()) throw new IOException();
+            raw.connect(new InetSocketAddress(target.getHost(), port(target)), 15000);
+            raw.setSoTimeout(TIMEOUT);
+            raw.setTcpNoDelay(true);
+            try (SSLSocket outer = tls(raw, target)) {
+                if (proxy != null) {
+                    int status = tunnel(outer,proxy,origin);
+                    result.put("proxyStatus",status);
+                    if (status != 200) return result.toString().getBytes(StandardCharsets.UTF_8);
+                }
+                try (SSLSocket inner = proxy == null ? outer : tls(new Tunnel(outer),origin)) {
+                    if (stream.cancelled()) throw new IOException();
+                    send(inner,origin,spec);
+                    InputStream input = new BufferedInputStream(inner.getInputStream(), 16384);
+                    Map<String,String> fields = new HashMap<>();
+                    int code = headers(input, fields);
+                    for (int n=0; n<4 && code>=100 && code<200; n++) code = headers(input,fields);
+                    // The public Gitee catalog issues one short-lived download URL.
+                    // Only this exact read-only, credential-free request may follow it.
+                    if (code==302 && !stream.cancelled() && "GET".equals(spec.getString("method"))
+                            && spec.getJSONObject("headers").length()==0 && spec.getString("body").isEmpty()
+                            && "https://gitee.com/wxever/vey-plugins/raw/main/index.json".equals(origin.toString())) {
+                        String next=fields.get("location");
+                        if (next!=null && next.length()<=4096 && next.startsWith(
+                              "https://raw.giteeusercontent.com/wxever/vey-plugins/raw/main/index.json?")
+                              && next.indexOf('#')<0 && next.indexOf('@')<0 && next.indexOf('\\')<0
+                              && next.matches("[!-~]+")) {
+                            return perform(new JSONObject(spec.toString()).put("url",next),stream);
+                        }
+                    }
+                    result.put("status",code);
+                    if (code >= 200 && code < 300) {
+                        result.put("session",fields.get("mcp-session-id"));
+                        if (code != 204) body(input, fields, stream);
+                    }
+                }
+            }
+        } catch (java.net.UnknownHostException e) {
+            result.put("error","dns");
+        } catch (SSLException e) {
+            result.put("error","tls");
+        } catch (SocketTimeoutException e) {
+            result.put("error","timeout");
+        } catch (Exception e) {
+            result.put("error","network");
+        } finally {
+            timeout.cancel(false);
+            sockets.remove(id,raw);
+        }
+        return result.toString().getBytes(StandardCharsets.UTF_8);
+    }
+}

@@ -1,0 +1,48 @@
+# Vey
+
+[English](README.en.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
+Vey は会話を端末に保存する AI チャットアプリです。iPhone、iPad、Mac、Windows、Android に対応しています。使うモデルやツールを自分で選べます。Vey のアカウントは不要です。
+
+<p align="center">
+  <img src="docs/screenshots/android-ja-home.png" width="30%" alt="Vey で会話を始める">
+  <img src="docs/screenshots/android-ja-calculator.png" width="30%" alt="ローカルデモでの計算結果">
+  <img src="docs/screenshots/android-ja-appearance.png" width="30%" alt="言語、テーマ、文字サイズと間隔の設定">
+</p>
+
+Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.png)
+
+## 最初のチャット
+
+1. **設定 → サービス** で API 形式を選びます。OpenAI Responses、Chat Completions、Anthropic Messages、Gemini、DeepSeek などに対応しています。
+2. 信頼できる API のベース URL、モデル ID、ご自身のキーを入力します。チャット製品の契約に API 利用が含まれない場合があります。公開版には利用枠、開発者のキー、推論サーバーは付属しません。
+3. プロキシ欄を空にすると、端末の通常の通信経路を使います。サービスごとに HTTPS プロキシを指定することもできます。接続を確認してモデルを選びます。
+4. メッセージを送ります。別の案を試すときは途中で会話を分岐できます。一時チャットは履歴やメモリに残りません。
+
+会話のデータベースは端末に保存されます。オンラインサービスには、送信する指示と必要な文脈が渡ります。リサーチでは複数回のリクエストが発生し、通常の回答より料金がかかる場合があります。設定の前に[プライバシーに関する説明](PRIVACY.md)をご確認ください。
+
+## 設定できること
+
+- 自動から最大まで思考の深さを選択できます。対応モデルでは標準パラメーターを使い、必要に応じて指示を補います。
+- メモリ、ツールサーバー、リサーチを選択できます。質問に合わせてツールを絞り、ストリーミング中の先行実行は初期設定で無効にしています。
+- サービスごとに経路、上限、通信量を確認できます。プロキシ認証に失敗した場合の直接再接続は明示的に設定します。
+- 言語、配色、文字やガラス素材を変更できます。標準アイコンは手書きの v です。対応する OS では折りと花のアイコンも選べます。
+- [公式カタログ](https://github.com/wxen/vey-plugins)、[Gitee ミラー](https://gitee.com/wxever/vey-plugins)、または互換リポジトリからコネクターを追加できます。Sub2API にはご自身のゲートウェイが必要です。
+
+Apple 版では端末上の文書解析、文字認識、近くの端末との共有、キャンバス、任意の音声とメディアサービスも利用できます。Windows と Android は C++ の共通処理系と同梱の WebView UI を使います。詳しくは[プラットフォーム別の機能](docs/platforms.md)をご覧ください。
+
+## ビルド
+
+Xcode で [Vey.xcodeproj](Vey.xcodeproj) を開き、iPhone と iPad では Vey、Mac では VeyMac を選びます。実機ではご自身の署名チームを指定します。公開版のビルドに非公開のプリセットは不要です。SDK のリビジョンは [vendor](vendor/sources.json) に記録しています。[Windows](platforms/windows/README.md) と [Android](platforms/android/README.md) の手順もご用意しています。
+
+```sh
+python3 scripts/vendor_sdks.py --check
+scripts/test-store.sh
+platforms/shared/tests/build.sh
+```
+
+[設計](docs/architecture.md) · [検証](docs/verification.md) · [クライアント調査](docs/client-research.md) · [SDK の管理](docs/maintenance.md) · [サポート](SUPPORT.md) · [セキュリティ](SECURITY.md)
+
+## ライセンス
+
+ソースコードは [MIT ライセンス](LICENSE) で公開しています。[第三者の権利](THIRD_PARTY.md)は各ライセンスに従います。Vey の名称、アイコン、描画コードは[権利を留保します](brand/NOTICE.md)。

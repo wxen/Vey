@@ -1,0 +1,447 @@
+// SPDX-License-Identifier: MIT
+#include "platform.h"
+#include <WebView2.h>
+#include <curl/curl.h>
+#include <dwmapi.h>
+#include <sapi.h>
+#include <shellapi.h>
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <thread>
+#include <vector>
+
+namespace vey::windows {
+namespace {
+
+constexpr auto startPage = L"https://vey.invalid/index.html";
+constexpr UINT delivery = WM_APP+23;
+constexpr UINT microphone = WM_APP+24;
+using Guard = std::lock_guard<std::mutex>;
+
+void checked(HRESULT code) {
+    if (FAILED(code)) throw std::runtime_error("platform");
+}
+struct OwnedText {
+    wchar_t* value=nullptr;
+    ~OwnedText(){CoTaskMemFree(value);}
+};
+
+template<class Interface,typename A,typename B>
+class Handler final : public Interface {
+    std::atomic<ULONG> references{1};
+    IID iid;
+    std::function<HRESULT(A,B)> callback;
+public:
+    Handler(REFIID iid,std::function<HRESULT(A,B)> fn) : iid(iid),callback(std::move(fn)) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) override {
+        if (!out) return E_POINTER;
+        *out=nullptr;
+        if (id != IID_IUnknown && id != iid) return E_NOINTERFACE;
+        *out=static_cast<Interface*>(this);
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override {return ++references;}
+    ULONG STDMETHODCALLTYPE Release() override {
+        auto n=--references;
+        if (!n) delete this;
+        return n;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(A a,B b) override {
+        try {return callback(a,b);}
+        catch (...) {return E_FAIL;}
+    }
+};
+
+template<typename I,typename A,typename B,typename F>
+ComPtr<I> handler(REFIID iid,F fn) {
+    ComPtr<I> ptr;
+    ptr.Attach(new Handler<I,A,B>(iid,std::move(fn)));
+    return ptr;
+}
+
+std::string transcribe(const std::atomic<int>& stop) {
+    ComPtr<ISpRecognizer> recognizer;
+    ComPtr<ISpAudio> audio;
+    ComPtr<ISpRecoContext> context;
+    ComPtr<ISpRecoGrammar> grammar;
+    checked(CoCreateInstance(CLSID_SpInprocRecognizer,nullptr,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,
+                            reinterpret_cast<void**>(recognizer.GetAddressOf())));
+    checked(CoCreateInstance(CLSID_SpMMAudioIn,nullptr,CLSCTX_INPROC_SERVER,IID_ISpAudio,
+                            reinterpret_cast<void**>(audio.GetAddressOf())));
+    checked(recognizer->SetInput(audio.Get(),TRUE));
+    checked(recognizer->CreateRecoContext(context.GetAddressOf()));
+    checked(context->SetNotifyWin32Event());
+    ULONGLONG interest = (1ULL<<SPEI_RECOGNITION) | (1ULL<<SPEI_HYPOTHESIS) |
+                         (1ULL<<SPEI_RESERVED1) | (1ULL<<SPEI_RESERVED2);
+    checked(context->SetInterest(interest,interest));
+    checked(context->CreateGrammar(1,grammar.GetAddressOf()));
+    checked(grammar->LoadDictation(nullptr,SPLO_STATIC));
+    checked(grammar->SetDictationState(SPRS_ACTIVE));
+    checked(recognizer->SetRecoState(SPRST_ACTIVE_ALWAYS));
+    std::string value;
+    bool finished=false;
+    auto until=GetTickCount64()+60000ULL;
+    while (!stop.load() && !finished && GetTickCount64()<until) {
+        if (context->WaitForNotifyEvent(150)!=S_OK) continue;
+        SPEVENT event{};
+        ULONG count=0;
+        while (context->GetEvents(1,&event,&count)==S_OK && count) {
+            if ((event.eEventId==SPEI_RECOGNITION || event.eEventId==SPEI_HYPOTHESIS) && event.lParam) {
+                auto* result=reinterpret_cast<ISpRecoResult*>(event.lParam);
+                OwnedText raw;
+                if (SUCCEEDED(result->GetText(0,static_cast<ULONG>(-1),TRUE,&raw.value,nullptr)) && raw.value)
+                    value=utf8(raw.value);
+                if (event.eEventId==SPEI_RECOGNITION) finished=true;
+            }
+            if (event.elParamType==SPET_LPARAM_IS_OBJECT || event.elParamType==SPET_LPARAM_IS_TOKEN) {
+                if (event.lParam) reinterpret_cast<IUnknown*>(event.lParam)->Release();
+            } else if (event.elParamType==SPET_LPARAM_IS_POINTER || event.elParamType==SPET_LPARAM_IS_STRING)
+                CoTaskMemFree(reinterpret_cast<void*>(event.lParam));
+        }
+    }
+    grammar->SetDictationState(SPRS_INACTIVE);
+    recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE);
+    if (stop.load()==2) return {};
+    if (value.empty()) throw std::runtime_error("dictation");
+    return value;
+}
+
+class Window {
+    HWND window=nullptr;
+    HMODULE loader=nullptr;
+    ComPtr<ICoreWebView2Controller> controller;
+    ComPtr<ICoreWebView2> view;
+    ComPtr<ISpVoice> speaker;
+    std::atomic<int> stopMic{0};
+    std::thread recognizer;
+    WindowsHost host;
+    std::mutex mutex;
+    std::condition_variable signal;
+    std::deque<std::pair<std::string,std::string>> queue;
+    std::deque<std::string> replies;
+    std::set<std::string> active;
+    std::vector<std::thread> workers;
+    bool exiting=false;
+public:
+    Window():host([this](std::string data){post(std::move(data));}) {}
+    ~Window() {
+        {
+            Guard lock(mutex);
+            exiting=true;
+            for (const auto& id : active) cancel(id);
+            queue.clear();
+        }
+        signal.notify_all();
+        for (auto& worker : workers) worker.join();
+        stopMic=2;
+        if (recognizer.joinable()) recognizer.join();
+        speaker.Reset();
+        if (controller) controller->Close();
+        view.Reset();
+        controller.Reset();
+        if (loader) FreeLibrary(loader);
+    }
+
+    void post(std::string value) {
+        Guard lock(mutex);
+        if (exiting) return;
+        replies.push_back(std::move(value));
+        PostMessageW(window,delivery,0,0);
+    }
+    void status(std::string id,Json data,std::string error={}) {
+        post(Json{{"id",std::move(id)},{"ok",error.empty()},{"value",std::move(data)},{"error",error}}.dump());
+    }
+    bool trusted() {
+        OwnedText text;
+        return view && SUCCEEDED(view->get_Source(&text.value)) && text.value && wcscmp(text.value,startPage)==0;
+    }
+    void drain() {
+        std::deque<std::string> pending;
+        { Guard lock(mutex);pending.swap(replies); }
+        if (!trusted()) return;
+        for (auto& value : pending) view->PostWebMessageAsString(wide(value).c_str());
+    }
+    void background() {
+        while (true) {
+            std::pair<std::string,std::string> item;
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                signal.wait(lock,[this]{return exiting || !queue.empty();});
+                if (exiting) return;
+                item=std::move(queue.front());
+                queue.pop_front();
+                active.insert(item.first);
+            }
+            auto data=run(host,item.second);
+            {Guard lock(mutex);active.erase(item.first);}
+            post(std::move(data));
+        }
+    }
+    void dictate(const std::string& id) {
+        if (recognizer.joinable()) {status(id,nullptr,"busy");return;}
+        stopMic=0;
+        recognizer=std::thread([this,id]{
+            auto hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+            try {
+                checked(hr);
+                auto result=transcribe(stopMic);
+                status(id,result,stopMic.load()==2?"cancelled":"");
+            } catch (...) {status(id,nullptr,"dictation");}
+            if (SUCCEEDED(hr)) CoUninitialize();
+            PostMessageW(window,microphone,0,0);
+        });
+    }
+    void receive(const std::string& raw) {
+        if (raw.size()>12*1024*1024) return;
+        auto input=Json::parse(raw,nullptr,false);
+        if (!input.is_object()) return;
+        auto id=input.value("id","");
+        if (id.empty() || id.size()>64) return;
+        auto op=input.value("op","");
+        try {
+            if (op=="ready") {
+                wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
+                GetUserDefaultLocaleName(locale,LOCALE_NAME_MAX_LENGTH);
+                status(id,{{"platform","windows"},{"locale",utf8(locale)},{"dictation",true},{"speech",true}});
+                return;
+            }
+            if (op=="cancel") {
+                auto target=input.value("target","");
+                bool queued=false;
+                {
+                    Guard lock(mutex);
+                    for (auto it=queue.begin();it!=queue.end();++it) if (it->first==target) {
+                        queue.erase(it);
+                        queued=true;
+                        break;
+                    }
+                }
+                if (queued) status(target,nullptr,"cancelled");
+                else cancel(target);
+            } else if (op=="answer") {
+                answer(input.at("target"),input.at("challenge"),input.at("allow"));
+            } else if (op=="bars") {
+                BOOL dark=input.value("dark",false);
+                DwmSetWindowAttribute(window,20,&dark,sizeof(dark));
+            } else if (op=="copy") {
+                clipboard(window,input.at("text"));
+            } else if (op=="open" || op=="export" || op=="share") {
+                auto value=selectFile(window,op!="open",input.value("text",""));
+                status(id,value);
+                return;
+            } else if (op=="listen") {
+                dictate(id);
+                return;
+            } else if (op=="finishListening") {
+                stopMic=input.value("cancel",false)?2:1;
+            } else if (op=="speak") {
+                if (!speaker) checked(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_ISpVoice,
+                                            reinterpret_cast<void**>(speaker.GetAddressOf())));
+                auto text=wide(input.value("text",""));
+                checked(speaker->Speak(text.c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr));
+            } else if (op=="stopSpeaking") {
+                if (speaker) speaker->Speak(nullptr,SPF_PURGEBEFORESPEAK,nullptr);
+            } else {
+                {
+                    Guard lock(mutex);
+                    if (queue.size()<32 && !exiting) {
+                        queue.emplace_back(id,raw);
+                        signal.notify_one();
+                        return;
+                    }
+                }
+                status(id,nullptr,"busy");
+                return;
+            }
+            status(id,true);
+        } catch (const std::exception& ex) {
+            std::string error=ex.what();
+            if (error!="cancelled" && error!="large" && error!="file")
+                error=op=="speak"?"speech":"platform";
+            status(id,nullptr,error);
+        }
+    }
+
+    void resize() {
+        if (!controller || IsIconic(window)) return;
+        RECT bounds{};
+        GetClientRect(window,&bounds);
+        controller->put_Bounds(bounds);
+    }
+    HRESULT configure(ICoreWebView2Controller* given) {
+        controller=given;
+        checked(controller->get_CoreWebView2(view.GetAddressOf()));
+        ComPtr<ICoreWebView2Settings> settings;
+        checked(view->get_Settings(settings.GetAddressOf()));
+        checked(settings->put_AreHostObjectsAllowed(FALSE));
+        checked(settings->put_AreDevToolsEnabled(FALSE));
+        checked(settings->put_AreDefaultScriptDialogsEnabled(FALSE));
+        checked(settings->put_IsStatusBarEnabled(FALSE));
+        checked(settings->put_IsWebMessageEnabled(TRUE));
+        checked(settings->put_AreDefaultContextMenusEnabled(FALSE));
+        ComPtr<ICoreWebView2Settings4> safe;
+        checked(settings->QueryInterface(IID_ICoreWebView2Settings4,reinterpret_cast<void**>(safe.GetAddressOf())));
+        checked(safe->put_AreBrowserAcceleratorKeysEnabled(FALSE));
+        checked(safe->put_IsGeneralAutofillEnabled(FALSE));
+        checked(safe->put_IsPasswordAutosaveEnabled(FALSE));
+        ComPtr<ICoreWebView2_3> virtualHost;
+        checked(view->QueryInterface(IID_ICoreWebView2_3,reinterpret_cast<void**>(virtualHost.GetAddressOf())));
+        checked(virtualHost->SetVirtualHostNameToFolderMapping(L"vey.invalid",(executableDir()/L"ui").c_str(),
+                                                            COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY));
+        EventRegistrationToken token{};
+        auto navigate=handler<ICoreWebView2NavigationStartingEventHandler,ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs*>(
+            IID_ICoreWebView2NavigationStartingEventHandler,[](auto*,auto* args){
+                OwnedText url;
+                bool trusted=SUCCEEDED(args->get_Uri(&url.value)) && url.value && wcscmp(url.value,startPage)==0;
+                return args->put_Cancel(!trusted);
+            });
+        checked(view->add_NavigationStarting(navigate.Get(),&token));
+        auto popup=handler<ICoreWebView2NewWindowRequestedEventHandler,ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs*>(
+            IID_ICoreWebView2NewWindowRequestedEventHandler,[](auto*,auto* args){return args->put_Handled(TRUE);});
+        checked(view->add_NewWindowRequested(popup.Get(),&token));
+        auto permissions=handler<ICoreWebView2PermissionRequestedEventHandler,ICoreWebView2*,ICoreWebView2PermissionRequestedEventArgs*>(
+            IID_ICoreWebView2PermissionRequestedEventHandler,[](auto*,auto* args){
+                return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+            });
+        checked(view->add_PermissionRequested(permissions.Get(),&token));
+        auto webMessage=handler<ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs*>(
+            IID_ICoreWebView2WebMessageReceivedEventHandler,[this](auto*,auto* args)->HRESULT{
+                OwnedText from,raw;
+                if (!trusted() || FAILED(args->get_Source(&from.value)) || !from.value || wcscmp(from.value,startPage)!=0)
+                    return E_ACCESSDENIED;
+                if (FAILED(args->TryGetWebMessageAsString(&raw.value)) || !raw.value) return E_INVALIDARG;
+                receive(utf8(raw.value));
+                return S_OK;
+            });
+        checked(view->add_WebMessageReceived(webMessage.Get(),&token));
+        resize();
+        checked(controller->put_IsVisible(TRUE));
+        return view->Navigate(startPage);
+    }
+    HRESULT createController(ICoreWebView2Environment* environment) {
+        auto created=handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*>(
+            IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,[this](HRESULT status,auto* result)->HRESULT{
+                try {
+                    if (SUCCEEDED(status) && result && SUCCEEDED(configure(result))) return S_OK;
+                } catch (...) {}
+                return error();
+            });
+        return environment->CreateCoreWebView2Controller(window,created.Get());
+    }
+    HRESULT error() {
+        LANGID language=PRIMARYLANGID(GetUserDefaultUILanguage());
+        auto text=language==LANG_CHINESE?L"无法启动 Vey。请确认已安装最新版 Microsoft Edge WebView2 运行时。":
+              language==LANG_JAPANESE?L"Vey を起動できません。Microsoft Edge WebView2 ランタイムを確認してください。":
+              L"Vey could not start. Check that Microsoft Edge WebView2 Runtime is installed and up to date.";
+        MessageBoxW(window,text,L"Vey",MB_ICONERROR|MB_OK);
+        if (window) PostMessageW(window,WM_CLOSE,0,0);
+        return E_FAIL;
+    }
+    void initialize() {
+        for (int i=0;i<4;i++) workers.emplace_back([this]{background();});
+        loader=LoadLibraryExW((executableDir()/L"WebView2Loader.dll").c_str(),nullptr,
+                              LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!loader) {error();return;}
+        using Create=decltype(&CreateCoreWebView2EnvironmentWithOptions);
+        auto create=reinterpret_cast<Create>(GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions"));
+        if (!create) {error();return;}
+        auto ready=handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,HRESULT,ICoreWebView2Environment*>(
+            IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,[this](HRESULT status,auto* result)->HRESULT{
+                if (SUCCEEDED(status) && result && SUCCEEDED(createController(result))) return S_OK;
+                return error();
+            });
+        if (FAILED(create(nullptr,(directory()/L"WebView2").c_str(),nullptr,ready.Get()))) error();
+    }
+    static LRESULT CALLBACK procedure(HWND handle,UINT msg,WPARAM wp,LPARAM lp) {
+        auto* self=reinterpret_cast<Window*>(GetWindowLongPtrW(handle,GWLP_USERDATA));
+        if (msg==WM_NCCREATE) {
+            self=static_cast<Window*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
+            self->window=handle;
+            SetWindowLongPtrW(handle,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(self));
+        }
+        if (!self) return DefWindowProcW(handle,msg,wp,lp);
+        try {
+            switch(msg) {
+                case WM_GETMINMAXINFO: {
+                    auto info=reinterpret_cast<MINMAXINFO*>(lp);
+                    info->ptMinTrackSize={420,450};
+                    return 0;
+                }
+                case WM_SIZE:self->resize();return 0;
+                case WM_SETFOCUS:
+                    if (self->controller) self->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                    return 0;
+                case WM_DPICHANGED: {
+                    auto* frame=reinterpret_cast<RECT*>(lp);
+                    SetWindowPos(handle,nullptr,frame->left,frame->top,frame->right-frame->left,
+                                 frame->bottom-frame->top,SWP_NOACTIVATE|SWP_NOZORDER);
+                    return 0;
+                }
+                case delivery:self->drain();return 0;
+                case microphone:
+                    if (self->recognizer.joinable()) self->recognizer.join();
+                    return 0;
+                case WM_DESTROY:
+                    PostQuitMessage(0);
+                    return 0;
+            }
+        } catch (...) {return 0;}
+        return DefWindowProcW(handle,msg,wp,lp);
+    }
+    int launch(HINSTANCE instance,int mode) {
+        WNDCLASSEXW wc{};
+        wc.cbSize=sizeof(wc);
+        wc.hInstance=instance;
+        wc.lpfnWndProc=procedure;
+        wc.lpszClassName=L"Vey.Windows.Host";
+        wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));
+        wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+        wc.hbrBackground=GetSysColorBrush(COLOR_WINDOW);
+        if (!RegisterClassExW(&wc)) return 1;
+        RECT area{};
+        SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
+        int width=std::min<int>(MulDiv(1200,GetDpiForSystem(),96),area.right-area.left);
+        int height=std::min<int>(MulDiv(820,GetDpiForSystem(),96),area.bottom-area.top);
+        if (!CreateWindowExW(0,wc.lpszClassName,L"Vey",WS_OVERLAPPEDWINDOW,
+            (area.left+area.right-width)/2,(area.top+area.bottom-height)/2,width,height,
+            nullptr,nullptr,instance,this)) return 1;
+        ShowWindow(window,mode);
+        UpdateWindow(window);
+        initialize();
+        MSG message{};
+        while (GetMessageW(&message,nullptr,0,0)>0) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+        return static_cast<int>(message.wParam);
+    }
+};
+} // namespace
+} // namespace vey::windows
+
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int mode) {
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+    auto lock=CreateMutexW(nullptr,TRUE,L"Local\\Vey.NativeShell.v1");
+    if (!lock) return 1;
+    if (GetLastError()==ERROR_ALREADY_EXISTS) {
+        HWND other=FindWindowW(L"Vey.Windows.Host",nullptr);
+        if (other) {ShowWindow(other,SW_RESTORE);SetForegroundWindow(other);}
+        CloseHandle(lock);
+        return 0;
+    }
+    if (FAILED(OleInitialize(nullptr))) return 1;
+    int result=1;
+    if (curl_global_init(CURL_GLOBAL_DEFAULT)==CURLE_OK) {
+        try { vey::windows::Window app; result=app.launch(instance,mode); }
+        catch (...) { MessageBoxW(nullptr,L"Vey was unable to start.",L"Vey",MB_ICONERROR); }
+        curl_global_cleanup();
+    }
+    OleUninitialize();
+    ReleaseMutex(lock);
+    CloseHandle(lock);
+    return result;
+}

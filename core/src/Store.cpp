@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: MIT
+#include "vey_store.h"
+#include <nlohmann/json.hpp>
+#include <sqlite3.h>
+#include <algorithm>
+#include <cstring>
+#include <cstdlib>
+#include <limits>
+#include <mutex>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+using J = nlohmann::json;
+using i64 = sqlite3_int64;
+
+namespace {
+struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
+void require(bool v, const char *code) { if (!v) throw Error(code); }
+void sql(sqlite3 *db, const char *s) {
+    if (sqlite3_exec(db,s,nullptr,nullptr,nullptr)!=SQLITE_OK) throw Error("storage");
+}
+class Query {
+    sqlite3_stmt *stmt = nullptr;
+public:
+    Query(sqlite3 *db, const std::string &s) {
+        if (sqlite3_prepare_v2(db,s.c_str(),-1,&stmt,nullptr)!=SQLITE_OK) throw Error("statement");
+    }
+    Query(const Query&)=delete;
+    ~Query(){ sqlite3_finalize(stmt); }
+    Query &bind(int at,const std::string &s) {
+        require(sqlite3_bind_text(stmt,at,s.c_str(),int(s.size()),SQLITE_TRANSIENT)==SQLITE_OK,"bind");
+        return *this;
+    }
+    Query &number(int at,i64 v) {
+        require(sqlite3_bind_int64(stmt,at,v)==SQLITE_OK,"bind");
+        return *this;
+    }
+    bool next(){
+        int r = sqlite3_step(stmt);
+        require(r==SQLITE_ROW||r==SQLITE_DONE,"step");
+        return r==SQLITE_ROW;
+    }
+    std::string string(int i){
+        const auto p = reinterpret_cast<const char *>(sqlite3_column_text(stmt,i));
+        return p ? std::string(p,sqlite3_column_bytes(stmt,i)) : "";
+    }
+    i64 integer(int i) { return sqlite3_column_int64(stmt,i); }
+};
+struct Transaction {
+    sqlite3 *db;
+    bool open=true;
+    explicit Transaction(sqlite3 *db):db(db){sql(db,"BEGIN IMMEDIATE");}
+    void commit(){sql(db,"COMMIT");open=false;}
+    ~Transaction(){if(open)sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);}
+};
+std::string field(const J &j, const char *key, size_t max, bool required=true) {
+    auto s=j.value(key,std::string());
+    require((!required||!s.empty())&&s.size()<=max&&s.find('\0')==s.npos,"bad_field");
+    return s;
+}
+std::string kind(const J &j) {
+    const auto k=field(j,"kind",20);
+    require(k=="thread"||k=="message"||k=="memory"||k=="document"||k=="task"||k=="topic","bad_kind");
+    return k;
+}
+std::string identifier(const J &j,const char *key) {
+    std::string v=field(j,key,128);
+    for (auto c:v) require((c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='-'||c=='_'||c=='.',"bad_id");
+    return v;
+}
+i64 stamp(const J &j) {
+    require(j.at("stamp").is_number_integer(),"bad_stamp");
+    auto v=j.at("stamp").get<i64>();
+    require(v>=0 && v<32503680000000LL,"bad_stamp");
+    return v;
+}
+J unpack(Query &q) {
+    return {{"kind",q.string(0)},{"id",q.string(1)},{"parent",q.string(2)},
+            {"stamp",q.integer(3)},{"origin",q.string(4)},{"deleted",bool(q.integer(5))},
+            {"data",J::parse(q.string(6))},{"order",q.integer(7)}};
+}
+bool upsert(sqlite3 *db, const J &r, bool merging) {
+    auto type=kind(r), id=identifier(r,"id"), origin=identifier(r,"origin");
+    auto parent=field(r,"parent",128,false);
+    if(type=="message") identifier(r,"parent");
+    bool deleted=r.value("deleted",false);
+    auto updated=stamp(r), order=r.value("order",updated);
+    require(order>=0 && order<9007199254740992LL,"bad_order");
+    J data = deleted ? J::object() : r.at("data");
+    require(data.is_object(),"bad_record");
+    auto payload=data.dump();
+    require(payload.size()<=2*1024*1024,"record_too_large");
+    auto text=field(data,type=="thread"?"title":"text",1024*1024,false);
+    if(merging && (type=="message"||type=="thread")) {
+        Query guard(db,"SELECT parent FROM records WHERE kind=? AND id=?");
+        guard.bind(1,type).bind(2,id);
+        if(guard.next())require(guard.string(0)==parent,"parent_collision");
+    }
+    Query q(db,R"SQL(INSERT INTO records(kind,id,parent,stamp,origin,deleted,payload,sort_key,body)
+        VALUES(?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(kind,id) DO UPDATE SET parent=excluded.parent,stamp=excluded.stamp,
+        origin=excluded.origin,deleted=excluded.deleted,payload=excluded.payload,sort_key=excluded.sort_key,
+        body=excluded.body WHERE ?=0 OR
+        (excluded.stamp,excluded.deleted,excluded.origin)>(records.stamp,records.deleted,records.origin))SQL");
+    q.bind(1,type).bind(2,id).bind(3,parent).number(4,updated).bind(5,origin).number(6,deleted)
+        .bind(7,payload).number(8,order).bind(9,text).number(10,merging).next();
+    return sqlite3_changes(db)>0;
+}
+J operate(sqlite3 *db,const J&r){
+    J result={{"ok",true}};
+    std::string op=field(r,"op",32);
+    if(op=="write"||op=="merge") {
+        const auto &rows=r.at("records");
+        require(rows.is_array()&&rows.size()<=1024,"bad_batch");
+        Transaction tx(db);
+        size_t changed=0;
+        for(const auto &row:rows) changed+=upsert(db,row,op=="merge");
+        tx.commit();
+        result["changed"]=changed;
+    } else if(op=="delete"){
+        const auto type=kind(r), id=identifier(r,"id"), origin=identifier(r,"origin");
+        auto t=stamp(r);
+        Transaction tx(db);
+        // Purge the content, retain a tombstone for paired devices.
+        Query q(db,"UPDATE records SET payload='{}',body='',deleted=1,stamp=?,origin=? "
+                   "WHERE (kind=? AND id=?) OR (?='thread' AND kind='message' AND parent=?)");
+        q.number(1,t).bind(2,origin).bind(3,type).bind(4,id).bind(5,type).bind(6,id).next();
+        result["changed"]=sqlite3_changes(db);
+        tx.commit();
+    } else if(op=="list" || op=="search"){
+        const auto type=kind(r);
+        const auto limit=std::clamp(r.value("limit",80),1,1024);
+        const int offset=std::clamp(r.value("offset",0),0,10000000);
+        auto parent=field(r,"parent",128,false);
+        auto filter=field(r,"query",1024,false);
+        auto id=field(r,"id",128,false);
+        bool includeDeleted=r.value("deleted",false);
+        std::string command = "SELECT kind,id,parent,stamp,origin,deleted,payload,sort_key FROM records WHERE kind=?1";
+        if(!includeDeleted) command+=" AND deleted=0";
+        if(!parent.empty())command+=" AND parent=?2";
+        if(!filter.empty())command+=" AND instr(lower(body),lower(?3))>0";
+        if(!id.empty())command+=" AND id=?4";
+        // Order by insertion time within the conversation and by recent activity elsewhere.
+        command+=r.value("ascending",false) ? " ORDER BY sort_key,id" : " ORDER BY sort_key DESC,id DESC";
+        command+=" LIMIT ?5 OFFSET ?6";
+        Query q(db,command);
+        q.bind(1,type).number(5,limit+1).number(6,offset);
+        if(!parent.empty())q.bind(2,parent);
+        if(!filter.empty())q.bind(3,filter);
+        if(!id.empty())q.bind(4,id);
+        J records=J::array();
+        size_t bytes=0;
+        bool more=false;
+        while(q.next()){
+            size_t len=q.string(6).size();
+            if(int(records.size())>=limit||(!records.empty()&&bytes+len>5*1024*1024)){more=true;break;}
+            bytes+=len;
+            records.push_back(unpack(q));
+        }
+        result["records"]=std::move(records);
+        result["more"]=more;
+    } else if(op=="claim"){
+        // INSERT OR IGNORE gives at most one dispatch per response and tool ID, even across restarts.
+        auto call=field(r,"id",512);
+        Query q(db,"INSERT OR IGNORE INTO ledger (id,stamp) VALUES(?,?)");
+        q.bind(1,call).number(2,stamp(r)).next();
+        result["granted"]=sqlite3_changes(db)>0;
+    } else if(op=="stats"){
+        Query q(db,"SELECT kind,COUNT(*),COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM records WHERE deleted=0 GROUP BY kind");
+        result["counts"]=J::object();
+        result["bytes"]=0;
+        i64 bytes=0;
+        while(q.next()){result["counts"][q.string(0)]=q.integer(1);bytes+=q.integer(2);}
+        result["bytes"]=bytes;
+    } else if(op=="prune"){
+        Query q(db,"DELETE FROM ledger WHERE stamp < ?");q.number(1,stamp(r)).next();
+        result["pruned"]=sqlite3_changes(db);
+    } else if(op=="flush"){
+        sql(db,"PRAGMA wal_checkpoint(TRUNCATE)");
+    } else throw Error("bad_operation");
+    return result;
+}
+}
+struct vey_store {
+    sqlite3 *db=nullptr;
+    std::mutex lock;
+    ~vey_store(){if(db)sqlite3_close_v2(db);}
+};
+extern "C" vey_store *vey_store_open(const char *path) {
+    if(!path||!*path)return nullptr;
+    try {
+        auto s=std::make_unique<vey_store>();
+        require(sqlite3_open_v2(path,&s->db,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX,nullptr)==SQLITE_OK,"open");
+        sqlite3_busy_timeout(s->db,3000);
+        sql(s->db,"PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA synchronous=NORMAL; PRAGMA trusted_schema=OFF; PRAGMA cache_size=-2048");
+        Query version(s->db,"PRAGMA user_version");
+        require(version.next() && version.integer(0)<=1,"unsupported_schema");
+        sql(s->db,R"SQL(CREATE TABLE IF NOT EXISTS records(
+            kind TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, stamp INTEGER NOT NULL,
+            origin TEXT NOT NULL, deleted INTEGER NOT NULL, payload TEXT NOT NULL,
+            sort_key INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS timeline ON records(kind,parent,sort_key,id);
+            CREATE INDEX IF NOT EXISTS recent ON records(kind,sort_key,id);
+            CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY, stamp INTEGER NOT NULL) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS ledger_dates ON ledger(stamp);
+            PRAGMA user_version=1;)SQL");
+        return s.release();
+    } catch (...) {return nullptr;}
+}
+extern "C" char *vey_store_call(vey_store *s,const char *raw) {
+    try {
+        std::string data;
+        try{
+            require(s&&raw&&std::strlen(raw)<=8*1024*1024,"bad_request");
+            const auto j=J::parse(raw,[](int level,J::parse_event_t,J&){
+                require(level<48,"input_depth"); return true;
+            });
+            std::lock_guard<std::mutex> guard(s->lock);
+            data=operate(s->db,j).dump();
+        } catch(const Error&e){data=J{{"ok",false},{"error",e.what()}}.dump();}
+          catch(...){data=R"({"ok":false,"error":"bad_request"})";}
+        auto p=static_cast<char *>(std::malloc(data.size()+1));
+        if(p)std::memcpy(p,data.c_str(),data.size()+1);
+        return p;
+    }catch(...){return nullptr;}
+}
+extern "C" void vey_store_close(vey_store *s){delete s;}
+extern "C" void vey_store_release(char *s){std::free(s);}

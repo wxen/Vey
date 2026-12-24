@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: MIT
+import AVFoundation
+import CoreTransferable
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+private struct LivePhotoImport: Transferable {
+    let jpeg: Data
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { file in
+            try await LivePhotoImport(jpeg: LiveImages.shared.photo(file: file.file))
+        }
+        DataRepresentation(importedContentType: .image) { bytes in
+            try await LivePhotoImport(jpeg: LiveImages.shared.photo(bytes))
+        }
+    }
+}
+
+private struct LivePhoto: Identifiable {
+    let id = UUID()
+    let ticket: LiveImageTicket
+    let jpeg: Data
+    let preview: CGImage
+    let title: String
+    let host: String
+}
+
+private struct LivePhotoReview: View {
+    let photo: LivePhoto
+    let confirm: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Image(decorative: photo.preview, scale: 1)
+                    .resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16)).privacySensitive()
+                    .accessibilityLabel(L("Preview of the selected image"))
+                VStack(spacing: 6) {
+                    Label(photo.title, systemImage: "waveform").font(.headline)
+                    Text(photo.host).font(.caption).foregroundStyle(.secondary)
+                    Text(L("Only this image will be shared. Check for private details before sending."))
+                        .font(.callout).multilineTextAlignment(.center)
+                    Label(L("The microphone is still active."), systemImage: "mic.fill")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button(L("Share once"), systemImage: "paperplane.fill", action: confirm)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .accessibilityIdentifier("live-confirm-frame")
+            }
+            .padding(20)
+            .navigationTitle(L("Review image"))
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+            }
+        }
+        #if os(macOS)
+            .frame(minWidth: 440, idealWidth: 590, minHeight: 450, idealHeight: 610)
+        #endif
+    }
+}
+
+@MainActor
+struct LivePage: View {
+    @Environment(Session.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var call = LiveCall()
+    @State private var job: Task<Void, Never>?
+    @State private var imageJob: Task<Void, Never>?
+    @State private var selectedID = ""
+    @State private var active: Service?
+    @State private var started: Date?
+    @State private var error: String?
+    @State private var notice: String?
+    @State private var choosing = false
+    @State private var photo: PhotosPickerItem?
+    @State private var photoTicket: LiveImageTicket?
+    @State private var preview: LivePhoto?
+    @State private var imageBusy = false
+    #if os(iOS)
+        @State private var camera: LiveImageTicket?
+        @State private var captured: CameraImage?
+    #else
+        @StateObject private var screen = LiveWindowPicker()
+    #endif
+
+    private var live: Bool { call.status == "active" }
+    private var starting: Bool { call.status == "connecting" }
+    private var services: [Service] { app.prefs.ordered(.duplex) }
+    private var destination: Service? {
+        if live || starting { return active }
+        return services.first(where: { $0.id == selectedID }) ?? services.first
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Image(systemName: "waveform")
+                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: live && !reduce)
+                        .font(.system(size: 54, weight: .medium)).frame(width: 130, height: 130)
+                        .foregroundStyle(live ? app.prefs.theme.accent.color : .primary)
+                        .chatSurface(app.prefs.theme, radius: 72)
+                        .accessibilityHidden(true)
+                    if services.isEmpty {
+                        Text(L("Connect a live model to talk.")).font(.headline)
+                        Destination(.services)
+                    } else {
+                        identity
+                        if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                        if !call.transcript.isEmpty {
+                            ScrollView {
+                                Text(call.transcript).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .multilineTextAlignment(.leading).privacySensitive()
+                            }
+                            .defaultScrollAnchor(.bottom)
+                            .frame(maxHeight: 176)
+                        }
+                        if live, let ticket = call.imageTicket { sharing(ticket) }
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 550)
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(.center)
+            if !services.isEmpty { controls }
+        }
+        .padding(.vertical, 18)
+        .onChange(of: services.map(\.id), initial: true) { _, ids in
+            if let active, live || starting, !ids.contains(active.id) { end() }
+            if !ids.contains(selectedID) { selectedID = ids.first ?? "" }
+        }
+        .onChange(of: call.imageTicket) { old, new in
+            if old != nil && old != new { clearImage() }
+        }
+        .onChange(of: scene) { _, phase in
+            if phase == .background { end() }
+        }
+        .onDisappear {
+            #if os(iOS)
+                if camera != nil || preview != nil || choosing { return }
+            #endif
+            end()
+        }
+        .photosPicker(isPresented: $choosing, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, value in
+            guard let value, let ticket = photoTicket else { return }
+            photo = nil
+            photoTicket = nil
+            prepare(ticket) {
+                guard let image = try await value.loadTransferable(type: LivePhotoImport.self) else {
+                    throw VeyFault.invalidFile
+                }
+                try Task.checkCancellation()
+                return image.jpeg
+            }
+        }
+        .sheet(item: $preview) { image in
+            LivePhotoReview(photo: image) { send(image) }
+        }
+        #if os(iOS)
+            .fullScreenCover(item: $camera, onDismiss: finishCamera) { ticket in
+                LiveCamera(ticket: ticket) { result in
+                    captured = result
+                    camera = nil
+                }.ignoresSafeArea()
+            }
+        #endif
+    }
+
+    private var identity: some View {
+        VStack(spacing: 7) {
+            if services.count > 1 && !live && !starting {
+                Picker(L("Live voice"), selection: $selectedID) {
+                    ForEach(services) { service in Text(service.title).tag(service.id) }
+                }.labelsHidden().pickerStyle(.menu)
+            } else {
+                Text(destination?.title ?? "").font(.headline)
+            }
+            if let value = destination, let host = URL(string: value.baseURL)?.host {
+                Text(host).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                if starting { ProgressView().controlSize(.small) }
+                Text(
+                    L(
+                        live
+                            ? "Listening…"
+                            : starting
+                                ? "Connecting…"
+                                : call.status == "failed" ? "Connection ended" : "Ready when you are."))
+                if live, let started { Text(started, style: .timer).monospacedDigit().fixedSize() }
+            }
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 13) {
+            Text(
+                L(
+                    "Voice audio goes to the selected live service. The microphone is active only during this call."
+                )
+            )
+            .foregroundStyle(.secondary).font(.caption).multilineTextAlignment(.center).frame(maxWidth: 420)
+            if !live, !starting, !call.transcript.isEmpty {
+                Button(L("Use transcript")) {
+                    app.draft = call.transcript
+                    dismiss()
+                }
+            }
+            Button {
+                if starting || live { end() } else { start() }
+            } label: {
+                Label(
+                    L(starting || live ? "End call" : "Start call"),
+                    systemImage: starting || live ? "phone.down.fill" : "phone.fill"
+                )
+                .frame(minWidth: 132)
+            }
+            .controlSize(.large).buttonStyle(.borderedProminent)
+            .tint(starting || live ? .red : app.prefs.theme.accent.color)
+            .accessibilityIdentifier("live-call-toggle")
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private func sharing(_ ticket: LiveImageTicket) -> some View {
+        VStack(spacing: 9) {
+            ViewThatFits(in: .horizontal) {
+                HStack { imageButtons(ticket) }
+                VStack { imageButtons(ticket) }
+            }
+            .buttonStyle(.bordered)
+            .font(.callout)
+            .disabled(imageBusy || preview != nil)
+            if imageBusy { ProgressView().controlSize(.small) }
+            Text(notice ?? L("You can review one still image before sharing it."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func imageButtons(_ ticket: LiveImageTicket) -> some View {
+        Button(L("Share image"), systemImage: "photo") {
+            photoTicket = ticket
+            choosing = true
+        }
+        .accessibilityIdentifier("live-choose-image")
+        #if os(iOS)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button(L("Take a photo"), systemImage: "camera") { requestCamera(ticket) }
+            }
+        #else
+            Button(L("Choose a window or display"), systemImage: "macwindow") { chooseScreen(ticket) }
+                .accessibilityIdentifier("live-choose-window")
+        #endif
+    }
+
+    private func start() {
+        job?.cancel()
+        error = nil
+        notice = nil
+        started = nil
+        let routes = app.prefs.ordered(.duplex, preferred: selectedID)
+        job = Task {
+            VoiceReader.shared.stop()
+            for (index, service) in routes.enumerated() {
+                guard !Task.isCancelled else { return }
+                active = service
+                do {
+                    let route = try app.prefs.route(service)
+                    try await call.start(route: route)
+                    if !Task.isCancelled { started = .now }
+                    return
+                } catch {
+                    guard !Task.isCancelled, !(error is CancellationError) else { return }
+                    if error as? VeyFault == .permission {
+                        self.error = L("Allow microphone access in system settings to start a call.")
+                        return
+                    }
+                    guard app.prefs.autoFallback && index + 1 < routes.count && mayTryAnother(error) else {
+                        self.error = describe(error)
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    private func mayTryAnother(_ failure: Error) -> Bool {
+        if let error = failure as? URLError {
+            return [
+                .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .timedOut, .networkConnectionLost,
+                .badServerResponse,
+            ].contains(error.code)
+        }
+        if case NetworkFault.http(let code) = failure {
+            return [408, 429, 500, 502, 503, 504, 529].contains(code)
+        }
+        return false
+    }
+
+    private func end() {
+        job?.cancel()
+        job = nil
+        clearImage()
+        call.stop()
+        started = nil
+    }
+
+    private func clearImage() {
+        imageJob?.cancel()
+        imageJob = nil
+        preview = nil
+        notice = nil
+        choosing = false
+        photo = nil
+        photoTicket = nil
+        imageBusy = false
+        #if os(iOS)
+            camera = nil
+            captured = nil
+        #else
+            screen.cancel()
+        #endif
+    }
+
+    private func prepare(_ ticket: LiveImageTicket, load: @escaping @Sendable () async throws -> Data) {
+        guard ticket == call.imageTicket, let active, active.id == ticket.serviceID else { return }
+        imageJob?.cancel()
+        error = nil
+        notice = nil
+        imageBusy = true
+        imageJob = Task {
+            defer { if !Task.isCancelled && ticket == call.imageTicket { imageBusy = false } }
+            do {
+                let jpeg = try await load()
+                try Task.checkCancellation()
+                let image = try await LiveImages.shared.preview(jpeg)
+                guard !Task.isCancelled, ticket == call.imageTicket else { return }
+                preview = LivePhoto(
+                    ticket: ticket, jpeg: jpeg, preview: image,
+                    title: active.title, host: URL(string: active.baseURL)?.host ?? "")
+            } catch {
+                if !Task.isCancelled && ticket == call.imageTicket { self.error = describe(error) }
+            }
+        }
+    }
+
+    private func send(_ image: LivePhoto) {
+        guard !imageBusy, preview?.id == image.id, image.ticket == call.imageTicket else { return }
+        preview = nil
+        imageBusy = true
+        imageJob = Task {
+            defer { if !Task.isCancelled && image.ticket == call.imageTicket { imageBusy = false } }
+            do {
+                try await call.sendJPEG(image.jpeg, ticket: image.ticket)
+                if image.ticket == call.imageTicket { notice = L("One image shared with this call.") }
+            } catch {
+                if !Task.isCancelled && image.ticket == call.imageTicket { self.error = describe(error) }
+            }
+        }
+    }
+
+    #if os(iOS)
+        private func requestCamera(_ ticket: LiveImageTicket) {
+            imageBusy = true
+            imageJob = Task {
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                guard !Task.isCancelled, call.imageTicket == ticket else { return }
+                imageBusy = false
+                if granted {
+                    camera = ticket
+                } else {
+                    error = L("Allow camera access in system settings to take a photo.")
+                }
+            }
+        }
+
+        private func finishCamera() {
+            guard let value = captured else { return }
+            captured = nil
+            prepare(value.ticket) {
+                try await LiveImages.shared.camera(value.image, orientation: value.orientation)
+            }
+        }
+    #else
+        private func chooseScreen(_ ticket: LiveImageTicket) {
+            imageBusy = true
+            notice = nil
+            error = nil
+            screen.choose { result in
+                guard ticket == call.imageTicket else { return }
+                imageBusy = false
+                switch result {
+                case .success(let bytes): prepare(ticket) { bytes }
+                case .failure(let failure):
+                    if !(failure is CancellationError) {
+                        error = L("Could not capture the selected window or display.")
+                    }
+                }
+            }
+        }
+    #endif
+}
+
+#if os(iOS)
+    private struct CameraImage: Sendable {
+        let ticket: LiveImageTicket
+        let image: CGImage
+        let orientation: CGImagePropertyOrientation
+    }
+
+    private struct LiveCamera: UIViewControllerRepresentable {
+        let ticket: LiveImageTicket
+        let completion: (CameraImage?) -> Void
+        func makeCoordinator() -> Coordinator { Coordinator(ticket, completion) }
+        func makeUIViewController(context: Context) -> UIImagePickerController {
+            let picker = UIImagePickerController()
+            picker.sourceType = .camera
+            picker.mediaTypes = [UTType.image.identifier]
+            picker.cameraCaptureMode = .photo
+            picker.delegate = context.coordinator
+            return picker
+        }
+        func updateUIViewController(_ view: UIImagePickerController, context: Context) {}
+        final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+            let ticket: LiveImageTicket
+            let relay: (CameraImage?) -> Void
+            init(_ ticket: LiveImageTicket, _ relay: @escaping (CameraImage?) -> Void) {
+                self.ticket = ticket
+                self.relay = relay
+            }
+            func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { relay(nil) }
+            func imagePickerController(
+                _ picker: UIImagePickerController,
+                didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+            ) {
+                guard let source = info[.originalImage] as? UIImage, let image = source.cgImage else {
+                    relay(nil)
+                    return
+                }
+                let orientation: CGImagePropertyOrientation
+                switch source.imageOrientation {
+                case .up: orientation = .up
+                case .upMirrored: orientation = .upMirrored
+                case .down: orientation = .down
+                case .downMirrored: orientation = .downMirrored
+                case .left: orientation = .left
+                case .leftMirrored: orientation = .leftMirrored
+                case .right: orientation = .right
+                case .rightMirrored: orientation = .rightMirrored
+                @unknown default: orientation = .up
+                }
+                relay(CameraImage(ticket: ticket, image: image, orientation: orientation))
+            }
+        }
+    }
+#endif

@@ -1,0 +1,8 @@
+"NSMicrophoneUsageDescription" = "Dictate locally or send audio to your selected transcription or live voice service.";
+"NSSpeechRecognitionUsageDescription" = "Turn speech into editable text on this device.";
+"NSCameraUsageDescription" = "Take a photo for a message or review it before sharing it in a live call.";
+"NSPhotoLibraryAddUsageDescription" = "Save a generated image or video when you choose Save.";
+"NSCalendarsFullAccessUsageDescription" = "Read the dates and titles you approve for a calendar request.";
+"NSLocalNetworkUsageDescription" = "Find nearby Vey devices that you choose to pair.";
+"NSBluetoothAlwaysUsageDescription" = "Discover nearby Vey devices for private sharing.";
+"NSScreenCaptureUsageDescription" = "Preview a still image of a window or display you select before sharing it in a live call.";

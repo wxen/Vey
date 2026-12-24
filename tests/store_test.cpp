@@ -1,0 +1,77 @@
+#include "vey_store.h"
+#include <nlohmann/json.hpp>
+#include <cassert>
+#include <iostream>
+#include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <atomic>
+#include <thread>
+#include <vector>
+#include <chrono>
+using J=nlohmann::json;
+J call(vey_store *s,const J &r,bool ok=true){
+    auto raw=vey_store_call(s,r.dump().c_str());assert(raw);
+    auto reply=J::parse(raw);vey_store_release(raw);
+    assert(reply.at("ok")==ok);return reply;
+}
+J row(std::string id,int stamp,std::string origin,std::string body){
+    return {{"kind","message"},{"parent","T"},{"id",id},{"stamp",stamp},{"origin",origin},
+            {"order",stamp},{"data",{{"text",body}}}};
+}
+int main(int argc,char **argv){
+    assert(argc==2);
+    vey_store *s=vey_store_open(argv[1]);
+    assert(s);
+    auto a=row("a",1,"A","fine 日本語");
+    auto b=row("b",2,"B","😀");
+    auto c=row("c",3,"C","说明 abc");
+    J req={{"op","list"},{"kind","message"},{"parent","T"},{"ascending",true},{"limit",2}};
+    call(s,{{"op","write"},{"records",{a,b,c}}});
+    auto list=call(s,req);
+    assert(list["more"]==true && list["records"][0]["data"]["text"]=="fine 日本語");
+    req["offset"]=2;
+    list=call(s,req);
+    assert(list["more"]==false && list["records"].size()==1 && list["records"][0]["id"]=="c");
+    req["offset"]=0;
+    req["query"]="说明 ABC";
+    assert(call(s,req)["records"].size()==1);
+    req["query"]="日本語";
+    assert(call(s,req)["records"][0]["id"]=="a");
+    req.erase("query");
+    auto bad=b;bad.erase("id");
+    call(s,{{"op","write"},{"records",{row("a",3,"A","rollback"),bad}}},false);
+    assert(call(s,req)["records"][0]["data"]["text"]==a["data"]["text"]);
+    auto changed=row("a",1,"D","from D");
+    assert(call(s,{{"op","merge"},{"records",{changed,a}}})["changed"]==1);
+    assert(call(s,req)["records"][0]["data"]["text"]=="from D");
+    auto evil=changed;evil["parent"]="other";
+    call(s,{{"op","merge"},{"records",{evil}}},false);
+    J claim={{"op","claim"},{"id","roundA/one"},{"stamp",15}};
+    std::atomic<int> granted{0};
+    std::vector<std::thread> jobs;
+    for(int i=0;i<20;i++)jobs.emplace_back([&]{ if(call(s,claim)["granted"]==true) granted.fetch_add(1);});
+    for(auto &j:jobs)j.join();
+    assert(granted==1);
+    vey_store_close(s);
+    s=vey_store_open(argv[1]);assert(s);
+    assert(call(s,claim)["granted"]==false);
+    assert(call(s,{{"op","delete"},{"kind","thread"},{"id","T"},{"stamp",5},{"origin","C"}})["changed"]==3);
+    assert(call(s,req)["records"].empty());
+    assert(call(s,{{"op","merge"},{"records",{a,b,c}}})["changed"]==0);
+    req["deleted"]=true;
+    assert(call(s,req)["records"][0]["data"].empty());
+    req["deleted"]=false;
+    auto begin=std::chrono::steady_clock::now();
+    for(int n=0;n<20;++n){
+        J rows=J::array();
+        for(int i=0;i<500;i++) rows.push_back(row("z"+std::to_string(n*500+i),i+n*500+9,"A",std::string(200,'x')));
+        call(s,{{"op","write"},{"records",rows}});
+    }
+    auto loaded=std::chrono::steady_clock::now();
+    for(int i=0;i<50;++i){req["offset"]=i*100;req["limit"]=50;assert(call(s,req)["records"].size()==50);}
+    auto end=std::chrono::steady_clock::now();
+    std::cout<<"All checks passed. 10k writes (ms) "<<std::chrono::duration_cast<std::chrono::milliseconds>(loaded-begin).count()
+             <<", 50 pages of 50 rows (ms) "<<std::chrono::duration_cast<std::chrono::milliseconds>(end-loaded).count()<<"\n";
+    vey_store_close(s);
+}

@@ -1,0 +1,48 @@
+Cancel queued message	取消待发消息	送信待ちのメッセージを取り消す
+Check the account permissions and destination before retrying.	重试前，请核对账号权限和收件人。	再試行の前にアカウントの権限と送信先を確認してください。
+Check the channel before choosing a delivery action. Later messages in this room will wait.	请先到原频道核对投递结果。此房间后续消息会等待你处理。	元のチャネルで配信結果を確認してください。対応が終わるまで、このルームの後続メッセージは待機します。
+Check the messaging token in Services.	请在“服务”中检查消息服务的令牌。	「サービス」でメッセージ用のトークンを確認してください。
+Check the room or channel ID in Services.	请检查房间 ID 或“服务”中的频道 ID。	ルーム ID または「サービス」のチャンネル ID を確認してください。
+Check the topic or thread identifier.	请检查话题或消息串 ID。	トピックまたはスレッドの ID を確認してください。
+Close without resending	关闭记录，不重发	再送せずに閉じる
+Closed	已关闭	終了
+Copy receipt ID	复制回执 ID	受領 ID をコピー
+Could not verify this room’s encryption settings.	无法确认该房间的加密设置。	このルームの暗号化設定を確認できませんでした。
+Delivery failed	投递失败	送信失敗
+Delivery unconfirmed	投递结果待核对	配信結果を要確認
+Load older messages	加载更早的消息	以前のメッセージを読み込む
+Local messages	本地消息	端末のメッセージ
+Mark as read	标为已读	既読にする
+More history is available. Fetch again to continue.	还有更多历史消息，再次获取即可继续。	続きがあります。もう一度取得してください。
+New messages	新增消息	新着メッセージ
+No local messages yet	本地收件箱暂无消息	端末に保存されたメッセージはありません
+Outbox	发件箱	送信トレイ
+Queued	待发送	送信待ち
+Queued. Wait for the channel cooldown or resolve an earlier message, then review delivery.	消息已排队。请等待频道限流结束，或处理较早的消息后再检查投递。	送信待ちです。チャンネルの制限が解除されるのを待つか、先のメッセージを処理してから送信を確認してください。
+Read locally	本地已读	端末で既読
+Receipt ID	回执 ID	受領 ID
+Received	已接收	受信済み
+Record delivery	登记已送达	配信済みとして記録
+Refresh local status	刷新本地状态	端末の状態を更新
+Reply in thread	在消息串内回复	スレッドで返信
+Review a possible duplicate	检查可能重复的消息	重複の可能性を確認
+Review delivery	检查投递	送信を確認
+Save receipt	保存回执	受領記録を保存
+Send again despite duplicate risk	我已核对，仍要重发	重複の可能性を承知して再送
+Sending	发送中	送信中
+Sent	已发送	送信済み
+Server	服务器	サーバー
+The account changed. Review the destination again.	账号已更改。请重新检查收件人。	アカウントが変更されました。送信先をもう一度確認してください。
+The first attempt may have arrived. Check the channel before resending.	上次发送的消息可能已送达。请先在原频道核对，再决定是否重发。	最初のメッセージは届いている可能性があります。再送前に元のチャンネルで確認してください。
+The inbox changed. Review the latest status before continuing.	收件箱已更新，请确认最新状态后再继续。	受信箱が更新されました。最新の状態を確認してください。
+The messaging service rejected the request. Check its permissions.	消息服务拒绝了请求，请检查访问权限。	メッセージサービスがリクエストを拒否しました。アクセス権を確認してください。
+The server returned a partial timeline.	服务器只返回了部分历史消息。	サーバーから履歴の一部だけが返されました。
+This Matrix room is encrypted. No message was sent.	该 Matrix 房间已加密，消息未发送。	この Matrix ルームは暗号化されているため、メッセージを送信しませんでした。
+This closes the local record. It cannot recall a delivered message.	此操作只关闭本地记录，无法撤回已送达的消息。	端末上の記録を閉じます。配信済みのメッセージは取り消せません。
+This message exceeds the channel’s text limit.	这条消息超过了频道的字数限制。	チャンネルの文字数制限を超えています。
+Topic or thread ID	话题或消息串 ID	トピックまたはスレッド ID
+Topic or thread ID (optional)	话题或消息串 ID（选填）	トピックまたはスレッド ID（任意）
+Unknown status	状态未知	状態不明
+Unread	未读	未読
+Use the ID from the original channel after verifying delivery. This only updates the local record.	确认消息已送达后，请填写原频道中的消息 ID。此操作只更新本地记录。	配信を確認したら、元のチャンネルにあるメッセージ ID を入力してください。端末の記録のみ更新します。
+Waiting to retry	等待重试	再試行待ち

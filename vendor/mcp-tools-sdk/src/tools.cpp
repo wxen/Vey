@@ -1,0 +1,1151 @@
+#include "vey/tools.h"
+#include <locale>
+#include <nlohmann/json.hpp>
+#include <sstream>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+using J = nlohmann::json;
+using S = std::string;
+
+struct Error {
+    const char *code;
+    const char *message;
+};
+
+[[noreturn]] void reject(const char *code, const char *message) {
+    throw Error{code, message};
+}
+
+constexpr size_t input_limit = 8 * 1024 * 1024;
+
+J parse(const char *data, size_t size) {
+    if (size == 0 || size > input_limit) reject("size", "Invalid request size");
+    // Reject duplicate keys and excessive nesting before using the parsed object.
+    std::vector<std::set<S>> keys;
+    return J::parse(data, data + size, [&](int depth, J::parse_event_t type, J &value) {
+        if (depth > 64) reject("nesting", "JSON nesting exceeds the limit");
+        if (type == J::parse_event_t::object_start) keys.emplace_back();
+        if (type == J::parse_event_t::object_end) keys.pop_back();
+        if (type == J::parse_event_t::key && !keys.back().insert(value.get<S>()).second)
+            reject("duplicate_key", "Duplicate JSON key");
+        return true;
+    });
+}
+
+J request(const char *p) {
+    if (!p) reject("input", "Missing input");
+    size_t n = 0;
+    while (n <= input_limit && p[n] != '\0')
+        ++n;
+    auto j = parse(p, n);
+    if (!j.is_object()) reject("input", "Expected a JSON object");
+    return j;
+}
+
+int bounded(const J &j, const char *key, int fallback, int lo, int hi) {
+    auto it = j.find(key);
+    if (it == j.end()) return fallback;
+    if (!it->is_number_integer() || *it < lo || *it > hi)
+        reject("range", "Integer setting outside the supported range");
+    return it->get<int>();
+}
+
+S field(const J &j, const char *name, const S &fallback = {}) {
+    auto it = j.find(name);
+    if (it == j.end()) return fallback;
+    if (!it->is_string()) reject("type", "Expected a string field");
+    return it->get<S>();
+}
+
+const J &list(const J &j, const char *key, size_t limit) {
+    static const J empty = J::array();
+    auto it = j.find(key);
+    if (it == j.end()) return empty;
+    if (!it->is_array() || it->size() > limit) reject("list", "Expected a bounded array");
+    return *it;
+}
+
+S lower(S s) {
+    for (char &c : s)
+        if (c >= 'A' && c <= 'Z') c = char(c + ('a' - 'A'));
+    return s;
+}
+
+S clip(const S &s, size_t bytes) {
+    if (s.size() <= bytes) return s;
+    while (bytes && (static_cast<unsigned char>(s[bytes]) & 0xc0) == 0x80)
+        --bytes;
+    return s.substr(0, bytes);
+}
+
+char *owned(const S &encoded) {
+    auto *output = static_cast<char *>(std::malloc(encoded.size() + 1));
+    if (output) std::memcpy(output, encoded.c_str(), encoded.size() + 1);
+    return output;
+}
+
+template <typename F> char *invoke(F action) noexcept {
+    try {
+        try {
+            J result = action();
+            if (!result.contains("ok")) result["ok"] = true;
+            return owned(result.dump());
+        } catch (const Error &e) {
+            return owned(
+                J{{"ok", false}, {"error", {{"code", e.code}, {"message", e.message}}}}.dump());
+        } catch (const J::exception &) {
+            return owned(
+                R"({"ok":false,"error":{"code":"format","message":"Invalid JSON or field type"}})");
+        }
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// Tokenize mixed Latin and CJK text without platform dependencies. Keep CJK
+// bigrams so a single common character cannot select an entire document.
+using Terms = std::set<S>;
+
+Terms terms(const S &text) {
+    static const Terms stop = {
+        "a",      "about", "all",  "an",   "and",   "are",   "as",    "at",   "be",   "by",
+        "can",    "could", "do",   "for",  "from",  "give",  "have",  "how",  "i",    "if",
+        "in",     "is",    "it",   "me",   "my",    "of",    "on",    "or",   "our",  "please",
+        "should", "show",  "that", "the",  "their", "there", "these", "this", "to",   "use",
+        "want",   "was",   "we",   "what", "when",  "where", "which", "will", "with", "would",
+        "you",    "your",  "一下", "一个", "什么",  "怎么",  "可以",  "需要", "我们", "我的",
+        "帮我",   "这个",  "那个", "请问", "如何",  "です",  "ます",  "して", "さい", "くだ",
+        "ださ",   "教え",  "えて", "につ", "つい",  "いて",  "たい"};
+    Terms output;
+    S token, prior;
+    auto add = [&](const S &s) {
+        if (!s.empty() && s.size() <= 96 && !stop.count(s)) output.insert(s);
+    };
+    auto flush = [&] {
+        add(token);
+        token.clear();
+    };
+    for (size_t i = 0; i < text.size();) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c < 128) {
+            prior.clear();
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                if (token.size() < 97) token += c >= 'A' && c <= 'Z' ? char(c + 32) : char(c);
+            } else
+                flush();
+            ++i;
+            continue;
+        }
+        const size_t count = c < 224 ? 2 : c < 240 ? 3 : 4;
+        auto part = text.substr(i, count);
+        if (part.size() < count) break;
+        i += count;
+        if (count == 2) { // Non-ASCII alphabetic runs.
+            prior.clear();
+            if (token.size() < 97) token += part;
+            continue;
+        }
+        flush();
+        const auto b = static_cast<unsigned char>(part[1]);
+        // Ignore punctuation, spaces and emoji.
+        if (count == 4 || c < 227 || (c == 227 && b == 128) || c == 239) {
+            prior.clear();
+            continue;
+        }
+        if (!prior.empty()) add(prior + part);
+        prior = std::move(part);
+    }
+    flush();
+    return output;
+}
+
+bool one_of(const S &value, std::initializer_list<const char *> allowed) {
+    for (const auto *s : allowed)
+        if (value == s) return true;
+    return false;
+}
+
+bool header_token(const S &key) {
+    if (key.empty() || key.size() > 128) return false;
+    const S symbols = "!#$%&'*+-.^_`|~";
+    for (auto c : key) {
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            symbols.find(c) != S::npos)
+            continue;
+        return false;
+    }
+    return true;
+}
+
+S header_value(const S &value) {
+    if (value.size() > 4096) reject("header_size", "Excessive MCP header value");
+    bool encode = (!value.empty() && (value.front() == ' ' || value.back() == ' ' ||
+                                      value.front() == '\t' || value.back() == '\t')) ||
+                  (value.size() >= 11 && value.compare(0, 9, "=?base64?") == 0 &&
+                   value.compare(value.size() - 2, 2, "?=") == 0);
+    for (unsigned char c : value)
+        if ((c < 32 && c != '\t') || c > 126) encode = true;
+    if (!encode) return value;
+    static constexpr char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    S out = "=?base64?";
+    for (size_t pos = 0; pos < value.size(); pos += 3) {
+        auto bits = static_cast<unsigned char>(value[pos]) << 16;
+        if (pos + 1 < value.size()) bits |= static_cast<unsigned char>(value[pos + 1]) << 8;
+        if (pos + 2 < value.size()) bits |= static_cast<unsigned char>(value[pos + 2]);
+        out += table[(bits >> 18) & 63];
+        out += table[(bits >> 12) & 63];
+        out += pos + 1 < value.size() ? table[(bits >> 6) & 63] : '=';
+        out += pos + 2 < value.size() ? table[bits & 63] : '=';
+    }
+    return out + "?=";
+}
+
+void collect_headers(const J &schema, const J *value, bool reachable, bool root, std::set<S> &names,
+                     J &headers) {
+    if (schema.is_array()) {
+        for (const auto &item : schema)
+            collect_headers(item, nullptr, false, false, names, headers);
+        return;
+    }
+    if (!schema.is_object()) return;
+    if (schema.contains("x-mcp-header")) {
+        if (root || !reachable || !schema.at("x-mcp-header").is_string() || !schema.contains("type") ||
+            !schema.at("type").is_string())
+            reject("header_schema", "Invalid MCP header annotation path or type");
+        const S key = schema.at("x-mcp-header"), type = schema.at("type");
+        if (!header_token(key) || !names.insert(lower(key)).second ||
+            !one_of(type, {"string", "boolean", "integer"}) || names.size() > 64)
+            reject("header_schema", "Invalid MCP header name or type");
+        if (value && !value->is_null()) {
+            if ((type == "string" && !value->is_string()) ||
+                (type == "integer" && (!value->is_number_integer() || *value < -9007199254740991LL ||
+                                       *value > 9007199254740991LL)) ||
+                (type == "boolean" && !value->is_boolean()))
+                reject("header_value", "Invalid annotated parameter value");
+            headers["Mcp-Param-" + key] =
+                header_value(value->is_string() ? value->get<S>() : value->dump());
+        }
+    }
+    for (auto it = schema.begin(); it != schema.end(); ++it) {
+        if (it.key() == "properties" && it->is_object()) {
+            for (auto prop = it->begin(); prop != it->end(); ++prop) {
+                const J *item = value && value->is_object() && value->contains(prop.key())
+                                    ? &value->at(prop.key())
+                                    : nullptr;
+                collect_headers(*prop, item, reachable, false, names, headers);
+            }
+        } else if (it->is_structured())
+            collect_headers(*it, nullptr, false, false, names, headers);
+    }
+}
+
+J headers_for(const J &schema, const J *args = nullptr) {
+    std::set<S> names;
+    J headers = J::object();
+    collect_headers(schema, args, true, true, names, headers);
+    if (headers.dump().size() > 16384) reject("header_size", "Excessive aggregate MCP headers");
+    return headers;
+}
+
+bool valid_id(const J &id) {
+    return (id.is_string() && !id.get_ref<const S &>().empty() &&
+            id.get_ref<const S &>().size() <= 512) ||
+           (id.is_number_integer() && id >= -9007199254740991LL && id <= 9007199254740991LL);
+}
+
+J rpc(const J &j) {
+    const auto version = field(j, "version", "2026-07-28");
+    const auto method = field(j, "method");
+    const bool modern = version == "2026-07-28";
+    const bool notify = method == "notifications/initialized";
+    const bool init = method == "initialize";
+    if (!modern && !one_of(version, {"2025-11-25", "2025-06-18", "2025-03-26"}))
+        reject("version", "Unknown protocol revision");
+    if (!one_of(method, {"tools/call", "tools/list", "ping", "server/discover", "initialize",
+                         "notifications/initialized"}) ||
+        (modern && (notify || init)) || (!modern && method == "server/discover"))
+        reject("method", "Method unavailable for selected version");
+    J body{{"jsonrpc", "2.0"}, {"method", method}};
+    if (!notify) {
+        if (!j.contains("id") || !valid_id(j.at("id"))) reject("id", "Invalid request ID");
+        body["id"] = j.at("id");
+    }
+    J params = j.value("params", J::object());
+    if (!params.is_object()) reject("params", "Expected an object");
+    J headers{{"Accept", "application/json, text/event-stream"}, {"Content-Type", "application/json"}};
+    const J client{{"name", "vey"}, {"version", "1.0.0"}};
+    if (init)
+        params = {{"clientInfo", client}, {"protocolVersion", version}, {"capabilities", J::object()}};
+    if (method == "tools/list" && params.contains("cursor") && !params["cursor"].is_string())
+        reject("cursor", "Expected opaque string cursor");
+    if (method == "tools/call") {
+        const auto name = field(params, "name");
+        if (name.empty() || name.size() > 512) reject("name", "Invalid tool name");
+        if (!params.contains("arguments")) params["arguments"] = J::object();
+        if (!params["arguments"].is_object()) reject("params", "Expected arguments object");
+        if (modern) {
+            headers["Mcp-Name"] = header_value(name);
+            if (j.contains("inputSchema"))
+                headers.update(headers_for(j.at("inputSchema"), &params["arguments"]));
+        }
+    }
+    if (modern) {
+        headers["Mcp-Method"] = method;
+        params["_meta"] = {{"io.modelcontextprotocol/protocolVersion", version},
+                           {"io.modelcontextprotocol/clientInfo", client},
+                           {"io.modelcontextprotocol/clientCapabilities", J::object()}};
+    }
+    if (!init && version != "2025-03-26") headers["MCP-Protocol-Version"] = version;
+    if (!params.empty() && !notify) body["params"] = std::move(params);
+    return {{"headers", std::move(headers)}, {"body", std::move(body)}};
+}
+
+J parse_reply(const J &raw, const J &id) {
+    if (raw.is_object()) return raw;
+    if (!raw.is_string()) reject("reply", "Expected a JSON response or SSE body");
+    const auto &s = raw.get_ref<const S &>();
+    auto start = s.find_first_not_of(" \t\r\n");
+    if (start == S::npos) reject("empty", "Empty response");
+    if (s[start] == '{') return parse(s.data(), s.size());
+    S data;
+    J found;
+    for (size_t pos = 0; pos < s.size();) {
+        auto end = s.find_first_of("\r\n", pos);
+        if (end == S::npos) break;
+        S line = s.substr(pos, end - pos);
+        pos = end + 1;
+        if (s[end] == '\r' && pos < s.size() && s[pos] == '\n') ++pos;
+        if (line.empty() && !data.empty()) {
+            auto event = parse(data.data(), data.size());
+            data.clear();
+            if (event.is_object() && event.contains("id") && event.at("id") == id) {
+                if (!found.is_null()) reject("duplicate_reply", "Repeated response ID");
+                found = std::move(event);
+            }
+        } else if (line.compare(0, 5, "data:") == 0) {
+            if (!data.empty()) data.push_back('\n');
+            data += line.substr(line.size() > 5 && line[5] == ' ' ? 6 : 5);
+        }
+    }
+    if (found.is_null()) reject("incomplete", "No complete matching SSE event");
+    return found;
+}
+
+bool valid_schema(const J &schema) {
+    return schema.is_object() && schema.contains("type") && schema.at("type") == "object" &&
+           (!schema.contains("properties") || schema.at("properties").is_object()) &&
+           (!schema.contains("required") || schema.at("required").is_array()) &&
+           schema.dump().size() <= 131072;
+}
+
+J reply(const J &j) {
+    const auto method = field(j, "method");
+    if (!j.contains("id") || !valid_id(j.at("id"))) reject("id", "Invalid request ID");
+    auto response = parse_reply(j.at("data"), j.at("id"));
+    if (!response.is_object() || field(response, "jsonrpc") != "2.0" || !response.contains("id") ||
+        response.at("id") != j.at("id") || response.contains("result") == response.contains("error") ||
+        response.contains("method"))
+        reject("reply", "Malformed or mismatched response");
+    if (response.contains("error")) {
+        const auto &error = response.at("error");
+        if (!error.contains("code") || !error.at("code").is_number_integer())
+            reject("reply", "Invalid error envelope");
+        J out{{"ok", false},
+              {"rpc_code", error.at("code")},
+              {"error", {{"code", "rpc_error"}, {"message", "Remote protocol error"}}}};
+        if (error.contains("data") && error.at("data").contains("supported"))
+            out["supported"] = list(error.at("data"), "supported", 64);
+        return out;
+    }
+    const auto &result = response.at("result");
+    if (!result.is_object()) reject("result", "Invalid result");
+    if (field(result, "resultType", "complete") != "complete")
+        reject("interaction_required", "An additional interaction is required");
+    if (method == "tools/list") {
+        if (!result.contains("tools")) reject("result", "Missing tool catalog");
+        J tools = J::array(), skipped = J::array();
+        for (const auto &t : list(result, "tools", 4096)) {
+            if (!t.is_object() || !t.contains("name") || !t.at("name").is_string() ||
+                !t.contains("inputSchema") || !valid_schema(t.at("inputSchema"))) {
+                skipped.push_back("definition");
+                continue;
+            }
+            try {
+                (void)headers_for(t.at("inputSchema"));
+            } catch (const Error &e) {
+                skipped.push_back(e.code);
+                continue;
+            }
+            if (field(t, "name").empty() || field(t, "name").size() > 512 ||
+                (t.contains("description") && !t.at("description").is_string())) {
+                skipped.push_back("definition");
+                continue;
+            }
+            // Never promote remote annotations to local dispatch policies.
+            tools.push_back({{"name", t.at("name")},
+                             {"description", field(t, "description")},
+                             {"inputSchema", t.at("inputSchema")}});
+        }
+        J out{{"tools", std::move(tools)}, {"skipped", std::move(skipped)}};
+        if (result.contains("nextCursor")) out["nextCursor"] = field(result, "nextCursor");
+        return out;
+    }
+    if (method == "tools/call") {
+        S text;
+        if (!result.contains("content")) reject("result", "Missing tool result content");
+        const auto &items = list(result, "content", 4096);
+        for (const auto &part : items)
+            if (field(part, "type") == "text") {
+                if (!text.empty()) text += '\n';
+                text += field(part, "text");
+            }
+        J out{{"isError", result.value("isError", false)}, {"content", items}, {"text", text}};
+        if (result.contains("structuredContent"))
+            out["structuredContent"] = result.at("structuredContent");
+        return out;
+    }
+    if (!one_of(method, {"server/discover", "initialize", "ping"}))
+        reject("method", "Unknown result method");
+    return {{"result", result}};
+}
+
+bool matches_type(const J &value, const S &type) {
+    if (type == "object") return value.is_object();
+    if (type == "array") return value.is_array();
+    if (type == "string") return value.is_string();
+    if (type == "integer")
+        return value.is_number_integer() ||
+               (value.is_number_float() && value.get<double>() == std::trunc(value.get<double>()));
+    if (type == "number") return value.is_number();
+    if (type == "boolean") return value.is_boolean();
+    if (type == "null") return value.is_null();
+    reject("schema", "Unknown parameter type");
+}
+
+void require(bool valid) {
+    if (!valid) reject("arguments", "Arguments violate the input schema");
+}
+
+void check(const J &value, const J &schema, bool &partial, size_t &visits) {
+    if (++visits > 65536) reject("complexity", "Argument validation limit reached");
+    if (schema.is_boolean()) {
+        require(schema.get<bool>());
+        return;
+    }
+    if (!schema.is_object()) reject("schema", "Expected a parameter schema");
+    static const Terms supported = {"type",
+                                    "properties",
+                                    "additionalProperties",
+                                    "required",
+                                    "items",
+                                    "minItems",
+                                    "maxItems",
+                                    "minimum",
+                                    "maximum",
+                                    "exclusiveMinimum",
+                                    "exclusiveMaximum",
+                                    "minLength",
+                                    "maxLength",
+                                    "minProperties",
+                                    "maxProperties",
+                                    "enum",
+                                    "const",
+                                    "title",
+                                    "description",
+                                    "$schema",
+                                    "$comment",
+                                    "default",
+                                    "examples",
+                                    "x-mcp-header",
+                                    "deprecated",
+                                    "readOnly",
+                                    "writeOnly"};
+    for (auto it = schema.begin(); it != schema.end(); ++it)
+        if (!supported.count(it.key())) partial = true;
+    if (schema.contains("type")) {
+        const auto &type = schema.at("type");
+        if (type.is_array()) {
+            bool matched = false;
+            for (const auto &name : type)
+                if (matches_type(value, name.get<S>())) matched = true;
+            require(matched);
+        } else
+            require(matches_type(value, type.get<S>()));
+    }
+    if (schema.contains("const")) require(value == schema.at("const"));
+    if (schema.contains("enum")) {
+        const auto &entries = list(schema, "enum", 4096);
+        require(std::find(entries.begin(), entries.end(), value) != entries.end());
+    }
+    auto length_check = [&](size_t n, const char *min_key, const char *max_key) {
+        if (schema.contains(min_key) &&
+            (!schema.at(min_key).is_number_integer() || schema.at(min_key) < 0))
+            reject("schema", "Invalid size bound");
+        if (schema.contains(max_key) &&
+            (!schema.at(max_key).is_number_integer() || schema.at(max_key) < 0))
+            reject("schema", "Invalid size bound");
+        if (schema.contains(min_key)) require(schema.at(min_key) <= n);
+        if (schema.contains(max_key)) require(schema.at(max_key) >= n);
+    };
+    if (value.is_object()) {
+        length_check(value.size(), "minProperties", "maxProperties");
+        for (const auto &key : list(schema, "required", 4096))
+            require(value.contains(key.get<S>()));
+        const auto props = schema.find("properties");
+        if (props != schema.end() && !props->is_object()) reject("schema", "Invalid property schema");
+        for (auto it = value.begin(); it != value.end(); ++it) {
+            if (props != schema.end() && props->contains(it.key()))
+                check(*it, props->at(it.key()), partial, visits);
+            else if (schema.contains("additionalProperties"))
+                check(*it, schema.at("additionalProperties"), partial, visits);
+        }
+    }
+    if (value.is_array()) {
+        length_check(value.size(), "minItems", "maxItems");
+        if (schema.contains("items"))
+            for (auto &item : value)
+                check(item, schema.at("items"), partial, visits);
+    }
+    if (value.is_string()) {
+        size_t n = 0;
+        for (unsigned char c : value.get_ref<const S &>())
+            if ((c & 0xc0) != 0x80) ++n;
+        length_check(n, "minLength", "maxLength");
+    }
+    if (value.is_number()) {
+        for (auto name : {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"})
+            if (schema.contains(name) && !schema.at(name).is_number())
+                reject("schema", "Invalid numeric bound");
+        if (schema.contains("minimum")) require(value >= schema.at("minimum"));
+        if (schema.contains("maximum")) require(value <= schema.at("maximum"));
+        if (schema.contains("exclusiveMinimum")) require(value > schema.at("exclusiveMinimum"));
+        if (schema.contains("exclusiveMaximum")) require(value < schema.at("exclusiveMaximum"));
+    }
+}
+
+J arguments(const J &raw) {
+    if (raw.is_object()) return raw;
+    if (raw.is_string()) {
+        const auto &s = raw.get_ref<const S &>();
+        auto object = parse(s.data(), s.size());
+        if (object.is_object()) return object;
+    }
+    reject("arguments", "Expected an arguments object");
+}
+
+J validate(const J &j) {
+    auto name = field(j, "name");
+    const J *match = nullptr;
+    for (const auto &t : list(j, "tools", 4096))
+        if (field(t, "name") == name && t.value("enabled", true)) {
+            if (match) reject("collision", "Ambiguous tool name");
+            match = &t;
+        }
+    if (!match || name.empty()) reject("unavailable", "Tool is absent from the working set");
+    if (!match->contains("inputSchema") || !valid_schema(match->at("inputSchema")))
+        reject("schema", "Missing or unsupported input schema");
+    const auto &schema = match->at("inputSchema");
+    auto args = arguments(j.at("arguments"));
+    bool partial = false;
+    size_t visits = 0;
+    check(args, schema, partial, visits);
+    (void)headers_for(schema, &args);
+    return {{"name", name}, {"arguments", std::move(args)}, {"partial", partial}};
+}
+
+S safe_name(const S &s) {
+    S name;
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+            c == '_')
+            name += char(c);
+        else if (name.empty() || name.back() != '_')
+            name += '_';
+        if (name.size() >= 64) break;
+    }
+    if (name.empty() || name == "_") name = "tool";
+    return name;
+}
+
+S unique_name(const S &base, Terms &used, std::map<S, size_t> &next) {
+    if (used.insert(base).second) return base;
+    auto &count = next[base];
+    for (;;) {
+        const S suffix = "_" + std::to_string(++count + 1);
+        S candidate = base.substr(0, 64 - suffix.size()) + suffix;
+        if (used.insert(candidate).second) return candidate;
+    }
+}
+
+J select_tools(const J &j) {
+    const auto query = lower(clip(field(j, "query"), 4096));
+    const auto q = terms(query);
+    const auto &tools = list(j, "tools", 4096);
+    const size_t limit = bounded(j, "limit", 8, 0, 256);
+    const auto fill = j.value("fill", false);
+    struct Entry {
+        size_t index;
+        S name;
+        int score;
+        bool pinned;
+    };
+    J skipped = J::array(), chosen = J::array(), bindings = J::object();
+    std::vector<Entry> entries;
+    std::set<std::pair<S, S>> seen;
+    Terms used;
+    std::map<S, size_t> next;
+    size_t eligible = 0;
+    for (size_t i = 0; i < tools.size(); ++i) {
+        const auto &t = tools[i];
+        try {
+            if (!t.is_object()) reject("definition", "Expected a tool definition");
+            if (!t.value("enabled", true)) continue;
+            const S source = field(t, "source"), name = field(t, "name"),
+                    desc = field(t, "description");
+            if (name.empty() || name.size() > 512 || source.size() > 256 ||
+                !t.contains("inputSchema") || !valid_schema(t.at("inputSchema")))
+                reject("definition", "Invalid tool definition");
+            (void)headers_for(t.at("inputSchema"));
+            const bool pinned = t.value("pinned", false);
+            const auto words = terms(lower(name));
+            const auto description = terms(lower(clip(desc, 2048)));
+            int score = query.find(lower(name)) == S::npos ? 0 : 20;
+            for (auto &word : words)
+                if (q.count(word)) score += 5;
+            for (auto &word : description)
+                if (q.count(word)) ++score;
+            for (auto &keyword : list(t, "keywords", 64)) {
+                const S k = lower(clip(keyword.get<S>(), 256));
+                if (k.empty()) continue;
+                if (q.count(k) || (k.size() >= 3 && query.find(k) != S::npos)) score += 6;
+            }
+            if (!seen.emplace(source, name).second) reject("duplicate", "Duplicate tool definition");
+            const auto key =
+                unique_name(safe_name(source.empty() ? name : source + "__" + name), used, next);
+            ++eligible;
+            if (query.empty() || fill || pinned || score > 0)
+                entries.push_back({i, key, score, pinned});
+        } catch (const Error &e) {
+            skipped.push_back({{"index", i}, {"code", e.code}});
+        } catch (const J::exception &) {
+            skipped.push_back({{"index", i}, {"code", "definition"}});
+        }
+    }
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+        if (a.pinned != b.pinned) return a.pinned;
+        return a.score > b.score;
+    });
+    for (const auto &e : entries) {
+        if (chosen.size() >= limit) break;
+        auto &item = tools[e.index];
+        const auto name = field(item, "name");
+        auto description = field(item, "description");
+        if (description.empty()) description = name;
+        chosen.push_back({{"name", e.name},
+                          {"description", clip(description, 1024)},
+                          {"inputSchema", item.at("inputSchema")}});
+        bindings[e.name] = {{"source", field(item, "source")}, {"name", name}, {"index", e.index}};
+    }
+    const auto deferred = eligible - chosen.size();
+    return {{"tools", std::move(chosen)},
+            {"bindings", std::move(bindings)},
+            {"skipped", std::move(skipped)},
+            {"deferred", deferred}};
+}
+
+J catalog() {
+    J tools = J::array();
+    auto add = [&](const char *name, const char *summary, std::initializer_list<const char *> params,
+                   std::initializer_list<const char *> keys) {
+        J properties = J::object(), required = J::array(), keywords = J::array();
+        for (auto *key : params) {
+            properties[key] = {{"type", "string"}, {"minLength", 1}, {"maxLength", 8192}};
+            required.push_back(key);
+        }
+        for (auto *key : keys)
+            keywords.push_back(key);
+        tools.push_back({{"name", name},
+                         {"description", summary},
+                         {"keywords", keywords},
+                         {"inputSchema",
+                          {{"type", "object"},
+                           {"properties", properties},
+                           {"required", required},
+                           {"additionalProperties", false}}}});
+    };
+    add("web_search", "Search the web for current sources and return titles, URLs and snippets.",
+        {"query"},
+        {"search", "online", "web", "latest", "news", "搜索", "联网", "最新", "新闻", "検索",
+         "ニュース"});
+    add("page_read", "Read the main text of a public HTTPS page. Supply the exact URL.", {"url"},
+        {"website", "page", "https", "read", "页面", "网页", "链接", "リンク", "ページ"});
+    add("calendar_list",
+        "List calendar events in a time interval. Supply ISO 8601 start and end timestamps.",
+        {"start", "end"},
+        {"calendar", "schedule", "events", "日历", "日程", "安排", "予定", "カレンダー"});
+    add("memory_search", "Retrieve relevant saved notes from the permitted workspace.", {"query"},
+        {"memory", "remember", "previous", "之前", "记忆", "记得", "以前", "記憶"});
+    add("document_find", "Find matching passages in documents shared with this conversation.",
+        {"query"}, {"file", "attachment", "document", "pdf", "文件", "附件", "文档", "資料", "文書"});
+    add("calculate", "Evaluate a numeric expression and return its value.", {"expression"},
+        {"calculate", "math", "计算", "算一下", "計算"});
+    add("image_generate", "Generate an image from a description when explicitly requested.", {"prompt"},
+        {"image", "draw", "picture", "绘图", "画图", "生成图片", "画像", "描いて"});
+    add("video_generate", "Generate a video from a description when explicitly requested.", {"prompt"},
+        {"video", "movie", "视频", "動画"});
+    add("speech_synthesize", "Convert supplied text to speech.", {"text"},
+        {"speech", "tts", "read aloud", "朗读", "语音", "読み上げ", "音声"});
+    return {{"tools", tools}};
+}
+
+// Numeric expressions are parsed directly. No subprocesses or script runtime.
+class Calculator {
+    const S &source;
+    size_t cursor = 0;
+    static double finite(double x) {
+        if (!std::isfinite(x)) reject("domain", "Result is outside the numeric domain");
+        return x;
+    }
+    void spaces() {
+        while (cursor < source.size() && (source[cursor] == ' ' || source[cursor] == '\t' ||
+                                          source[cursor] == '\n' || source[cursor] == '\r'))
+            ++cursor;
+    }
+    bool eat(char c) {
+        spaces();
+        if (cursor >= source.size() || source[cursor] != c) return false;
+        ++cursor;
+        return true;
+    }
+    void limit(int depth) {
+        if (depth > 48) reject("complexity", "Expression is nested too deeply");
+    }
+    double number() {
+        spaces();
+        size_t start = cursor, digits = 0;
+        auto consume = [&] {
+            while (cursor < source.size() && source[cursor] >= '0' && source[cursor] <= '9') {
+                ++cursor;
+                ++digits;
+            }
+        };
+        consume();
+        if (cursor < source.size() && source[cursor] == '.') {
+            ++cursor;
+            consume();
+        }
+        if (!digits) reject("expression", "Expected a number");
+        if (cursor < source.size() && (source[cursor] == 'e' || source[cursor] == 'E')) {
+            ++cursor;
+            if (cursor < source.size() && (source[cursor] == '-' || source[cursor] == '+')) ++cursor;
+            const auto before = cursor;
+            consume();
+            if (cursor == before) reject("expression", "Incomplete exponent");
+        }
+        std::istringstream input(source.substr(start, cursor - start));
+        input.imbue(std::locale::classic());
+        double x;
+        if (!(input >> x)) reject("number", "Invalid numeric value");
+        return finite(x);
+    }
+    double primary(int depth) {
+        limit(depth);
+        if (eat('(')) {
+            auto x = sum(depth + 1);
+            if (!eat(')')) reject("expression", "Missing closing parenthesis");
+            return x;
+        }
+        spaces();
+        auto start = cursor;
+        while (cursor < source.size() && source[cursor] >= 'a' && source[cursor] <= 'z')
+            ++cursor;
+        if (cursor == start) return number();
+        auto name = source.substr(start, cursor - start);
+        if (name == "pi") return 3.14159265358979323846;
+        if (name == "e") return 2.71828182845904523536;
+        if ((name != "sqrt" && name != "abs") || !eat('(')) reject("expression", "Unknown function");
+        const auto x = sum(depth + 1);
+        if (!eat(')')) reject("expression", "Missing closing parenthesis");
+        if (name == "sqrt") return finite(std::sqrt(x));
+        return std::fabs(x);
+    }
+    double power(int depth) {
+        limit(depth);
+        if (eat('+')) return power(depth + 1);
+        if (eat('-')) return -power(depth + 1);
+        double x = primary(depth);
+        if (eat('%')) x /= 100;
+        if (eat('^')) return finite(std::pow(x, power(depth + 1)));
+        return x;
+    }
+    double product(int depth) {
+        double x = power(depth);
+        for (;;) {
+            if (eat('*'))
+                x = finite(x * power(depth));
+            else if (eat('/')) {
+                const auto y = power(depth);
+                if (y == 0) reject("division_by_zero", "Division by zero");
+                x = finite(x / y);
+            } else
+                return x;
+        }
+    }
+    double sum(int depth) {
+        double x = product(depth);
+        for (;;) {
+            if (eat('+'))
+                x = finite(x + product(depth));
+            else if (eat('-'))
+                x = finite(x - product(depth));
+            else
+                return x;
+        }
+    }
+
+  public:
+    explicit Calculator(const S &expression) : source(expression) {}
+    J evaluate() {
+        if (source.size() > 8192) reject("expression", "Expression too long");
+        double x = sum(0);
+        spaces();
+        if (cursor != source.size()) reject("expression", "Unexpected expression token");
+        if (x == 0) x = 0;
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out.precision(15);
+        out << x;
+        return {{"value", x}, {"text", out.str()}};
+    }
+};
+
+S entity(const S &name) {
+    static const std::map<S, S> basic = {{"amp", "&"},    {"lt", "<"},   {"gt", ">"},    {"quot", "\""},
+                                         {"apos", "'"},   {"nbsp", " "}, {"ndash", "–"}, {"mdash", "—"},
+                                         {"hellip", "…"}, {"copy", "©"}};
+    auto found = basic.find(name);
+    if (found != basic.end()) return found->second;
+    if (name.size() < 2 || name.front() != '#') return {};
+    bool hex = name[1] == 'x' || name[1] == 'X';
+    uint32_t code = 0;
+    for (size_t i = hex ? 2 : 1; i < name.size(); ++i) {
+        const auto c = name[i];
+        if (c >= '0' && c <= '9')
+            code = code * (hex ? 16 : 10) + (c - '0');
+        else if (hex && c >= 'a' && c <= 'f')
+            code = code * 16 + (c - 'a' + 10);
+        else if (hex && c >= 'A' && c <= 'F')
+            code = code * 16 + (c - 'A' + 10);
+        else
+            return {};
+        if (code > 0x10ffff) return {};
+    }
+    if (code < 32 || (code >= 0xd800 && code <= 0xdfff)) return {};
+    if (code < 128) return S(1, char(code));
+    S out;
+    if (code < 2048)
+        out += char(0xc0 | (code >> 6));
+    else {
+        if (code < 65536)
+            out += char(0xe0 | (code >> 12));
+        else {
+            out += char(0xf0 | (code >> 18));
+            out += char(0x80 | ((code >> 12) & 63));
+        }
+        out += char(0x80 | ((code >> 6) & 63));
+    }
+    out += char(0x80 | (code & 63));
+    return out;
+}
+
+// A bounded text extractor, not an HTML sanitizer or a scripting environment.
+J readable(const S &html, size_t limit) {
+    S out, skip;
+    bool spacing = false, line = false;
+    size_t i = 0;
+    while (i < html.size() && out.size() <= limit) {
+        if (html.compare(i, 4, "<!--") == 0) {
+            auto end = html.find("-->", i + 4);
+            if (end == S::npos) {
+                i = html.size();
+                break;
+            }
+            i = end + 3;
+            continue;
+        }
+        if (html[i] == '<' && i + 1 < html.size()) {
+            size_t p = i + 1;
+            bool closing = html[p] == '/';
+            if (closing) ++p;
+            auto start = p;
+            while (p < html.size() &&
+                   ((html[p] >= 'a' && html[p] <= 'z') || (html[p] >= 'A' && html[p] <= 'Z') ||
+                    (html[p] >= '0' && html[p] <= '9') || html[p] == '-' || html[p] == ':' ||
+                    html[p] == '!'))
+                ++p;
+            if (p > start) {
+                S name = lower(html.substr(start, std::min<size_t>(80, p - start)));
+                char quote = 0;
+                for (; p < html.size(); ++p) {
+                    if (quote) {
+                        if (html[p] == quote) quote = 0;
+                    } else if (html[p] == '"' || html[p] == '\'')
+                        quote = html[p];
+                    else if (html[p] == '>')
+                        break;
+                }
+                if (p == html.size()) {
+                    i = p;
+                    break;
+                }
+                i = p + 1;
+                if (!skip.empty()) {
+                    if (closing && name == skip) skip.clear();
+                    continue;
+                }
+                if (!closing && one_of(name, {"script", "style", "head", "noscript", "template", "svg",
+                                              "nav", "footer"}))
+                    skip = name;
+                if (one_of(name,
+                           {"address", "article", "aside",   "blockquote", "br", "div", "h1",   "h2",
+                            "h3",      "h4",      "h5",      "h6",         "hr", "li",  "main", "ol",
+                            "p",       "pre",     "section", "table",      "tr", "ul"}))
+                    line = true;
+                if (name == "td" || name == "th") spacing = true;
+                continue;
+            }
+        }
+        if (!skip.empty()) {
+            ++i;
+            continue;
+        }
+        if (static_cast<unsigned char>(html[i]) <= 32) {
+            spacing = true;
+            ++i;
+            continue;
+        }
+        if (!out.empty() && (spacing || line)) out += line ? '\n' : ' ';
+        spacing = line = false;
+        if (html[i] == '&') {
+            size_t p = i + 1;
+            while (p < html.size() && p - i <= 16 && html[p] != ';' && html[p] != '<' && html[p] != ' ')
+                ++p;
+            if (p < html.size() && html[p] == ';') {
+                auto decoded = entity(html.substr(i + 1, p - i - 1));
+                if (!decoded.empty()) {
+                    out += decoded;
+                    i = p + 1;
+                    continue;
+                }
+            }
+        }
+        // Copy complete UTF-8 scalars before applying a byte limit.
+        out += html[i++];
+        while (i < html.size() && (static_cast<unsigned char>(html[i]) & 0xc0) == 0x80)
+            out += html[i++];
+    }
+    return {{"text", clip(out, limit)}, {"truncated", out.size() > limit || i < html.size()}};
+}
+
+J find_text(const J &args, size_t limit) {
+    const auto query = lower(clip(field(args, "query"), 1024));
+    if (query.empty()) reject("query", "A search query is required");
+    const auto text = field(args, "text");
+    const auto words = terms(query);
+    struct Hit {
+        size_t offset, score;
+        S snippet;
+    };
+    std::vector<Hit> hits;
+    const size_t cap = std::max<size_t>(128, std::min<size_t>(1024, limit));
+    const size_t count = bounded(args, "limit", 3, 1, 10);
+    for (size_t offset = 0; offset < text.size();) {
+        size_t end = offset + std::min(cap, text.size() - offset);
+        if (end < text.size()) {
+            for (auto split = end; split > offset + cap / 2; --split)
+                if (text[split - 1] == '\n') {
+                    end = split;
+                    break;
+                }
+        }
+        auto excerpt = clip(text.substr(offset, end - offset + 1), end - offset);
+        if (excerpt.empty()) break;
+        auto normalized = lower(excerpt);
+        size_t matches = normalized.find(query) != S::npos ? 10 + words.size() : 0;
+        for (auto &word : terms(normalized))
+            matches += words.count(word);
+        if (matches && (hits.size() < count || matches > hits.back().score)) {
+            hits.push_back({offset, matches, excerpt});
+            std::stable_sort(hits.begin(), hits.end(),
+                             [](const Hit &a, const Hit &b) { return a.score > b.score; });
+            if (hits.size() > count) hits.pop_back();
+        }
+        if (offset + excerpt.size() >= text.size()) break;
+        offset += excerpt.size() - std::min<size_t>(64, excerpt.size() / 4);
+        while (offset < text.size() && (static_cast<unsigned char>(text[offset]) & 0xc0) == 0x80)
+            ++offset;
+    }
+    J passages = J::array();
+    S out;
+    for (auto &hit : hits) {
+        if (out.size() + 2 >= limit) break;
+        if (!out.empty()) out += "\n\n";
+        auto passage = clip(hit.snippet, limit - out.size());
+        passages.push_back({{"offset", hit.offset}, {"text", passage}});
+        out += passage;
+    }
+    return {{"text", out}, {"passages", passages}};
+}
+
+J local(const J &j) {
+    auto name = field(j, "name");
+    const auto &args = j.at("arguments");
+    if (!args.is_object()) reject("arguments", "Expected a local argument object");
+    const size_t limit = bounded(j, "max_bytes", 16384, 128, 1048576);
+    if (name == "calculate") return Calculator(field(args, "expression")).evaluate();
+    if (name == "page_read") return readable(field(args, "html"), limit);
+    if (name == "document_find") return find_text(args, limit);
+    reject("local_tool", "Unknown local tool");
+}
+
+J process(const J &j) {
+    const auto op = field(j, "op");
+    if (op == "select") return select_tools(j);
+    if (op == "validate") return validate(j);
+    if (op == "rpc") return rpc(j);
+    if (op == "reply") return reply(j);
+    if (op == "catalog") return catalog();
+    if (op == "local") return local(j);
+    reject("operation", "Unknown tool operation");
+}
+
+struct Pending {
+    S id, name, text;
+    J payload;
+    bool complete = false, released = false;
+};
+} // namespace
+
+struct vey_tool_stream {
+    bool incremental = false, closed = false;
+    size_t max_bytes = 0, total = 0;
+    int max_calls = 0;
+    std::map<int, Pending> entries;
+    Terms issued;
+
+    J push(const J &event) {
+        if (closed) reject("closed", "Stream is closed");
+        const auto type = field(event, "event");
+        J ready = J::array();
+        auto release = [&](Pending &p) {
+            if (p.released) return;
+            if (!p.complete) {
+                if (p.id.empty() || p.name.empty()) reject("incomplete", "Missing tool identity");
+                p.payload = arguments(p.text);
+                p.complete = true;
+                p.text.clear();
+            }
+            if (!issued.insert(p.id).second) reject("duplicate_call", "Repeated tool ID");
+            ready.push_back({{"id", p.id}, {"name", p.name}, {"arguments", std::move(p.payload)}});
+            p.released = true;
+        };
+        if (type == "cancel") {
+            entries.clear();
+            closed = true;
+        } else if (type == "finish") {
+            for (auto &entry : entries)
+                release(entry.second);
+            closed = true;
+        } else if (type == "delta" || type == "complete") {
+            const int index = bounded(event, "index", 0, 0, max_calls - 1);
+            auto &p = entries[index];
+            if (p.complete || p.released) reject("sealed", "Tool call already finalized");
+            auto assign = [&](S &target, const char *key) {
+                const auto incoming = field(event, key);
+                if (incoming.empty()) return;
+                if (incoming.size() > 512 || (!target.empty() && target != incoming))
+                    reject("identity", "Tool call identity changed");
+                target = incoming;
+            };
+            assign(p.id, "id");
+            assign(p.name, "name");
+            if (event.contains("arguments")) {
+                const auto &raw = event.at("arguments");
+                if (type == "delta") {
+                    const auto &fragment = raw.get_ref<const S &>();
+                    if (fragment.size() > max_bytes - p.text.size() ||
+                        fragment.size() > input_limit - total)
+                        reject("argument_size", "Tool argument limit reached");
+                    p.text += fragment;
+                    total += fragment.size();
+                } else {
+                    S final = raw.is_string() ? raw.get<S>() : raw.dump();
+                    if (final.size() > max_bytes || final.size() > input_limit - total + p.text.size())
+                        reject("argument_size", "Tool argument limit reached");
+                    total = total - p.text.size() + final.size();
+                    p.text = std::move(final);
+                }
+            }
+            if (type == "complete") {
+                if (p.id.empty() || p.name.empty()) reject("incomplete", "Missing tool identity");
+                p.payload = arguments(p.text);
+                p.complete = true;
+                p.text.clear();
+                if (incremental) release(p);
+            }
+        } else
+            reject("event", "Unknown stream event");
+        return {{"ready", std::move(ready)}, {"closed", closed}};
+    }
+};
+
+extern "C" char *vey_tools(const char *request_json) {
+    return invoke([&] { return process(request(request_json)); });
+}
+
+extern "C" void vey_tools_free(char *reply) {
+    std::free(reply);
+}
+
+extern "C" vey_tool_stream *vey_tool_stream_open(const char *options_json) {
+    try {
+        auto options = request(options_json);
+        auto stream = std::make_unique<vey_tool_stream>();
+        stream->incremental = options.value("incremental", false);
+        stream->max_bytes = bounded(options, "max_bytes", 262144, 2, 1048576);
+        stream->max_calls = bounded(options, "max_calls", 64, 1, 128);
+        return stream.release();
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+extern "C" char *vey_tool_stream_push(vey_tool_stream *stream, const char *event_json) {
+    return invoke([&] {
+        if (!stream) reject("stream", "Missing stream");
+        try {
+            return stream->push(request(event_json));
+        } catch (...) {
+            stream->closed = true;
+            stream->entries.clear();
+            throw;
+        }
+    });
+}
+
+extern "C" void vey_tool_stream_close(vey_tool_stream *stream) {
+    delete stream;
+}

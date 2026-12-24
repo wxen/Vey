@@ -1,0 +1,8 @@
+"NSMicrophoneUsageDescription" = "在本机听写，或将音频发送给你选择的转写或实时通话服务。";
+"NSSpeechRecognitionUsageDescription" = "在本机将语音转换为可以编辑的文字。";
+"NSCameraUsageDescription" = "拍照并添加到消息中，或在实时通话中预览后分享照片。";
+"NSPhotoLibraryAddUsageDescription" = "将你选择保存的图片和视频写入相册。";
+"NSCalendarsFullAccessUsageDescription" = "按你确认的时间范围读取日历中的活动标题与日期。";
+"NSLocalNetworkUsageDescription" = "查找你选择配对的附近 Vey 设备。";
+"NSBluetoothAlwaysUsageDescription" = "发现附近的 Vey 设备，供你选择共享。";
+"NSScreenCaptureUsageDescription" = "截取你选择的窗口或显示器的单帧画面，在本机预览后再决定是否分享到实时通话中。";

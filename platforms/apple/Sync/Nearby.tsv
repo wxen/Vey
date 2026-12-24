@@ -1,0 +1,77 @@
+Could not read trusted devices.	无法读取受信任的设备。	信頼済みデバイスを読み込めませんでした。
+Looking for nearby devices	正在查找附近的设备	近くのデバイスを検索中
+Device removed. A new code will be required.	已移除此设备。重新配对时需要核对新验证码。	デバイスを削除しました。次回は新しいコードの確認が必要です。
+Could not update trusted devices.	无法更新受信任的设备。	信頼済みデバイスを更新できませんでした。
+The pairing request expired.	配对请求已过期。	ペアリングの要求が期限切れになりました。
+Waiting for the other device	正在等待另一台设备	相手のデバイスを待っています
+Pairing could not start.	无法开始配对。	ペアリングを開始できませんでした。
+Checking the connection	正在检查连接	接続を確認中
+Connection request	连接请求	接続のリクエスト
+Device disconnected.	设备已断开连接。	デバイスの接続が切れました。
+Nearby access failed. Check Local Network permissions.	无法访问附近的设备。请检查本地网络权限。	近くのデバイスにアクセスできません。ローカルネットワークの許可を確認してください。
+The connection could not be verified.	无法验证此连接。	接続を検証できませんでした。
+Compare the code on both devices	请核对两台设备上的验证码	両方のデバイスでコードを確認
+Forget an old device before pairing another.	请先移除旧设备，再配对新设备。	古いデバイスを削除してから新しいデバイスとペアリングしてください。
+Verified connection	连接已验证	接続を確認しました
+The transfer expired.	传输请求已过期。	転送の要求が期限切れになりました。
+Sharing stopped	已停止共享	共有を停止しました
+Receiving selected items	正在接收所选内容	選択した項目を受信中
+Review incoming items	确认接收内容	受信する項目を確認
+Sending selected items	正在发送所选内容	選択した項目を送信中
+Live updates are on	实时更新已开启	リアルタイム更新がオンです
+Transfer complete	传输完成	転送が完了しました
+Choose a smaller text chat or fewer notes.	请选择较短的文字会话或减少记忆条数。	短いテキストチャットを選ぶか、メモリーの数を減らしてください。
+This selection contains attachments, restricted data or possible credentials.	所选内容包含附件、受限数据或疑似凭证。	選択内容に添付ファイル、制限されたデータ、または認証情報の可能性がある文字列が含まれています。
+Local data conflicts with this transfer. Import a copy instead.	本地记录与传入内容冲突，请改为导入副本。	ローカルのデータと競合しています。コピーとして読み込んでください。
+The chat is unavailable or has no complete messages.	会话不可用或没有完整消息。	チャットを開けないか、完了したメッセージがありません。
+Transfer failed. Review the selected items and reconnect.	传输失败。请检查所选内容后重新连接。	転送できませんでした。選択内容を確認してから再接続してください。
+Nearby sharing	附近共享	近くのデバイスと共有
+This device	本机	このデバイス
+Records changed	已变更记录数	変更した件数
+Open Nearby on both devices. Discovery and live updates work while Vey is in the foreground.	请在两台设备上打开附近共享。Vey 在前台时可以发现设备并实时更新。	両方のデバイスで共有をオンにします。デバイスの検索とリアルタイム更新には Vey を前面で開いておく必要があります。
+Receiving live updates	正在接收实时更新	リアルタイム更新を受信中
+Stop receiving	停止接收	受信を停止
+Nearby devices	附近的设备	近くのデバイス
+Forget this device?	移除此设备？	このデバイスの登録を解除しますか？
+Forget device	移除设备	登録を解除
+Cancel	取消	キャンセル
+Sharing will stop. Existing local copies stay on this device.	共享将停止，本机已有的副本会保留。	共有を停止します。このデバイスに保存済みのコピーは残ります。
+Compare codes	核对验证码	コードを確認
+Decline	拒绝	拒否
+The codes match	验证码一致	コードが一致
+The codes differ	验证码不一致	コードが異なる
+Check every digit on both screens before continuing. Never send this code in a message.	请逐位核对两台设备上的数字。切勿通过消息发送此验证码。	両方の画面ですべての数字が一致することを確認してください。コードをメッセージで送らないでください。
+Available devices	可用设备	利用できるデバイス
+Searching nearby	正在搜索附近的设备	近くを検索中
+Connected to	已连接到	接続先
+Device fingerprint	设备指纹	デバイスの識別情報
+Disconnect	断开连接	接続を解除
+Chat messages	会话消息	チャットのメッセージ
+Saved memories	已保存的记忆	保存済みのメモリー
+Appearance and writing preferences	外观和输入偏好	表示と入力の設定
+Import mode	导入方式	読み込み方法
+Merge by record ID	按记录 ID 合并	レコード ID で統合
+Import a copy	导入副本	コピーとして読み込む
+Receive new messages while connected	连接期间接收新消息	接続中に新しいメッセージを受信
+Accept selected items	接收所选内容	選択した項目を受信
+Merge keeps newer records. Imported memories start disabled. Review them before enabling recall.	合并时保留较新的记录。新导入的记忆默认停用，请确认内容后再启用。	統合すると新しい記録が優先されます。読み込んだメモリーは内容を確認してから有効にしてください。
+Sending live updates	正在发送实时更新	リアルタイム更新を送信中
+Outgoing transfer	待发送内容	送信中の項目
+Stop sharing	停止共享	共有を停止
+Text conversation	文字会话	テキストチャット
+No chat	不选会话	チャットなし
+Send live updates for this chat	实时发送此会话的新消息	このチャットの更新をリアルタイムで送信
+No saved memories	暂无已保存的记忆	保存済みのメモリーはありません
+Includes the theme, reasoning level, suggestions and Enter to send.	包括主题、思考深度、建议和回车发送。	テーマ、推論レベル、候補表示、Enter キーでの送信を含みます。
+Offer selected items	请求发送所选内容	選択した項目の送信をリクエスト
+Send to this device	发送给对方	相手のデバイスに送信
+Review the selected text for secrets. Private chats, attachments, keys, network settings and instructions stay here. Live updates do not propagate deletions.	请确认所选文字不含机密。私密会话、附件、密钥、网络设置和自定义指令仅保留在本机。实时更新不会同步删除操作。	選択した文章に機密情報が含まれていないか確認してください。非公開チャット、添付ファイル、キー、ネットワーク設定、指示は送信されません。削除は同期されません。
+Transfers	传输次数	転送回数
+Forget	移除	解除
+Trusted devices	受信任的设备	信頼済みデバイス
+Paired devices can reconnect without a new code. Each transfer needs approval.	已配对的设备可直接重新连接。每次传输仍需确认。	ペアリング済みのデバイスは新しいコードなしで再接続できます。転送のたびに承認が必要です。
+Choose a shorter device name.	请选择较短的设备名称。	もっと短いデバイス名を指定してください。
+Device name	设备名称	デバイス名
+Save	保存	保存
+This name is stored only on this device.	该名称仅保存在本机。	この名前はこのデバイスだけに保存されます。
+Rename	重命名	名前を変更

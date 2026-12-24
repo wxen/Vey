@@ -1,0 +1,48 @@
+# Vey
+
+[English](README.en.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
+Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. Choose a model service, keep conversations on your device and decide which tools can act on a request. No Vey account is required.
+
+<p align="center">
+  <img src="docs/screenshots/android-en-home.png" width="30%" alt="Start a conversation in Vey">
+  <img src="docs/screenshots/android-en-calculator.png" width="30%" alt="A calculator tool result in a local demonstration">
+  <img src="docs/screenshots/android-en-appearance.png" width="30%" alt="Choose language, theme, text size and spacing">
+</p>
+
+These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.png)
+
+## Start a conversation
+
+1. Open **Settings → Services** and choose an API format. Supported families include OpenAI Responses and Chat Completions, Anthropic Messages, Gemini and DeepSeek.
+2. Enter a trusted API root, a model ID and your own credential. A consumer subscription may not include API access. The app includes no model credits, developer keys or hosted inference endpoint.
+3. Leave the proxy field empty for your ordinary network path, or supply an independent HTTPS proxy for that service. Check the connection and select the model in chat.
+4. Send a message. Branch at an earlier message to explore another answer. Use a temporary chat to keep a conversation out of local history and saved memory.
+
+Your conversation database stays local. Online providers receive the prompts and context needed for requests you choose to send. A research run can make several requests and cost more than a single reply. Read the [privacy notice](PRIVACY.md) before configuring external services.
+
+## What you can change
+
+- Adjust effort from Auto to Max. The app maps known models to their native controls and uses prompt guidance where needed.
+- Enable selected notes, tool servers and research. Tools are matched to the question. Incremental execution is off by default.
+- Review proxy assignments, limits and usage. Direct retry after proxy authentication failure is opt-in.
+- Choose the language, colors, text and glass treatment. Script is the default mark. Supported launchers can switch to Fold or Bloom.
+- Install a declarative connector from the [public catalog](https://github.com/wxen/vey-plugins), its [Gitee mirror](https://gitee.com/wxever/vey-plugins) or another compatible source. The Sub2API connector requires your own gateway.
+
+The Apple client also includes local document and image recognition, peer sharing, a canvas and optional voice and media services. Windows and Android share a C++ coordinator with a packaged WebView interface. See the [platform matrix](docs/platforms.md) for boundaries and OS requirements.
+
+## Build
+
+Open [Vey.xcodeproj](Vey.xcodeproj) in Xcode and choose Vey for iPhone and iPad, or VeyMac for macOS. Select your own signing team for a physical device. The public schemes build without a private preset. Source snapshots are pinned in [vendor](vendor/sources.json). See [Windows](platforms/windows/README.md) and [Android](platforms/android/README.md) for platform builds.
+
+```sh
+python3 scripts/vendor_sdks.py --check
+scripts/test-store.sh
+platforms/shared/tests/build.sh
+```
+
+[Architecture](docs/architecture.md) · [Verification](docs/verification.md) · [Client research](docs/client-research.md) · [SDK maintenance](docs/maintenance.md) · [Support](SUPPORT.md) · [Security](SECURITY.md)
+
+## License
+
+Source code is available under the [MIT license](LICENSE), subject to [third-party notices](THIRD_PARTY.md). The Vey name, application icons and artwork are [reserved](brand/NOTICE.md).

@@ -1,0 +1,8 @@
+"NSMicrophoneUsageDescription" = "端末で音声入力を行うか、選択した文字起こしサービスや通話サービスに音声を送信します。";
+"NSSpeechRecognitionUsageDescription" = "端末上で音声を編集可能なテキストに変換します。";
+"NSCameraUsageDescription" = "写真を撮ってメッセージに添付したり、内容を確認してから通話で共有したりできます。";
+"NSPhotoLibraryAddUsageDescription" = "選択した画像や動画を写真ライブラリに保存します。";
+"NSCalendarsFullAccessUsageDescription" = "許可した期間の予定のタイトルと日時を確認します。";
+"NSLocalNetworkUsageDescription" = "ペアリングする近くの Vey 端末を探します。";
+"NSBluetoothAlwaysUsageDescription" = "共有する近くの Vey 端末を検出します。";
+"NSScreenCaptureUsageDescription" = "選択したウインドウまたは画面の静止画を端末上で確認し、通話で共有するかどうか選べます。";

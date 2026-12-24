@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: MIT
+import Foundation
+
+protocol LiveTransport: Sendable {
+    func open(_ request: URLRequest, route: ServiceRoute) async throws
+    func send(_ text: String) async throws
+    func next() async throws -> Data
+    func close(event: String?, failed: Bool) async
+}
+
+protocol BinaryInputTransport: LiveTransport {
+    func sendAudio(_ bytes: Data) async throws
+}
+
+/// One authenticated WebSocket and one traffic lease. Only the designated route can be used.
+actor LiveSocket: BinaryInputTransport {
+    private var route: ServiceRoute?
+    private var session: URLSession?
+    private var socket: URLSessionWebSocketTask?
+    private var start = 0.0
+    private var sent = 0
+    private var received = 0
+    private var closed = false
+
+    func open(_ request: URLRequest, route: ServiceRoute) async throws {
+        guard !closed, socket == nil, let url = request.url, url.scheme == "wss",
+            route.accepts(url)
+        else { throw NetworkFault.originMismatch }
+        try Task.checkCancellation()
+        try await Traffic.shared.reserve(route)
+        start = ProcessInfo.processInfo.systemUptime
+        do {
+            try Task.checkCancellation()
+            guard !closed else { throw CancellationError() }
+            let session = try Wire.session(for: route)
+            let socket = session.webSocketTask(with: request)
+            socket.maximumMessageSize = 2 * 1_048_576
+            self.route = route
+            self.session = session
+            self.socket = socket
+            socket.resume()
+        } catch {
+            await Traffic.shared.release(
+                route, code: 0, sent: 0, received: 0, start: start,
+                fallback: false, failed: true)
+            throw error
+        }
+    }
+
+    func send(_ text: String) async throws {
+        guard !closed, let socket else { throw CancellationError() }
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler {
+            try await socket.send(.string(text))
+        } onCancel: {
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+        sent += text.utf8.count
+    }
+
+    func sendAudio(_ bytes: Data) async throws {
+        guard !closed, let socket else { throw CancellationError() }
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler {
+            try await socket.send(.data(bytes))
+        } onCancel: {
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+        sent += bytes.count
+    }
+
+    func next() async throws -> Data {
+        guard !closed, let socket else { throw CancellationError() }
+        try Task.checkCancellation()
+        let message = try await withTaskCancellationHandler {
+            try await socket.receive()
+        } onCancel: {
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+        let bytes: Data
+        switch message {
+        case .data(let data): bytes = data
+        case .string(let text): bytes = Data(text.utf8)
+        @unknown default: throw NetworkFault.response
+        }
+        received += bytes.count
+        return bytes
+    }
+
+    func close(event: String?, failed: Bool) async {
+        guard !closed else { return }
+        closed = true
+        guard let socket, let route else { return }
+        self.socket = nil
+        self.route = nil
+        if let event, socket.state == .running {
+            // Give the provider a short opportunity to end the session before tearing down TLS.
+            let delivered = await withTaskGroup(of: Bool.self) { group -> Bool in
+                group.addTask { (try? await socket.send(.string(event))) != nil }
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    return false
+                }
+                let sent = await group.next() ?? false
+                socket.cancel(with: .normalClosure, reason: nil)
+                group.cancelAll()
+                return sent
+            }
+            if delivered { sent += event.utf8.count }
+        } else {
+            socket.cancel(with: failed ? .goingAway : .normalClosure, reason: nil)
+        }
+        session?.invalidateAndCancel()
+        session = nil
+        let status = (socket.response as? HTTPURLResponse)?.statusCode ?? (received > 0 ? 101 : 0)
+        await Traffic.shared.release(
+            route, code: status, sent: sent, received: received,
+            start: start, fallback: false, failed: failed)
+    }
+}
+
+struct LiveHandshake: Sendable {
+    let request: URLRequest
+    let initial: String
+    let inputRate: Int
+    let outputRate: Int
+}
+
+struct LiveFrame: Sendable {
+    let ready: Bool
+    let done: Bool
+    let reconnect: Bool
+    let interrupted: Bool
+    let interactionID: String
+    let audio: Data?
+    let text: String
+    let source: String
+    let transcriptID: String
+    let interim: Bool
+    let kind: String
+}
+
+/// Credentials are needed only in the upgrade request. Subsequent JSON frames carry no API keys.
+enum LiveCodec {
+    static func plan(_ route: ServiceRoute, attaching id: String? = nil) throws -> LiveHandshake {
+        guard route.provider == "google-live" || route.provider == "openai-live" else { throw VeyFault.config }
+        var args: Object = [
+            "op": "request", "provider": route.provider, "model": route.model,
+            "baseURL": route.baseURL, "apiKey": route.apiKey, "voice": route.voice,
+        ]
+        if let id { args["interactionID"] = id }
+        let packet = try Native.provider(args)
+        let request = try Native.request(packet, for: route)
+        guard request.url?.scheme == "wss", packet.string("transport") == "websocket",
+            packet.string("encoding") == "pcm_s16le_mono",
+            [16_000, 24_000].contains(packet.integer("inputRate")), packet.integer("outputRate") == 24_000
+        else { throw VeyFault.config }
+        return LiveHandshake(
+            request: request, initial: try Native.json(packet.object("initial")),
+            inputRate: packet.integer("inputRate"), outputRate: packet.integer("outputRate"))
+    }
+
+    static func encode(_ provider: String, action: String, bytes: Data? = nil) throws -> String {
+        var args: Object = ["op": "event", "provider": provider, "action": action]
+        if let bytes { args["data"] = bytes.base64EncodedString() }
+        return try Native.json(Native.provider(args).object("event"))
+    }
+
+    static func decode(_ provider: String, data: Data) throws -> LiveFrame {
+        guard data.count <= 2 * 1_048_576 else { throw NetworkFault.tooLarge }
+        return try autoreleasepool {
+            let raw = try Native.object(data)
+            let response = try Native.provider(["op": "parse", "provider": provider, "data": raw])
+            var audio: Data?
+            if let encoded = response["audio"] as? String, !encoded.isEmpty {
+                guard let bytes = Data(base64Encoded: encoded), bytes.count % 2 == 0 else {
+                    throw NetworkFault.response
+                }
+                audio = bytes
+            }
+            let source = response.string("source")
+            let tid = response.string("transcriptID")
+            return LiveFrame(
+                ready: response.flag("ready"), done: response.flag("done"),
+                reconnect: response.flag("reconnect"), interrupted: response.flag("interrupted"),
+                interactionID: response.string("interactionID"), audio: audio,
+                text: response.string("text"),
+                source: source.isEmpty ? raw.string("source") : source,
+                transcriptID: tid.isEmpty ? raw.string("transcript_id") : tid,
+                interim: raw.string("transcription_type") == "interim",
+                kind: response.string("event"))
+        }
+    }
+}
+
+/// Keep a short rolling window and replace provisional text when a final caption arrives.
+struct LiveCaptions {
+    private struct Span {
+        let id: String
+        let source: String
+        var confirmed = ""
+        var draft = ""
+    }
+    private var spans = [Span]()
+    private var sources = [String: String]()
+
+    mutating func append(_ input: LiveFrame) -> String? {
+        let id = input.transcriptID
+        if input.kind == "output.transcript.start", !id.isEmpty {
+            if sources.count >= 64 { sources.removeAll(keepingCapacity: true) }
+            sources[id] = input.source
+            return nil
+        }
+        if input.kind == "output.transcript.stop" {
+            sources[id] = nil
+            return nil
+        }
+        guard !input.text.isEmpty else { return nil }
+        let speaker = input.source.isEmpty ? (sources[id] ?? "model") : input.source
+        let index: Int
+        if !id.isEmpty, let existing = spans.lastIndex(where: { $0.id == id }) {
+            index = existing
+        } else if id.isEmpty, let last = spans.last, last.source == speaker && last.id.isEmpty {
+            index = spans.count - 1
+        } else {
+            spans.append(Span(id: id, source: speaker))
+            index = spans.count - 1
+        }
+        if input.interim {
+            spans[index].draft = String(input.text.suffix(1024))
+        } else {
+            spans[index].draft = ""
+            spans[index].confirmed += input.text
+            if spans[index].confirmed.utf8.count > 16_384 {
+                spans[index].confirmed = String(spans[index].confirmed.suffix(4_096))
+            }
+        }
+        if spans.count > 48 { spans.removeFirst(spans.count - 48) }
+        let snapshot = spans.map { $0.confirmed + $0.draft }.joined(separator: "\n")
+        return String(snapshot.suffix(12_288))
+    }
+}

@@ -1,0 +1,21 @@
+name: Client verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/vendor_sdks.py --check
+      - run: scripts/test-store.sh
+      - run: platforms/shared/tests/build.sh
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -scheme VeyMac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -scheme Vey -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - run: tests/apple-media/run.sh
+      - run: tests/apple-messaging/run.sh
+      - run: tests/apple-voice/run.sh

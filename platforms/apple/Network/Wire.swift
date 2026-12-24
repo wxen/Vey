@@ -1,0 +1,265 @@
+import Foundation
+import Network
+
+enum NetworkFault: Error, Equatable {
+    case badEndpoint, invalidProxy, missingKey, originMismatch, redirect, response, overloaded, tooLarge
+    case http(Int)
+}
+
+struct ServiceRoute: Sendable {
+    let id: String
+    let provider: String
+    let model: String
+    let baseURL: String
+    let apiKey: String
+    var voice: String = ""
+    var proxyID: String?
+    var proxyURL: String?
+    var directOnProxyAuth = false
+    var concurrency = 8
+    var proxyConcurrency = 8
+    var requestsPerMinute = 0
+    var timeout: Double = 120
+
+    func accepts(_ url: URL) -> Bool {
+        guard let base = URL(string: baseURL), Wire.accepts(base),
+              let a = base.host?.lowercased(), a == url.host?.lowercased(),
+              url.user == nil, url.password == nil, url.fragment == nil else { return false }
+        let scheme = url.scheme == "wss" ? "https" : url.scheme == "ws" ? "http" : url.scheme
+        let port = base.scheme == "https" ? 443 : 80
+        return base.scheme == scheme && (base.port ?? port) == (url.port ?? port)
+    }
+    func publicMirror(_ original: URLRequest, redirect: HTTPURLResponse) -> URL? {
+        let expected = "https://gitee.com/wxever/vey-plugins/raw/main/index.json"
+        guard provider == "catalog", id == "catalog-gitee", baseURL == expected, apiKey.isEmpty,
+              original.url?.absoluteString == expected, original.httpMethod == "GET",
+              original.httpBody == nil, original.value(forHTTPHeaderField:"Authorization")==nil, original.value(forHTTPHeaderField:"Cookie")==nil,
+              [301, 302, 307, 308].contains(redirect.statusCode),
+              let location=redirect.value(forHTTPHeaderField:"Location"),
+              let target=URLComponents(string:location),target.scheme=="https",target.user==nil,
+              target.password==nil, target.port==nil || target.port==443, target.fragment==nil,
+              target.host=="raw.giteeusercontent.com",target.percentEncodedPath=="/wxever/vey-plugins/raw/main/index.json"
+        else {return nil}
+        return target.url
+    }
+    func direct() -> Self {
+        var copy = self
+        copy.proxyURL = nil
+        copy.proxyID = nil
+        copy.directOnProxyAuth = false
+        return copy
+    }
+}
+
+struct TrafficCount: Codable, Sendable {
+    var requests = 0
+    var failures = 0
+    var sent = 0
+    var received = 0
+    var directFallbacks = 0
+    var lastCode = 0
+    var lastMilliseconds = 0
+    var lastDate: Date?
+}
+
+actor Traffic {
+    static let shared = Traffic()
+    private var counts: [String: TrafficCount] = [:]
+    private var inUse: [String: Int] = [:]
+    private var starts: [String: [TimeInterval]] = [:]
+    private let key = "vey.traffic.v1"
+    init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let restored = try? JSONDecoder().decode([String: TrafficCount].self, from: data) {
+            counts = restored
+        }
+    }
+    func snapshot() -> [String: TrafficCount] { counts }
+    func reset() { counts = [:]; UserDefaults.standard.removeObject(forKey: key) }
+    func reserve(_ r: ServiceRoute) async throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        while true {
+            try Task.checkCancellation()
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now-start < max(r.timeout, 60) else { throw NetworkFault.overloaded }
+            let available = inUse[r.id,default:0] < min(max(1, r.concurrency), 64)
+            var proxyReady = true
+            if let p = r.proxyID {
+                starts[p]?.removeAll { now - $0 >= 60 }
+                proxyReady = inUse[p,default:0] < min(max(1,r.proxyConcurrency),64)
+                    && (r.requestsPerMinute <= 0 || starts[p,default:[]].count < r.requestsPerMinute)
+            }
+            if available && proxyReady {
+                inUse[r.id,default:0] += 1
+                if let p = r.proxyID {
+                    inUse[p,default:0] += 1
+                    if r.requestsPerMinute > 0 { starts[p,default:[]].append(now) }
+                }
+                return
+            }
+            try await Task.sleep(nanoseconds: 120_000_000)
+        }
+    }
+    func release(_ r: ServiceRoute, code: Int, sent: Int, received: Int, start: TimeInterval, fallback: Bool, failed: Bool) {
+        for id in [r.id, r.proxyID].compactMap({$0}) {
+            inUse[id] = max(0, (inUse[id] ?? 1) - 1)
+            var values = counts[id] ?? .init()
+            values.requests += 1
+            values.failures += (failed || (code != 101 && !(200...299).contains(code))) ? 1 : 0
+            values.sent += sent
+            values.received += received
+            values.lastDate = .now
+            values.lastCode = code
+            values.directFallbacks += fallback ? 1 : 0
+            values.lastMilliseconds = Int((ProcessInfo.processInfo.systemUptime-start)*1000)
+            counts[id] = values
+        }
+        if let data = try? JSONEncoder().encode(counts) { UserDefaults.standard.set(data, forKey: key) }
+    }
+}
+
+private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    enum Part { case response(HTTPURLResponse), bytes(Data) }
+    let output: AsyncThrowingStream<Part, Error>.Continuation?
+    init(_ output: AsyncThrowingStream<Part, Error>.Continuation? = nil) { self.output = output }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let r = response as? HTTPURLResponse else {
+            output?.finish(throwing: NetworkFault.response)
+            completionHandler(.cancel)
+            return
+        }
+        if output == nil { completionHandler(.allow); return }
+        output?.yield(.response(r))
+        completionHandler(.allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if case .dropped = output?.yield(.bytes(data)) {
+            output?.finish(throwing: NetworkFault.overloaded)
+            dataTask.cancel()
+        }
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        output?.finish(throwing: error)
+    }
+}
+
+enum Wire {
+    static func accepts(_ url: URL) -> Bool {
+        guard let host = url.host, !host.isEmpty, url.user == nil, url.password == nil, url.fragment == nil else { return false }
+        return url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1","localhost","[::1]","::1"].contains(host))
+    }
+    static func validateProxy(_ raw: String) throws -> URLComponents {
+        guard raw.utf8.count <= 1024,
+              let value = URLComponents(string:raw), value.scheme == "https",
+              let host = value.host, !host.isEmpty, (1...65535).contains(value.port ?? 443),
+              value.query == nil, value.fragment == nil, ["","/"].contains(value.path),
+              let user = value.user, let password = value.password,
+              [user,password].allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy {
+                  (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+              } }) else { throw NetworkFault.invalidProxy }
+        return value
+    }
+    private static func configuration(_ route: ServiceRoute) throws -> URLSessionConfiguration {
+        let c = URLSessionConfiguration.ephemeral
+        c.urlCache = nil
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.urlCredentialStorage = nil
+        c.timeoutIntervalForRequest = min(max(5,route.timeout),1800)
+        c.timeoutIntervalForResource = min(max(60,route.timeout * 2),3600)
+        c.waitsForConnectivity = false
+        if let raw = route.proxyURL {
+            let value = try validateProxy(raw)
+            guard let host = value.host, let port = NWEndpoint.Port(rawValue:UInt16(value.port ?? 443)),
+                  let name = value.user, let secret = value.password else { throw NetworkFault.invalidProxy }
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, host)
+            var proxy = ProxyConfiguration(httpCONNECTProxy:.hostPort(host:NWEndpoint.Host(host),port:port),tlsOptions:tls)
+            proxy.allowFailover = false
+            proxy.applyCredential(username:name,password:secret)
+            c.proxyConfigurations = [proxy]
+        } else if route.proxyID != nil {
+            throw NetworkFault.invalidProxy
+        }
+        return c
+    }
+    static func session(for route: ServiceRoute) throws -> URLSession {
+        URLSession(configuration: try configuration(route), delegate: Transfer(), delegateQueue:nil)
+    }
+    private static func isProxyAuth(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return (ns.domain == NSPOSIXErrorDomain && ns.code == Int(EAUTH))
+
+    }
+    static func stream(_ request: URLRequest, route: ServiceRoute, limit: Int = 16*1024*1024,
+                       receive: (Data) async throws -> Void) async throws -> HTTPURLResponse {
+        guard let url = request.url, route.accepts(url) else { throw NetworkFault.originMismatch }
+        try Task.checkCancellation()
+        let cfg = try configuration(route)
+        try await Traffic.shared.reserve(route)
+        let pair = AsyncThrowingStream<Transfer.Part, Error>.makeStream(bufferingPolicy:.bufferingOldest(256))
+        let delegate = Transfer(pair.continuation)
+        let session = URLSession(configuration:cfg, delegate:delegate, delegateQueue:nil)
+        let task = session.dataTask(with:request)
+        var response: HTTPURLResponse?
+        var received = 0
+        let start = ProcessInfo.processInfo.systemUptime
+        let sent = request.httpBody?.count ?? 0
+        defer { session.invalidateAndCancel() }
+        do {
+            try await withTaskCancellationHandler {
+                task.resume()
+                for try await part in pair.stream {
+                    try Task.checkCancellation()
+                    switch part {
+                    case .response(let r):
+                        response = r
+                        if (300...399).contains(r.statusCode) && route.publicMirror(request,redirect:r)==nil {throw NetworkFault.redirect}
+                        if r.statusCode == 407 && route.proxyURL != nil { throw NetworkFault.http(407) }
+                        if r.expectedContentLength > limit { throw NetworkFault.tooLarge }
+                    case .bytes(let data):
+                        received += data.count
+                        guard received <= limit else { throw NetworkFault.tooLarge }
+                        if let status = response?.statusCode, (200...299).contains(status) {
+                            try await receive(data)
+                        }
+                    }
+                }
+                try Task.checkCancellation()
+            } onCancel: {
+                task.cancel()
+                pair.continuation.finish(throwing: CancellationError())
+            }
+            guard let response else { throw NetworkFault.response }
+            await Traffic.shared.release(route,code:response.statusCode,sent:sent,received:received,start:start,fallback:false,failed:false)
+            return response
+        } catch {
+            task.cancel()
+            let fallback = route.proxyURL != nil && route.directOnProxyAuth && received == 0
+                && response == nil && isProxyAuth(error) && !Task.isCancelled
+            await Traffic.shared.release(route,code:response?.statusCode ?? 0,sent:received == 0 ? 0 : sent,
+                                         received:received,start:start,fallback:fallback,failed:true)
+            if fallback { return try await stream(request,route:route.direct(),limit:limit,receive:receive) }
+            if route.proxyURL != nil && isProxyAuth(error) { throw NetworkFault.http(407) }
+            throw error
+        }
+    }
+    static func data(_ request: URLRequest, route: ServiceRoute, limit: Int = 8_388_608) async throws -> (Data, HTTPURLResponse) {
+        var body = Data()
+        let response = try await stream(request, route:route, limit:limit) { bytes in body.append(bytes) }
+        if let target = route.publicMirror(request,redirect:response) {
+            let follow=ServiceRoute(id:route.id,provider:"static-mirror",model:"",baseURL:"https://raw.giteeusercontent.com",
+                                    apiKey:"",proxyID:route.proxyID,proxyURL:route.proxyURL,
+                                    directOnProxyAuth:route.directOnProxyAuth,concurrency:route.concurrency,
+                                    proxyConcurrency:route.proxyConcurrency,requestsPerMinute:route.requestsPerMinute,timeout:route.timeout)
+            return try await data(URLRequest(url:target),route:follow,limit:limit)
+        }
+        return (body,response)
+    }
+}

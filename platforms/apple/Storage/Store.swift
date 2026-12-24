@@ -1,0 +1,137 @@
+import Foundation
+
+enum Home {
+    static func directory(_ component: String? = nil) throws -> URL {
+        let manager = FileManager.default
+        var base = try manager.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+        base.appendPathComponent(Bundle.main.bundleIdentifier ?? "Vey",isDirectory:true)
+        if let component { base.appendPathComponent(component,isDirectory:true) }
+        try manager.createDirectory(at:base,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        var options = URLResourceValues()
+        options.isExcludedFromBackup = true
+        try base.setResourceValues(options)
+        return base
+    }
+    static func asset(_ name: String) throws -> URL {
+        guard name.count <= 96, !name.isEmpty, !name.hasPrefix("."),
+              name.allSatisfy({$0.isLetter || $0.isNumber || "-_.".contains($0)}) else { throw VeyFault.invalidFile }
+        return try directory("media").appendingPathComponent(name)
+    }
+    static func save(_ data:Data, extension ext:String) throws -> String {
+        let name = uuid()+"."+ext
+        try data.write(to:asset(name), options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+        return name
+    }
+}
+actor LocalStore {
+    let origin: String
+    private let handle: OpaquePointer?
+    init(at file:URL? = nil, origin: String) {
+        self.origin = origin
+        let url = file ?? (try? Home.directory().appendingPathComponent("chats.sqlite"))
+        handle = url.flatMap{ vey_store_open($0.path) }
+    }
+    deinit { if let handle { vey_store_close(handle) } }
+    func request(_ args: Object) throws -> Object {
+        guard let handle else { throw VeyFault.database }
+        let reply = try Native.unpack(vey_store_call(handle,try Native.json(args)),vey_store_release)
+        if ["write","delete"].contains(args.string("op")) {
+            NotificationCenter.default.post(name: Notification.Name("vey.localStoreChanged"),object:nil)
+        }
+        return reply
+    }
+    private func record<T:Encodable>(_ kind:String,_ id:String,_ parent:String,_ time:Int,_ data:T) throws -> Object {
+        ["kind":kind,"id":id,"parent":parent,"stamp":ClockStamp.now,"origin":origin,
+         "order":time,"data":try Encode.object(data)]
+    }
+    private func write(_ rows:[Object]) throws {
+        guard !rows.isEmpty else { return }
+        _ = try request(["op":"write","records":rows])
+    }
+    func persist(_ t:Conversation, messages:[Message] = []) throws {
+        var rows = [try record("thread",t.id,"",t.updated,t)]
+        for msg in messages {
+            rows.append(try record("message",msg.id,t.id,msg.time,msg))
+        }
+        try write(rows)
+    }
+    func save(_ item:Recall, document:Bool) throws {
+        try write([record(document ? "document" : "memory",item.id,"",item.updated,item)])
+    }
+    func save(_ task:SavedTask) throws {
+        try write([record("task",task.id,"",Int(task.date.timeIntervalSince1970*1000),task)])
+    }
+    func remove(_ kind:String,id:String) throws {
+        _ = try request(["op":"delete","kind":kind,"id":id,"stamp":ClockStamp.now,"origin":origin])
+    }
+    private func read<T:Decodable>(_ type:T.Type,_ kind:String,parent:String="",offset:Int=0,limit:Int=500,query:String="") throws -> ([T],Bool) {
+        let list = try request(["op":"list","kind":kind,"parent":parent,"offset":offset,"limit":limit,"query":query])
+        return (try list.objects("records").map {try Encode.read(type,$0.object("data"))},list.flag("more"))
+    }
+    func threads(offset:Int=0) throws -> [Conversation] { try read(Conversation.self,"thread",offset:offset).0 }
+    func recalls(_ documents: Bool = false, offset:Int = 0) throws -> [Recall] {
+        try read(Recall.self,documents ? "document":"memory",offset:offset).0
+    }
+    func tasks() throws -> [SavedTask] { try read(SavedTask.self,"task").0 }
+    func timeline(_ thread:String,offset:Int=0,limit:Int=80) throws -> Timeline {
+        let rows = try read(Message.self,"message",parent:thread,offset:offset,limit:limit)
+        return Timeline(page:rows.0.reversed(),more:rows.1)
+    }
+    func transcript(_ thread:String, until messageID:String? = nil) throws -> [Message] {
+        var offset=0, pages=[[Message]]()
+        repeat {
+            let page=try timeline(thread,offset:offset,limit:400)
+            pages.append(page.page)
+            offset += page.page.count
+            if !page.more || page.page.isEmpty {break}
+        } while true
+        var answer=pages.reversed().flatMap{$0}
+        if let messageID, let i=answer.firstIndex(where:{$0.id==messageID}) {answer=Array(answer.prefix(through:i))}
+        return answer
+    }
+    func search(_ q:String) throws -> [HistoryHit] {
+        guard !q.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return []}
+        let rows=try request(["op":"search","kind":"message","query":String(q.prefix(220)),"limit":60])
+        return rows.objects("records").map {
+            HistoryHit(id:$0.string("id"),threadID:$0.string("parent"),text:String($0.object("data").string("text").prefix(210)))
+        }
+    }
+    func claim(_ call:String) throws -> Bool {
+        try request(["op":"claim","id":call,"stamp":ClockStamp.now]).flag("granted")
+    }
+    func pruneLedger() throws {
+        _ = try request(["op":"prune","stamp":ClockStamp.now-60*24*3600*1000])
+    }
+    func statistics() throws -> (Int,[String:Int]) {
+        let v=try request(["op":"stats"])
+        return (v.integer("bytes"),v.object("counts") as? [String:Int] ?? [:])
+    }
+}
+extension LocalStore {
+    func references(_ filename:String) throws -> Bool {
+        var offset=0
+        while true {
+            let batch=try request(["op":"list","kind":"message","offset":offset,"limit":400])
+            let records=batch.objects("records")
+            if records.contains(where:{$0.object("data").string("imageLocal")==filename}) {return true}
+            if !batch.flag("more") || records.isEmpty {return false}
+            offset+=records.count
+        }
+    }
+    func fork(_ thread:Conversation,messages:[Message]) throws {
+        var batch=[Message](),size=0
+        do {
+            for item in messages {
+                let n=item.promptText.utf8.count+2048
+                if size+n>4_000_000 || batch.count>=500 {
+                    try persist(thread,messages:batch);batch=[];size=0
+                }
+                batch.append(item);size+=n
+            }
+            try persist(thread,messages:batch)
+        } catch {
+            try? remove("thread",id:thread.id)
+            throw error
+        }
+    }
+}

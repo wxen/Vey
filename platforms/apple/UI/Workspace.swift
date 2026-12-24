@@ -1,0 +1,220 @@
+import SwiftUI
+import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+enum Platform {
+    static var desktop:Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+    static func copy(_ text:String){
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text,forType:.string)
+        #else
+        UIPasteboard.general.string=text
+        #endif
+    }
+    static func image(_ data:Data) -> Image? {
+        #if os(macOS)
+        NSImage(data:data).map{Image(nsImage:$0)}
+        #else
+        UIImage(data:data).map{Image(uiImage:$0)}
+        #endif
+    }
+    @MainActor static var icon:String {
+        #if os(iOS)
+        UIApplication.shared.alternateIconName ?? "Script"
+        #else
+        "Script"
+        #endif
+    }
+}
+struct Glyph:View {
+    @Environment(Session.self) private var app
+    var size:CGFloat=28
+    var body:some View {
+        Image("Preview"+Platform.icon).resizable().id(app.syncVersion).scaledToFit().frame(width:size,height:size)
+            .clipShape(RoundedRectangle(cornerRadius:size*0.245,style:.continuous)).accessibilityHidden(true)
+    }
+}
+struct IconButton:View {
+    let icon:String
+    let label:String
+    var size:CGFloat=36
+    var weight:Font.Weight = .medium
+    var action:()->Void
+    var body:some View {
+        Button(action:action) {
+            Image(systemName:icon).font(.system(size:size*0.48,weight:weight)).frame(width:size,height:size).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(Text(L(label))).help(L(label))
+    }
+}
+struct Workspace:View {
+    @Environment(Session.self) private var app
+    @State private var visibility:NavigationSplitViewVisibility = .all
+    @State private var preferred:NavigationSplitViewColumn = .detail
+    var body:some View {
+        @Bindable var app=app
+        NavigationSplitView(columnVisibility:$visibility,preferredCompactColumn:$preferred) {
+            Sidebar(onChoose: {
+                preferred = .detail
+            })
+            .navigationSplitViewColumnWidth(min:235,ideal:268,max:344)
+            #if os(iOS)
+            .navigationTitle(L("Chats"))
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+        } detail: {
+            ChatPage(openMenu:{
+                #if os(macOS)
+                withAnimation {visibility = visibility == .detailOnly ? .all:.detailOnly}
+                #else
+                preferred = .sidebar
+                visibility = .all
+                #endif
+            })
+            #if os(iOS)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarHidden(true)
+            #endif
+        }
+        .navigationSplitViewStyle(.balanced)
+        .task {await app.start();app.handleShortcut()}
+        .sheet(item:$app.panel){panel in
+            SheetContent(panel:panel).environment(app)
+                .preferredColorScheme(app.prefs.theme.colorScheme)
+                .tint(app.prefs.theme.accent.color)
+                #if os(macOS)
+                .frame(minWidth:620,idealWidth:720,minHeight:560,idealHeight:700)
+                #endif
+        }
+        .alert(L("Vey"),isPresented:Binding(get:{app.error != nil && app.panel==nil},set:{if !$0 {app.error=nil}})){
+            Button(L("OK")){app.error=nil}
+        }message:{Text(app.error ?? "")}
+        .sheet(item:Binding(get:{app.decision},set:{if $0==nil{app.resolve(false)}})){ v in
+            VStack(alignment:.leading,spacing:16) {
+                Label(L("Allow this tool call?"),systemImage:"hand.raised").font(.title2.bold())
+                Text(v.name).font(.headline)
+                Text(v.destination).foregroundStyle(.secondary)
+                ScrollView {Text(verbatim:v.preview).font(.system(.callout,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled).padding(12)}
+                    .background(.quaternary.opacity(0.45),in:RoundedRectangle(cornerRadius:15))
+                HStack {
+                    Spacer()
+                    Button(L("Decline")){app.resolve(false)}.keyboardShortcut(.cancelAction)
+                    Button(L("Allow once")){app.resolve(true)}.buttonStyle(.borderedProminent)
+                }.controlSize(.large)
+            }.padding(24).frame(minWidth:300,idealWidth:500,minHeight:330,idealHeight:400)
+            .interactiveDismissDisabled()
+            .presentationDetents([.medium,.large])
+        }
+        .onChange(of:app.prefs.language){_,language in UserDefaults.standard.set(language,forKey:"vey.locale")}
+    }
+}
+struct Sidebar:View {
+    @Environment(Session.self) var app
+    let onChoose:()->Void
+    @State private var query=""
+    @State private var target:Conversation?
+    @State private var rename:Conversation?
+    @State private var title=""
+    @State private var archived=false
+    private var items:[Conversation] {
+        app.conversations.filter { $0.archived==archived &&
+            (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.tags.joined().localizedCaseInsensitiveContains(query))
+        }.sorted{ $0.pinned==$1.pinned ? $0.updated>$1.updated : $0.pinned }
+    }
+    var body:some View {
+        VStack(spacing:8) {
+            #if os(macOS)
+            HStack(spacing:10) {
+                Glyph(size:30)
+                Text("Vey").font(.system(size:21,weight:.semibold))
+                Spacer()
+                IconButton(icon:"square.and.pencil",label:"New chat",size:30){app.fresh();onChoose()}
+            }.padding(.horizontal,17).padding(.top,8).padding(.bottom,6)
+            #endif
+            HStack(spacing:7){
+                Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+                TextField(L("Search chats"),text:$query).textFieldStyle(.plain).onSubmit{app.panel = .library}
+                if !query.isEmpty {IconButton(icon:"xmark.circle.fill",label:"Clear",size:24){query=""}}
+            }.padding(.horizontal,12).frame(height:Platform.desktop ? 35:42)
+                .background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:12)).padding(.horizontal,12)
+            List {
+                Group {
+                    Button{app.fresh();onChoose()}label:{Label(L("New chat"),systemImage:"square.and.pencil")}
+                    Button{app.panel = .library}label:{Label(L("Library"),systemImage:"books.vertical")}
+                    Button{app.panel = .memory}label:{Label(L("Memory"),systemImage:"brain.head.profile")}
+                    Button{app.panel = .services}label:{Label(L("Services"),systemImage:"square.stack.3d.up")}
+                }
+                .buttonStyle(.plain).font(.system(size:Platform.desktop ? 14:16,weight:.medium))
+                .listRowInsets(EdgeInsets(top:8,leading:10,bottom:8,trailing:10))
+                Section {
+                    ForEach(items) {entry in
+                        Button {
+                            Task{await app.choose(entry);onChoose()}
+                        } label: {
+                            HStack(spacing:7){
+                                if entry.pinned {Image(systemName:"pin.fill").font(.caption).foregroundStyle(.secondary)}
+                                if entry.parentThread != nil {Image(systemName:"arrow.triangle.branch").font(.caption)}
+                                Text(entry.title).lineLimit(1).truncationMode(.tail)
+                                Spacer(minLength:0)
+                            }
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,10).frame(minHeight:Platform.desktop ? 33:44)
+                            .background(app.current.id==entry.id ? Color.primary.opacity(0.08):.clear,in:RoundedRectangle(cornerRadius:10))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {options(entry)}
+                        .swipeActions {
+                            Button(L("Delete"),role:.destructive){target=entry}
+                            Button(L(entry.pinned ? "Unpin":"Pin")){app.modify(entry){$0.pinned.toggle()}}.tint(.blue)
+                        }
+                        .listRowInsets(EdgeInsets(top:1,leading:0,bottom:1,trailing:0))
+                    }
+                    if items.isEmpty {Text(L(archived ? "No archived chats":"No chats yet")).foregroundStyle(.secondary).font(.callout)}
+                }header:{
+                    HStack {
+                        Text(L(archived ? "Archive":"Recent"))
+                        Spacer()
+                        Button(L(archived ? "Recent":"Archive")){archived.toggle()}.buttonStyle(.plain)
+                    }.font(.caption).textCase(nil)
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            Divider()
+            HStack {
+                Button {app.panel = .settings}label:{
+                    Label(L("Settings"),systemImage:"gearshape").font(.system(size:Platform.desktop ? 14:16,weight:.medium))
+                }.buttonStyle(.plain)
+                Spacer()
+                IconButton(icon:"ellipsis.circle",label:"More",size:32){app.panel = .advanced}
+            }.padding(.horizontal,20).padding(.vertical,9)
+        }
+        .alert(L("Delete this chat?"),isPresented:Binding(get:{target != nil},set:{if !$0{target=nil}}),presenting:target){ value in
+            Button(L("Delete"),role:.destructive){Task{await app.delete(value)}}
+            Button(L("Cancel"),role:.cancel){}
+        }message:{Text($0.title)}
+        .alert(L("Rename"),isPresented:Binding(get:{rename != nil},set:{if !$0{rename=nil}}),presenting:rename){ value in
+            TextField(L("Title"),text:$title)
+            Button(L("Save")){if !title.isEmpty{app.modify(value){$0.title=String(title.prefix(160))}}}
+            Button(L("Cancel"),role:.cancel){}
+        }
+    }
+    @ViewBuilder func options(_ entry:Conversation)->some View {
+        Button(L("Rename"),systemImage:"pencil"){title=entry.title;rename=entry}
+        Button(L(entry.pinned ? "Unpin":"Pin"),systemImage:"pin"){app.modify(entry){$0.pinned.toggle()}}
+        Button(L(entry.archived ? "Restore":"Archive"),systemImage:"archivebox"){app.modify(entry){$0.archived.toggle()}}
+        Button(L("Delete"),systemImage:"trash",role:.destructive){target=entry}
+    }
+}

@@ -1,0 +1,288 @@
+import SwiftUI
+import PhotosUI
+
+struct ThemePage: View {
+    @Environment(Session.self) var app
+    @State private var item:PhotosPickerItem?
+    @State private var icon=Platform.icon
+    @State private var importFile=false
+    @State private var changePending=false
+    var body:some View {
+        @Bindable var app=app
+        let theme=app.prefs.theme
+        Form {
+            Section {
+                VStack(alignment:.trailing,spacing:16) {
+                    Text(L("Your messages will look like this."))
+                        .font(.system(size:theme.textSize,design:theme.design))
+                        .foregroundStyle(theme.background(in:.light).foreground.color)
+                        .padding(.horizontal,15).padding(.vertical,12)
+                        .background(theme.tintedMessages ? theme.accent.color.opacity(0.18) : theme.background(in:.light).foreground.color.opacity(0.07),
+                                    in:RoundedRectangle(cornerRadius:theme.radius))
+                    HStack {
+                        Image(systemName:"plus")
+                        Text(L("Message Vey")).foregroundStyle(.secondary)
+                        Spacer()
+                        Image(systemName:"arrow.up.circle.fill").font(.title).foregroundStyle(theme.accent.color)
+                    }.padding(13).chatSurface(theme,radius:theme.radius+3)
+                }.padding(15).background(theme.paper.color,in:RoundedRectangle(cornerRadius:21))
+            }
+            #if os(iOS)
+            if UIApplication.shared.supportsAlternateIcons {
+                Section(L("App icon")) {
+                    HStack {
+                        ForEach(["Script","Fold","Bloom"],id:\.self){ name in
+                            Button {
+                                guard !changePending,icon != name else {return}
+                                changePending=true
+                                UIApplication.shared.setAlternateIconName(name=="Script" ? nil : name) { error in
+                                    Task { @MainActor in
+                                        defer {changePending=false}
+                                        for attempt in 0...3 {
+                                            if attempt>0 {try? await Task.sleep(nanoseconds:180_000_000)}
+                                            icon=Platform.icon
+                                            if icon==name {app.syncVersion+=1;return}
+                                        }
+                                        let fault=error as NSError?
+                                        let retry=fault?.domain==NSPOSIXErrorDomain && fault?.code==35
+                                        app.error=L(retry ? "The system is busy. Try changing the icon later." : "The system did not confirm this icon. Reopen Vey to check it.")
+                                    }
+                                }
+                            } label:{
+                                VStack(spacing:8) {
+                                    Image("Preview"+name).resizable().scaledToFit().frame(width:64,height:64)
+                                        .clipShape(RoundedRectangle(cornerRadius:15))
+                                        .overlay(RoundedRectangle(cornerRadius:15).stroke(.primary.opacity(0.09)))
+                                    Text(L(name)).font(.caption)
+                                    Image(systemName:icon==name ? "checkmark.circle.fill":"circle").foregroundStyle(icon==name ? theme.accent.color:Color.secondary)
+                                }.frame(maxWidth:.infinity).padding(.vertical,6)
+                            }.buttonStyle(.plain).accessibilityIdentifier("icon-"+name)
+                            .accessibilityValue(icon == name ? L("Selected"):L("Not selected"))
+                        }
+                    }
+                }
+            }
+            #endif
+            Section(L("Appearance")){
+                Picker(L("Mode"),selection:$app.prefs.theme.appearance){
+                    ForEach(ChatTheme.Appearance.allCases,id:\.self){Text(L($0.rawValue.capitalized)).tag($0)}
+                }.pickerStyle(.segmented)
+                Picker(L("Surface"),selection:$app.prefs.theme.surface) {
+                    Text(L("Liquid Glass")).tag(ChatTheme.Surface.glass)
+                    Text(L("Matte")).tag(ChatTheme.Surface.matte)
+                    Text(L("Solid")).tag(ChatTheme.Surface.flat)
+                }
+                HStack {
+                    Text(L("Accent"));Spacer()
+                    ForEach([0x2466d7,0x078178,0xad6144,0xc83f66,0x7746c8,0x57585b],id:\.self) { hex in
+                        let ink=Ink(UInt32(hex))
+                        Button {app.prefs.theme.accent=ink}label:{
+                            Circle().fill(ink.color).frame(width:26,height:26)
+                                .overlay{if theme.accent==ink{Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(ink.foreground.color)}}
+                        }.buttonStyle(.plain).accessibilityLabel(ink.hex)
+                    }
+                }
+                ColorField(title:L("Custom accent"),value:$app.prefs.theme.accent)
+                ColorField(title:L("Light background"),value:$app.prefs.theme.paper)
+                ColorField(title:L("Dark background"),value:$app.prefs.theme.night)
+                Toggle(L("Tint my messages"),isOn:$app.prefs.theme.tintedMessages)
+                Toggle(L("Show suggestions"),isOn:$app.prefs.showSuggestions)
+                Toggle(L("Reduce motion"),isOn:$app.prefs.theme.reduceMotion)
+            }
+            Section(L("Reading")) {
+                Picker(L("Typeface"),selection:$app.prefs.theme.typeface) {
+                    ForEach(ChatTheme.Typeface.allCases,id:\.self){Text(L($0.rawValue.capitalized)).tag($0)}
+                }
+                metric("Text size",value:$app.prefs.theme.textSize,range:13...26)
+                metric("Line spacing",value:$app.prefs.theme.lineGap,range:0...14)
+                metric("Corner radius",value:$app.prefs.theme.radius,range:4...32)
+                metric("Reading width",value:$app.prefs.theme.contentWidth,range:500...1160)
+            }
+            Section(L("Wallpaper")) {
+                PhotosPicker(selection:$item,matching:.images){Label(L("Choose an image"),systemImage:"photo")}
+                    .onChange(of:item){_,newValue in
+                        guard let newValue else {return}
+                        Task {
+                            do {
+                                guard let bytes=try await newValue.loadTransferable(type:Data.self) else {throw VeyFault.invalidFile}
+                                let image=try MediaBytes.prepareImage(bytes)
+                                let name=try Home.save(image.bytes,extension:"img")
+                                updateWallpaper(name)
+                            } catch {app.fail(error)}
+                            item=nil
+                        }
+                    }
+                if app.prefs.wallpaper != nil {
+                    Slider(value:$app.prefs.wallpaperOpacity,in:0.05...0.5){Text(L("Opacity"))}
+                    Button(L("Remove wallpaper"),role:.destructive){updateWallpaper(nil)}
+                }
+            }
+            Section {
+                Button(L("Import theme")){importFile=true}
+                if let text=try? JSONEncoder().encode(theme){
+                    ShareLink(item:String(decoding:text,as:UTF8.self)){Label(L("Share theme JSON"),systemImage:"square.and.arrow.up")}
+                }
+                Button(L("Reset appearance"),role:.destructive){app.prefs.theme=ChatTheme();updateWallpaper(nil)}
+            }
+        }.formStyle(.grouped)
+        .onAppear{icon=Platform.icon}
+        .fileImporter(isPresented:$importFile,allowedContentTypes:[.json,.plainText]){result in
+            guard case .success(let url)=result else {return}
+            let access=url.startAccessingSecurityScopedResource()
+            defer{if access{url.stopAccessingSecurityScopedResource()}}
+            do {
+                guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)<64*1024 else {throw NetworkFault.tooLarge}
+                app.prefs.theme=try JSONDecoder().decode(ChatTheme.self,from:Data(contentsOf:url))
+            }catch{app.fail(error)}
+        }
+    }
+    func metric(_ title:String,value:Binding<Double>,range:ClosedRange<Double>)->some View{
+        VStack(alignment:.leading){
+            HStack{Text(L(title));Spacer();Text(String(Int(value.wrappedValue))).monospacedDigit().foregroundStyle(.secondary)}
+            Slider(value:value,in:range,step:1){Text(L(title))}.labelsHidden()
+        }
+    }
+    func updateWallpaper(_ path:String?){
+        if let old=app.prefs.wallpaper {try? FileManager.default.removeItem(at:Home.asset(old))}
+        app.prefs.wallpaper=path
+    }
+}
+struct ColorField:View {
+    let title:String
+    @Binding var value:Ink
+    @State private var hex=""
+    var body:some View {
+        HStack{
+            Text(title);Spacer()
+            TextField("#RRGGBB",text:$hex).font(.body.monospaced()).frame(width:98)
+                .onAppear{hex=value.hex}
+                .onChange(of:value){_,v in hex=v.hex}
+                .onChange(of:hex){_,v in if let ink=Ink(hex:v) {value=ink}}
+                .onSubmit {hex=value.hex}
+            Circle().fill(value.color).frame(width:23,height:23).overlay(Circle().stroke(.secondary.opacity(0.25)))
+        }
+    }
+}
+struct VoiceSettings:View {
+    @Environment(Session.self) var app
+    var body:some View {
+        @Bindable var app=app
+        Form {
+            Section {
+                Picker(L("Recognition"),selection:$app.prefs.speechMode){
+                    Text(L("On device · Quality")).tag("quality")
+                    Text(L("On device · Performance")).tag("fast")
+                    Text(L("Configured transcription service")).tag("remote")
+                }
+                if app.prefs.speechMode == "remote" {
+                    Text(L("Use nova-3 to upload after recording, or flux-general-multi to stream as you speak. Discarding a stream only clears the transcript.")).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Picker(L("Language"),selection:$app.prefs.voiceLanguage) {
+                        Text(L("App language")).tag("auto");Text("English").tag("en-US")
+                        Text("普通话").tag("zh-CN");Text("粵語").tag("zh-HK");Text("日本語").tag("ja-JP")
+                    }
+                }
+                Picker(L("Dictation"),selection:$app.prefs.voiceGesture) {
+                    Text(L("Tap microphone")).tag("tap")
+                    Text(L("Hold input field")).tag("hold")
+                }
+            }footer:{
+                Text(L("Quality adds punctuation. Performance uses larger audio buffers. On-device recognition never switches to a network service. Hold to speak, then release to keep or slide up to discard."))
+            }
+            Section{
+                Toggle(L("Read replies aloud"),isOn:$app.prefs.readAloud)
+                Toggle(L("Send with Return on desktop"),isOn:$app.prefs.enterToSend)
+                Destination(.services)
+            }footer:{Text(L("A configured speech service receives the text you ask it to read. Private chats use the system voice."))}
+            Section(L("Shortcuts")){
+                Label(L("Draft a message"),systemImage:"square.and.pencil")
+                Label(L("Search chats"),systemImage:"magnifyingglass")
+                Label(L("Open voice conversation"),systemImage:"waveform")
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+struct DeveloperPage:View {
+    @Environment(Session.self) var app
+    @State private var progress=""
+    @State private var stats=[String:TrafficCount]()
+    @State private var loading=false
+    @State private var showTest=false
+    var body:some View {
+        @Bindable var app=app
+        Form {
+            Section {
+                DepthPicker()
+                Picker(L("Progress updates"),selection:$app.prefs.description) {
+                    Text(L("Native")).tag("native")
+                    Text(L("Explain milestones")).tag("guided")
+                    Text(L("Separate model")).tag("delegate")
+                }
+                if app.prefs.description == "delegate" {
+                    Picker(L("Description model"),selection:$app.prefs.narrator) {
+                        Text(L("None")).tag(String?.none)
+                        ForEach(app.prefs.ordered(.chat)){s in Text(s.title).tag(Optional(s.id))}
+                    }
+                }
+                Toggle(L("Show tool activity"),isOn:$app.prefs.theme.showToolActivity)
+                Toggle(L("Enable tools"),isOn:$app.prefs.enabledTools)
+                Toggle(L("Start completed read-only calls while streaming"),isOn:$app.prefs.incremental)
+                Toggle(L("Offer direct web search without an API key"),isOn:$app.prefs.builtInSearch)
+                Toggle(L("Allow web search without asking each time"),isOn:$app.prefs.alwaysAllowReadTools)
+                Stepper(L("Tool rounds")+"   \(app.prefs.maxRounds)",value:$app.prefs.maxRounds,in:1...24)
+                Picker(L("Context budget"),selection:$app.prefs.contextBudget) {
+                    ForEach([4096,8192,16384,24576,32768,65536,131072,262144],id:\.self){n in Text("\(n/1024)K").tag(n)}
+                }
+            }header:{Text(L("Agent"))}footer:{
+                Text(L("The description model receives public action labels. Direct search sends a query to DuckDuckGo when no search provider is configured."))
+            }
+            Section(L("Diagnostics")){
+                Toggle(L("Collect local request details"),isOn:$app.prefs.diagnostics)
+                Destination(.inspector)
+                Button(L("Check model endpoints")){showTest=true}.disabled(loading)
+                if !progress.isEmpty {Text(progress).font(.caption.monospaced()).textSelection(.enabled)}
+                ForEach(app.prefs.services.filter{stats[$0.id] != nil}) {s in
+                    VStack(alignment:.leading){Text(s.title);if let data=stats[s.id]{TrafficLine(data:data)}}
+                }
+                Button(L("Clear local counters"),role:.destructive){Task{await Traffic.shared.reset();stats=[:];app.inspector=[]}}
+            }
+        }.formStyle(.grouped).task{stats=await Traffic.shared.snapshot()}
+        .alert(L("Check enabled models?"),isPresented:$showTest){
+            Button(L("Check")){Task{await testAll()}}
+            Button(L("Cancel"),role:.cancel){}
+        }message:{Text(L("Vey will request model lists from each active chat provider. It will not send chat history."))}
+    }
+    func testAll() async {
+        loading=true;progress=""
+        for service in app.prefs.ordered(.chat) {
+            let now=Date()
+            do {
+                let models=try await Connectors.models(service,prefs:app.prefs)
+                progress+=service.title+" · \(models.models.count) · \(Int(-now.timeIntervalSinceNow*1000)) ms\n"
+            }catch{progress+=service.title+" · "+describe(error)+"\n"}
+        }
+        loading=false;stats=await Traffic.shared.snapshot()
+    }
+}
+
+struct InspectorPage:View {
+    @Environment(Session.self) var app
+    @State private var counts=[String:Int]()
+    @State private var bytes=0
+    var body:some View {
+        Form {
+            Section(L("Storage")) {
+                LabeledContent(L("Local data"),value:ByteCountFormatter.string(fromByteCount:Int64(bytes),countStyle:.file))
+                ForEach(counts.keys.sorted(),id:\.self){k in LabeledContent(L(k.capitalized),value:String(counts[k] ?? 0))}
+            }
+            Section(L("Request details")) {
+                if app.inspector.isEmpty {Text(L("No local diagnostics yet.")).foregroundStyle(.secondary)}
+                else {
+                    ShareLink(item:app.inspector.joined(separator:"\n")){Label(L("Share details"),systemImage:"square.and.arrow.up")}
+                    ForEach(app.inspector.indices,id:\.self){ix in Text(app.inspector[ix]).font(.caption.monospaced()).textSelection(.enabled)}
+                }
+            }
+        }.formStyle(.grouped).task{if let stats=try? await app.store.statistics(){bytes=stats.0;counts=stats.1}}
+    }
+}

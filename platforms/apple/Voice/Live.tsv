@@ -1,0 +1,13 @@
+Allow camera access in system settings to take a photo.	请在系统设置中允许使用相机后再拍照。	写真を撮るには、システム設定でカメラへのアクセスを許可してください。
+Allow microphone access in system settings to start a call.	请在系统设置中允许使用麦克风后再开始通话。	通話を始めるには、システム設定でマイクへのアクセスを許可してください。
+Choose a window or display	选择窗口或显示器	ウインドウまたは画面を選択
+Could not capture the selected window or display.	未能截取所选窗口或显示器的画面。	選択したウインドウまたは画面を取り込めませんでした。
+One image shared with this call.	已在本次通话中分享一张图片。	この通話で画像を1枚共有しました。
+Only this image will be shared. Check for private details before sending.	只会分享当前图片。发送前请检查是否含有私密信息。	共有するのはこの画像だけです。送信前に個人情報が含まれていないか確認してください。
+Preview of the selected image	所选图片预览	選択した画像のプレビュー
+Review image	检查图片	画像を確認
+Share once	分享一次	この画像だけを共有
+The microphone is still active.	麦克风仍在使用中。	マイクは引き続きオンです。
+You can review one still image before sharing it.	你可以先预览，再决定是否分享这张静态图片。	静止画をプレビューしてから、共有するかどうか選べます。
+Allow microphone access in system settings to dictate.	请在系统设置中允许使用麦克风后再听写。	音声入力を使うには、システム設定でマイクへのアクセスを許可してください。
+Allow speech recognition in system settings for on-device dictation.	在本机听写前，请在系统设置中允许使用语音识别。	端末で音声入力を使うには、システム設定で音声認識を許可してください。
