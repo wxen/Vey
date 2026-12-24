@@ -1,0 +1,12 @@
+{
+  "files": {
+    "plan.md": "b6320a42d6cc078ad284fef61906e6ed00e081bb7859295144eb601db3246cda",
+    "cases.json": "fd5f0b771eb54d64e278320eae9ba7217eb649ad03405fd8514d82f9fae3365b",
+    "trial.py": "8cc813191f35a8ac069dab25d7325f9778133e6a2d8c10f29e3d2a5a2ca8ed6b",
+    "adopted.sha256": "fa9b453cbfddc2d421b964e266ee7c5b3ef2cf77447efebf66510b762ff1fc5c"
+  },
+  "transport": "15c42cb46d4472ad45f2db8500f43832391fe2220dd671aac45d7f483c6e628c",
+  "requests": "927c19bb28c78e6532eb54a80f7e5a3b07e82f6d5090a89c95fd65f3013d119d",
+  "original": "4f4343df722800f5e85242272eee9da43fcf6a67c52e5644309dea3179409b70",
+  "frozen": "2026-12-24T18:12:59.911Z"
+}

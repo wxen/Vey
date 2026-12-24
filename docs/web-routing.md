@@ -44,3 +44,5 @@ Hosted responses can be shortened. The clients display partial results and rejec
 ## Verification
 
 The [Apple integration fixture](../tests/apple-research-modes/WebChecks.swift) and [shared client tests](../platforms/shared/tests/web.cjs) cover routing, keys, consent and failures. They exercise the production provider code with in-memory responses or a simulated bridge. Results establish request construction and the declared boundaries in those cases. Paid access, live content quality and latency require separate checks.
+
+In a separate [live Apple check](../tests/apple-built-in-web/README.md) on 24 December 2026 UTC, both built-in web tools received HTTP 200 and passed content checks. No paid search API or chat endpoint was used. Public sites can still be unreachable or return a challenge. For the separate question of when tools reach the model, see the [multilingual selector study](https://github.com/wxen/mcp-tools-sdk/tree/0f6dc3b60eec6761260c4c63cf3c97b04e500f87/tests/selection).

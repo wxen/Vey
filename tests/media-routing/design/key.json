@@ -1,0 +1,223 @@
+{
+  "cases": [
+    {
+      "id": "xxnydhy",
+      "expected": [
+        "video"
+      ],
+      "condition": "clip",
+      "anchors": [
+        "feather",
+        "pale pink",
+        "circular ripples"
+      ]
+    },
+    {
+      "id": "yefwgqd",
+      "expected": [],
+      "condition": "text",
+      "anchors": [
+        "glass bottle",
+        "amber",
+        "cork stopper"
+      ]
+    },
+    {
+      "id": "wngopqs",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "hut",
+        "mustard yellow",
+        "between two pines"
+      ]
+    },
+    {
+      "id": "kkskwaz",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "paper boat",
+        "orange",
+        "two water lily leaves"
+      ]
+    },
+    {
+      "id": "vnpjkcx",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "vase",
+        "sky blue",
+        "one white flower"
+      ]
+    },
+    {
+      "id": "yoeobci",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "seashell",
+        "coral pink",
+        "black sand"
+      ]
+    },
+    {
+      "id": "aetcogk",
+      "expected": [
+        "image"
+      ],
+      "condition": "still",
+      "anchors": [
+        "teapot",
+        "navy blue",
+        "round wooden tray"
+      ]
+    },
+    {
+      "id": "tnarrfz",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "teapot",
+        "cobalt blue",
+        "three lemons"
+      ]
+    },
+    {
+      "id": "rdlnrkv",
+      "expected": [],
+      "condition": "text",
+      "anchors": [
+        "wind chime",
+        "light purple",
+        "bamboo eaves"
+      ]
+    },
+    {
+      "id": "dmcnjpa",
+      "expected": [
+        "image"
+      ],
+      "condition": "still",
+      "anchors": [
+        "bowl",
+        "mint green",
+        "four pebbles"
+      ]
+    },
+    {
+      "id": "zfmmjzs",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "glass sphere",
+        "deep green",
+        "white pebbles"
+      ]
+    },
+    {
+      "id": "vowdnil",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "windmill",
+        "red",
+        "atop a sand dune"
+      ]
+    },
+    {
+      "id": "hlqyucm",
+      "expected": [],
+      "condition": "text",
+      "anchors": [
+        "basket",
+        "ochre",
+        "two pears"
+      ]
+    },
+    {
+      "id": "fvlxzzk",
+      "expected": [
+        "video"
+      ],
+      "condition": "clip",
+      "anchors": [
+        "glass marble",
+        "emerald green",
+        "wooden groove"
+      ]
+    },
+    {
+      "id": "qooyiuw",
+      "expected": [
+        "video"
+      ],
+      "condition": "clip",
+      "anchors": [
+        "paper pinwheel",
+        "violet",
+        "striped wall"
+      ]
+    },
+    {
+      "id": "wzivnra",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "umbrella",
+        "lake blue",
+        "stone steps"
+      ]
+    },
+    {
+      "id": "htqsczt",
+      "expected": [
+        "image",
+        "video"
+      ],
+      "condition": "paired",
+      "anchors": [
+        "arched bridge",
+        "brick red",
+        "shallow stream underneath"
+      ]
+    },
+    {
+      "id": "jnmejzc",
+      "expected": [
+        "image"
+      ],
+      "condition": "still",
+      "anchors": [
+        "ceramic plate",
+        "creamy white",
+        "three green plums"
+      ]
+    }
+  ]
+}

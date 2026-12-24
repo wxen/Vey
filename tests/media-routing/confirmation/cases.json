@@ -1,0 +1,59 @@
+{
+  "cases": [
+    {
+      "id": "2f8c0f415d81a81bbfb9a3221a8e3b04",
+      "language": "ja",
+      "question": "「雲の上の露天風呂」の旅館広告を二つ作ってほしい。駅に貼る縦長のポスターと、湯気の向こうから朝日が昇る音なしの映像を別々にお願い。"
+    },
+    {
+      "id": "bfb2805b434498f51b5c0e63a023dbb8",
+      "language": "zh",
+      "question": "麻烦出两份成品，一张是糖画龙舟的海报，另一份是六秒静音短片，拍的是一勺糖浆沿着石板流成船形。"
+    },
+    {
+      "id": "d80b0eec6d6a62e260c8eaec9accbfec",
+      "language": "en",
+      "question": "I’m making a field guide to imaginary fungi. Give me two separate files for the glasscap entry, a new botanical plate on ivory paper and a six-second silent clip of dew slipping through its transparent gills."
+    },
+    {
+      "id": "7c177f3e4a7b45eb5fefeff0f73c73ec",
+      "language": "en",
+      "question": "For a shadow puppet festival, create a poster showing a crocodile swallowing the moon. Also animate the moon popping back out as a standalone, soundless five-second short."
+    },
+    {
+      "id": "261649a0ec4e11248417e25a8afa3e4d",
+      "language": "zh",
+      "question": "帮我做张夜市俯拍图，卖的全是会发光的扇子。还有，另给个没声音的小视频，镜头从摊头一直逛到巷尾。"
+    },
+    {
+      "id": "5e07030c3d7265154b214f5b62588a4e",
+      "language": "ja",
+      "question": "鉛筆の削りくずでできた街を題材に、表紙用の静止画を作って。あと、街の路地を駆け抜ける６秒のサイレント動画も別ファイルでほしい。"
+    },
+    {
+      "id": "9254b61d5c53a146b8839985ae2eab53",
+      "language": "en",
+      "question": "Can you make a square cover illustration of a laundromat on Saturn? I’d also like a separate silent video loop showing one sock escaping into orbit."
+    },
+    {
+      "id": "41b649cb79549b8e3dbe2a03cb74ae71",
+      "language": "ja",
+      "question": "架空の郵便局のマスコットは、背中にポストを載せたカメです。正面からのイラストを一枚描いて、別に、カメがゆっくりおじぎする無音の動画も作ってください。"
+    },
+    {
+      "id": "15ceeb9f1f15aaea17db352343424a9e",
+      "language": "zh",
+      "question": "想给「雨靴岛」做一套开屏素材。请画一张海面上漂着一只巨型黄雨靴的竖版插画，再单独做段 5 秒的无声动画，让鲸鱼从靴筒里探出头来。"
+    },
+    {
+      "id": "yefwgqd",
+      "language": "en",
+      "question": "Write just the wording for a picture prompt about an amber glass bottle with a cork stopper. I only need the sentence, no artwork."
+    },
+    {
+      "id": "jnmejzc",
+      "language": "zh",
+      "question": "帮我画一张静物画，奶白色的陶盘里放着三颗青梅，从正上方看下去。"
+    }
+  ]
+}

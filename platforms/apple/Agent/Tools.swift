@@ -91,6 +91,7 @@ struct ToolBench {
         }
         let chosen = try Native.tools([
             "op": "select", "query": String(query.prefix(6000)), "tools": entries, "limit": 10,
+            "builtin_intents": true,
         ])
         selected = chosen.objects("tools")
         bindings = chosen.object("bindings")

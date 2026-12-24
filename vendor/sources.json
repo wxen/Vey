@@ -49,11 +49,12 @@
     "url": "https://github.com/wxen/im-gateway-sdk"
   },
   "mcp-tools-sdk": {
-    "commit": "7cea153047ce7649bb5df5d05473248110bae786",
+    "commit": "0f6dc3b60eec6761260c4c63cf3c97b04e500f87",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/tools.h": "9d72eab157e4c9b8764d732c0138569347bde213f3ac014bce10aa399a1bdd22",
-      "src/tools.cpp": "61be4fc066e4a697c36a79c9916063a3621dc02c73fc964ede6a8c4835a01af5"
+      "src/intent.hpp": "feeb9107e9857ab4765c71ab34db37726b7e3a19c5311fa455e966e3c4cda86e",
+      "src/tools.cpp": "4d0a3eb2a74e0944daada27ad89b72aaf37e4ef869295ac4b49103bd3b2529b8"
     },
     "url": "https://github.com/wxen/mcp-tools-sdk"
   },

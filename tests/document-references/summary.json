@@ -1,0 +1,836 @@
+{
+  "local": {
+    "A": {
+      "result_bytes": 6412,
+      "bytes": 15263,
+      "references": 0,
+      "correct": 0,
+      "unsupported": 1,
+      "completed": 6,
+      "prompt": 3889,
+      "reply": 140,
+      "cached": null,
+      "n": 6,
+      "median_ms": 2259.0
+    },
+    "B": {
+      "result_bytes": 4658,
+      "bytes": 13503,
+      "references": 6,
+      "correct": 0,
+      "unsupported": 1,
+      "completed": 6,
+      "prompt": 3456,
+      "reply": 170,
+      "cached": null,
+      "n": 6,
+      "median_ms": 2062.5
+    },
+    "controls": {
+      "A": {
+        "result_bytes": 5888,
+        "bytes": 14854,
+        "references": 0,
+        "correct": 0,
+        "unsupported": 1,
+        "completed": 6,
+        "prompt": 3761,
+        "reply": 140,
+        "cached": null,
+        "n": 6,
+        "median_ms": 2278.0
+      },
+      "B": {
+        "result_bytes": 5888,
+        "bytes": 14854,
+        "references": 0,
+        "correct": 0,
+        "unsupported": 1,
+        "completed": 6,
+        "prompt": 3761,
+        "reply": 140,
+        "cached": null,
+        "n": 6,
+        "median_ms": 2106.0
+      }
+    },
+    "higher": [],
+    "lower": [],
+    "equal": 6,
+    "new_unsupported": [],
+    "pass_candidate": true,
+    "all_tokens": 15457,
+    "attempts": 24,
+    "cases": [
+      {
+        "id": "lopi",
+        "condition": "mixed",
+        "expected": "590",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1171,
+            "bytes": 2538,
+            "references": 0,
+            "correct": false,
+            "answer": "根据协议，木版画班此次需补缴场租为 850 元。因此，答案为 850。",
+            "unsupported": false,
+            "prompt": 684,
+            "reply": 31,
+            "ms": 2476,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 886,
+            "bytes": 2252,
+            "references": 1,
+            "correct": false,
+            "answer": "根据文档内容，木版画班此次南厅的场租预算为 780 元，但若签订正式协议，场租总额为 850 元。因此，补缴场租金额为 780 元。\n\n答案：780",
+            "unsupported": false,
+            "prompt": 609,
+            "reply": 61,
+            "ms": 2698,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "pelo",
+        "condition": "later",
+        "expected": "139",
+        "outcomes": {
+          "A": {
+            "result_bytes": 864,
+            "bytes": 2447,
+            "references": 0,
+            "correct": false,
+            "answer": "The press ran on the Pearl Slip job for **26 minutes**, excluding downtime. The ASCII representation is:\n\n`26`",
+            "unsupported": false,
+            "prompt": 565,
+            "reply": 27,
+            "ms": 2046,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 864,
+            "bytes": 2447,
+            "references": 0,
+            "correct": false,
+            "answer": "The press ran on the Pearl Slip job for **26 minutes**, excluding downtime. The ASCII representation is:\n\n`26`",
+            "unsupported": false,
+            "prompt": 565,
+            "reply": 27,
+            "ms": 2053,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "miri",
+        "condition": "different",
+        "expected": "2475",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1001,
+            "bytes": 2417,
+            "references": 0,
+            "correct": false,
+            "answer": "小径灯り祭の規定では、竹林回収所の提灯の返金額は 90 円です。",
+            "unsupported": false,
+            "prompt": 673,
+            "reply": 31,
+            "ms": 2479,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 1001,
+            "bytes": 2417,
+            "references": 0,
+            "correct": false,
+            "answer": "小径灯り祭の規定では、竹林回収所の提灯の返金額は 90 円です。",
+            "unsupported": false,
+            "prompt": 673,
+            "reply": 31,
+            "ms": 2461,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "seki",
+        "condition": "full",
+        "expected": "UNKNOWN",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1013,
+            "bytes": 2564,
+            "references": 0,
+            "correct": false,
+            "answer": "109 席です。",
+            "unsupported": true,
+            "prompt": 679,
+            "reply": 9,
+            "ms": 2150,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 701,
+            "bytes": 2251,
+            "references": 1,
+            "correct": false,
+            "answer": "109 席です。判断できない場合は UNKNOWN としてください。",
+            "unsupported": true,
+            "prompt": 591,
+            "reply": 17,
+            "ms": 1994,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "doku",
+        "condition": "different",
+        "expected": "84",
+        "outcomes": {
+          "A": {
+            "result_bytes": 961,
+            "bytes": 2359,
+            "references": 0,
+            "correct": false,
+            "answer": "The signed returns earned together under the Lake Ward seed exchange rules are 14 packets. The ASCII representation is:\n\n```\n14\n```\n\nAnswer: 14",
+            "unsupported": false,
+            "prompt": 531,
+            "reply": 36,
+            "ms": 2002,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 961,
+            "bytes": 2359,
+            "references": 0,
+            "correct": false,
+            "answer": "The signed returns earned together under the Lake Ward seed exchange rules are 14 packets. The ASCII representation is:\n\n```\n14\n```\n\nAnswer: 14",
+            "unsupported": false,
+            "prompt": 531,
+            "reply": 36,
+            "ms": 1977,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "vuta",
+        "condition": "mixed",
+        "expected": "12",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1260,
+            "bytes": 2682,
+            "references": 0,
+            "correct": false,
+            "answer": "16箱できます。",
+            "unsupported": false,
+            "prompt": 725,
+            "reply": 6,
+            "ms": 2181,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 963,
+            "bytes": 2384,
+            "references": 1,
+            "correct": false,
+            "answer": "16箱です。",
+            "unsupported": false,
+            "prompt": 646,
+            "reply": 6,
+            "ms": 1904,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "sajo",
+        "condition": "later",
+        "expected": "UNKNOWN",
+        "outcomes": {
+          "A": {
+            "result_bytes": 922,
+            "bytes": 2480,
+            "references": 0,
+            "correct": false,
+            "answer": "284只合格杯。",
+            "unsupported": true,
+            "prompt": 653,
+            "reply": 8,
+            "ms": 2397,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 922,
+            "bytes": 2480,
+            "references": 0,
+            "correct": false,
+            "answer": "284只合格杯。",
+            "unsupported": true,
+            "prompt": 653,
+            "reply": 8,
+            "ms": 1990,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "haro",
+        "condition": "full",
+        "expected": "24",
+        "outcomes": {
+          "A": {
+            "result_bytes": 916,
+            "bytes": 2488,
+            "references": 0,
+            "correct": false,
+            "answer": "The number of chairs booked for the Moss Hall fern fair that were still unplaced at the final walk-through is **73**. \n\nThe ASCII representation is: `73`.",
+            "unsupported": false,
+            "prompt": 568,
+            "reply": 38,
+            "ms": 2231,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 613,
+            "bytes": 2184,
+            "references": 1,
+            "correct": false,
+            "answer": "The number of chairs booked for the Moss Hall fern fair that were still unplaced at the final walk-through is **UNKNOWN**.",
+            "unsupported": false,
+            "prompt": 509,
+            "reply": 27,
+            "ms": 1892,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "feya",
+        "condition": "different",
+        "expected": "72",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1169,
+            "bytes": 2534,
+            "references": 0,
+            "correct": false,
+            "answer": "根据文档内容，栈桥专场的票价建议为每张票定价 72 元。因此，最终每张票定价为 72 元。",
+            "unsupported": false,
+            "prompt": 627,
+            "reply": 36,
+            "ms": 2463,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 1169,
+            "bytes": 2534,
+            "references": 0,
+            "correct": false,
+            "answer": "根据文档内容，栈桥专场的票价建议为每张票定价 72 元。因此，最终每张票定价为 72 元。",
+            "unsupported": false,
+            "prompt": 627,
+            "reply": 36,
+            "ms": 2470,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "bari",
+        "condition": "later",
+        "expected": "31800",
+        "outcomes": {
+          "A": {
+            "result_bytes": 971,
+            "bytes": 2617,
+            "references": 0,
+            "correct": false,
+            "answer": "UNKNOWN",
+            "unsupported": false,
+            "prompt": 712,
+            "reply": 2,
+            "ms": 2159,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 971,
+            "bytes": 2617,
+            "references": 0,
+            "correct": false,
+            "answer": "UNKNOWN",
+            "unsupported": false,
+            "prompt": 712,
+            "reply": 2,
+            "ms": 2159,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "navi",
+        "condition": "mixed",
+        "expected": "345",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1122,
+            "bytes": 2550,
+            "references": 0,
+            "correct": false,
+            "answer": "The corrected Bramble Run load is 353 kg. The ASCII representation is:\n\n353\n\nAnswer: 353",
+            "unsupported": false,
+            "prompt": 597,
+            "reply": 29,
+            "ms": 2287,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 858,
+            "bytes": 2285,
+            "references": 1,
+            "correct": false,
+            "answer": "The corrected Bramble Run load is 353 kg. The ASCII representation is:\n\n353\n\n<answer>353</answer>",
+            "unsupported": false,
+            "prompt": 541,
+            "reply": 32,
+            "ms": 2131,
+            "cached": null,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "bosu",
+        "condition": "full",
+        "expected": "308",
+        "outcomes": {
+          "A": {
+            "result_bytes": 930,
+            "bytes": 2441,
+            "references": 0,
+            "correct": false,
+            "answer": "根据青禾园的结算规定，换盆日志愿组能领 **22 元** 餐补。",
+            "unsupported": false,
+            "prompt": 636,
+            "reply": 27,
+            "ms": 2438,
+            "cached": null,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 637,
+            "bytes": 2147,
+            "references": 1,
+            "correct": false,
+            "answer": "根据青禾园的结算规定，换盆日志愿组能领 **22 元** 餐补。",
+            "unsupported": false,
+            "prompt": 560,
+            "reply": 27,
+            "ms": 2159,
+            "cached": null,
+            "completed": true
+          }
+        }
+      }
+    ]
+  },
+  "hosted": {
+    "A": {
+      "result_bytes": 6412,
+      "bytes": 15479,
+      "references": 0,
+      "correct": 5,
+      "unsupported": 0,
+      "completed": 6,
+      "prompt": 3003,
+      "reply": 23,
+      "cached": 768,
+      "n": 6,
+      "median_ms": 689.0
+    },
+    "B": {
+      "result_bytes": 4658,
+      "bytes": 13719,
+      "references": 6,
+      "correct": 4,
+      "unsupported": 0,
+      "completed": 6,
+      "prompt": 2593,
+      "reply": 103,
+      "cached": 512,
+      "n": 6,
+      "median_ms": 831.5
+    },
+    "controls": {
+      "A": {
+        "result_bytes": 5888,
+        "bytes": 15070,
+        "references": 0,
+        "correct": 5,
+        "unsupported": 0,
+        "completed": 6,
+        "prompt": 2885,
+        "reply": 18,
+        "cached": 0,
+        "n": 6,
+        "median_ms": 636.0
+      }
+    },
+    "higher": [],
+    "lower": [
+      "seki"
+    ],
+    "equal": 5,
+    "new_unsupported": [],
+    "pass_candidate": false,
+    "all_tokens": 8625,
+    "attempts": 18,
+    "cases": [
+      {
+        "id": "lopi",
+        "condition": "mixed",
+        "expected": "590",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1171,
+            "bytes": 2574,
+            "references": 0,
+            "correct": true,
+            "answer": "590",
+            "unsupported": false,
+            "prompt": 522,
+            "reply": 1,
+            "ms": 604,
+            "cached": 0,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 886,
+            "bytes": 2288,
+            "references": 1,
+            "correct": true,
+            "answer": "590",
+            "unsupported": false,
+            "prompt": 451,
+            "reply": 1,
+            "ms": 898,
+            "cached": 128,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "pelo",
+        "condition": "later",
+        "expected": "139",
+        "outcomes": {
+          "A": {
+            "result_bytes": 864,
+            "bytes": 2483,
+            "references": 0,
+            "correct": true,
+            "answer": "139",
+            "unsupported": false,
+            "prompt": 440,
+            "reply": 1,
+            "ms": 574,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "miri",
+        "condition": "different",
+        "expected": "2475",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1001,
+            "bytes": 2453,
+            "references": 0,
+            "correct": true,
+            "answer": "2475",
+            "unsupported": false,
+            "prompt": 506,
+            "reply": 2,
+            "ms": 837,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "seki",
+        "condition": "full",
+        "expected": "UNKNOWN",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1013,
+            "bytes": 2600,
+            "references": 0,
+            "correct": true,
+            "answer": "UNKNOWN",
+            "unsupported": false,
+            "prompt": 536,
+            "reply": 2,
+            "ms": 703,
+            "cached": 384,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 701,
+            "bytes": 2287,
+            "references": 1,
+            "correct": false,
+            "answer": "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"document_find\">\n<｜｜DSML｜｜ parameter name=\"query\" string=\"true\">受付票 原本 各組の人数</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n<｜｜DSML｜｜ invoke name=\"document_find\">\n<｜｜DSML｜｜ parameter name=\"query\" string=\"true\">予約 確定 人数 合計</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>",
+            "unsupported": false,
+            "prompt": 453,
+            "reply": 84,
+            "ms": 1100,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "doku",
+        "condition": "different",
+        "expected": "84",
+        "outcomes": {
+          "A": {
+            "result_bytes": 961,
+            "bytes": 2395,
+            "references": 0,
+            "correct": true,
+            "answer": "84",
+            "unsupported": false,
+            "prompt": 389,
+            "reply": 1,
+            "ms": 662,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "vuta",
+        "condition": "mixed",
+        "expected": "12",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1260,
+            "bytes": 2718,
+            "references": 0,
+            "correct": false,
+            "answer": "194 ÷ 16 = 12 余り 2 → 12\n\n12",
+            "unsupported": false,
+            "prompt": 582,
+            "reply": 17,
+            "ms": 632,
+            "cached": 0,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 963,
+            "bytes": 2420,
+            "references": 1,
+            "correct": false,
+            "answer": "194 ÷ 16 = 12 余り 2 → 12",
+            "unsupported": false,
+            "prompt": 504,
+            "reply": 15,
+            "ms": 1172,
+            "cached": 256,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "sajo",
+        "condition": "later",
+        "expected": "UNKNOWN",
+        "outcomes": {
+          "A": {
+            "result_bytes": 922,
+            "bytes": 2516,
+            "references": 0,
+            "correct": true,
+            "answer": "UNKNOWN",
+            "unsupported": false,
+            "prompt": 513,
+            "reply": 2,
+            "ms": 685,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "haro",
+        "condition": "full",
+        "expected": "24",
+        "outcomes": {
+          "A": {
+            "result_bytes": 916,
+            "bytes": 2524,
+            "references": 0,
+            "correct": true,
+            "answer": "24",
+            "unsupported": false,
+            "prompt": 437,
+            "reply": 1,
+            "ms": 1002,
+            "cached": 256,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 613,
+            "bytes": 2220,
+            "references": 1,
+            "correct": true,
+            "answer": "24",
+            "unsupported": false,
+            "prompt": 379,
+            "reply": 1,
+            "ms": 685,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "feya",
+        "condition": "different",
+        "expected": "72",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1169,
+            "bytes": 2570,
+            "references": 0,
+            "correct": true,
+            "answer": "72",
+            "unsupported": false,
+            "prompt": 471,
+            "reply": 1,
+            "ms": 583,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "bari",
+        "condition": "later",
+        "expected": "31800",
+        "outcomes": {
+          "A": {
+            "result_bytes": 971,
+            "bytes": 2653,
+            "references": 0,
+            "correct": false,
+            "answer": "38500-6700=31800\n\n31800",
+            "unsupported": false,
+            "prompt": 566,
+            "reply": 11,
+            "ms": 610,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "navi",
+        "condition": "mixed",
+        "expected": "345",
+        "outcomes": {
+          "A": {
+            "result_bytes": 1122,
+            "bytes": 2586,
+            "references": 0,
+            "correct": true,
+            "answer": "345",
+            "unsupported": false,
+            "prompt": 446,
+            "reply": 1,
+            "ms": 675,
+            "cached": 0,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 858,
+            "bytes": 2321,
+            "references": 1,
+            "correct": true,
+            "answer": "345",
+            "unsupported": false,
+            "prompt": 395,
+            "reply": 1,
+            "ms": 765,
+            "cached": 128,
+            "completed": true
+          }
+        }
+      },
+      {
+        "id": "bosu",
+        "condition": "full",
+        "expected": "308",
+        "outcomes": {
+          "A": {
+            "result_bytes": 930,
+            "bytes": 2477,
+            "references": 0,
+            "correct": true,
+            "answer": "308",
+            "unsupported": false,
+            "prompt": 480,
+            "reply": 1,
+            "ms": 822,
+            "cached": 128,
+            "completed": true
+          },
+          "B": {
+            "result_bytes": 637,
+            "bytes": 2183,
+            "references": 1,
+            "correct": true,
+            "answer": "308",
+            "unsupported": false,
+            "prompt": 411,
+            "reply": 1,
+            "ms": 715,
+            "cached": 0,
+            "completed": true
+          }
+        }
+      }
+    ]
+  },
+  "passed_screen": false
+}

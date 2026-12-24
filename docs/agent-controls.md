@@ -58,3 +58,9 @@ Run `tests/apple-host/run.sh`, `tests/apple-settings/run.sh` and `scripts/test-s
 **Settings → Services → Select the next model after a refusal** changes this chat's model for a future message. It starts off in public builds. A structured refusal ends the current request. Vey never infers a refusal from an ordinary sentence. With this option enabled, the next active model in priority order becomes the current chat's selection. The last entry has no successor. A manual change during the response, a removed service or a changed proxy can cancel the selection.
 
 The next message requires destination review, even if a route was previously approved. A different provider can receive earlier visible conversation text with the next message. Start a fresh chat if you do not want earlier messages included. Cancelling keeps the draft. Network failover before an answer begins and a backup credential after a quota error are independent settings.
+
+## Tool visibility in 1.4.1
+
+Apple uses the MCP Tools SDK's opt-in action matching policy for host-owned image, video, search and reading definitions. The client first removes disabled or unsupported capabilities. It can expose more than one relevant tool, including two independent creative deliverables. Tool availability is separate from user consent, the selected service's entitlement and the final answer. An explicit request can still be missed. The composer modes and service editor remain available. In a local-only thread external capabilities remain unavailable.
+
+See [per-model capacity](context-windows.md), [media authorization results](../tests/media-routing/README.md) and [service selection](web-routing.md).

@@ -1,0 +1,39 @@
+[
+  {
+    "date": "2026-12-24T18:23:56Z",
+    "declinedBeforeRequest": true,
+    "durationMs": 811,
+    "fallbacks": 0,
+    "host": "modelcontextprotocol.io",
+    "http": 200,
+    "matchedPublicTarget": true,
+    "methodMentions": 2,
+    "offered": [
+      "calculate",
+      "page_read"
+    ],
+    "officialLink": false,
+    "operation": "page_read",
+    "requests": 1,
+    "responseBytes": 513298,
+    "toolCompleted": true
+  },
+  {
+    "date": "2026-12-24T18:23:58Z",
+    "declinedBeforeRequest": true,
+    "durationMs": 1464,
+    "fallbacks": 0,
+    "host": "html.duckduckgo.com",
+    "http": 200,
+    "matchedPublicTarget": true,
+    "methodMentions": 2,
+    "offered": [
+      "web_search"
+    ],
+    "officialLink": true,
+    "operation": "web_search",
+    "requests": 1,
+    "responseBytes": 35065,
+    "toolCompleted": true
+  }
+]

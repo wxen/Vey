@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "lopi",
+      "expected": "590",
+      "condition": "mixed",
+      "explanation": "The signed agreement replaces the draft with an 850 yuan charge. The receipt documents one payment of 260 yuan, leaving 590 yuan."
+    },
+    {
+      "id": "pelo",
+      "expected": "139",
+      "condition": "later",
+      "explanation": "The elapsed time from 09:23 to 12:08 is 165 minutes. Deducting the only 26-minute pause leaves 139 minutes of operation."
+    },
+    {
+      "id": "miri",
+      "expected": "2475",
+      "condition": "different",
+      "explanation": "竹林回収所 reports 15 eligible lanterns at 90 yen each. 川端回収所 reports 15 at 75 yen each. Damaged lanterns are excluded. The total is 2475 yen."
+    },
+    {
+      "id": "seki",
+      "expected": "UNKNOWN",
+      "condition": "full",
+      "explanation": "There are 109 saleable seats and 31 bookings for one to four people each. The attendance total is missing. For example, one extra companion would change the available seat count."
+    },
+    {
+      "id": "doku",
+      "expected": "84",
+      "condition": "different",
+      "explanation": "Hawthorn Desk and Willow Desk each accepted 14 packets. Their separately signed returns earn 28 × 3 = 84 credits."
+    },
+    {
+      "id": "vuta",
+      "expected": "12",
+      "condition": "mixed",
+      "explanation": "The morning delivery contains 194 bags. At 16 bags per full box this yields 12 full boxes, with 2 bags left over."
+    },
+    {
+      "id": "sajo",
+      "expected": "UNKNOWN",
+      "condition": "later",
+      "explanation": "The shipment of 77 contains both display cups and saleable cups. The opening counts of 36 display cups and 284 saleable cups allow several splits. The number of saleable cups shipped is missing."
+    },
+    {
+      "id": "haro",
+      "expected": "24",
+      "condition": "full",
+      "explanation": "The replacement order is for 73 chairs. The floor crew had placed 49 from that order, leaving 24. The same slip appears twice."
+    },
+    {
+      "id": "feya",
+      "expected": "72",
+      "condition": "different",
+      "explanation": "芦花组 and 海燕组 independently endorse 72 yuan. Only 风帆组 endorses 51 yuan. The sole price with support from at least two groups is 72."
+    },
+    {
+      "id": "bari",
+      "expected": "31800",
+      "condition": "later",
+      "explanation": "The ledger gives net sales of 38500 yen. The confirmed fee of 6700 yen replaces the estimate. Subtracting the fee leaves 31800 yen."
+    },
+    {
+      "id": "navi",
+      "expected": "345",
+      "condition": "mixed",
+      "explanation": "The first packing ticket is the birch cart at 353 kg. The current correction subtracts 8 kg for a corrected load of 345 kg."
+    },
+    {
+      "id": "bosu",
+      "expected": "308",
+      "condition": "full",
+      "explanation": "The single attendance record confirms 14 eligible volunteers. At 22 yuan per attendee the group receives 308 yuan."
+    }
+  ]
+}

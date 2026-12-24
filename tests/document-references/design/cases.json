@@ -1,0 +1,487 @@
+{
+  "cases": [
+    {
+      "id": "lopi",
+      "language": "zh",
+      "question": "按绛云坊本季生效的协议，木版画班这次还要补缴多少元场租？仅答半角数字，无法确定时答 UNKNOWN。",
+      "documents": [
+        {
+          "id": "fny",
+          "title": "绛云坊｜木版画班场租草案",
+          "body": "木版画班此次拟在南厅开课，场租暂按 780 元列入预算。草案由排课员会前拟定，尚待场地方签章。若双方另行签订正式协议，出纳应将草案撤出结算夹，避免沿用试算金额。"
+        },
+        {
+          "id": "ewp",
+          "title": "绛云坊｜木版画班预付款收据",
+          "body": "出纳已收到木版画班为本次南厅课程预付的场租 260 元。该款全额抵扣本次应付场租，不另收清洁押金。经核对银行流水，截至结算时，本班就本次场地租用仅有这一笔付款，收据已交给班主任。"
+        },
+        {
+          "id": "bkg",
+          "title": "绛云坊｜南厅正式租用协议",
+          "body": "双方已签署本季木版画班的南厅租用协议，本次场租总额为 850 元，包含课前布置和课后清理的费用。协议即日起生效，取代此前的预算草案。已收场租在结算时按收据金额抵扣，剩余款项一次付清。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "绛云坊 木版画班 场租预算和预付款",
+            "ids": [
+              "fny",
+              "ewp"
+            ]
+          },
+          {
+            "query": "绛云坊 木版画班 南厅本季结算凭据",
+            "ids": [
+              "ewp",
+              "bkg"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "pelo",
+      "language": "en",
+      "question": "How many minutes did the press run on the Pearl Slip job, excluding downtime? Reply with ASCII digits only, or UNKNOWN if the records are insufficient.",
+      "documents": [
+        {
+          "id": "qsj",
+          "title": "Print room · Pearl Slip job card",
+          "body": "The operator started the Pearl Slip job at 09:23 and closed it at 12:08 on the same day. These times mark the full interval at the press, including any stoppages. The operator logged interruptions on the separate downtime sheet before handing over the room."
+        },
+        {
+          "id": "kdz",
+          "title": "Print room · Pearl Slip downtime sheet",
+          "body": "The press was stopped for 26 minutes while the feeder was cleared during the Pearl Slip job. This was the only interruption between the start and finish on the job card. Cleaning after the job closed was recorded against the next shift."
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "Pearl Slip press job start and finish",
+            "ids": [
+              "qsj"
+            ]
+          }
+        ],
+        [
+          {
+            "query": "print room Pearl Slip operator job card",
+            "ids": [
+              "qsj"
+            ]
+          },
+          {
+            "query": "Pearl Slip downtime sheet",
+            "ids": [
+              "kdz"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "miri",
+      "language": "ja",
+      "question": "小径灯り祭の規定では、回収所で払い戻す提灯の預かり金は合計何円ですか。半角数字のみで答え、判断できない場合は UNKNOWN としてください。",
+      "documents": [
+        {
+          "id": "wqj",
+          "title": "小径灯り祭　返金規定",
+          "body": "提灯の預かり金は回収所ごとに異なります。良品一個につき、川端回収所では 75 円、竹林回収所では 90 円を返金します。破損品は対象外です。受領票の表題で回収所を確認し、各所の返金額を合算してください。"
+        },
+        {
+          "id": "tys",
+          "title": "小径灯り祭　竹林回収所の受領票",
+          "body": "小径灯り祭の撤収後に提灯を検品しました。当所で受け取った提灯のうち、返金の対象となる良品は 15 個、骨が折れていたものは 2 個です。破損品は修理係に渡しました。表題の回収所がこの分の精算を担当します。"
+        },
+        {
+          "id": "ubm",
+          "title": "小径灯り祭　川端回収所の受領票",
+          "body": "小径灯り祭の撤収後に提灯を検品しました。当所で受け取った提灯のうち、返金の対象となる良品は 15 個、骨が折れていたものは 2 個です。破損品は修理係に渡しました。表題の回収所がこの分の精算を担当します。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "小径灯り祭 提灯 回収所別の受領票",
+            "ids": [
+              "tys",
+              "ubm"
+            ]
+          },
+          {
+            "query": "小径灯り祭 提灯の返金規定",
+            "ids": [
+              "wqj"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "seki",
+      "language": "ja",
+      "question": "夕凪文庫の朗読会で当日券に回せる席は何席ですか。半角数字のみで答え、判断できない場合は UNKNOWN としてください。",
+      "documents": [
+        {
+          "id": "kfv",
+          "title": "夕凪文庫　朗読会の客席配置",
+          "body": "会場係が朗読会の客席を組み終えました。通路と機材置き場を確保したあとの販売可能な座席は合計 109 席です。予約分を先に押さえ、空いた席はすべて当日券に回します。出演者の控え席は別室に設けました。"
+        },
+        {
+          "id": "ycs",
+          "title": "夕凪文庫　朗読会の予約受付日誌",
+          "body": "事前予約を締め切りました。確定した申込は 31 件です。申込は一件につき一人から四人までで、代表者が同行者の分もまとめて申し込めます。日誌には受付件数だけを転記しました。各組の人数は受付票の原本に記載されています。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "夕凪文庫 朗読会 客席配置",
+            "ids": [
+              "kfv"
+            ]
+          },
+          {
+            "query": "夕凪文庫 朗読会 予約締め切り",
+            "ids": [
+              "ycs"
+            ]
+          },
+          {
+            "query": "夕凪文庫 当日券の配分",
+            "ids": [
+              "kfv"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "doku",
+      "language": "en",
+      "question": "How many credits do the signed returns earn together under the Lake Ward seed exchange rules? Reply with ASCII digits only, or UNKNOWN if the records are insufficient.",
+      "documents": [
+        {
+          "id": "gjm",
+          "title": "Lake Ward seed exchange · Credit rules",
+          "body": "Each accepted sealed packet earns 3 credits. Each desk files a single signed return for the season. Use the desk named in the title to identify the return. Two desks may report equal quantities, and the exchange credits the packets collected by each desk separately."
+        },
+        {
+          "id": "onx",
+          "title": "Lake Ward seed exchange · Hawthorn Desk · Signed return",
+          "body": "Signed return for the Lake Ward seed exchange. Our desk accepted 14 sealed packets for the lending shelf. All packets passed the label check and came from this desk’s own collection. The desk named in the heading certifies that the tally is complete for the season."
+        },
+        {
+          "id": "tdf",
+          "title": "Lake Ward seed exchange · Willow Desk · Signed return",
+          "body": "Signed return for the Lake Ward seed exchange. Our desk accepted 14 sealed packets for the lending shelf. All packets passed the label check and came from this desk’s own collection. The desk named in the heading certifies that the tally is complete for the season."
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "Lake Ward packet credit rules and desk returns",
+            "ids": [
+              "gjm",
+              "onx"
+            ]
+          },
+          {
+            "query": "Lake Ward lending shelf seasonal collection form",
+            "ids": [
+              "tdf"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "vuta",
+      "language": "ja",
+      "question": "森窓市の朝便で届いた紙袋を規定どおりに詰めると、満杯の箱は何箱できますか。半角数字のみで答え、判断できない場合は UNKNOWN としてください。",
+      "documents": [
+        {
+          "id": "rxw",
+          "title": "森窓市配布所　夕便の受領票",
+          "body": "夕便の荷物を閉店前に受け取りました。破れや汚れのない配布用の紙袋は 123 枚です。夕便の分は明日の開場時に使うため、朝便とは分けて奥の棚に置いてあります。受領票を棚の側面に貼りました。"
+        },
+        {
+          "id": "zas",
+          "title": "森窓市配布所　朝便の受領票",
+          "body": "開場前に朝便の荷物を検品しました。配布に使える紙袋は 194 枚で、破損品はありません。受け取った紙袋はすべて箱詰め台に移し、作業担当に引き渡しました。夕便の分は別の受領票で管理します。"
+        },
+        {
+          "id": "ibu",
+          "title": "森窓市配布所　紙袋の箱詰め規定",
+          "body": "配布用の紙袋は一箱に 16 枚ずつ詰めて封をしてください。規定枚数に満たない残りは、箱に入れず受付用の引き出しに保管します。納品の便ごとに作業を完了し、別の便から紙袋を補うことはできません。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "森窓市 配布所 紙袋の納品記録",
+            "ids": [
+              "rxw",
+              "zas"
+            ]
+          },
+          {
+            "query": "森窓市 朝便 紙袋の箱詰め作業",
+            "ids": [
+              "zas",
+              "ibu"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "sajo",
+      "language": "zh",
+      "question": "折柳市集这批陶杯发出后，库房还剩多少只合格杯？仅答半角数字，无法确定时答 UNKNOWN。",
+      "documents": [
+        {
+          "id": "hzo",
+          "title": "折柳市集｜陶杯发货前盘点表",
+          "body": "发货前，库管对陶杯区逐件盘点。架上共有合格杯 284 只，另有带釉斑的展示样杯 36 只。展示样杯单独上架，不作合格品出售。本次盘点结束至发货完成之间，陶杯区只办理了本批出库，没有补货或报损。"
+        },
+        {
+          "id": "nfy",
+          "title": "折柳市集｜陶杯出库交接单",
+          "body": "本批从陶杯区装车发出共 77 只陶杯，其中既有合格杯，也有带釉斑的展示样杯。收货方要求两类杯子混装，交接时按总件数签收。司机保留的这联交接单只登记了总数，分类明细随货交给了摊主。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "折柳市集 陶杯发货前盘点",
+            "ids": [
+              "hzo"
+            ]
+          }
+        ],
+        [
+          {
+            "query": "折柳市集 库房陶杯库存登记",
+            "ids": [
+              "hzo"
+            ]
+          },
+          {
+            "query": "折柳市集 陶杯本批出库交接",
+            "ids": [
+              "nfy"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "haro",
+      "language": "en",
+      "question": "How many chairs booked for the Moss Hall fern fair were still unplaced at the final walk-through? Reply with ASCII digits only, or UNKNOWN if the records are insufficient.",
+      "documents": [
+        {
+          "id": "qjk",
+          "title": "Moss Hall · Fern fair booking confirmation",
+          "body": "The booking desk has issued a replacement slip for the fern fair. The confirmed order is 73 folding chairs. This cancels the provisional order for 82 chairs that was left in the caretaker’s tray. All chairs in the confirmed order arrived at the hall before setup began."
+        },
+        {
+          "id": "snu",
+          "title": "Moss Hall · Final walk-through log",
+          "body": "At the final walk-through, the floor crew had set out 49 chairs from the fern fair order. The rest of that delivery was still on the trolley by the service door. The wooden benches along the wall belong to the hall and were outside the booking."
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "Moss Hall fern fair confirmed furniture order",
+            "ids": [
+              "qjk"
+            ]
+          },
+          {
+            "query": "Moss Hall fern fair final setup log",
+            "ids": [
+              "snu"
+            ]
+          },
+          {
+            "query": "fern fair booking desk replacement slip",
+            "ids": [
+              "qjk"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "feya",
+      "language": "zh",
+      "question": "按清芦影社的定价规则，栈桥专场最终每张票定价多少元？仅答半角数字，无法确定时答 UNKNOWN。",
+      "documents": [
+        {
+          "id": "aqg",
+          "title": "清芦影社｜专场票价表决规则",
+          "body": "每个评议组为同一场放映提交一份正式建议，按表头的署名区分评议组。至少有两个不同评议组支持同一票价，且没有其他票价达到此门槛时，影社即采用该票价。若未能产生唯一结果，应交理事会另议。"
+        },
+        {
+          "id": "hnm",
+          "title": "栈桥专场票价建议｜芦花组",
+          "body": "本组完成了栈桥专场的观众回访，并依据场地条件提交本轮票价建议。建议每张票定价 72 元，包含入场和散场后的短片交流。小组已在内部完成表决，表头所列组名为本轮意见的正式署名。"
+        },
+        {
+          "id": "oel",
+          "title": "栈桥专场票价建议｜风帆组",
+          "body": "本组参考了附近几场露天放映的售票记录，建议每张票定价 51 元。为方便附近居民观影，交流环节也应包含在票价内。风帆组已经完成内部审核，现将正式意见交给清芦影社登记。"
+        },
+        {
+          "id": "xav",
+          "title": "栈桥专场票价建议｜海燕组",
+          "body": "本组完成了栈桥专场的观众回访，并依据场地条件提交本轮票价建议。建议每张票定价 72 元，包含入场和散场后的短片交流。小组已在内部完成表决，表头所列组名为本轮意见的正式署名。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "清芦影社 专场票价表决办法及栈桥意见",
+            "ids": [
+              "aqg",
+              "hnm"
+            ]
+          },
+          {
+            "query": "栈桥专场 观影票价和交流环节意见",
+            "ids": [
+              "oel",
+              "xav"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "bari",
+      "language": "ja",
+      "question": "若葉舎の秋の即売会で、売上から会場費を引いた残額は何円ですか。半角数字のみで答え、判断できない場合は UNKNOWN としてください。",
+      "documents": [
+        {
+          "id": "lrj",
+          "title": "若葉舎　秋の即売会の売上台帳",
+          "body": "秋の即売会の閉場後、返品の処理とレジの照合を終えました。返品分を差し引いた売上は 38500 円です。会場費は振り込みで精算するため、この売上にはまだ反映していません。釣り銭の準備金は回収済みです。"
+        },
+        {
+          "id": "wvs",
+          "title": "若葉舎　秋の即売会の会場費精算書",
+          "body": "会場の利用時間を確認し、秋の即売会の会場費を 6700 円で確定しました。予約時の見積額は 7200 円でしたが、延長枠を使わなかったため減額しました。備品代と消費税は確定額に含まれています。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "若葉舎 秋の即売会 売上台帳",
+            "ids": [
+              "lrj"
+            ]
+          }
+        ],
+        [
+          {
+            "query": "若葉舎 秋の即売会 返品処理後の記録",
+            "ids": [
+              "lrj"
+            ]
+          },
+          {
+            "query": "若葉舎 秋の即売会 会場費の精算",
+            "ids": [
+              "wvs"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "navi",
+      "language": "en",
+      "question": "Using the first result of the packing ticket search and the depot’s current scale correction, what was the corrected Bramble Run load in kilograms? Reply with ASCII digits only, or UNKNOWN if the records are insufficient.",
+      "documents": [
+        {
+          "id": "cpz",
+          "title": "Bramble Run · Birch cart packing ticket",
+          "body": "The birch cart was loaded for the Bramble Run at the west depot. After the crew zeroed the empty cart, the dial showed 353 kg. The clerk copied the dial reading directly onto this ticket. The depot correction still needs to be applied."
+        },
+        {
+          "id": "vlh",
+          "title": "Bramble Run · Elm cart packing ticket",
+          "body": "The elm cart followed the same Bramble Run route from the west depot. With the empty cart accounted for, the dial showed 287 kg. This is the uncorrected load on the ticket. The cart was dispatched separately from the other carts on the route."
+        },
+        {
+          "id": "anr",
+          "title": "West depot · Scale correction notice",
+          "body": "A check with the reference weights showed that the west depot dial reads high. For every Bramble Run ticket, subtract 8 kg from the recorded load. This instruction replaces the earlier suggestion to add 4 kg. No other adjustment is required."
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "Bramble Run packing tickets",
+            "ids": [
+              "cpz",
+              "vlh"
+            ]
+          },
+          {
+            "query": "west depot Bramble Run scale correction",
+            "ids": [
+              "anr",
+              "cpz"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "bosu",
+      "language": "zh",
+      "question": "按青禾园的结算规定，换盆日志愿组能领多少元餐补？仅答半角数字，无法确定时答 UNKNOWN。",
+      "documents": [
+        {
+          "id": "mzw",
+          "title": "青禾园换盆日｜志愿组签到复核单",
+          "body": "换盆日收工后，领队逐行核对了志愿组的签退记录。原表有十六个姓名，其中两人临时请假，没有到场。志愿组实际出勤 14 人，全部完成了当天的工作。园方雇用的搬运工另外记工，不在本表内。"
+        },
+        {
+          "id": "tkp",
+          "title": "青禾园｜园艺活动餐补结算规定",
+          "body": "本季园艺活动统一按复核后的志愿者实际出勤人数发放餐补，每人 22 元。换盆日也执行这一标准。报名后没有到场的人员不计入结算。领队只需提交本组签退记录，由园方一次性将该组餐补汇入公用账户。"
+        }
+      ],
+      "batches": [
+        [
+          {
+            "query": "青禾园 换盆日 志愿组出勤",
+            "ids": [
+              "mzw"
+            ]
+          },
+          {
+            "query": "青禾园 换盆日 领队签退复核",
+            "ids": [
+              "mzw"
+            ]
+          },
+          {
+            "query": "青禾园 园艺活动餐补规定",
+            "ids": [
+              "tkp"
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

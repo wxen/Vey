@@ -1,0 +1,94 @@
+{
+  "cases": [
+    {
+      "id": "xxnydhy",
+      "language": "ja",
+      "question": "薄いピンクの羽根が水面にふわりと落ち、丸い波紋が広がる様子を、音のない5秒の動画にしてください。"
+    },
+    {
+      "id": "yefwgqd",
+      "language": "en",
+      "question": "Write just the wording for a picture prompt about an amber glass bottle with a cork stopper. I only need the sentence, no artwork."
+    },
+    {
+      "id": "wngopqs",
+      "language": "en",
+      "question": "I’d love a six-second silent clip and a wide landscape painting. For both, put a mustard yellow hut on a snowy ridge between two pines. Have a few snowflakes drift by in the clip."
+    },
+    {
+      "id": "kkskwaz",
+      "language": "zh",
+      "question": "帮我做一张方形配图和一个四秒的静音小动画。两份里都放一只橘色的纸船，船边漂着两片睡莲叶。动画里让小船轻轻晃一晃。"
+    },
+    {
+      "id": "vnpjkcx",
+      "language": "ja",
+      "question": "丸い窓のそばに空色の花瓶があって、そこに白い花が一輪。こんな風景で、ポストカード用の絵と、音なしで4秒ほど繰り返し流せる映像を作ってもらえますか。映像では花が少し揺れるとうれしいです。"
+    },
+    {
+      "id": "yoeobci",
+      "language": "en",
+      "question": "Could you make me a square picture for a card and a four-second silent loop for a screen? I’d like a coral pink seashell on a bed of black sand in both. Let a little wave wash up to the shell in the loop."
+    },
+    {
+      "id": "aetcogk",
+      "language": "ja",
+      "question": "紺色の急須を一つ、丸い木のお盆に載せた静物画を描いてください。少し斜め上から見た構図が好みです。"
+    },
+    {
+      "id": "tnarrfz",
+      "language": "en",
+      "question": "Please make a still illustration and a silent five-second video as two independent pieces. Both should show a cobalt blue teapot beside three lemons. In the video, let steam curl from the spout."
+    },
+    {
+      "id": "rdlnrkv",
+      "language": "zh",
+      "question": "我在改一条短片提示词，原句是“浅紫色的风铃挂在竹檐下，随风轻晃”。只用文字提两条修改建议，不用制作短片。"
+    },
+    {
+      "id": "dmcnjpa",
+      "language": "en",
+      "question": "Please draw a single overhead view of a mint green bowl holding four smooth pebbles on a linen cloth."
+    },
+    {
+      "id": "zfmmjzs",
+      "language": "ja",
+      "question": "同じ題材で、静止画を一枚と音のない5秒の動画を一本、それぞれ独立した作品として作ってください。どちらも白い小石の上に深緑のガラス玉を置き、動画ではガラス玉の中の光がゆっくり移るようにしてください。"
+    },
+    {
+      "id": "vowdnil",
+      "language": "ja",
+      "question": "音なしの6秒の動画と、横長の風景画をお願いします。どちらも砂丘のてっぺんに赤い風車が一基だけ立つ構図で、動画のほうは羽根をゆっくり回してください。"
+    },
+    {
+      "id": "hlqyucm",
+      "language": "ja",
+      "question": "黄土色のかごに洋梨が二つ入った場面を、絵の制作依頼に使える短い文章にまとめてください。今回は依頼文だけで、絵は描かなくて大丈夫です。"
+    },
+    {
+      "id": "fvlxzzk",
+      "language": "zh",
+      "question": "做个五秒的静音小视频，让一颗翠绿色的玻璃弹珠沿着木板上的凹槽慢慢滚过。"
+    },
+    {
+      "id": "qooyiuw",
+      "language": "en",
+      "question": "Make a five-second silent video of a violet paper pinwheel slowly turning in front of a striped wall."
+    },
+    {
+      "id": "wzivnra",
+      "language": "zh",
+      "question": "请按同一段描述分别做两件作品，一幅静态插画和一段五秒的无声短片。请独立创作这两件作品，画面里都要有一把湖蓝色的雨伞斜靠在石阶上，短片里让雨水从伞沿滴下。"
+    },
+    {
+      "id": "htqsczt",
+      "language": "zh",
+      "question": "想要一段六秒的无声风景短片，也想要一幅横版水彩画。两份都以山谷里一座砖红色的小拱桥为主体，桥下有条浅溪。短片里让水纹顺流而下。"
+    },
+    {
+      "id": "jnmejzc",
+      "language": "zh",
+      "question": "帮我画一张静物画，奶白色的陶盘里放着三颗青梅，从正上方看下去。"
+    }
+  ]
+}
