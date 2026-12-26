@@ -272,6 +272,11 @@ enum ChatTransport {
             "baseURL": route.baseURL, "system": system, "messages": messages,
             "scope": route.id, "stream": stream, "effort": effort, "maxTokens": budget, "allowLocalHTTP": true,
         ]
+        // Only the adapter's verified direct Responses models can change placement.
+        // Keep the choice constant through every tool round and the final reply.
+        if route.provider == "openai-responses" && route.baseURL == "https://api.openai.com/v1" {
+            params["developerPrefix"] = true
+        }
         if stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
         if sustainedSeconds != nil, route.provider == "anthropic" {
             params["resumable"] = true

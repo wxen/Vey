@@ -2755,6 +2755,8 @@ struct Task {
                 {"baseURL",modelBase},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
                 {"messages",messages},{"system",plan.at("system")},{"tools",schemas},
                 {"effort",plan.at("depth")},{"stream",stream},{"allowLocalHTTP",loop}};
+            // The SDK accepts this only for specific first-party Responses models.
+            if(mode=="openai-responses" && officialAPI(s))parameters["developerPrefix"]=true;
             // Request a final usage frame rather than interpreting its absence as zero.
             // Compatible gateways choose their own streaming options.
             if(stream&&(officialDeepSeek||(extended&&mode=="openai"&&officialAPI(s))))parameters["includeUsage"]=true;
