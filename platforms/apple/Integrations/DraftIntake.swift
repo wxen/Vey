@@ -75,6 +75,8 @@ struct DraftBoundary: Equatable, Sendable {
     let operation: String
     let fileTicket: String
     let privateMode: Bool
+    var recipient: String?
+    var editorRevision: UInt64 = 0
 }
 
 struct DraftChange: Equatable, Sendable {

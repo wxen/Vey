@@ -6,12 +6,28 @@ extension Session {
     fileprivate var intakeBoundary: DraftBoundary {
         DraftBoundary(
             conversation: current.id, draft: draft, attachment: attachment?.id,
-            operation: mode.rawValue, fileTicket: fileTicket, privateMode: current.privateMode)
+            operation: mode.rawValue, fileTicket: fileTicket, privateMode: current.privateMode,
+            recipient: selected.map(prefs.chatRevision), editorRevision: editorRevision)
     }
 
     fileprivate var acceptsIntake: Bool {
-        !running && !preparing && panel == nil && delivery == nil && decision == nil && !confirmNew
+        !running && !preparing && reviewingLibrary == nil && panel == nil && delivery == nil && decision == nil && !navigationPending
             && error == nil
+    }
+
+    /// A reminder appends to the reviewed composer. It never overwrites an existing draft.
+    func insertReminder(_ text: String) {
+        guard !running, !preparing, !navigationPending, delivery == nil, decision == nil,
+              reviewingLibrary == nil, DraftInbox.shared.owner == nil else { return }
+        do {
+            let item = try SharedDraft.plain(text)
+            let boundary = intakeBoundary
+            let change = try DraftChange.make(item: item, edit: text, asText: true, replace: false,
+                                               reviewed: boundary, current: boundary, available: true)
+            applyIncoming(change)
+            panel = nil
+            keyboardFocus += 1
+        } catch { fail(error) }
     }
 
     /// No conversation creation, model request, file write or automatic send.

@@ -738,3 +738,16 @@ Cache writes	缓存写入	キャッシュ書き込み
 Ordinary input	普通输入	通常入力
 30 min writes	30 分钟写入	30 分保持の書き込み
 12 h writes	12 小时写入	12 時間保持の書き込み
+Leave this chat?	离开当前对话？	このチャットを離れますか？
+Leave chat	离开对话	チャットを離れる
+Stop and leave	停止并离开	停止して離れる
+This will stop the current task.	当前任务会停止。	現在のタスクが停止します。
+The current private chat and its draft will be cleared.	当前临时对话和草稿会被清除。	現在の一時チャットと下書きは消去されます。
+Local chat history stays on this device. Unsent changes will be discarded.	本地对话记录仍保存在此设备上，未发送的内容会丢弃。	ローカルの会話履歴はこの端末に残り、未送信の変更は破棄されます。
+The attachment and unsent changes will be discarded.	附件和未发送的修改会丢弃。	添付ファイルと未送信の変更は破棄されます。
+These unsent changes cannot be kept. Leaving will discard them.	无法暂存这些修改，离开时会丢弃未发送的内容。	未送信の変更を一時保存できません。離れると破棄されます。
+This draft will stay in memory until Vey closes.	这份草稿会在 Vey 关闭前保留在内存中。	この下書きは Vey を終了するまでメモリに残ります。
+The draft in this chat will also be deleted.	这段对话的草稿也会删除。	このチャットの下書きも削除されます。
+Drafts on this device	本机草稿	この端末の下書き
+Unsent draft	未发送的草稿	未送信の下書き
+Kept in memory until Vey closes.	仅在内存中暂存，退出 Vey 后清除。	Vey を終了するまでメモリ内でのみ保持します。

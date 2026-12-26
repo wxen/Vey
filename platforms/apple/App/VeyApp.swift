@@ -17,19 +17,20 @@ import AppIntents
             .commands {
                 CommandGroup(replacing: .newItem) {
                     Button(L("New chat")) { session.fresh() }.keyboardShortcut("n")
+                        .disabled(!session.canNavigate)
                     Button(L("Private chat")) { session.fresh(privateMode: true) }.keyboardShortcut(
-                        "n", modifiers: [.command, .shift])
+                        "n", modifiers: [.command, .shift]).disabled(!session.canNavigate)
                 }
                 CommandGroup(replacing: .appSettings) {
-                    Button(L("Settings")) { session.panel = .settings }.keyboardShortcut(",")
+                    Button(L("Settings")) { if session.canNavigate { session.panel = .settings } }.keyboardShortcut(",")
                 }
                 CommandMenu(L("Chat")) {
-                    Button(L("Search chats")) { session.panel = .library }.keyboardShortcut("f")
-                    Button(L("Services")) { session.panel = .services }.keyboardShortcut(
+                    Button(L("Search chats")) { if session.canNavigate { session.panel = .library } }.keyboardShortcut("f")
+                    Button(L("Services")) { if session.canNavigate { session.panel = .services } }.keyboardShortcut(
                         "m", modifiers: [.command, .shift])
                     Button(L("Stop")) { session.stop() }.keyboardShortcut(".", modifiers: .command).disabled(
                         !session.running)
-                    Button(L("Export")) { session.panel = .export }.keyboardShortcut(
+                    Button(L("Export")) { if session.canNavigate { session.panel = .export } }.keyboardShortcut(
                         "e", modifiers: [.command, .shift]
                     ).disabled(session.messages.isEmpty)
                 }
@@ -51,7 +52,7 @@ import AppIntents
             }
             .onOpenURL { url in
                 if url.isFileURL, url.pathExtension.lowercased() == "veytransfer" {
-                    guard session.panel == nil, !session.running, !session.preparing,
+                    guard session.canNavigate, !session.running, !session.preparing,
                         session.delivery == nil, session.decision == nil,
                         DraftInbox.shared.owner == nil, let selected = try? PortableAccess(url)
                     else {
@@ -67,20 +68,14 @@ import AppIntents
                     DraftInbox.shared.openFile(url)
                     return
                 }
-                guard let action = VeyWidgetAction(url: url) else { return }
+                guard let action = VeyWidgetAction(url: url), session.canNavigate else { return }
                 switch action {
                 case .open: break
-                case .new:
-                    if session.running || session.attachment != nil || !session.draft.isEmpty {
-                        session.confirmNew = true
-                    } else {
-                        session.panel = nil
-                        session.fresh()
-                    }
+                case .new: session.fresh()
                 case .voice:
                     if session.panel == nil && !session.running { session.panel = .live }
                 case .search:
-                    if session.panel == nil { session.panel = .library }
+                    session.panel = .library
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .veyAction)) { _ in session.handleShortcut() }
@@ -91,8 +86,15 @@ extension Notification.Name { static let veyAction = Notification.Name("VeyActio
 extension Session {
     func handleShortcut() {
         let inbox = DraftInbox.shared
-        guard inbox.owner == nil else { return }
         let defaults = UserDefaults.standard
+        guard canNavigate else {
+            // A navigation shortcut that arrived during another review cannot be
+            // replayed later against a different draft or an unreviewed destination.
+            if defaults.string(forKey: "vey.compose") == nil {
+                defaults.removeObject(forKey: "vey.action")
+            }
+            return
+        }
         // One-time recovery for the previous app-local handoff. No new shortcut
         // writes shared content to preferences. Keep a legacy value if the queue is full.
         if let old = defaults.string(forKey: "vey.compose"), !old.isEmpty {
@@ -107,13 +109,8 @@ extension Session {
         guard let action = defaults.string(forKey: "vey.action") else { return }
         defaults.removeObject(forKey: "vey.action")
         if action == "search" { panel = .library; return }
-        if action == "voice" { panel = .live; return }
-        guard action == "draft" else { return }
-        if running || preparing || attachment != nil || !draft.isEmpty {
-            confirmNew = true
-        } else {
-            fresh(privateMode: current.privateMode)
-        }
+        if action == "voice" { if !running && !preparing { panel = .live }; return }
+        if action == "draft" { fresh(privateMode: current.privateMode) }
     }
 }
 struct DraftIntent: AppIntent {

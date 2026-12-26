@@ -116,7 +116,7 @@ final class Session {
                 if previous != selected { delivery = nil }
                 // A manually selected destination is sufficient for a new ordinary chat.
                 // A changed recipient must not inherit the previous account's conversation.
-                if !messages.isEmpty, let prior = previous {
+                if !messages.isEmpty || !draft.isEmpty || attachment != nil, let prior = previous {
                     let profile = oldValue.proxies.first { $0.id == prior.proxyID }
                     let next = selected
                     let revised = prefs.proxies.first { $0.id == next?.proxyID }
@@ -148,7 +148,39 @@ final class Session {
     var notebookCounts = (memory: 0, documents: 0)
     var notebookRevision = 0
     var tasks = [SavedTask]()
-    var draft = ""
+    /// Text stays in this Session. Conversations, settings and transfer snapshots never contain a parked draft.
+    struct ParkedDraft: Identifiable {
+        let id: String
+        let changed: Date
+        let unsentChat: Bool
+        fileprivate let text: String
+        fileprivate let modelID: String?
+        fileprivate let recipient: String?
+        fileprivate let needsReview: Bool
+    }
+    static let parkedDraftCount = 12
+    static let parkedDraftBytes = 512 * 1024
+    private(set) var parkedDrafts = [ParkedDraft]()
+    private(set) var departure: Departure?
+    private var deferredLibrarySelection: Departure?
+    private(set) var changingChat = false
+    var navigationPending: Bool { changingChat || departure != nil || deferredLibrarySelection != nil }
+    var canNavigate: Bool {
+        !navigationPending && decision == nil && delivery == nil && panel == nil
+            && DraftInbox.shared.owner == nil
+    }
+    private(set) var editorRevision: UInt64 = 0
+    var draft = "" {
+        didSet { editorRevision &+= 1 }
+    }
+
+    // A text-input callback queued by an old field must not update another
+    // conversation, even after returning to the original thread.
+    var composerEpoch: String { loadingToken }
+    func editDraft(_ text: String, from epoch: String) {
+        guard composerEpoch == epoch, !changingChat else { return }
+        draft = text
+    }
     var mode = Composition.chat {
         didSet { if mode != .research { researchPlan = ResearchPlan() } }
     }
@@ -164,7 +196,6 @@ final class Session {
     var running = false
     var preparing = false
     var reviewingLibrary: String?
-    var confirmNew = false
     var delivery: DeliveryReview?
     var fileTicket = uuid()
     var decision: Decision?
@@ -321,7 +352,7 @@ final class Session {
         VoiceReader.shared.stop()
     }
     var maySend: Bool {
-        !running && !preparing && reviewingLibrary == nil
+        !running && !navigationPending && !preparing && reviewingLibrary == nil
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachment != nil)
     }
     init() {
@@ -338,6 +369,7 @@ final class Session {
     func start() async {
         guard !started else { return }
         started = true
+        let startup = navigationSource
         #if os(iOS)
             LiveStatus.shared.restore()
         #endif
@@ -347,10 +379,11 @@ final class Session {
         #if VEY_INTERNAL
             if InternalImport.available && !prefs.services.contains(where: { $0.kind == .chat }) { panel = .invite }
         #endif
-        if prefs.singleTimeline, let id = prefs.longID,
+        if canNavigate, navigationSource == startup, !running, draft.isEmpty, attachment == nil,
+           prefs.singleTimeline, let id = prefs.longID,
             let saved = conversations.first(where: { $0.id == id && !$0.archived })
         {
-            await choose(saved)
+            await choose(saved)?.value
         }
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview-appearance") { panel = .theme }
@@ -472,47 +505,16 @@ final class Session {
         stop()
         resetTurn()
     }
-    func fresh(privateMode: Bool = false, retaining: Set<String> = []) {
-        leaveCurrent(retaining: retaining)
-        loadingToken = uuid()
-        fileTicket = uuid(); preparing = false
-        current = Conversation(title: "", privateMode: privateMode)
-        messages = []; draft = ""; attachment = nil; mode = .chat; hasOlder = false
-        focusedMessage = nil
-        keyboardFocus += 1
-    }
-    func choose(_ entry: Conversation, scrollTo: String? = nil) async {
-        if current.id != entry.id || scrollTo != nil { leaveCurrent() } else { return }
-        let id = uuid()
-        loadingToken = id
-        fileTicket = uuid(); preparing = false
-        do {
-            let page = try await store.timeline(entry.id)
-            guard id == loadingToken else { return }
-            // The old rows remained tappable while the timeline was loading.
-            VoiceReader.shared.stop()
-            current = entry
-            messages = page.page
-            hasOlder = page.more
-            draft = ""; attachment = nil; mode = .chat
-            if let scrollTo {
-                while hasOlder && !messages.contains(where: { $0.id == scrollTo }) {
-                    let before = messages.count
-                    await older()
-                    if id != loadingToken || messages.count == before { break }
-                }
-            }
-            focusedMessage = scrollTo
-        } catch { fail(error) }
-    }
     func older() async {
-        let thread = current.id, offset = messages.count
+        let thread = current.id, load = loadingToken, offset = messages.count
         do {
             let page = try await store.timeline(thread, offset: offset)
-            guard current.id == thread, messages.count == offset else { return }
+            guard current.id == thread, load == loadingToken, messages.count == offset else { return }
             hasOlder = page.more
             messages.insert(contentsOf: page.page, at: 0)
-        } catch { fail(error) }
+        } catch {
+            if current.id == thread && load == loadingToken { fail(error) }
+        }
     }
     func persist(_ entry: Conversation, messages batch: [Message] = []) async {
         guard !entry.privateMode else { return }
@@ -529,62 +531,13 @@ final class Session {
         if let ix = conversations.firstIndex(where: { $0.id == entry.id }) { conversations[ix] = new }
         Task { await persist(new) }
     }
-    func delete(_ entry: Conversation) async {
-        if current.id == entry.id { fresh() }
-        do {
-            let rows = try await store.transcript(entry.id)
-            try await store.remove("thread", id: entry.id)
-            conversations.removeAll { $0.id == entry.id }
-            if prefs.longID == entry.id { prefs.longID = nil }
-            // Remove only attachment files that are not referenced by another branch.
-            for file in Set(rows.compactMap(\.imageLocal)) {
-                if try await !store.references(file) {
-                    try? FileManager.default.removeItem(at: Home.asset(file))
-                }
-            }
-        } catch { fail(error) }
-    }
-    func branch(_ message: Message, editing: Bool = false) async {
-        guard !running else { return }
-        do {
-            var rows =
-                current.privateMode
-                ? Array(messages.prefix(through: messages.firstIndex(where: { $0.id == message.id }) ?? 0))
-                : try await store.transcript(current.id, until: message.id)
-            guard rows.last?.id == message.id else { throw VeyFault.invalidFile }
-            if editing { rows.removeLast() }
-            let parent = current
-            var thread = Conversation(
-                title: L("Branch") + " · " + parent.title, privateMode: parent.privateMode, parentThread: parent.id,
-                rootMessage: message.id)
-            thread.modelID = parent.modelID; thread.instructions = parent.instructions
-            thread.reviewNextModel = parent.reviewNextModel
-            thread.chatRecipientRevision = parent.chatRecipientRevision
-            if protectedLocalContent {
-                thread.deviceOnly = true
-                thread.modelID = parent.modelID ?? selected?.id
-            }
-            rows = rows.map {
-                var m = $0.portableCopy
-                m.id = uuid()
-                m.importedHistory = $0.importedHistory
-                return m
-            }
-            if !thread.privateMode { try await store.fork(thread, messages: rows) }
-            fresh(privateMode: thread.privateMode, retaining: Set(rows.compactMap(\.imageLocal)))
-            current = thread
-            messages = Array(rows.suffix(80)); hasOlder = rows.count > 80
-            if editing { draft = message.text; keyboardFocus += 1 }
-            await refresh()
-        } catch { fail(error) }
-    }
     func toggleStar(_ message: Message) async {
         guard let i = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[i].starred.toggle()
         await persist(current, messages: [messages[i]])
     }
     func chooseModel(_ id: String) {
-        guard !running, let choice = prefs.ordered(.chat).first(where: { $0.id == id }) else { return }
+        guard !running, !navigationPending, let choice = prefs.ordered(.chat).first(where: { $0.id == id }) else { return }
         guard choice.isLocalChat || !protectedLocalContent else {
             error = L("Start a new chat to use an online model. This chat stays on this device.")
             return
@@ -911,5 +864,331 @@ final class Session {
         if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running {
             await maintain(thread, approved: approved)
         }
+    }
+}
+
+// MARK: - Chat navigation
+
+extension Session {
+    fileprivate enum Destination {
+        case new(Bool)
+        case history(String, String?)
+        case fork(String, Bool)
+        case delete(String)
+
+        var thread: String? {
+            if case .history(let id, _) = self { return id }
+            return nil
+        }
+    }
+
+    /// Delayed choices carry identity and revision only. Neither draft nor attachment bytes are retained here.
+    struct NavigationSource: Equatable {
+        let thread: String
+        let token: String
+        let revision: UInt64
+        let attachment: String?
+        let fileTicket: String
+        let dictating: Bool
+        let privateChat: Bool
+        let local: Bool
+        let recipient: String?
+        let mode: Composition
+    }
+
+    struct Departure: Identifiable {
+        let id = uuid()
+        fileprivate let target: Destination
+        fileprivate let source: NavigationSource
+        fileprivate let park: Bool
+        fileprivate let running: Bool
+        fileprivate let preparing: Bool
+        fileprivate let review: String?
+        let title: String
+        let details: String
+        let action: String
+    }
+
+    var navigationSource: NavigationSource {
+        NavigationSource(thread: current.id, token: token, revision: editorRevision, attachment: attachment?.id,
+               fileTicket: fileTicket, dictating: voiceBoundary.dictating, privateChat: current.privateMode, local: localChatOnly,
+               recipient: selected.map(prefs.chatRevision), mode: mode)
+    }
+
+    /// Editing text while an attachment loads is safe. Replacing the
+    /// destination, attachment, operation or current turn invalidates the read.
+    func acceptsAttachment(from old: NavigationSource) -> Bool {
+        let now = navigationSource
+        return !changingChat && old.thread == now.thread && old.token == now.token
+            && old.attachment == now.attachment && old.fileTicket == now.fileTicket
+            && old.privateChat == now.privateChat && old.local == now.local
+            && old.recipient == now.recipient && old.mode == now.mode
+    }
+
+    private func canPark(replacing id: String?) -> Bool {
+        guard draft.contains(where: { !$0.isWhitespace }), mode == .chat, attachment == nil, !preparing, !localChatOnly, !current.privateMode,
+              draft.utf8.count <= SharedDraft.composerLimit, !TransferMarker.contains(draft) else { return false }
+        let retained = parkedDrafts.filter { $0.id != id && $0.id != current.id }
+        return retained.count < Self.parkedDraftCount
+            && retained.reduce(draft.utf8.count, { $0 + $1.text.utf8.count }) <= Self.parkedDraftBytes
+    }
+
+    private func proposal(_ target: Destination) -> Departure {
+        let deleting: String?
+        if case .delete(let id) = target { deleting = id } else { deleting = nil }
+        let leaving = deleting == nil || deleting == current.id
+        let same = target.thread == current.id
+        let park = leaving && !same && deleting == nil && canPark(replacing: target.thread)
+        let stopWork = leaving && !same && (running || preparing || reviewingLibrary != nil || voiceBoundary.dictating)
+        var details = [String]()
+        if let deleting {
+            let name = conversations.first { $0.id == deleting }?.title ?? ""
+            details.append(name.isEmpty ? L("New chat") : name)
+            if parkedDrafts.contains(where: { $0.id == deleting }) {
+                details.append(L("The draft in this chat will also be deleted."))
+            }
+        }
+        if stopWork { details.append(L("This will stop the current task.")) }
+        if leaving && !same {
+            let hasText = draft.contains { !$0.isWhitespace }
+            let content = !messages.isEmpty || hasText || attachment != nil
+            if current.privateMode && content {
+                details.append(L("The current private chat and its draft will be cleared."))
+            } else if protectedLocalContent && (hasText || attachment != nil) {
+                details.append(L("Local chat history stays on this device. Unsent changes will be discarded."))
+            } else if attachment != nil || preparing {
+                details.append(L("The attachment and unsent changes will be discarded."))
+            } else if (hasText && !park) || (mode == .research && researchPlan.hasCustomAngle) {
+                details.append(L("These unsent changes cannot be kept. Leaving will discard them."))
+            } else if stopWork && park {
+                details.append(L("This draft will stay in memory until Vey closes."))
+            }
+        }
+        return Departure(target: target, source: navigationSource, park: park, running: running, preparing: preparing,
+                         review: reviewingLibrary,
+                         title: L(deleting != nil ? "Delete this chat?" : "Leave this chat?"),
+                         details: details.joined(separator: "\n"),
+                         action: L(deleting != nil ? "Delete" : (stopWork ? "Stop and leave" : "Leave chat")))
+    }
+
+    /// A tapped history result can live in a sheet. Present any warning only once that sheet has dismissed.
+    func openFromLibrary(_ entry: Conversation, message: String?) {
+        guard panel == .library, !navigationPending, !entry.privateMode else { return }
+        deferredLibrarySelection = proposal(.history(entry.id, message))
+        panel = nil
+    }
+
+    func navigationPanelDismissed() {
+        guard let choice = deferredLibrarySelection else { return }
+        deferredLibrarySelection = nil
+        navigate(choice)
+    }
+
+    func fresh(privateMode: Bool = false) {
+        navigate(proposal(.new(privateMode)))
+    }
+
+    @discardableResult
+    func choose(_ entry: Conversation, scrollTo: String? = nil) -> Task<Void, Never>? {
+        guard !entry.privateMode else { return nil }
+        return navigate(proposal(.history(entry.id, scrollTo)))
+    }
+
+    func restoreDraft(_ id: String) {
+        guard parkedDrafts.contains(where: { $0.id == id }) else { return }
+        navigate(proposal(.history(id, nil)))
+    }
+
+    @discardableResult
+    func branch(_ message: Message, editing: Bool = false) -> Task<Void, Never>? {
+        guard !running, messages.contains(message) else { return nil }
+        return navigate(proposal(.fork(message.id, editing)))
+    }
+
+    func delete(_ entry: Conversation) {
+        guard conversations.contains(where: { $0.id == entry.id }) else { return }
+        navigate(proposal(.delete(entry.id)))
+    }
+
+    func cancelDeparture(_ id: String) {
+        if departure?.id == id { departure = nil }
+    }
+
+    @discardableResult
+    func confirmDeparture(_ id: String) -> Task<Void, Never>? {
+        guard let choice = departure, choice.id == id else { return nil }
+        departure = nil
+        return navigate(choice, confirmed: true)
+    }
+
+    @discardableResult
+    private func navigate(_ choice: Departure, confirmed: Bool = false) -> Task<Void, Never>? {
+        guard canNavigate, choice.source == navigationSource, choice.running == running, choice.preparing == preparing,
+              choice.review == reviewingLibrary, !Task.isCancelled else { return nil }
+        if !confirmed && !choice.details.isEmpty {
+            departure = choice
+            return nil
+        }
+        if case .history(let thread, let message) = choice.target, thread == current.id {
+            // Jumping to a hit in this thread must not reset the composer or cancel its reply.
+            guard let message else { return nil }
+            let ticket = loadingToken
+            return Task { await focus(message, in: thread, ticket: ticket) }
+        }
+        if case .new(let temporary) = choice.target {
+            arrive(Conversation(title: "", privateMode: temporary), park: choice.park)
+            keyboardFocus += 1
+            return nil
+        }
+        let deletingAnother: Bool
+        if case .delete(let id) = choice.target { deletingAnother = id != current.id } else { deletingAnother = false }
+        if !deletingAnother && confirmed {
+            if voiceBoundary.dictating { stopVoice() }
+            if running { stop() }
+            reviewingLibrary = nil
+            fileTicket = uuid()
+            preparing = false
+        }
+        changingChat = true
+        let ticket = navigationSource
+        return Task { [weak self] in
+            guard let self else { return }
+            defer { self.changingChat = false }
+            guard self.matches(ticket) else { return }
+            do {
+                switch choice.target {
+                case .history(let id, let message):
+                    try await self.openHistory(id, message: message, park: choice.park, ticket: ticket)
+                case .fork(let id, let edit):
+                    try await self.makeBranch(id, editing: edit, park: choice.park, ticket: ticket)
+                case .delete(let id):
+                    try await self.eraseChat(id, ticket: ticket)
+                case .new: break
+                }
+            } catch {
+                if self.matches(ticket) { self.fail(error) }
+            }
+        }
+    }
+
+    private func matches(_ ticket: NavigationSource) -> Bool {
+        !Task.isCancelled && navigationSource == ticket && delivery == nil && decision == nil
+            && panel == nil && DraftInbox.shared.owner == nil
+    }
+
+    private func arrive(_ entry: Conversation, rows: [Message] = [], more: Bool = false, park: Bool,
+                        retaining: Set<String> = []) {
+        let saved = parkedDrafts.first { $0.id == entry.id }
+        parkedDrafts.removeAll { $0.id == entry.id || $0.id == current.id }
+        if park && canPark(replacing: nil) {
+            let unsent = messages.isEmpty && current.title.isEmpty && !conversations.contains { $0.id == current.id }
+            parkedDrafts.insert(ParkedDraft(id: current.id, changed: .now, unsentChat: unsent,
+                                            text: draft, modelID: selected?.id,
+                                            recipient: selected.map(prefs.chatRevision),
+                                            needsReview: current.reviewNextModel == true), at: 0)
+        }
+        leaveCurrent(retaining: retaining)
+        loadingToken = uuid()
+        fileTicket = uuid()
+        preparing = false
+        current = entry
+        messages = rows
+        hasOlder = more
+        focusedMessage = nil
+        attachment = nil
+        mode = .chat
+        draft = ""
+        if let saved, !entry.privateMode {
+            if current.modelID == nil && current.deviceOnly != true { current.modelID = saved.modelID }
+            if saved.needsReview || (saved.recipient != nil && selected.map(prefs.chatRevision) != saved.recipient) {
+                current.reviewNextModel = true
+            }
+            draft = saved.text
+        }
+    }
+
+    private func openHistory(_ id: String, message: String?, park: Bool, ticket: NavigationSource) async throws {
+        if parkedDrafts.contains(where: { $0.id == id && $0.unsentChat }) {
+            arrive(Conversation(id: id, title: ""), park: park)
+            keyboardFocus += 1
+            return
+        }
+        let (entry, page) = try await store.openChat(id)
+        guard matches(ticket) else { return }
+        arrive(entry, rows: page.page, more: page.more, park: park)
+        if let message {
+            let ticket = loadingToken
+            Task { await focus(message, in: id, ticket: ticket) }
+        }
+    }
+
+    private func focus(_ messageID: String, in id: String, ticket: String) async {
+        while ticket == loadingToken && current.id == id && hasOlder && !messages.contains(where: { $0.id == messageID }) {
+            let before = messages.count
+            await older()
+            if before == messages.count { break }
+        }
+        if !Task.isCancelled, ticket == loadingToken, current.id == id { focusedMessage = messageID }
+    }
+
+    private func eraseChat(_ id: String, ticket: NavigationSource) async throws {
+        let rows = try await store.transcript(id)
+        guard matches(ticket) else { return }
+        try await store.remove("thread", id: id)
+        parkedDrafts.removeAll { $0.id == id }
+        conversations.removeAll { $0.id == id }
+        if current.id == id { arrive(Conversation(title: ""), park: false) }
+        if prefs.longID == id { prefs.longID = nil }
+        for file in Set(rows.compactMap(\.imageLocal)) {
+            if try await !store.references(file) {
+                try? FileManager.default.removeItem(at: Home.asset(file))
+            }
+        }
+    }
+
+    private func makeBranch(_ id: String, editing: Bool, park: Bool, ticket: NavigationSource) async throws {
+        guard !running, let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        let message = messages[index]
+        let parent = current
+        var rows = parent.privateMode ? Array(messages.prefix(through: index))
+            : try await store.transcript(parent.id, until: id)
+        guard matches(ticket), current == parent, rows.last == message else { return }
+        if editing { rows.removeLast() }
+        var thread = Conversation(
+            title: L("Branch") + " · " + parent.title, privateMode: parent.privateMode,
+            parentThread: parent.id, rootMessage: id)
+        thread.modelID = parent.modelID
+        thread.instructions = parent.instructions
+        thread.reviewNextModel = parent.reviewNextModel
+        thread.chatRecipientRevision = parent.chatRecipientRevision
+        if protectedLocalContent {
+            thread.deviceOnly = true
+            thread.modelID = parent.modelID ?? selected?.id
+        }
+        rows = rows.map {
+            var m = $0.portableCopy
+            m.id = uuid()
+            m.importedHistory = $0.importedHistory
+            return m
+        }
+        if !thread.privateMode { try await store.fork(thread, messages: rows) }
+        guard matches(ticket), current == parent else { return }
+        arrive(thread, rows: Array(rows.suffix(80)), more: rows.count > 80, park: park,
+               retaining: Set(rows.compactMap(\.imageLocal)))
+        if editing { draft = message.text; keyboardFocus += 1 }
+        await refresh()
+    }
+}
+
+private extension LocalStore {
+    /// Refresh metadata with the page so a stale sidebar row cannot select a removed destination.
+    func openChat(_ id: String) throws -> (Conversation, Timeline) {
+        let packet = try request(["op": "list", "kind": "thread", "id": id, "limit": 1])
+        guard let record = packet.objects("records").first, record.string("id") == id else {
+            throw VeyFault.unavailable
+        }
+        let thread = try Encode.read(Conversation.self, record.object("data"))
+        guard id == thread.id, !thread.privateMode else { throw VeyFault.unavailable }
+        return (thread, try timeline(id))
     }
 }

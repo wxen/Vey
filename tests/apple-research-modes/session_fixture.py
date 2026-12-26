@@ -8,6 +8,7 @@ def section(x,y):
 code=section('import Foundation','    var incomingTransfer:')+'''    var panel: Panel?
     var notebookRevision = 0
     var reviewingLibrary: String?
+    var navigationPending = false
     let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".approval"), origin: "review")
     var current = Conversation(title: "")
     var messages = [Message]()

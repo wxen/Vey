@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 struct LibraryPage: View {
     @Environment(Session.self) var app
-    @Environment(\.dismiss) var dismiss
     @State private var query = ""
     @State private var found = [HistoryHit]()
     @State private var onlyFavorites = false
@@ -73,9 +72,7 @@ struct LibraryPage: View {
     }
     func link(_ chat: Conversation, _ messageID: String?, _ preview: String) -> some View {
         Button {
-            Task {
-                await app.choose(chat, scrollTo: messageID); dismiss()
-            }
+            app.openFromLibrary(chat, message: messageID)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(chat.title).lineLimit(1).font(.headline)

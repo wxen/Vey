@@ -14,6 +14,9 @@ final class VoiceBoundary {
     private(set) var revision: UInt64 = 0
     @ObservationIgnored private var listeners = [ObjectIdentifier: Listener]()
 
+    /// In-progress speech input is an unsent change, unlike voice playback.
+    var dictating: Bool { listeners.values.contains { $0.owner is Dictation } }
+
     func observe<T: AnyObject>(_ owner: T, stop: @escaping @MainActor (T) -> Void) {
         listeners = listeners.filter { $0.value.owner != nil }
         listeners[ObjectIdentifier(owner)] = Listener(owner: owner) { [weak owner] in

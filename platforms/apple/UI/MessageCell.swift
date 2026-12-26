@@ -89,14 +89,14 @@ struct MessageCell: View {
                     .accessibilityLabel(L("Copy"))
                     if !message.text.isEmpty { ReadAloudButton(messageID: message.id) }
                     Button {
-                        Task { await app.branch(message) }
+                        app.branch(message)
                     } label: {
                         Image(systemName: "arrow.triangle.branch")
                     }.accessibilityLabel(L("Branch"))
                 }
                 if message.starred { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                 if outgoing && app.messages.last?.id == message.id && !app.running {
-                    Button(L("Edit")) { Task { await app.branch(message, editing: true) } }
+                    Button(L("Edit")) { app.branch(message, editing: true) }
                 }
                 if !outgoing, let from = message.sender, app.prefs.diagnostics { Text(from).lineLimit(1) }
                 Menu {
@@ -126,11 +126,11 @@ struct MessageCell: View {
             Button(L("Copy"), systemImage: "doc.on.doc") { copy() }
             ShareLink(item: message.text) { Label(L("Share"), systemImage: "square.and.arrow.up") }
         }
-        Button(L("Branch"), systemImage: "arrow.triangle.branch") { Task { await app.branch(message) } }.disabled(
+        Button(L("Branch"), systemImage: "arrow.triangle.branch") { app.branch(message) }.disabled(
             app.running)
         if outgoing {
             Button(L("Edit in a branch"), systemImage: "pencil") {
-                Task { await app.branch(message, editing: true) }
+                app.branch(message, editing: true)
             }.disabled(app.running)
         }
         Button(L(message.starred ? "Remove star" : "Star"), systemImage: "star") {

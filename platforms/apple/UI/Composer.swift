@@ -9,6 +9,7 @@ struct Composer: View {
     @FocusState var focus: Bool
     @State private var mic = Dictation()
     @State private var showingFiles = false
+    @State private var pickerSource: Session.NavigationSource?
     @State private var item: PhotosPickerItem?
     @State private var showingPhotos = false
     @State private var researchEditor = false
@@ -30,7 +31,9 @@ struct Composer: View {
         }
     }
     var body: some View {
-        @Bindable var app = app
+        let epoch = app.composerEpoch
+        let input = Binding(get: { app.composerEpoch == epoch ? app.draft : "" },
+                            set: { app.editDraft($0, from: epoch) })
         VStack(spacing: 7) {
             if app.preparing { ProgressView().controlSize(.small) }
             if let file = app.attachment {
@@ -76,7 +79,8 @@ struct Composer: View {
                 }.padding(.horizontal, 5).padding(.top, 3)
             }
             ZStack(alignment: .leading) {
-                TextField(placeholder, text: $app.draft, axis: .vertical)
+                TextField(placeholder, text: input, axis: .vertical)
+                    .id(epoch)
                     .font(.system(size: Platform.desktop ? 16 : 17))
                     .textFieldStyle(.plain)
                     .focused($focus)
@@ -84,6 +88,7 @@ struct Composer: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 33)
                     .onKeyPress(.return, phases: .down) { press in
+                        guard epoch == app.composerEpoch else { return .ignored }
                         if press.modifiers.contains(.command)
                             || (Platform.desktop && app.prefs.enterToSend && !press.modifiers.contains(.shift))
                         {
@@ -174,6 +179,7 @@ struct Composer: View {
                         sendIcon("stop.fill", label: "Stop") { app.stop() }
                     } else if app.maySend {
                         sendIcon("arrow.up", label: "Send") {
+                            guard epoch == app.composerEpoch else { return }
                             focus = false; app.submitDraft()
                         }
                     } else if app.voiceReady && !app.preparing && app.draft.isEmpty && app.attachment == nil {
@@ -196,26 +202,39 @@ struct Composer: View {
         .onChange(of: scene) { _, phase in if phase == .background { clearMic() } }
         .onChange(of: mic.failure) { _, text in if let text { app.error = text; mic.failure = nil } }
         .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.item]) { result in
-            if case .success(let url) = result { Task { await app.attach(url) } }
+            if case .success(let url) = result, let origin = pickerSource {
+                Task {
+                    guard app.acceptsAttachment(from: origin) else { return }
+                    await app.attach(url)
+                }
+            }
         }
         .photosPicker(isPresented: $showingPhotos, selection: $item, matching: .images)
         .onChange(of: item) { _, photo in
             guard let photo else { return }
-            let thread = app.current.id, ticket = uuid()
-            app.fileTicket = ticket
+            guard let origin = pickerSource, app.acceptsAttachment(from: origin) else {
+                item = nil
+                return
+            }
+            app.preparing = true
             Task {
-                if let data = try? await photo.loadTransferable(type: Data.self), thread == app.current.id,
-                    app.fileTicket == ticket
-                {
+                defer {
+                    if app.fileTicket == origin.fileTicket { app.preparing = false }
+                    if pickerSource == origin, item == photo { item = nil }
+                }
+                if let data = try? await photo.loadTransferable(type: Data.self),
+                    app.acceptsAttachment(from: origin) {
                     app.attachImage(data)
                 }
-                item = nil
             }
         }
         #if os(iOS)
             .fullScreenCover(isPresented: $camera) {
                 CameraCapture { data in
-                    camera = false; if let data { app.attachImage(data) }
+                    camera = false
+                    if let data, let origin = pickerSource, app.acceptsAttachment(from: origin) {
+                        app.attachImage(data)
+                    }
                 }.ignoresSafeArea()
             }
         #endif
@@ -274,15 +293,22 @@ struct Composer: View {
         .accessibilityValue(sustained ? label + " · " + L("Sustained thinking") + " · " + app.prefs.sustainedLabel : label)
         .help(L("Thinking depth")).accessibilityIdentifier("compose-depth")
     }
+    private func openPicker(_ selection: Binding<Bool>) {
+        guard !app.preparing, !app.navigationPending else { return }
+        let ticket = uuid()
+        app.fileTicket = ticket
+        pickerSource = app.navigationSource
+        selection.wrappedValue = true
+    }
     private var options: some View {
         Menu {
-            Button(L("Attach a file"), systemImage: "paperclip") { showingFiles = true }
+            Button(L("Attach a file"), systemImage: "paperclip") { openPicker($showingFiles) }
             if canAttachPhoto {
-                Button(L("Photo library"), systemImage: "photo") { showingPhotos = true }
+                Button(L("Photo library"), systemImage: "photo") { openPicker($showingPhotos) }
             }
             #if os(iOS)
                 if canAttachPhoto && UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button(L("Take a photo"), systemImage: "camera") { camera = true }
+                    Button(L("Take a photo"), systemImage: "camera") { openPicker($camera) }
                 }
             #endif
             Divider()
@@ -335,8 +361,9 @@ extension Session {
         }
         let allowed = url.startAccessingSecurityScopedResource()
         defer { if allowed { url.stopAccessingSecurityScopedResource() } }
-        let thread = current.id, ticket = uuid()
+        let ticket = uuid()
         fileTicket = ticket; preparing = true
+        let origin = navigationSource
         defer { if fileTicket == ticket { preparing = false } }
         do {
             if let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) {
@@ -345,10 +372,10 @@ extension Session {
                 attachImage(try Data(contentsOf: url, options: .mappedIfSafe))
             } else {
                 let text = try await DocumentReader.read(url)
-                guard thread == current.id, fileTicket == ticket else { return }
+                guard acceptsAttachment(from: origin) else { return }
                 attachment = Attachment(name: url.lastPathComponent, text: text)
             }
-        } catch { if thread == current.id, fileTicket == ticket { fail(error) } }
+        } catch { if acceptsAttachment(from: origin) { fail(error) } }
     }
 }
 #if os(iOS)

@@ -96,19 +96,28 @@ struct Workspace: View {
             #endif
         }
         .navigationSplitViewStyle(.balanced)
+        .disabled(app.changingChat)
         .modifier(ShareDraftReceiver(session: app) { preferred = .detail })
-        .alert(L("Start a new chat?"), isPresented: $app.confirmNew) {
-            Button(L("New chat")) {
-                app.panel = nil; app.fresh()
-            }
-            Button(L("Cancel"), role: .cancel) {}
-        } message: {
-            Text(L("The current request will stop and unsent changes will be discarded."))
+        .onChange(of: app.current.id) { _, _ in preferred = .detail }
+        .alert(app.departure?.title ?? L("Leave this chat?"), isPresented: Binding(
+            get: { app.departure != nil },
+            set: { [id = app.departure?.id] visible in
+                if !visible, let id {
+                    // The action and automatic dismissal can arrive in either order.
+                    Task { @MainActor in app.cancelDeparture(id) }
+                }
+            }), presenting: app.departure
+        ) { choice in
+            Button(choice.action, role: .destructive) { app.confirmDeparture(choice.id) }
+                .accessibilityIdentifier("confirm-chat-departure")
+            Button(L("Cancel"), role: .cancel) { app.cancelDeparture(choice.id) }
+        } message: { choice in
+            Text(verbatim: choice.details)
         }
         .sheet(item: Binding(get: { app.delivery }, set: { [id = app.delivery?.id] presented in
             if presented == nil, let id { app.dismissDelivery(id) }
         })) { review in ApprovalSheet(review: review).environment(app) }
-        .sheet(item: $app.panel) { panel in
+        .sheet(item: $app.panel, onDismiss: { app.navigationPanelDismissed() }) { panel in
             SheetContent(panel: panel).environment(app)
                 .preferredColorScheme(app.prefs.theme.colorScheme)
                 .tint(app.prefs.theme.actionColor)
@@ -157,7 +166,6 @@ struct Sidebar: View {
     @Environment(Session.self) var app
     let onChoose: () -> Void
     @State private var query = ""
-    @State private var target: Conversation?
     @State private var rename: Conversation?
     @State private var title = ""
     @State private var archived = false
@@ -167,6 +175,11 @@ struct Sidebar: View {
                 && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
                     || $0.tags.joined().localizedCaseInsensitiveContains(query))
         }.sorted { $0.pinned == $1.pinned ? $0.updated > $1.updated : $0.pinned }
+    }
+    private var unlistedDrafts: [Session.ParkedDraft] {
+        app.parkedDrafts.filter { draft in
+            draft.unsentChat || !app.conversations.contains { $0.id == draft.id }
+        }
     }
     var body: some View {
         VStack(spacing: 8) {
@@ -211,12 +224,33 @@ struct Sidebar: View {
                 }
                 .buttonStyle(.plain).font(.system(size: Platform.desktop ? 14 : 16, weight: .medium))
                 .listRowInsets(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10))
+                if !unlistedDrafts.isEmpty && query.isEmpty && !archived {
+                    Section {
+                        ForEach(unlistedDrafts) { draft in
+                            Button {
+                                app.restoreDraft(draft.id)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Label(L("Unsent draft"), systemImage: "pencil")
+                                    Spacer()
+                                    Text(draft.changed.formatted(date: .omitted, time: .standard))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("restore-draft-" + draft.id)
+                        }
+                    } header: {
+                        Text(L("Drafts on this device"))
+                    } footer: {
+                        Text(L("Kept in memory until Vey closes."))
+                    }
+                }
                 Section {
                     ForEach(items) { entry in
                         Button {
-                            Task {
-                                await app.choose(entry); onChoose()
-                            }
+                            app.choose(entry)
+                            onChoose()
                         } label: {
                             HStack(spacing: 7) {
                                 if entry.pinned {
@@ -224,6 +258,9 @@ struct Sidebar: View {
                                 }
                                 if entry.parentThread != nil {
                                     Image(systemName: "arrow.triangle.branch").font(.caption)
+                                }
+                                if app.parkedDrafts.contains(where: { $0.id == entry.id }) {
+                                    Image(systemName: "pencil").accessibilityLabel(L("Unsent draft"))
                                 }
                                 Text(entry.title).lineLimit(1).truncationMode(.tail)
                                 Spacer(minLength: 0)
@@ -238,9 +275,10 @@ struct Sidebar: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("open-chat-" + entry.id)
                         .contextMenu { options(entry) }
                         .swipeActions {
-                            Button(L("Delete"), role: .destructive) { target = entry }
+                            Button(L("Delete"), role: .destructive) { app.delete(entry) }
                             Button(L(entry.pinned ? "Unpin" : "Pin")) { app.modify(entry) { $0.pinned.toggle() } }
                                 .tint(app.prefs.theme.actionColor)
                         }
@@ -273,15 +311,6 @@ struct Sidebar: View {
             }.padding(.horizontal, 20).padding(.vertical, 9)
         }
         .alert(
-            L("Delete this chat?"), isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
-            presenting: target
-        ) { value in
-            Button(L("Delete"), role: .destructive) { Task { await app.delete(value) } }
-            Button(L("Cancel"), role: .cancel) {}
-        } message: {
-            Text($0.title)
-        }
-        .alert(
             L("Rename"), isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } }),
             presenting: rename
         ) { value in
@@ -298,6 +327,6 @@ struct Sidebar: View {
         Button(L(entry.archived ? "Restore" : "Archive"), systemImage: "archivebox") {
             app.modify(entry) { $0.archived.toggle() }
         }
-        Button(L("Delete"), systemImage: "trash", role: .destructive) { target = entry }
+        Button(L("Delete"), systemImage: "trash", role: .destructive) { app.delete(entry) }
     }
 }

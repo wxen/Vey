@@ -35,8 +35,8 @@ struct TaskPage: View {
                     }
                     Spacer()
                     Button(L("Draft")) {
-                        app.draft = item.text; app.panel = nil
-                    }
+                        app.insertReminder(item.text)
+                    }.disabled(app.running || app.preparing || app.reviewingLibrary != nil || app.navigationPending)
                     Button(role: .destructive) {
                         Task {
                             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
