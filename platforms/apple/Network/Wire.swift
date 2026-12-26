@@ -49,6 +49,8 @@ struct ServiceRoute: Sendable {
     var proxyConcurrency = 8
     var requestsPerMinute = 0
     var timeout: Double = 120
+    // The opted-in main operation also has a continuous task deadline.
+    var remainingTurnSeconds: Double?
     var webTrial = false
     // Only a non-private chat can opt in. Discovery, media and WebSockets remain independent.
     var poolChat = false
@@ -402,6 +404,11 @@ enum Wire {
         c.urlCredentialStorage = nil
         c.timeoutIntervalForRequest = min(max(5, route.timeout), 1800)
         c.timeoutIntervalForResource = min(max(60, route.timeout * 2), 3600)
+        if let remaining = route.remainingTurnSeconds {
+            guard remaining.isFinite, remaining > 0, remaining <= 7200 else { throw NetworkFault.response }
+            c.timeoutIntervalForRequest = remaining
+            c.timeoutIntervalForResource = remaining
+        }
         c.waitsForConnectivity = false
         if let host = URL(string: route.baseURL)?.host?.lowercased(),
             ["127.0.0.1", "[::1]", "::1", "localhost"].contains(host)

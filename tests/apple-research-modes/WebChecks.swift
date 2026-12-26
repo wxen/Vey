@@ -229,8 +229,9 @@ extension Integration {
                 }
             }
         }
-        let remote: [Object] = [["name":"web_search"],["name":"get_calendar"],["name":"page_read"]]
-        precondition(ToolBench.additionalTools(remote).map{$0.string("name")} == ["get_calendar"])
+        let connector = Service(id:"fixture-peer",kind:.mcp,provider:"mcp",baseURL:"https://example.com/mcp")
+        let remote: [Object] = ["web_search","get_calendar","page_read"].map { ["source":connector.id,"name":$0] }
+        precondition(ToolBench.additionalTools(remote, from:connector).map{$0.string("name")} == ["get_calendar"])
         let privateCall = try WebRequest(operation:.search,value:query,route:prefs.route(tavily))
         let reflected: Object = ["results":[["url":original,"content":"Text containing synthetic-online"]]]
         let reflectedData = try JSONSerialization.data(withJSONObject:reflected)
@@ -748,6 +749,8 @@ extension Integration {
         var changed = bench
         changed.activate(other,alternate:false)
         precondition(!changed.selected.contains { ["web_search","page_read"].contains($0.string("name")) })
+        precondition(changed.availableTools.allSatisfy { !["web_search","page_read"].contains($0) })
+        precondition(!changed.referenceOnly)
         let search = "web_search", read = "page_read"
         await WebLog.shared.clear()
         await WebLog.shared.setResponse(429)

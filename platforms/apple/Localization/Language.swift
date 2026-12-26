@@ -60,6 +60,14 @@ func describe(_ error: Error) -> String {
         return L("This build lacks Keychain access. Install a signed copy of Vey.")
     case .native("memory_changed"):
         return L("A note or document changed while preparing this request. Review your sources before sending again.")
+    case .native("configured_limit"):
+        return L("The configured tool set is too large. Disable some tools or exclude additional connector methods.")
+    case .native("sustained_budget"): return L("Sustained thinking budget reached")
+    case .native("sustained_timeout"): return L("Sustained thinking time limit reached")
+    case .native("sustained_usage"): return L("Sustained thinking paused because usage could not be verified")
+    case .native("sustained_resume_limit"): return L("The response reached its continuation limit.")
+    case .native("invalid_resume"), .native("invalid_replay"), .native("unavailable_continuation"):
+        return L("The provider stopped without a supported continuation.")
     case .native("context_reserve"):
         return L("The window has too little room after the output reserve and tools. Check the model limit and custom output settings.")
     case .native("context_followup"):

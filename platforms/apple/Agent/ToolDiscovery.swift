@@ -94,11 +94,14 @@ struct TurnContextPolicy: Sendable {
 
     func applying(to original: Preferences) -> Preferences {
         var settings = original
-        if noRecord { settings.autoRemember = false }
-        if noMemory {
+        // A feature switch narrows the turn without changing saved library preferences.
+        let blockedNotes = original.disabledChatTools?.contains("memory_search") == true
+        if noRecord || blockedNotes { settings.autoRemember = false }
+        if noMemory || blockedNotes {
             settings.useMemory = false
             settings.retrieveEarlier = false
         }
+        if original.disabledChatTools?.contains("document_find") == true { settings.useDocuments = false }
         if currentOnly {
             settings.useDocuments = false
             settings.customPrompt = ""
@@ -123,12 +126,12 @@ struct ToolDiscovery: Sendable {
     let peer: MCPPeer
     let data: Data
 
-    // The same local intent check is used before contacting MCP servers
-    // and when selecting the final, bounded set of callable schemas.
+    // Parse restrictions before discovery and again on the complete catalog.
+    // Positive intent is left to the model. No configured tool is silently deferred.
     static func selection(_ query: String, from entries: [Object], previous: String? = nil) throws -> Object {
         var input: Object = [
-            "op": "select", "query": query, "tools": entries, "limit": 10,
-            "builtin_intents": true, "dynamic": true,
+            "op": "select", "query": query, "tools": entries, "limit": 128,
+            "configured": true, "dynamic": true,
         ]
         if let previous { input["prior_user"] = previous }
         return try Native.tools(input)

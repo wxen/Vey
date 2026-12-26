@@ -151,15 +151,18 @@ extension Session {
             }
             let online = !prefs.isLocalTurn && policy.permitsNetwork
             let web = online && policy.permitsWeb
-            let mayUseTools = prefs.enabledTools && prefs.maxRounds > 0 && policy.permitsTools
-                && (first.useTools || (prefs.autoFallback && candidates.contains(where: { $0.useTools })))
+            let mayUseTools = prefs.enabledTools && prefs.maxRounds > 0 && policy.permitsTools && first.useTools
             if mayUseTools {
                 data.append(L("Results from permitted tools"))
                 if !current.privateMode && prefs.description == "delegate" && prefs.theme.showToolActivity {
                     include(candidates.first(where: { $0.id == prefs.narrator }), "Description model")
                 }
                 if online {
-                    for s in prefs.toolServers(for: policy.question) { include(s, "Tool discovery") }
+                    for s in prefs.toolServers(for: policy.question) {
+                        include(s, "Tool discovery")
+                        let excluded = s.excludedMethodNames.sorted()
+                        if !excluded.isEmpty { keys.append(try Native.json(excluded)) }
+                    }
                 }
             }
             let searchUse = action == .research ? WebUse.research : WebUse.search
@@ -202,6 +205,12 @@ extension Session {
             keys.append("input-\(prefs.boundedInput)")
             keys.append("window-\(first.totalWindow)")
             keys.append(prefs.canRouteLonger ? "long-review" : "no-longer-route")
+            if let disabled = prefs.disabledChatTools, !disabled.isEmpty {
+                keys.append("disabled-tools-" + (try Native.json(disabled.sorted())))
+            }
+            if prefs.longTokenLimit > 0 {
+                keys.append("sustained-\(prefs.longTokenLimit)-\(prefs.longMinuteLimit)-\(prefs.longRoundLimit)")
+            }
             if first.totalWindow > 0 || prefs.contextBudget > 262_144 || prefs.canRouteLonger {
                 var lines = [L("Developer input budget") + " · " + prefs.boundedInput.formatted()]
                 if first.totalWindow > 0 {
@@ -219,7 +228,7 @@ extension Session {
         let worker = try plan.map { try ResearchWorkerReceipt($0.worker, for: first) }
         if let plan, let worker {
             guard let policy = input.policy else { throw VeyFault.config }
-            let cap = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort)
+            let cap = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort, preferences: prefs)
             try plan.preflight(
                 policy: policy,
                 instructions: [prefs.instructions, isolated ? "" : current.instructions].filter { !$0.isEmpty }.joined(separator: "\n"),

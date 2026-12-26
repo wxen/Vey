@@ -282,6 +282,70 @@ struct VoiceSettings: View {
     }
 }
 
+private struct ChatToolSettings: View {
+    @Environment(Session.self) private var app
+
+    private var choices: [(id: String, label: String)] {
+        [("calculate", L("Calculator")), ("local_time", L("Local date and time")),
+         ("calendar_list", L("Calendar events")), ("memory_search", L("Saved notes")),
+         ("document_find", L("Document search")), ("web_search", L("Web search")),
+         ("page_read", L("Read a link")), ("image_generate", L("Image generation")),
+         ("video_generate", L("Video generation")), ("speech_synthesize", L("Text to speech")),
+         ("mcp", L("MCP servers"))]
+    }
+
+    var body: some View {
+        DisclosureGroup(L("Chat tools")) {
+            ForEach(choices, id: \.id) { choice in
+                Toggle(choice.label, isOn: Binding(
+                    get: { app.prefs.disabledChatTools?.contains(choice.id) != true },
+                    set: { app.prefs.setChatTool(choice.id, enabled: $0) }
+                ))
+                .disabled(!app.prefs.enabledTools)
+                .accessibilityIdentifier("chat-tool-" + choice.id)
+            }
+            Text(L("Tools also need an available source or service. Turning off saved notes or document search here also stops automatic use of that library in chat. Text you attach still accompanies your message."))
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct SustainedSettings: View {
+    @Environment(Session.self) private var app
+
+    var body: some View {
+        Section {
+            Picker(L("Total output tokens"), selection: Binding(
+                get: { app.prefs.longTokenLimit },
+                set: { app.prefs.sustainedTokens = $0 == 0 ? nil : $0 }
+            )) {
+                Text(L("Disabled")).tag(0)
+                ForEach(Preferences.sustainedTokenChoices, id: \.self) { value in
+                    Text(value.formatted()).tag(value)
+                }
+            }.accessibilityIdentifier("sustained-tokens")
+            if app.prefs.longTokenLimit > 0 {
+                Picker(L("Time limit (minutes)"), selection: Binding(
+                    get: { app.prefs.longMinuteLimit }, set: { app.prefs.sustainedMinutes = $0 }
+                )) {
+                    ForEach(Preferences.sustainedMinuteChoices, id: \.self) { value in
+                        Text(value.formatted()).tag(value)
+                    }
+                }.accessibilityIdentifier("sustained-minutes")
+                if app.prefs.maxRounds > 0 {
+                    Stepper(L("Tool rounds") + "   \(app.prefs.longRoundLimit)", value: Binding(
+                        get: { app.prefs.longRoundLimit }, set: { app.prefs.sustainedRounds = $0 }
+                    ), in: 1...64).accessibilityIdentifier("sustained-rounds")
+                }
+            }
+        } header: {
+            Text(L("Sustained thinking"))
+        } footer: {
+            Text(L("The total covers the main model’s output, including thinking. Keep the app open. The provider can impose lower limits and must support continuation. Extra requests may incur charges. A completed reply without tool calls ends immediately."))
+        }
+    }
+}
+
 struct DeveloperPage: View {
     @Environment(Session.self) var app
     @State private var progress = ""
@@ -306,6 +370,7 @@ struct DeveloperPage: View {
                 }
                 Toggle(L("Show tool activity"), isOn: $app.prefs.theme.showToolActivity)
                 Toggle(L("Enable tools"), isOn: $app.prefs.enabledTools)
+                ChatToolSettings()
                 Toggle(L("Start completed read-only calls while streaming"), isOn: $app.prefs.incremental)
                 Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
                 Toggle(L("Allow public searches and link reads without asking"), isOn: $app.prefs.alwaysAllowReadTools)
@@ -323,6 +388,7 @@ struct DeveloperPage: View {
                         "The description model receives public outcomes and counts. Searches and page reads follow your web and proxy settings. Temporary chats and sensitive requests still ask first."
                     ))
             }
+            SustainedSettings()
             Section(L("Diagnostics")) {
                 Toggle(L("Collect local request details"), isOn: $app.prefs.diagnostics)
                 Destination(.compare)

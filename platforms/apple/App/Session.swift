@@ -76,6 +76,9 @@ final class Session {
             }
             let routesChanged = prefs.services != oldValue.services || prefs.proxies != oldValue.proxies
                 || prefs.contextBudget != oldValue.contextBudget || prefs.routeLonger != oldValue.routeLonger
+                || prefs.disabledChatTools != oldValue.disabledChatTools || prefs.maxRounds != oldValue.maxRounds
+                || prefs.sustainedTokens != oldValue.sustainedTokens || prefs.sustainedMinutes != oldValue.sustainedMinutes
+                || prefs.sustainedRounds != oldValue.sustainedRounds || prefs.depth != oldValue.depth
                 || prefs.webChoices != oldValue.webChoices || prefs.webRouting != oldValue.webRouting
                 || prefs.builtInSearch != oldValue.builtInSearch || prefs.alwaysAllowReadTools != oldValue.alwaysAllowReadTools
                 || prefs.confirmEveryTime != oldValue.confirmEveryTime || prefs.autoFallback != oldValue.autoFallback
@@ -199,7 +202,8 @@ final class Session {
     var activeResearchPlan: ResearchPlan { resolvedResearchPlan(TurnContextPolicy(deliveryQuestion)) }
     func resolvedResearchPlan(_ policy: TurnContextPolicy) -> ResearchPlan {
         var result = researchPlan
-        if current.privateMode || !prefs.useDocuments || !result.knowledge { result.documents = nil }
+        if current.privateMode || !prefs.useDocuments || !result.knowledge ||
+            prefs.disabledChatTools?.contains("document_find") == true { result.documents = nil }
         if localChatOnly { result.search = false; result.followUpTools = false }
         return result.resolved(for: policy)
     }

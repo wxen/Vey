@@ -677,12 +677,26 @@ J select_tools(const J &j) {
     const auto entry = j.find("query");
     if (entry != j.end() && !entry->is_string()) reject("type", "Expected a string field");
     const auto query = entry == j.end() ? S{} : lower(clip(entry->get_ref<const S &>(), 4096));
-    const auto q = terms(query);
+    const bool configured = j.value("configured", false);
+    const auto q = configured ? Terms{} : terms(query);
     const auto &tools = list(j, "tools", 4096);
-    const size_t limit = bounded(j, "limit", 8, 0, 256);
+    const size_t limit = bounded(j, "limit", configured ? 128 : 8, 0, 256);
+    // Match the original pair. Normalized names may collide and never
+    // convey the identity or authority of the underlying method.
+    std::set<std::pair<S,S>> disabled;
+    if (configured) {
+        for (const auto &entry : list(j, "disabled_tools", 4096)) {
+            if (!entry.is_object()) reject("disabled_tools", "Expected a tool identity");
+            const auto source = field(entry, "source");
+            const auto name = field(entry, "name");
+            if (name.empty() || name.size() > 512 || source.size() > 256)
+                reject("disabled_tools", "Invalid tool identity");
+            disabled.emplace(source,name);
+        }
+    }
     const auto fill = j.value("fill", false);
     std::optional<vey_tools_detail::BuiltinIntents> intent;
-    const bool dynamic = j.value("dynamic", false);
+    const bool dynamic = configured || j.value("dynamic", false);
     ToolHints hints;
     using Controls = vey_tools_detail::TurnControls;
     S earlier;
@@ -718,7 +732,7 @@ J select_tools(const J &j) {
         hints.no_memory |= scope.no_memory;
         hints.no_record |= scope.no_record || scope.no_memory;
     }
-    if (dynamic || j.value("builtin_intents", false)) intent.emplace(query);
+    if (!configured && (dynamic || j.value("builtin_intents", false))) intent.emplace(query);
     struct Entry {
         size_t index;
         S name;
@@ -737,12 +751,22 @@ J select_tools(const J &j) {
         try {
             if (!t.is_object()) reject("definition", "Expected a tool definition");
             if (!t.value("enabled", true)) continue;
-            const S source = field(t, "source"), name = field(t, "name"),
-                    desc = field(t, "description");
+            const S source = field(t, "source"), name = field(t, "name");
+            if (configured && (disabled.count({source,name}) || !hints.permitted(source,name))) continue;
+            const auto desc = field(t, "description");
             if (name.empty() || name.size() > 512 || source.size() > 256 ||
                 !t.contains("inputSchema") || !valid_schema(t.at("inputSchema")))
                 reject("definition", "Invalid tool definition");
             (void)headers_for(t.at("inputSchema"));
+            if (configured) {
+                // The host has already chosen a set. The current wording can
+                // narrow it, but never add, rank, defer or promote a function.
+                if (!seen.emplace(source,name).second) reject("duplicate", "Duplicate tool definition");
+                const auto key = unique_name(safe_name(source.empty() ? name : source + "__" + name), used, next);
+                entries.push_back({i,key,0,false,false});
+                ++eligible;
+                continue;
+            }
             const bool pinned = t.value("pinned", false);
             const auto words = terms(lower(name));
             const auto description = terms(lower(clip(desc, 2048)));
@@ -780,13 +804,17 @@ J select_tools(const J &j) {
             skipped.push_back({{"index", i}, {"code", "definition"}});
         }
     }
-    std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
-        if (a.reserved != b.reserved) return a.reserved;
-        if (a.pinned != b.pinned) return a.pinned;
-        return a.score > b.score;
-    });
+    if (configured && eligible > limit)
+        reject("configured_limit", "The configured tool set exceeds the provider limit");
+    if (!configured) {
+        std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+            if (a.reserved != b.reserved) return a.reserved;
+            if (a.pinned != b.pinned) return a.pinned;
+            return a.score > b.score;
+        });
+    }
     if (dynamic) {
-        // Rank for admission, then serialize the admitted set deterministically.
+        // The legacy path ranks for admission. Both paths serialize deterministically.
         // Tool activations, disabled entries and permission scopes still take precedence.
         if (entries.size() > limit) entries.resize(limit);
         std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {

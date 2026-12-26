@@ -704,3 +704,24 @@ This link was not in the message or the search results.	这条链接未出现在
 All analyses reached their output limit. The main model will answer without them.	各项分析均达到输出上限，主模型将根据已有资料直接回答。	すべての分析が出力上限に達しました。主モデルが分析結果を使わずに回答します。
 Model request	模型请求	モデルリクエスト
 Cache misses	未命中	キャッシュミス
+Local date and time	本地日期和时间	現地の日付と時刻
+Calendar events	日历日程	カレンダーの予定
+Saved notes	已保存的笔记	保存したメモ
+Document search	文档检索	文書の検索
+Chat tools	对话工具	チャットツール
+Tools also need an available source or service. Turning off saved notes or document search here also stops automatic use of that library in chat. Text you attach still accompanies your message.	工具还需要可用的来源或服务。在这里关闭已保存的笔记或文档检索，对话中也会停止自动使用相应的资料库。你主动附上的文字仍会随消息发送。	ツールには利用可能な情報源やサービスも必要です。ここで保存したメモや文書の検索をオフにすると、チャットで該当ライブラリの自動使用も停止します。添付したテキストは引き続きメッセージと一緒に送信されます。
+Total output tokens	输出词元总上限	合計出力トークン上限
+Time limit (minutes)	时限（分钟）	制限時間（分）
+Sustained thinking	持续思考	継続思考
+The total covers the main model’s output, including thinking. Keep the app open. The provider can impose lower limits and must support continuation. Extra requests may incur charges. A completed reply without tool calls ends immediately.	总上限包括主模型的思考和回答输出。请保持应用打开。服务商可能设置更低的上限，且需支持续接。追加请求可能产生费用。回答完成且没有工具调用时立即结束。	合計には思考を含むメインモデルの出力が含まれます。アプリを開いたままにしてください。継続にはプロバイダの対応が必要で、より低い上限が適用される場合があります。追加のリクエストには料金がかかることがあります。ツール呼び出しのない回答が完成するとすぐに終了します。
+Excluded MCP tools	排除的 MCP 工具	除外する MCP ツール
+Enter one original tool name per line, matching the server’s capitalization. These tools stay hidden and cannot be called. Disable the server to stop discovery.	每行填写一个服务器上的原始工具名，区分大小写。这些工具将隐藏且无法调用。停用服务器即可停止发现工具。	サーバー上の元のツール名を、大文字と小文字を区別して 1 行に 1 つ入力します。除外したツールは表示も呼び出しもできません。検出を停止するにはサーバーを無効にしてください。
+Continuing the same provider response	正在续接同一服务商的本次回答	同じプロバイダの応答を継続中
+Sustained thinking budget reached	已达到持续思考的输出上限	継続思考の出力上限に達しました
+Sustained thinking time limit reached	已达到持续思考的时限	継続思考の制限時間に達しました
+Sustained thinking paused because usage could not be verified	无法核实用量，已暂停持续思考	使用量を確認できないため継続思考を一時停止しました
+The configured tool set is too large. Disable some tools or exclude additional connector methods.	配置的工具过多。请关闭部分工具，或在连接器中排除更多方法。	設定したツールが多すぎます。一部のツールを無効にするか、コネクタの除外メソッドを増やしてください。
+Continuing with a smaller working context	正在使用较短的上下文继续	コンテキストを短くして継続中
+The provider stopped without a supported continuation.	服务商已停止输出，未提供受支持的续接方式。	プロバイダが応答を停止し、対応する継続方法がありません。
+The response reached its continuation limit.	已达到本轮的续接次数上限。	この応答の再開回数の上限に達しました。
+Continuing the task	正在继续处理任务	タスクを続けています

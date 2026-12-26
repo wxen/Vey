@@ -58,6 +58,27 @@ extension Checks {
         precondition(settings.toolServers(for: "添加日程").count == 1)
         precondition(settings.toolServers(for: "旅行先を選ぶ").count == 1)
         precondition(settings.toolServers(for: "Write a short letter").isEmpty)
+        var muted = settings
+        muted.setChatTool("mcp", enabled: false)
+        precondition(muted.toolServers(for: "Check the calendar").isEmpty)
+        muted.setChatTool("mcp", enabled: true)
+        muted.enabledTools = false
+        precondition(muted.toolServers(for: "Check the calendar").isEmpty)
+        muted.enabledTools = true
+        muted.services[0].enabled = false
+        precondition(muted.toolServers(for: "Check the calendar").isEmpty)
+        muted.services[0].enabled = true
+        muted.services[0].discoveryTerms = nil
+        precondition(muted.toolServers(for: "Unrelated").count == 1)
+        var scoped = service
+        scoped.excludedMethods = " first\n second \r\nfirst\n"
+        precondition(scoped.excludedMethodNames == ["first", "second"])
+        precondition((try? scoped.validated()) != nil)
+        let decoded = try JSONDecoder().decode(Service.self, from: JSONEncoder().encode(scoped))
+        precondition(decoded == scoped)
+        var invalid = service
+        invalid.excludedMethods = String(repeating: "x", count: 513)
+        precondition((try? invalid.validated()) == nil)
         let scope = "conversation-a"
         let active = ToolCatalogCache.Key(service, prefs: settings, thread: scope, privateMode: false)!
         precondition(ToolCatalogCache.Key(service, prefs: settings, thread: scope, privateMode: true) == nil)
@@ -89,10 +110,52 @@ extension Checks {
         let initial = try Native.object(first)
         precondition(initial.objects("tools").map { $0.string("name") } == ["first", "second"])
         precondition(!String(decoding: first, as: UTF8.self).contains("ttlMs"))
+        let discovered = initial.objects("tools")
+        precondition(ToolBench.additionalTools(discovered, from: scoped).isEmpty)
+        scoped.excludedMethods = "First\nsecond"
+        let permitted = ToolBench.additionalTools(discovered, from: scoped)
+        precondition(permitted.map { $0.string("name") } == ["first"])
+        let menu = try ToolDiscovery.selection("A short greeting", from: permitted)
+        let bound = menu.object("bindings").values.compactMap { $0 as? Object }
+        precondition(bound.count == 1 && bound[0].string("name") == "first"
+                     && bound[0].string("source") == scoped.id)
+        var another = scoped
+        another.id = "another-server"
+        precondition(ToolBench.additionalTools(discovered, from: another).isEmpty)
+        scoped.enabled = false
+        precondition(ToolBench.additionalTools(discovered, from: scoped).isEmpty)
         let reuse = MCPPeer(route, cache: cache, transport: { try await transport.reply($0, $1) })
         let other = try await reuse.definitions(key: active)
         let hits = await transport.count()
         precondition(other == first && hits == 3)
+        // A stale catalog still needs an enabled service, an exact method and
+        // a fresh per-call grant, even if a remote method sounds like a local tool.
+        let db = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".discovery"), origin: "test")
+        let remoteName = menu.objects("tools")[0].string("name")
+        let proposal: Object = ["name": remoteName, "id": uuid(), "arguments": Object()]
+        for choice in ["server", "method", "connectors", "global", "declined"] {
+            var current = settings
+            switch choice {
+            case "server": current.services[0].enabled = false
+            case "method": current.services[0].excludedMethods = "first"
+            case "connectors": current.setChatTool("mcp", enabled: false)
+            case "global": current.enabledTools = false
+            default: break
+            }
+            var bench = ToolBench(prefs: current, store: db, memories: [], documents: [],
+                events: { _ in }, allow: { decision in
+                    precondition(choice == "declined" && decision.name == "first")
+                    return false
+                }, exchangeID: uuid())
+            bench.peers[service.id] = reuse
+            bench.selected = menu.objects("tools")
+            bench.bindings = menu.object("bindings")
+            precondition(bench.availableTools.isEmpty && !bench.canBegin(proposal))
+            let denial = try await bench.run(proposal)
+            precondition(denial.outcome == .declined)
+        }
+        let afterDenials = await transport.count()
+        precondition(afterDenials == hits)
         let done = try await reuse.call(name: "first", args: [:])
         precondition(done.text == "usable" && !done.failed)
         let failure = try? await reuse.call(name: "second", args: [:])

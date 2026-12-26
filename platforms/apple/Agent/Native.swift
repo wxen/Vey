@@ -60,7 +60,11 @@ enum Native {
             req.setValue(text, forHTTPHeaderField: k)
         }
         if let body = packet["body"], !(body is NSNull), req.httpMethod != "GET" {
-            req.httpBody = try JSONSerialization.data(withJSONObject: body, options: .withoutEscapingSlashes)
+            // The Messages continuation contract compares the key order of
+            // schemas and output settings across requests.
+            let options: JSONSerialization.WritingOptions = route.provider == "anthropic"
+                ? [.withoutEscapingSlashes, .sortedKeys] : [.withoutEscapingSlashes]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body, options: options)
         }
         return req
     }

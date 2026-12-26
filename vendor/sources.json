@@ -1,26 +1,28 @@
 {
   "agents-sdk": {
-    "commit": "63ea00d7973b218d4dafdce3e573fe05f8082052",
+    "commit": "9367bee6f195d7ef7e109971ff1ad7ee21ffa1d4",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/agents.h": "9ec062dfb19d55138d1bf70f00b59cbb45839e0680d4a3f1705a96f653df4747",
       "include/vey/record_keys.hpp": "be7216cd1b92297be7f07c3adb288d898494c98123d69df7082d15ac5b89086a",
-      "src/agents.cpp": "80a7a0dd38fa2ad4958c49b293337a9166f6c67fe53ea057d51584f87bc138fb"
+      "src/agents.cpp": "eb968f8b595e13170e3451f713feec31e4486b2096010c6b09ab023bbdcdcf19"
     },
     "url": "https://github.com/wxen/agents-sdk"
   },
   "ai-providers-sdk": {
-    "commit": "75cc47847718394739a1570b17ed834903c00d1d",
+    "commit": "332625268b8db70e9aeedaa09545670b147815c7",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
-      "include/ai_providers.h": "efb99ae70c59bcfda649737f95c718c2ab6079bcaf61d7cd8d373e2a88f1eb7c",
-      "src/ai_providers.cpp": "9fcbc308ee42bed87e38f2b7053544d63dcddac8724c64919a261abf6540eb6d",
-      "src/common.hpp": "ed245663417d363fcf76ffd8712e5df37b83dd8339dbcb8081ac96a2c54e745b",
-      "src/decoder.hpp": "17599fba3d4f8246518b746722fb4ed1a3dee2fc665aeeed22b190ab241f15bf",
-      "src/request.hpp": "ded718b4f377c9b15017a1413f6780ba8547de1b4a01431b647340154bed1db9",
+      "include/ai_providers.h": "4322e0161b756d3a3e491b09aa61743a51a2311676ccba6daef6c73888d2ea96",
+      "src/ai_providers.cpp": "7a4df737ff299c2a4d8f91605fafd41fd1993a4b6dff9e7f2529e09fe826d6dd",
+      "src/common.hpp": "5f7c32f240ffe96f116b588b3f828d81a6d0dd7dec2284cb0b9545e8d7ae1054",
+      "src/decoder.hpp": "6475172b502df46262a0a904d5a18fe30e976af54ed39fc0c1458fb057b54c92",
+      "src/message_response.hpp": "f43666aa32ce705c0a5237bec884ec4c2396f21d86ba863d126dbbd08655b479",
+      "src/messages.hpp": "60bb9bedd3d06f948f3bf674805269fdbc60a1c75b1aacf33d43c473b262d583",
+      "src/request.hpp": "85e5ab23a5f6ff6040e56d09cc493757ed527e6488f901fb3dd865a27a17201e",
       "src/routing.hpp": "e84ac56547fb76e1a552e39b8053d8383134cfd7026fc6cc380f4eac47810693",
       "src/services.hpp": "3d1f4821a486446a5bbe2535a88f65aa6c1b81819f446bb14f7991c91693636a",
-      "src/stream.hpp": "6c028844191b448da18db653bcc1efc3b826d14485d9f39075c44aa579585de4",
+      "src/stream.hpp": "1fa5777a18b43f98e02336e1b8644245ed54fca649bba146c158b6f3cda00915",
       "src/web.hpp": "f8c0840c1aade7d40cf5307dec474db68eaea9152dcd1970b7aab4d62935aeb3",
       "src/web_url.hpp": "4f182b63ed6ba8b8e2b0d0bcab1123ec8d13787af33d6b0cb6f9098d289f3f19"
     },
@@ -49,12 +51,12 @@
     "url": "https://github.com/wxen/im-gateway-sdk"
   },
   "mcp-tools-sdk": {
-    "commit": "e7f28c66877e9ac9c1e95ecc836e1781de3417cf",
+    "commit": "96f06051ce87fefe7e45236d5f208f897c5ce1fd",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/tools.h": "9d72eab157e4c9b8764d732c0138569347bde213f3ac014bce10aa399a1bdd22",
       "src/intent.hpp": "feeb9107e9857ab4765c71ab34db37726b7e3a19c5311fa455e966e3c4cda86e",
-      "src/tools.cpp": "a167361ae6b69e3b4e66b721d7eab12e5f8fd8f90995ab1e978edaac56960089",
+      "src/tools.cpp": "54da9eefb5eb7cb8b5ecc92ffb09f1807a8d2ae95b80b001734835c79c200f30",
       "src/turn_controls.hpp": "260e443fc880afc1c4e8950896db71f617bd97f6cee4e887e085d9a34874b237"
     },
     "url": "https://github.com/wxen/mcp-tools-sdk"

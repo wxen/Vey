@@ -1,6 +1,101 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 
+/// All accounting is per user turn. A limit permits work, it never asks a
+/// model to keep generating after the answer is complete.
+struct SustainedTurn: Sendable {
+    let provider: String
+    let model: String
+    let standard: Bool
+    let window: Int
+    let normal: Int
+    let fixed: Int
+    let limit: Int
+    let minutes: Int
+    let rounds: Int
+    let requested: String
+    var start = ContinuousClock.now
+    private(set) var requests = 0
+    private(set) var resumes = 0
+    private(set) var spent = 0
+    private(set) var calls = 0
+    private(set) var batches = 0
+    private(set) var known = true
+
+    init?(_ prefs: Preferences?, service: Service, ordinary: Int, override: Int) {
+        guard let prefs, prefs.longTokenLimit > 0, service.kind == .chat, !service.isLocalChat else { return nil }
+        provider = service.provider
+        model = service.model
+        switch service.provider {
+        case "anthropic": standard = ["https://api.anthropic.com", "https://api.anthropic.com/v1"].contains(service.baseURL)
+        case "openai", "openai-responses": standard = service.baseURL == "https://api.openai.com/v1"
+        case "deepseek": standard = Service.isDeepSeekRoot(service.baseURL)
+        default: standard = false
+        }
+        window = service.totalWindow
+        normal = ordinary
+        fixed = override
+        limit = prefs.longTokenLimit
+        minutes = prefs.longMinuteLimit
+        rounds = prefs.longRoundLimit
+        requested = prefs.effort
+    }
+
+    struct Step: Sendable {
+        let output: Int
+        let effort: String
+        let timeLeft: Double
+        let allowTools: Bool
+        let callLimit: Int
+    }
+
+    func next(resuming: Bool, now: ContinuousClock.Instant = .now) throws -> Step {
+        guard known else { throw VeyFault.native("sustained_usage") }
+        let elapsed = start.duration(to: now).components
+        let milliseconds = max(0, Int(elapsed.seconds) * 1000 + Int(elapsed.attoseconds / 1_000_000_000_000_000))
+        let plan = try Native.agent([
+            "op": "turn_budget", "total": limit, "minutes": minutes, "rounds": rounds,
+            "provider": provider, "model": model, "standard": standard, "window": window,
+            "normal_output": normal, "custom_output": fixed, "effort": requested, "spent": spent,
+            "elapsed_ms": milliseconds, "requests": requests, "batches": batches, "resumes": resumes,
+            "resuming": resuming, "calls": calls,
+        ])
+        guard plan.string("action") == "request" else {
+            switch plan.string("reason") {
+            case "time_limit": throw VeyFault.native("sustained_timeout")
+            case "resume_limit": throw VeyFault.native("sustained_resume_limit")
+            default: throw VeyFault.native("sustained_budget")
+            }
+        }
+        let output = plan.integer("max_tokens")
+        guard output > 0, output <= limit - spent, plan.integer("remaining_ms") > 0,
+              !plan.string("effort").isEmpty, plan.integer("call_limit") > 0 else { throw VeyFault.malformed }
+        return Step(output: output, effort: plan.string("effort"),
+                    timeLeft: Double(plan.integer("remaining_ms")) / 1000,
+                    allowTools: plan.flag("allow_tools"), callLimit: plan.integer("call_limit"))
+    }
+
+    func requireFollowUp(now: ContinuousClock.Instant = .now) throws {
+        let step = try next(resuming: false, now: now)
+        guard step.timeLeft >= 1 else { throw VeyFault.native("sustained_timeout") }
+    }
+
+    mutating func reserve(calls pending: Int) throws {
+        guard pending > 0, pending <= 128 - calls else { throw VeyFault.native("limit") }
+        calls += pending
+        batches += 1
+    }
+
+    mutating func record(output: Int?, resumed: Bool) {
+        requests += 1
+        if resumed { resumes += 1 }
+        guard let output, output > 0 else { known = false; return }
+        // One provider request can include more than one server sampling step.
+        spent += min(output, limit - spent)
+    }
+}
+
+
 /// The window belongs to the service. The user's input budget applies to this
 /// client. The wire output cap is computed separately and never exceeds a small
 /// window's spare room unless the user supplied an explicit override.
@@ -8,22 +103,33 @@ struct ModelCapacity: Sendable {
     let service: Service
     let maximumOutput: Int
     let reserved: Int
+    let sustained: SustainedTurn?
 
-    init(_ service: Service, depth: String, schemas: [Object] = []) throws {
+    init(_ service: Service, depth: String, schemas: [Object] = [], preferences: Preferences? = nil) throws {
         self.service = service
         let standard = ["high", "max"].contains(depth) ? 16384 : 8192
         let window = service.totalWindow
         let automatic = window > 0 ? min(standard, window / 4) : standard
-        maximumOutput = service.isLocalConnector ? 2048 : automatic
-        guard window > 0 else {
-            reserved = maximumOutput
+        let normal = service.isLocalConnector ? 2048 : automatic
+        let extend = !service.isLocalChat && (preferences?.longTokenLimit ?? 0) > 0
+        guard window > 0 || extend else {
+            maximumOutput = normal
+            reserved = normal
+            sustained = nil
             return
         }
-        let params = service.extra.isEmpty ? [:] : try Native.object(Data(service.extra.utf8))
+        let params: Object = service.extra.isEmpty ? [:] : try Native.object(Data(service.extra.utf8))
+        let controlled = ["max_tokens", "max_completion_tokens", "max_output_tokens"].compactMap { key in
+            params[key] as? Int
+        } + [params.object("generationConfig").integer("maxOutputTokens")]
+        let profile = SustainedTurn(preferences, service: service, ordinary: normal, override: controlled.max() ?? 0)
+        let first = try profile?.next(resuming: false)
+        maximumOutput = first?.output ?? normal
+        sustained = profile
         var input: Object = [
             "op": "request", "provider": service.provider, "baseURL": service.baseURL, "model": service.model,
             "messages": [["role": "user", "content": "Preview"]], "apiKey": "", "params": params,
-            "maxTokens": maximumOutput, "effort": depth, "stream": service.stream, "allowLocalHTTP": true,
+            "maxTokens": maximumOutput, "effort": first?.effort ?? depth, "stream": service.stream, "allowLocalHTTP": true,
         ]
         if service.useTools && !schemas.isEmpty { input["tools"] = schemas }
         let packet = try Native.provider(input)
@@ -33,6 +139,7 @@ struct ModelCapacity: Sendable {
                       body.integer("max_output_tokens"), body.object("generationConfig").integer("maxOutputTokens")]
         let largest = fields.max() ?? 0
         // A custom Chat gateway can receive two aliases. Reserve for the larger one.
+        if let first, largest > first.output { throw VeyFault.native("sustained_budget") }
         reserved = largest > 0 ? largest : maximumOutput
     }
 
@@ -80,7 +187,7 @@ struct ContextPlan: Sendable {
                 (try? preferences.checkBinding(validated)) != nil,
                 candidate.proxyID == nil || preferences.proxies.contains(where: { $0.id == candidate.proxyID })
             else { return nil }
-            return try? ModelCapacity(validated, depth: depth, schemas: schemas)
+            return try? ModelCapacity(validated, depth: depth, schemas: schemas, preferences: preferences)
         }
     }
 
@@ -92,7 +199,7 @@ struct ContextPlan: Sendable {
         let depth = try Native.agent([
             "op": "depth", "query": messages.last?.string("content") ?? turn.query, "depth": preferences.effort, "research": turn.runsAnalyses,
         ]).string("depth")
-        let current = try ModelCapacity(first, depth: depth, schemas: schemas)
+        let current = try ModelCapacity(first, depth: depth, schemas: schemas, preferences: preferences)
         let budget = preferences.boundedInput
         let overhead = try toolAllowance(schemas)
         var selected = current
@@ -144,7 +251,7 @@ struct ContextPlan: Sendable {
         used: Int, overhead: Int, schemas: [Object], allow: Permission
     ) async throws -> ContextPlan? {
         guard let first = routes.first, preferences.canRouteLonger, first.totalWindow > 0 else { return nil }
-        let current = try ModelCapacity(first, depth: depth, schemas: schemas)
+        let current = try ModelCapacity(first, depth: depth, schemas: schemas, preferences: preferences)
         let options = alternatives(routes, primary: current, depth: depth, preferences: preferences, turn: turn, schemas: schemas)
         let budget = preferences.boundedInput
         guard let next = options.first(where: { $0.available(budget) >= used + overhead }) else { return nil }

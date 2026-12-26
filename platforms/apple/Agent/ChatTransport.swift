@@ -129,6 +129,10 @@ struct Answer {
     var done = false
     var incomplete = false
     var outputLimitReached = false
+    var resumable = false
+    var continuationBytes = 0
+    var assistantWireBytes = 0
+    var finishReason = ""
     var refused = false
     var effort = ""
     var effortReceipt: EffortReceipt?
@@ -143,6 +147,12 @@ struct Answer {
         usage.merge(batch.object("usage")) { _, new in new }
         done = done || batch.flag("done")
         refused = refused || batch.flag("refused")
+        if !batch.string("finishReason").isEmpty { finishReason = batch.string("finishReason") }
+        if let bytes = batch["assistantWireBytes"] as? Int { assistantWireBytes = bytes }
+        if batch.flag("resumable") {
+            resumable = true
+            continuationBytes = batch.integer("continuationBytes")
+        }
         incomplete = incomplete || batch.flag("truncated") || batch.flag("incomplete")
         if incomplete && ["length", "max_tokens", "MAX_TOKENS"].contains(batch.string("finishReason")) {
             outputLimitReached = true
@@ -179,6 +189,7 @@ enum ChatTransport {
         _ exchange: Exchange, route: ServiceRoute, service: Service, system: String,
         messages: [Object], tools: [Object], effort: String, stream: Bool,
         incremental: Bool = false, budget: Int = 8192, comparison: Bool = false, researchWorker: Bool = false, finishOnly: Bool = false,
+        sustainedSeconds: Double? = nil, resume: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
         accountForEmpty: Bool = false, reuseConnection: Bool = false, onHeaders: (@Sendable () async -> Void)? = nil,
         onTiming: ((ChatTiming) -> Void)? = nil,
@@ -187,7 +198,16 @@ enum ChatTransport {
         var route = route
         let attempts = AttemptCollector()
         var timing = ChatTiming()
-        route.poolChat = reuseConnection && !comparison && !researchWorker
+        route.poolChat = reuseConnection && !comparison && !researchWorker && sustainedSeconds == nil
+        guard !resume || (sustainedSeconds != nil && route.provider == "anthropic" && !incremental) else {
+            throw VeyFault.native("invalid_resume")
+        }
+        if let seconds = sustainedSeconds {
+            guard !comparison && !researchWorker && !incremental && seconds > 0 && seconds <= 7200 else {
+                throw VeyFault.config
+            }
+            route.remainingTurnSeconds = seconds
+        }
         if let onHeaders { route.onHeaders = onHeaders }
         let report = route.onTiming
         route.onTiming = { attempts.add($0); report?($0) }
@@ -207,6 +227,10 @@ enum ChatTransport {
             "scope": route.id, "stream": stream, "effort": effort, "maxTokens": budget, "allowLocalHTTP": true,
         ]
         if stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
+        if sustainedSeconds != nil, route.provider == "anthropic" {
+            params["resumable"] = true
+            if resume { params["resume"] = true }
+        }
         if !tools.isEmpty { params["tools"] = tools }
         if finishOnly { params["answerFromResults"] = true }
         if !service.extra.isEmpty {
@@ -216,7 +240,13 @@ enum ChatTransport {
         }
         let packet = try exchange.run(params)
         if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
-        let request = try Native.request(packet, for: route)
+        if sustainedSeconds != nil {
+            guard let limit = packet["outputLimit"] as? Int, limit > 0, limit <= budget else {
+                throw VeyFault.native("sustained_budget")
+            }
+        }
+        var request = try Native.request(packet, for: route)
+        if let seconds = sustainedSeconds { request.timeoutInterval = seconds }
         var answer = Answer()
         timing.requestReadyMS = timing.now()
         answer.effort = packet.string("appliedEffort")

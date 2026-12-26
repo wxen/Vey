@@ -24,7 +24,7 @@ struct UserTurn: Sendable {
 }
 
 /// One worker owns its in-memory tool context. The UI receives only public events.
-struct Agent {
+struct Agent: Sendable {
     let prefs: Preferences
     let store: LocalStore
     let events: EventSink
@@ -56,7 +56,7 @@ struct Agent {
             separator: "\n")
         if turn.runsAnalyses {
             let receipt = try ResearchWorkerReceipt(turn.researchPlan.worker, for: first)
-            let main = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort)
+            let main = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort, preferences: prefs)
             try turn.researchPlan.preflight(
                 question: turn.query, instructions: instructions,
                 budget: main.available(prefs.boundedInput), workerBudget: receipt.inputBudget(prefs.boundedInput),
@@ -126,9 +126,7 @@ struct Agent {
         // Exclude the typed reader before its schema enters routing estimates.
         bench.externalContext = turn.image != nil || context.rows.contains { $0.attachmentExcerpt?.isEmpty == false }
         bench.chat = first
-        if prefs.enabledTools && prefs.maxRounds > 0
-            && (first.useTools || (prefs.autoFallback && routes.contains(where: { $0.useTools })))
-        {
+        if prefs.enabledTools && prefs.maxRounds > 0 && first.useTools {
             try await bench.setup(turn.query, research: turn.research, previous: turn.previousInstruction)
             await bench.readTrail.protect(instructions, userText: turn.query)
             _ = await bench.refreshReader()
@@ -181,6 +179,11 @@ struct Agent {
             "instruction_profile": first.instructionProfile,
             "memories": localContext + sharedNotes,
         ]
+        // Rebuild only the trusted text if a different authorized route
+        // cannot receive every original function. Do not copy the transcript.
+        bench.instructionOptions = input.filter { key, _ in
+            ["stable_prefix", "instruction_profile", "instructions", "description", "research", "depth"].contains(key)
+        }
         if turn.runsAnalyses { input["retrieval_query"] = turn.query }
         if turn.conversation.privateMode { input["memory_enabled"] = false }
         var prep: Object
@@ -269,11 +272,53 @@ struct Agent {
         let settings = TurnContextPolicy(turn.query, previous: turn.previousInstruction).applying(to: prefs.forChat(
             preferred: preferred, requireLocal: turn.conversation.deviceOnly == true))
         let instance = Agent(prefs: settings, store: store, events: events, allow: allow)
-        try await instance.execute(turn.resolved(), preferred: preferred, commit: commit)
+        let resolved = turn.resolved()
+        let start = ContinuousClock.now
+        guard settings.longTokenLimit > 0, !settings.isLocalTurn else {
+            try await instance.execute(resolved, preferred: preferred, commit: commit, start: start)
+            return
+        }
+        try await Self.before(start.advanced(by: .seconds(settings.longMinuteLimit * 60))) {
+            try await instance.execute(resolved, preferred: preferred, commit: commit, start: start)
+        }
+    }
+
+    /// A single continuous deadline covers streaming, backpressure, authorization
+    /// waits, tool work and further model requests. The first completion wins.
+    static func before(_ deadline: ContinuousClock.Instant,
+                       perform: @escaping @Sendable () async throws -> Void) async throws {
+        try Task.checkCancellation()
+        guard ContinuousClock.now < deadline else { throw VeyFault.native("sustained_timeout") }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await perform() }
+            group.addTask {
+                try await Task.sleep(until: deadline, clock: .continuous)
+                try Task.checkCancellation()
+                throw VeyFault.native("sustained_timeout")
+            }
+            try await group.next()
+        }
+        try Task.checkCancellation()
+    }
+
+    private func activeSystem(_ prep: Object, original: ToolBench, active: ToolBench,
+                              offered: Bool) throws -> String {
+        let names = offered ? active.availableTools : []
+        let originalText = prep.string("system")
+        if offered == !original.selected.isEmpty && names == original.availableTools { return originalText }
+        var options = original.instructionOptions
+        options["op"] = "instructions"
+        options["tools"] = offered
+        options["available_tools"] = names
+        let result = try Native.agent(options).string("system")
+        guard !result.isEmpty, result.utf8.count <= originalText.utf8.count else { throw VeyFault.malformed }
+        return result
     }
 
     private func execute(
-        _ turn: UserTurn, preferred: String?, commit: (@Sendable () async throws -> Void)?
+        _ turn: UserTurn, preferred: String?, commit: (@Sendable () async throws -> Void)?,
+        start: ContinuousClock.Instant
     ) async throws {
         var routes = prefs.ordered(.chat, preferred: preferred)
         // Never treat a local handler as an implicit backup for an external chat.
@@ -289,7 +334,7 @@ struct Agent {
         } else {
             routes = routes.enumerated().compactMap { position, service in
                 if position == 0 || service.totalWindow == 0 { return service }
-                guard let cap = try? ModelCapacity(service, depth: depth),
+                guard let cap = try? ModelCapacity(service, depth: depth, preferences: preparedBench.prefs),
                     cap.available(prefs.boundedInput) >= required + (service.useTools ? overhead : 0)
                 else { return nil }
                 return service
@@ -307,9 +352,13 @@ struct Agent {
             var bench = preparedBench
             bench.activate(service, alternate: alternate)
             let route = try prefs.route(service, alternate: alternate)
-            let capacity = try ModelCapacity(service, depth: depth, schemas: bench.selected)
+            let capacity = try ModelCapacity(service, depth: depth, schemas: bench.selected,
+                                             preferences: bench.prefs)
+            var sustained = capacity.sustained
+            sustained?.start = start
+            let maxRounds = sustained?.rounds ?? bench.prefs.maxRounds
             let remaining = capacity.available(prefs.boundedInput)
-            var schemaCost = overhead
+            var schemaCost = try ContextPlan.toolAllowance(bench.selected)
             var inputCount = required
             await events(.route(service.title))
             var messages = base
@@ -321,7 +370,7 @@ struct Agent {
                     && Service.isDeepSeekRoot(route.baseURL)
                 var stalledWebRounds = 0
                 var closeNow = false
-                for round in 0...prefs.maxRounds {
+                for round in 0...maxRounds {
                     try Task.checkCancellation()
                     var reporter: Task<Void, Never>?
                     if let review = lastReview {
@@ -333,61 +382,108 @@ struct Agent {
                         reporter?.cancel()
                         for task in started.values { task.cancel() }
                     }
-                    // Use an existing remaining request to finish with the evidence
-                    // already collected. Never append a paid retry after this call.
-                    let terminal = canClose && round > 0 && (closeNow || round == prefs.maxRounds)
+                    // Resume and tool-use are separate transitions. A server pause
+                    // neither spends a tool round nor authorizes a client action.
+                    var nextStep = try sustained?.next(resuming: false)
+                    let lastBatch = closeNow || round == maxRounds || nextStep?.allowTools == false
+                    let terminal = canClose && round > 0 && lastBatch
                     if bench.referenceOnly, await bench.refreshReader() {
                         schemaCost = try ContextPlan.toolAllowance(bench.selected)
                     }
-                    let available = service.useTools && (round < prefs.maxRounds || terminal) ? bench.selected : []
-                    if inputCount + (available.isEmpty ? 0 : schemaCost) > remaining {
-                        throw VeyFault.native("context_followup")
-                    }
+                    // A subsequent Messages request must keep the reviewed
+                    // tool schemas byte-stable, including on the final turn.
+                    let pinned = sustained != nil && route.provider == "anthropic" && round > 0
+                    let available = service.useTools && (!lastBatch || terminal || pinned) ? bench.selected : []
+                    let cost = available.isEmpty ? 0 : schemaCost
+                    guard inputCount + cost <= remaining else { throw VeyFault.native("context_followup") }
                     let selection = bench
                     let validate = evidence.validation(in: store, thread: bench.scope)
-                    try await validate?()
-                    let answer = try await ChatTransport.receive(
-                        exchange, route: route, service: service, system: prep.string("system"),
-                        messages: messages, tools: available, effort: prep.string("depth"), stream: service.stream,
-                        incremental: prefs.incremental && !terminal,
-                        budget: capacity.maximumOutput, finishOnly: terminal,
-                        validate: validate, accountForEmpty: true, reuseConnection: !turn.conversation.privateMode,
-                        onHeaders: {
-                            if round == 0 && prefs.diagnostics && !turn.conversation.privateMode {
-                                await events(.detail(L("Response headers")))
-                            }
-                        },
-                        onDelta: { value in
-                            reporter?.cancel()
-                            hasStarted = true
-                            await events(.delta(value))
-                        },
-                        onCall: { call in
-                            reporter?.cancel()
-                            let key = call.string("id")
-                            if !available.isEmpty && selection.canBegin(call) && !key.isEmpty && started[key] == nil
-                                && started.count < 8
-                            {
+                    let system = try activeSystem(prep, original: preparedBench, active: bench,
+                                                  offered: !available.isEmpty && !terminal)
+                    var continuation = false
+                    var carry = ""
+                    var answer: Answer
+                    var extraCharge = 0
+                    repeat {
+                        try Task.checkCancellation()
+                        try await validate?()
+                        // An evidence revision or cancellation while waiting for a
+                        // connection is checked a second time at the handoff.
+                        let step = nextStep
+                        var callRoute = route
+                        if sustained != nil && (continuation || round > 0) { callRoute.directOnProxyAuth = false }
+                        let isFirst = round == 0 && !continuation
+                        answer = try await ChatTransport.receive(
+                            exchange, route: callRoute, service: service, system: system, messages: messages,
+                            tools: available, effort: step?.effort ?? depth, stream: service.stream,
+                            incremental: prefs.incremental && !terminal && sustained == nil,
+                            budget: step?.output ?? capacity.maximumOutput, finishOnly: terminal,
+                            sustainedSeconds: step?.timeLeft, resume: continuation,
+                            validate: validate, accountForEmpty: true, reuseConnection: !turn.conversation.privateMode,
+                            onHeaders: {
+                                if isFirst && prefs.diagnostics && !turn.conversation.privateMode {
+                                    await events(.detail(L("Response headers")))
+                                }
+                            },
+                            onDelta: { value in
+                                reporter?.cancel()
                                 hasStarted = true
-                                started[key] = Task { try await selection.run(call) }
+                                await events(.delta(value))
+                            },
+                            onCall: { call in
+                                reporter?.cancel()
+                                let key = call.string("id")
+                                if !available.isEmpty && selection.canBegin(call) && !key.isEmpty && started[key] == nil
+                                    && started.count < 8
+                                {
+                                    hasStarted = true
+                                    started[key] = Task { try await selection.run(call) }
+                                }
+                            })
+                        reporter?.cancel()
+                        let u = ReportedUsage(answer.usage, provider: route.provider)
+                        sustained?.record(output: u.output, resumed: continuation)
+                        if sustained != nil { hasStarted = true }
+                        if prefs.diagnostics && !turn.conversation.privateMode {
+                            await events(.detail(answer.timing.details))
+                            if route.provider == "deepseek" {
+                                await events(.detail(u.receipt(round: sustained?.requests ?? (round + 1))))
                             }
-                        })
-                    reporter?.cancel()
-                    let u = ReportedUsage(answer.usage, provider: route.provider)
-                    if prefs.diagnostics && !turn.conversation.privateMode {
-                        await events(.detail(answer.timing.details))
-                        if route.provider == "deepseek" {
-                            await events(.detail(u.receipt(round: round + 1)))
+                            if let settings = answer.effortReceipt {
+                                let field = settings.field ?? L("Vey instructions only")
+                                let value = settings.value.map { " = " + $0 } ?? ""
+                                await events(.detail(L("API effort") + " · " + field + value))
+                            }
                         }
+                        await events(.usage(u.input, u.output, u.cached))
+                        try Task.checkCancellation()
+                        guard carry.utf8.count + answer.text.utf8.count <= 1048576 else { throw NetworkFault.tooLarge }
+                        if answer.resumable {
+                            guard route.provider == "anthropic", let work = sustained,
+                                  answer.continuationBytes > 0, answer.calls.isEmpty, !answer.refused else {
+                                await events(.incomplete)
+                                throw VeyFault.native("unavailable_continuation")
+                            }
+                            // Cumulative count for this response, not a new copy
+                            // of all prior bytes at each interruption.
+                            extraCharge = answer.continuationBytes
+                            guard inputCount + cost + extraCharge <= remaining else {
+                                throw VeyFault.native("context_followup")
+                            }
+                            nextStep = try work.next(resuming: true)
+                            carry += answer.text
+                            continuation = true
+                            if prefs.theme.showToolActivity {
+                                await events(.phase(L("Continuing the same provider response")))
+                            }
+                        }
+                    } while answer.resumable
+                    if continuation { answer.text = carry + answer.text }
+                    if answer.incomplete && !answer.refused &&
+                        ["pause_turn", "server_timeout"].contains(answer.finishReason) {
+                        await events(.incomplete)
+                        throw VeyFault.native("unavailable_continuation")
                     }
-                    if prefs.diagnostics && !turn.conversation.privateMode,
-                        let settings = answer.effortReceipt
-                    {
-                        let field = settings.field ?? L("Vey instructions only")
-                        let value = settings.value.map { " = " + $0 } ?? ""
-                        await events(.detail(L("API effort") + " · " + field + value))
-                    }
-                    await events(.usage(u.input, u.output, u.cached))
                     if let issue = answer.emptyFailure { throw issue }
                     if answer.incomplete && !answer.refused {
                         await events(.incomplete)
@@ -397,16 +493,16 @@ struct Agent {
                     }
                     if answer.refused { await events(.refused(service.id)) }
                     if answer.calls.isEmpty { return }
-                    guard !terminal, !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
+                    guard !lastBatch, !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
                     if round > 0 { await bench.readTrail.confirmDelivery() }
                     hasStarted = true
                     let priorCount = messages.count
                     messages.append(["role": "assistant", "content": answer.text, "calls": answer.calls])
-                    if inputCount + (try ContextPlan.toolAllowance([messages.last!])) > remaining {
-                        throw VeyFault.native("context_followup")
-                    }
+                    let assistantCharge = try ContextPlan.toolAllowance([messages[priorCount]])
+                    if inputCount + assistantCharge > remaining { throw VeyFault.native("context_followup") }
                     let next = try Native.agent([
-                        "op": "advance", "messages": messages, "round_limit": prefs.maxRounds, "call_limit": 24,
+                        "op": "advance", "messages": messages, "round_limit": maxRounds,
+                        "call_limit": nextStep?.callLimit ?? 24,
                     ])
                     guard next.string("action") == "tools" else {
                         // No result exists for this rejected batch. Discard its
@@ -420,11 +516,20 @@ struct Agent {
                         }
                         throw VeyFault.native("limit")
                     }
+                    // Reserve the whole batch before executing even the first
+                    // operation. Do not count a rejected batch as performed.
                     let pending = next.objects("pending")
+                    try sustained?.reserve(calls: pending.count)
+                    try sustained?.requireFollowUp()
+                    let wireCharge = max(answer.assistantWireBytes, extraCharge)
+                    if sustained != nil && inputCount + max(assistantCharge, wireCharge) + cost > remaining {
+                        throw VeyFault.native("context_followup")
+                    }
                     var outcomes = [ToolOutcome]()
                     var web: WebProgress?
                     for call in pending {
                         try Task.checkCancellation()
+                        try sustained?.requireFollowUp()
                         let result: ToolDelivery
                         if let job = started[call.string("id")] {
                             result = try await job.value
@@ -438,7 +543,11 @@ struct Agent {
                     }
                     if !answer.text.isEmpty { await events(.delta("\n\n")) }
                     // Tool continuations obey the developer ceiling even on unknown model windows.
-                    inputCount += try ContextPlan.toolAllowance(Array(messages.dropFirst(priorCount)))
+                    let batchCharge = try ContextPlan.toolAllowance(Array(messages.dropFirst(priorCount)))
+                    inputCount += batchCharge
+                    // Full wire blocks may contain provider-only content.
+                    // Keep the larger charge for the assistant once.
+                    inputCount += max(0, wireCharge - assistantCharge)
                     let stalled = !outcomes.isEmpty && outcomes.allSatisfy { $0.failed || $0 == .empty }
                         && pending.allSatisfy { ["web_search", "page_read"].contains($0.string("name")) }
                     stalledWebRounds = stalled ? stalledWebRounds + 1 : 0

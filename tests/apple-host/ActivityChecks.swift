@@ -38,6 +38,7 @@ extension Checks {
             prefs: prefs, store: store, memories: [],
             documents: [Recall(title: "Confidential-local-fixture", text: "harbor crane")],
             events: event, allow: { _ in false }, exchangeID: uuid())
+        bench.attachmentCount = 1
         try await bench.setup("Calculate 11 * 17 and find documents", research: false)
         let call: Object = ["id": "private-call-id", "name": "calculate", "arguments": ["expression": "11 * 17"]]
         let first = try await bench.run(call)

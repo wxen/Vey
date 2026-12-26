@@ -418,6 +418,16 @@ struct ServiceEditor: View {
                             )
                         )
                         .font(.caption).foregroundStyle(.secondary)
+                        TextField(
+                            L("Excluded MCP tools"),
+                            text: Binding(
+                                get: { value.excludedMethods ?? "" },
+                                set: { value.excludedMethods = $0.isEmpty ? nil : $0 }), axis: .vertical
+                        )
+                        .lineLimit(2...6).autocorrectionDisabled()
+                        .accessibilityIdentifier("mcp-excluded-methods")
+                        Text(L("Enter one original tool name per line, matching the server’s capitalization. These tools stay hidden and cannot be called. Disable the server to stop discovery."))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Stepper(L("Priority") + "   \(value.priority)", value: $value.priority, in: 0...100)
                     Stepper(L("Concurrency") + "   \(value.concurrency)", value: $value.concurrency, in: 1...64)

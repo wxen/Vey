@@ -4,6 +4,7 @@ import Foundation
 // An isolated host for the real Apple planner, approval, fan-out and synthesis.
 enum Vault {
     static func read(_ id: String) throws -> String {
+        if id == "fixture-sustained" { return "offline-sustained" }
         if id == "fixture-web-key" { return "synthetic-online" }
         if id == "fixture-web-proxy" { return "https://test:example@proxy.example:443" }
         fatalError("Unexpected credential access")
@@ -28,9 +29,20 @@ actor Fixture {
     }
     func result() -> ([Data], Int) { (calls, usage) }
     static func stream(_ request: URLRequest, route: ServiceRoute, receive: (Data) async throws -> Void)
-        async throws -> HTTPURLResponse { fatalError("No streaming or networking in this fixture") }
+        async throws -> HTTPURLResponse {
+        guard route.apiKey == "offline-sustained" else { fatalError("Unexpected simulated stream") }
+        let bytes = try await LongFixture.shared.respond(request, route: route)
+        // Deliberately split UTF-8, SSE framing and the continuation marker.
+        for start in stride(from:0, to:bytes.count, by:7) {
+            try await receive(bytes.subdata(in:start..<min(start+7,bytes.count)))
+        }
+        return HTTPURLResponse(url:request.url!, statusCode:200, httpVersion:nil, headerFields:nil)!
+    }
     static func fetch(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> Data {
-        try await shared.reply(request, route: route)
+        if route.apiKey == "offline-sustained" {
+            return try await LongFixture.shared.respond(request, route: route)
+        }
+        return try await shared.reply(request, route: route)
     }
     func reply(_ request: URLRequest, route: ServiceRoute) throws -> Data {
         let bearer = request.value(forHTTPHeaderField: "Authorization")
@@ -209,6 +221,8 @@ actor Fixture {
     }
 
     static func main() async throws {
+        try await sustainedChecks()
+        try await configuredToolChecks()
         try await automaticChecks()
         try await automaticWebChecks()
         try await publicAccessChecks()
@@ -303,7 +317,8 @@ extension Integration {
             let tools = packet.objects("tools")
             let system = packet.objects("messages").first?.string("content") ?? ""
             let names = tools.map { $0.object("function").string("name") }
-            precondition(names == ["calculate", "page_read", "web_search"] && system.contains("web_search"))
+            precondition(Set(names) == ["calculate", "local_time", "page_read", "web_search", "calendar_list"]
+                         && system.contains("web_search"))
             let thisPrefix = try Native.json(["system": system, "tools": tools])
             precondition(prefix.isEmpty || prefix == thisPrefix)
             prefix = thisPrefix
@@ -362,7 +377,8 @@ extension Integration {
         }
         for text in ["What time can I visit the library?", "今天的新闻", "受付は何曜日？"] {
             let unrelated = try await prepare(text, prefs)
-            precondition(!unrelated.selected.contains { $0.string("name") == "local_time" })
+            precondition(unrelated.selected.contains { $0.string("name") == "local_time" })
+            precondition(unrelated.availableTools.contains("calendar_list"))
         }
         let noClock = try await prepare("What time is it? Do not use tools.", prefs)
         precondition(!noClock.canBegin(["name":"local_time"]) && noClock.selected.isEmpty)
@@ -384,7 +400,7 @@ extension Integration {
         let noTools = try await prepare("Do not use tools. Write a greeting.", prefs)
         precondition(noTools.selected.isEmpty && noTools.availableTools.isEmpty && noTools.peers.isEmpty)
         let offline = try await prepare("Offline only. Calculate 18 * 24.", prefs)
-        precondition(Set(offline.selected.map { $0.string("name") }) == ["calculate"])
+        precondition(Set(offline.selected.map { $0.string("name") }) == ["calculate", "local_time", "calendar_list"])
         let longControl = String(repeating: "上下文", count: 3100) + "，请不要联网。" + String(repeating: "more", count: 2500)
         let restricted = try ToolDiscovery.selection(longControl, from: Native.tools(["op":"catalog"]).objects("tools"))
         precondition(!ToolDiscovery.permitsNetwork(restricted.object("hints")))
@@ -450,7 +466,7 @@ extension Integration {
             precondition(bench.prefs.useMemory == read && bench.prefs.autoRemember == write)
             precondition((bench.prefs.approvedMemoryService(current:prefs) != nil) == write)
             if only {
-                precondition(bench.availableTools == ["calculate"] && base.count == 1)
+                precondition(Set(bench.availableTools) == ["calculate", "local_time"] && base.count == 1)
                 turn = UserTurn(conversation:thread,history:[old,prev,now],research:true,image:nil,mime:nil,staged:true)
                 turn.researchPlan.count = 3
                 precondition(!turn.resolved().runsAnalyses)
@@ -542,5 +558,160 @@ extension Integration {
             }
         }
         print("Three-language one-turn memory controls, actual extraction admission, isolated history, late recall rejection and restoration passed.")
+    }
+}
+
+extension Integration {
+    @MainActor static func configuredToolChecks() async throws {
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".configured"), origin: "fixture")
+        let thread = Conversation(title: "Tool permissions")
+        let model = Service.preset(.chat, "deepseek")
+        var prefs = Preferences()
+        let initial = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
+        precondition(initial.disabledChatTools == nil && initial.longTokenLimit == 0)
+        precondition(initial.longMinuteLimit == 60 && initial.longRoundLimit == initial.maxRounds)
+        for tokens in [32768, 65536, 131072, 262144] {
+            prefs.sustainedTokens = tokens
+            precondition(prefs.longTokenLimit == tokens && prefs.longRoundLimit == 32)
+        }
+        for minutes in [15, 30, 60, 120] {
+            prefs.sustainedMinutes = minutes
+            precondition(prefs.longMinuteLimit == minutes)
+        }
+        prefs.sustainedMinutes = 3
+        prefs.sustainedRounds = 999
+        precondition(prefs.longMinuteLimit == 60 && prefs.longRoundLimit == 64)
+        prefs.sustainedRounds = -1
+        precondition(prefs.longRoundLimit == 1)
+        prefs.maxRounds = 0
+        precondition(prefs.longRoundLimit == 0)
+        prefs.maxRounds = 5
+        for tokens in [0, -1, 999999] {
+            prefs.sustainedTokens = tokens
+            precondition(prefs.longTokenLimit == 0 && prefs.longRoundLimit == 5)
+        }
+        prefs = initial
+        prefs.services = [model, Service.preset(.image), Service.preset(.video), Service.preset(.speech)]
+        prefs.selectedChat = model.id
+        prefs.useMemory = true
+        prefs.useDocuments = true
+        prefs.autoRemember = true
+        prefs.memoryModel = model.id
+        try await store.save(Recall(text: "SCOPED-MEMORY", pinned: true, scope: thread.id), document: false)
+        try await store.save(Recall(text: "SCOPED-DOCUMENT", scope: thread.id), document: true)
+        func menu(_ settings: Preferences, _ text: String, temporary: Bool = false,
+                  attachment: Bool = false) async throws -> ToolBench {
+            var current = thread
+            current.privateMode = temporary
+            let message = Message(role: "user", text: text, attachmentExcerpt: attachment ? "ATTACHED" : nil)
+            let turn = UserTurn(conversation: current, history: [message], research: false, image: nil,
+                                mime: nil, staged: true)
+            let engine = Agent(prefs: settings, store: store, events: { _ in },
+                               allow: { _ in preconditionFailure("Offering a tool cannot approve or execute it") })
+            let (packet, base, bench) = try await engine.prepare(turn, routes: [settings.services[0]])
+            let names = bench.selected.map { $0.string("name") }
+            precondition(names == bench.availableTools && Set(names) == Set(bench.bindings.keys))
+            precondition(names.allSatisfy { bench.bindings.object($0).string("source").isEmpty })
+            precondition(names.allSatisfy { packet.string("system").contains($0) })
+            if !settings.allowsChatTool("memory_search") && settings.enabledTools {
+                precondition(!bench.prefs.useMemory && !bench.prefs.autoRemember && !bench.prefs.retrieveEarlier)
+                precondition(!base.last!.string("content").contains("SCOPED-MEMORY"))
+            }
+            if attachment { precondition(base.last!.string("content").contains("ATTACHED")) }
+            return bench
+        }
+        let full: Set<String> = ["calculate", "local_time", "calendar_list", "memory_search", "document_find",
+                                 "web_search", "page_read", "image_generate", "video_generate", "speech_synthesize"]
+        let initialMenu = try await menu(prefs, "Hello")
+        precondition(Set(initialMenu.availableTools) == full)
+        let encoded = try Native.json(initialMenu.selected)
+        for text in ["今天的风真舒服。", "What tools can you use?", "メニューを見せて", "Draw a video and read it aloud."] {
+            let other = try await menu(prefs, text)
+            let actual = try Native.json(other.selected)
+            precondition(actual == encoded)
+        }
+        for name in full.sorted() {
+            var changed = prefs
+            changed.setChatTool(name, enabled: false)
+            for query in ["Hello", "What tools can you use?", "请使用 " + name] {
+                let restricted = try await menu(changed, query)
+                precondition(Set(restricted.availableTools) == full.subtracting([name]))
+                precondition(!restricted.canBegin(["name": name]))
+                let denied = try await restricted.run(["id": uuid(), "name": name, "arguments": Object()])
+                precondition(denied.outcome == .declined)
+            }
+            if name == "memory_search" {
+                precondition(prefs.approvedMemoryService(current: changed) == nil)
+            }
+            changed.setChatTool(name, enabled: true)
+            precondition(changed == prefs)
+        }
+        let isolated = try await menu(prefs, "Use only this message.")
+        precondition(Set(isolated.availableTools) == ["calculate","local_time"])
+        let privateMenu = try await menu(prefs, "Hello", temporary: true)
+        precondition(Set(privateMenu.availableTools) == full.subtracting(["memory_search","document_find"]))
+        let attached = try await menu(prefs, "Hello", temporary: true, attachment: true)
+        precondition(attached.availableTools.contains("document_find"))
+        var reduced = prefs
+        reduced.setChatTool("document_find", enabled: false)
+        let excluded = try await menu(reduced, "What tools can you use?", attachment: true)
+        precondition(!excluded.prefs.useDocuments && !excluded.availableTools.contains("document_find"))
+        reduced = prefs
+        reduced.enabledTools = false
+        let empty = try await menu(reduced, "What tools can you use?")
+        precondition(empty.availableTools.isEmpty && empty.prefs.useMemory)
+        reduced = prefs
+        for index in 1..<reduced.services.count { reduced.services[index].enabled = false }
+        reduced.services += [Service.preset(.transcription), Service.preset(.duplex)]
+        let disabled = try await menu(reduced, "What tools can you use?")
+        precondition(Set(disabled.availableTools) == full.subtracting(["image_generate","video_generate","speech_synthesize"]))
+        let offline = try await menu(prefs, "Stay offline.")
+        precondition(Set(offline.availableTools) == ["calculate","calendar_list","local_time","document_find","memory_search"])
+        var connector = Service(id: "peer-1", name: "Example", kind: .mcp, provider: "mcp",
+                                baseURL: "https://tools.example/mcp")
+        connector.discoveryTerms = "catalogue"
+        let app = Session()
+        app.prefs = prefs
+        app.prefs.services.append(connector)
+        app.draft = "Hello"
+        let noPeer = try app.disclosure(.chat)!
+        precondition(!noPeer.recipients.contains { $0.address == "tools.example" })
+        app.draft = "Show the catalogue"
+        let withPeer = try app.disclosure(.chat)!
+        precondition(withPeer.recipients.contains { $0.address == "tools.example" })
+        app.prefs.services[4].excludedMethods = "private-method"
+        let changed = try app.disclosure(.chat)!
+        precondition(changed.fingerprint != withPeer.fingerprint && !changed.fingerprint.contains("private-method"))
+        app.prefs.setChatTool("mcp", enabled: false)
+        let unbound = try app.disclosure(.chat)!
+        precondition(!unbound.recipients.contains { $0.address == "tools.example" })
+        let noDiscovery = try await menu(app.prefs, "Show the catalogue")
+        precondition(noDiscovery.peers.isEmpty && Set(noDiscovery.availableTools) == full)
+        app.prefs.setChatTool("mcp", enabled: true)
+        app.prefs.services[0].useTools = false
+        app.prefs.autoFallback = true
+        app.prefs.services.append(Service.preset(.chat, "anthropic"))
+        let backup = try app.disclosure(.chat)!
+        precondition(!backup.recipients.contains { $0.address == "tools.example" })
+        let noPrimaryTools = try await menu(app.prefs, "Show the catalogue")
+        precondition(noPrimaryTools.peers.isEmpty && noPrimaryTools.selected.isEmpty)
+        var long = prefs
+        long.sustainedTokens = 65536
+        long.sustainedMinutes = 30
+        long.sustainedRounds = 48
+        long.setChatTool("calendar_list", enabled: false)
+        let restored = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(long))
+        precondition(restored == long && !restored.allowsChatTool("calendar_list"))
+        app.prefs = long
+        let reviewedLong = try app.disclosure(.chat)!
+        precondition(reviewedLong.automaticText && reviewedLong.fingerprint != noPeer.fingerprint)
+        let defs: [Object] = (0...128).map { ["name": "method\($0)", "source": "peer", "inputSchema": ["type":"object"]] }
+        let large = try ToolDiscovery.selection("Hello", from: Array(defs.prefix(128)))
+        precondition(large.objects("tools").count == 128 && large.integer("deferred") == 0)
+        do {
+            _ = try ToolDiscovery.selection("Hello", from: defs)
+            preconditionFailure("A configured catalog must never be silently truncated")
+        } catch VeyFault.native("configured_limit") {}
+        print("Ten stable capabilities, individual exclusions, routing limits and sustained settings passed.")
     }
 }

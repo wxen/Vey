@@ -68,6 +68,8 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
     var extra = ""
     var useTools = true
     var discoveryTerms: String?
+    /// Original, case-sensitive MCP tool names. Service scope is independent of aliases.
+    var excludedMethods: String?
     /// Explicit opt-in for Tavily's unauthenticated, rate-limited access mode.
     var webTrial: Bool?
     /// Total context in tokens. Nil uses the model hint on a verified direct API only.
@@ -172,11 +174,15 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
             s.loopbackOnly = true
         }
         if s.kind == .mcp {
-            guard (s.discoveryTerms?.utf8.count ?? 0) <= 1024, s.triggers.count <= 32 else {
+            guard (s.discoveryTerms?.utf8.count ?? 0) <= 1024, s.triggers.count <= 32,
+                (s.excludedMethods?.utf8.count ?? 0) <= 256 * 1024,
+                s.excludedMethodNames.allSatisfy({ $0.utf8.count <= 512 && !$0.utf8.contains(0) })
+            else {
                 throw VeyFault.config
             }
         } else {
             s.discoveryTerms = nil
+            s.excludedMethods = nil
         }
         if !s.extra.isEmpty {
             let fields = try Native.object(Data(s.extra.utf8))
@@ -255,6 +261,8 @@ struct Preferences: Codable, Equatable, Sendable {
     var customPrompt = ""
     var skills = [CustomInstruction]()
     var enabledTools = true
+    /// Absent in older settings. A switch can narrow, but never grant, a capability.
+    var disabledChatTools: [String]?
     // The explicit, saved false value on an older installation stays strict.
     var alwaysAllowReadTools = true
     var builtInSearch = true
@@ -266,6 +274,31 @@ struct Preferences: Codable, Equatable, Sendable {
     /// Independent from general network failover. A missing value keeps old profiles off.
     var routeLonger: Bool?
     var maxRounds = 8
+    var sustainedTokens: Int?
+    var sustainedMinutes: Int?
+    var sustainedRounds: Int?
+    static let sustainedTokenChoices = [32768, 65536, 131072, 262144]
+    static let sustainedMinuteChoices = [15, 30, 60, 120]
+    var longTokenLimit: Int {
+        guard let sustainedTokens, Self.sustainedTokenChoices.contains(sustainedTokens) else { return 0 }
+        return sustainedTokens
+    }
+    var longMinuteLimit: Int {
+        guard let sustainedMinutes, Self.sustainedMinuteChoices.contains(sustainedMinutes) else { return 60 }
+        return sustainedMinutes
+    }
+    var longRoundLimit: Int {
+        guard maxRounds > 0 else { return 0 }
+        return longTokenLimit == 0 ? maxRounds : min(64, max(1, sustainedRounds ?? 32))
+    }
+    func allowsChatTool(_ name: String) -> Bool {
+        enabledTools && disabledChatTools?.contains(name) != true
+    }
+    mutating func setChatTool(_ name: String, enabled: Bool) {
+        var disabled = Set(disabledChatTools ?? [])
+        if enabled { disabled.remove(name) } else { disabled.insert(name) }
+        disabledChatTools = disabled.isEmpty ? nil : disabled.sorted()
+    }
     var effortNames: [String] { ["auto", "low", "medium", "high", "max"] }
     var effort: String { effortNames[max(0, min(depth, effortNames.count - 1))] }
     var diagnostics = false
@@ -293,6 +326,8 @@ struct Preferences: Codable, Equatable, Sendable {
     }
     func approvedMemoryService(current: Self) -> Service? {
         guard useMemory, autoRemember, current.useMemory, current.autoRemember,
+            disabledChatTools?.contains("memory_search") != true,
+            current.disabledChatTools?.contains("memory_search") != true,
             let id = memoryModel, id == current.memoryModel,
             let service = ordered(.chat).first(where: { $0.id == id }), unchangedRoute(service, current: current)
         else { return nil }
@@ -434,6 +469,11 @@ extension Preferences {
 }
 
 extension Service {
+    var excludedMethodNames: Set<String> {
+        Set((excludedMethods ?? "").components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    }
+
     var triggers: [String] {
         (discoveryTerms ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、\n"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -443,6 +483,7 @@ extension Service {
 
 extension Preferences {
     func toolServers(for query: String) -> [Service] {
+        guard allowsChatTool("mcp"), maxRounds > 0, !isLocalTurn else { return [] }
         let text = String(query.prefix(6000))
         return Array(
             ordered(.mcp).lazy.filter { server in
@@ -741,7 +782,9 @@ extension Preferences {
     }
 
     func endpoint(_ use: WebUse, privateMode: Bool, chat: Service? = nil) -> WebEndpoint {
-        guard !isLocalTurn else { return .disabled }
+        guard !isLocalTurn, allowsChatTool(use == .read ? "page_read" : "web_search") else {
+            return .disabled
+        }
         let operation = choice(use)
         switch operation {
         case .disabled: return .disabled
