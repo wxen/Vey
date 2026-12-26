@@ -384,6 +384,7 @@
 		0997308EEBE8572F94960111 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		0E16F9E59024F24C606A69EB /* Nearby.tsv */ = {isa = PBXFileReference; path = Nearby.tsv; sourceTree = "<group>"; };
 		129EF467CA2CB8372E7757F8 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/ServicesMenu.strings; sourceTree = "<group>"; };
+		142A4B8955115F040C9D4291 /* intent.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = intent.hpp; sourceTree = "<group>"; };
 		144E8F04C2D72F3DC6B90BC0 /* VeyInternalWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = VeyInternalWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		18695DADD1338882C6BF1DF3 /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
 		18FF9C3EAF2E456DE3FE8C6E /* Agent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agent.swift; sourceTree = "<group>"; };
@@ -433,9 +434,11 @@
 		6F59C23EAF4B1EE312F32B74 /* Language.tsv */ = {isa = PBXFileReference; path = Language.tsv; sourceTree = "<group>"; };
 		6FA9A2C0E0B18D66A2DCED6E /* Native.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native.swift; sourceTree = "<group>"; };
 		702A3ADDC27F78F3E77057E0 /* InternalImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InternalImport.swift; sourceTree = "<group>"; };
+		741280F7C67C99DFE0B0F94E /* message_response.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = message_response.hpp; sourceTree = "<group>"; };
 		7747D1509ACBA3ED4848509D /* AppleSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSpeech.swift; sourceTree = "<group>"; };
 		77CFD49D821A287DDFDFF719 /* Connectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connectors.swift; sourceTree = "<group>"; };
 		7A4DA26EB0FA597AFA1F7C49 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		855FF3AF9184D5058A024C2B /* messages.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = messages.hpp; sourceTree = "<group>"; };
 		859D0EA419D692DB363CCD6F /* ai_providers.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ai_providers.cpp; sourceTree = "<group>"; };
 		87F7EA2B676526D75CFD8C24 /* DraftIntake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftIntake.swift; sourceTree = "<group>"; };
 		89AA5D430ACE7F527B069CCD /* NearbyPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyPairing.swift; sourceTree = "<group>"; };
@@ -471,6 +474,7 @@
 		CA7BA1B2A88E05DA1B915FAE /* VoiceTurnsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTurnsView.swift; sourceTree = "<group>"; };
 		CB0E27A54BFEDB7F5FD5CA23 /* DraftFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftFiles.swift; sourceTree = "<group>"; };
 		CB8B47922F9967EE4431A664 /* Messaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Messaging.swift; sourceTree = "<group>"; };
+		CBDEDD754246DB11B921AAF0 /* turn_controls.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = turn_controls.hpp; sourceTree = "<group>"; };
 		CC5E6300B1C6C495197B30BD /* IncludedNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncludedNotes.swift; sourceTree = "<group>"; };
 		D028B3FCDEA19D9610D65702 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D187168C768670943AE5DC5F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -487,6 +491,7 @@
 		DDE042BD5032AB6423A842D0 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		DE07CD8EFBC2DCF1335CE179 /* Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Language.swift; sourceTree = "<group>"; };
 		DE366371EF46D3ADEA275BA8 /* MediaEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaEngine.swift; sourceTree = "<group>"; };
+		DF1848C9A996298D0AFC932B /* responses.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = responses.hpp; sourceTree = "<group>"; };
 		E42CFCED1526C57E2B8D569E /* services.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = services.hpp; sourceTree = "<group>"; };
 		E53134B826E6E2846D0B2FA2 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		E5EFA1D864D53767BBA113E3 /* ToolDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolDiscovery.swift; sourceTree = "<group>"; };
@@ -612,7 +617,10 @@
 				859D0EA419D692DB363CCD6F /* ai_providers.cpp */,
 				ABC6A1A7C9E24E906AB6918D /* common.hpp */,
 				53CCE9AF11D636D1DDCF2B8D /* decoder.hpp */,
+				741280F7C67C99DFE0B0F94E /* message_response.hpp */,
+				855FF3AF9184D5058A024C2B /* messages.hpp */,
 				3442FCC1432C09F9720DB39B /* request.hpp */,
+				DF1848C9A996298D0AFC932B /* responses.hpp */,
 				D88744DFB5591C1645F9EC1E /* routing.hpp */,
 				E42CFCED1526C57E2B8D569E /* services.hpp */,
 				9EEA786A1DEC89284728E45D /* stream.hpp */,
@@ -957,7 +965,9 @@
 		E24757CEFC2EC81437756B5F /* src */ = {
 			isa = PBXGroup;
 			children = (
+				142A4B8955115F040C9D4291 /* intent.hpp */,
 				B6F07C3B559E5DC220E22D27 /* tools.cpp */,
+				CBDEDD754246DB11B921AAF0 /* turn_controls.hpp */,
 			);
 			path = src;
 			sourceTree = "<group>";
@@ -1807,7 +1817,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -1842,7 +1852,7 @@
 				INFOPLIST_FILE = platforms/apple/Resources/App.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1956,7 +1966,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -1985,7 +1995,7 @@
 				INFOPLIST_FILE = platforms/apple/Resources/App.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.wxen.vey;

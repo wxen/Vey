@@ -584,7 +584,7 @@ function settings() {
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.4.2 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.5.0 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
