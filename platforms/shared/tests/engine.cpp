@@ -3078,7 +3078,7 @@ void pageContinuations() {
     const std::string marker="\n[page text shortened locally]\n",base="https://example.com/document-";
     const auto cost=[](Json message) {
         // The Chat wire format drops the name present in the native ledger.
-        if(message.at("role")=="tool")message["name"]="page_read";
+        if(message.at("role")=="tool"&&!message.contains("name"))message["name"]="page_read";
         size_t ascii=0,wide=0;
         for(unsigned char c:message.dump()) {
             if(c<128)++ascii;
@@ -3223,6 +3223,146 @@ void pageContinuations() {
         scenario(streaming,3072,"cancel");
         scenario(streaming,3072,"revoke");
     }
+    // A search may return exactly the same shape as a page. Only the
+    // built-in page text is editable, in the original operation order.
+    auto mixed=[&](bool streaming,const std::string& mode) {
+        Mock m;
+        const bool ceiling=mode=="ceiling",small=mode=="small",oversized=mode=="oversized";
+        const bool excluded=mode=="legacy"||mode=="sensitive"||mode=="private"||mode=="local";
+        const bool complete=mode=="full"||mode=="brief";
+        if(!ceiling)webFixtures(m);
+        if(mode=="legacy")m.call({{"op","service.save"},{"value",{{"id","archive"},{"name","Archive"},
+            {"provider","exa"},{"baseURL","https://archive.example/search"}}}});
+        auto model=demoService();
+        model["stream"]=streaming;
+        if(ceiling)model.update({{"provider","deepseek"},{"model","deepseek-v4-flash"},{"baseURL","https://api.deepseek.com"}});
+        auto cfg=m.call({{"op","service.save"},{"value",model}});
+        const auto revision=cfg.at("revision");
+        const std::string question="Find library opening hours.";
+        auto q=chat();
+        q["messages"][0]["content"]=question;
+        q.update({{"searchId",ceiling?"model":mode=="legacy"?"archive":"trial"},{"readId",ceiling?"model":"trial"},
+                  {"toolQuery",question},{"publicReads",ceiling},{"incremental",mode!="local"},
+                  {"budget",ceiling?24576:small?1024:mode=="brief"?1400:mode=="denied"?2048:mode=="full"?16384:4096}});
+        auto preview=q;
+        preview.update({{"op","context.preview"},{"revision",revision}});
+        q["approvedContext"]=m.call(preview);
+        if(ceiling) {
+            m.data["data-prefs"]=Json{{"model","model"},{"modelVersion",cfg.at("services")[0].at("routeVersion")}}.dump();
+            q["webTurn"]=m.call({{"op","web.begin"},{"serviceId","model"},{"revision",revision},{"search",true},{"read",true}});
+        }
+        const std::string order=oversized||mode=="before"?"STAB":mode=="between"?"ASBT":"ABST";
+        const std::map<char,std::string> queries{{'X',"library hours"},{'Y',"library times"},{'Z',"library news"},
+                                                 {'S',"library guide"},{'T',"library today"}};
+        auto proposal=[&](const std::string& sequence) {
+            Json calls=Json::array();
+            for(char code:sequence) {
+                const bool page=code=='A'||code=='B',local=mode=="local"&&code=='S';
+                Json args;
+                if(local)args={{"expression","2+2"}};
+                else if(!page)args={{"query",mode=="private"?"payment details":queries.at(code)}};
+                else if(ceiling)args={{"ref",code=='A'?"p1":"p2"}};
+                else args={{"url",mode=="sensitive"&&code=='A'?"https://example.com/sign-out":base+code}};
+                Json fn{{"name",local?"calculate":page?"page_read":"web_search"},{"arguments",args.dump()}};
+                calls.push_back({{"id",std::string(1,code)},{"type","function"},{"function",fn}});
+            }
+            return calls;
+        };
+        const auto calls=proposal(order);
+        const std::string publicHit="https://example.com/search";
+        const std::string snippet(oversized?2290:mode=="brief"?3:1800,oversized?'\\':'s');
+        const auto hit=Json{{"results",Json::array({{{"url",publicHit},{"title",""},{"text",snippet}}})},
+                            {"failedCount",0},{"truncated",false}}.dump();
+        int prompts=0,reads=0,searches=0,models=0;
+        Json prefix,prior=Json::array();
+        m.grant=true;
+        m.pendingApproval=[&](const Json&){
+            assert(!ceiling&&prompts<4);
+            ++prompts;
+            if(prompts<4)m.grant=order[prompts]!='T'&&(mode!="denied"||order[prompts]!='S');
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            if(!req.modelRequest) {
+                if(req.url=="https://api.tavily.com/extract"||req.url=="https://api.deepseek.com/v1/tools/fetch") {
+                    assert(++reads<=2);
+                    const auto text="HEAD"+std::string(mode=="brief"?15:reads==1?11750:11990,ceiling?'\\':'x')+"TAIL";
+                    if(ceiling)sink(Json{{"content",text}}.dump());
+                    else sink(Json{{"results",Json::array({{{"url",body.at("urls")[0]},{"raw_content",text}}})}}.dump());
+                } else {
+                    assert(++searches<=(ceiling?2:1));
+                    if(ceiling) {
+                        assert(req.url=="https://api.deepseek.com/v1/tools/search");
+                        Json rows=Json::array();
+                        for(char code:{'A','B','C'})rows.push_back({{"url",base+code},{"snippet",std::string(2980,'s')}});
+                        sink(Json{{"type","text"},{"results",rows}}.dump());
+                    } else {
+                        assert(req.url=="https://api.tavily.com/search");
+                        sink(Json{{"results",Json::array({{{"url",publicHit},{"content",snippet}}})}}.dump());
+                    }
+                }
+                return Response{200,0,{},{}};
+            }
+            const auto& messages=body.at("messages");
+            ++models;
+            if(ceiling&&models==1)return propose(sink,streaming,proposal("XYZ"));
+            if(models==(ceiling?2:1)) {
+                prefix=messages;
+                if(ceiling)for(const auto& entry:prefix)if(entry.at("role")=="tool")prior.push_back(entry.at("content"));
+                return propose(sink,streaming,calls);
+            }
+            assert(body.contains("tools")==complete);
+            Json records;
+            if(ceiling) {
+                const auto text=messages.back().at("content").get<std::string>();
+                const auto start=text.find('\n')+1,end=text.find("\n\nOriginal user request\n");
+                records=Json::parse(text.substr(start,end-start));
+                assert(prior.size()==3&&records.size()==7);
+                for(size_t i=0;i<3;++i)assert(records[i].at("result")==prior[i]);
+            } else {
+                assert(messages.size()==prefix.size()+5&&std::equal(prefix.begin(),prefix.end(),messages.begin()));
+                assert(messages.at(prefix.size()).at("tool_calls")==calls);
+                size_t used=q.at("approvedContext").at("estimated");
+                used+=cost(messages.at(prefix.size()));
+                for(size_t i=0;i<4;++i) {
+                    auto row=messages.at(prefix.size()+1+i);
+                    assert(row.at("tool_call_id")==calls[i].at("id"));
+                    row["name"]=calls[i].at("function").at("name");
+                    used+=cost(row);
+                }
+                assert(used<=q.at("approvedContext").at("input_budget").get<size_t>());
+            }
+            for(size_t i=0;i<4;++i) {
+                const char code=order[i];
+                const auto& value=ceiling?records.at(i+3).at("result"):messages.at(prefix.size()+1+i).at("content");
+                const auto data=Json::parse(value.get_ref<const std::string&>());
+                if(code=='S'||code=='T') {
+                    if(ceiling)assert(data.at("error")=="web_limit"&&value==prior[2]);
+                    else if(code=='T'||mode=="denied")assert(value==R"({"error":"user_declined"})");
+                    else assert(value==hit);
+                    continue;
+                }
+                if(ceiling)assert(records.at(i+3).at("ref")==Json(code=='A'?"p1":"p2"));
+                const auto& page=data.at("results").front();
+                const auto& text=page.at("text").get_ref<const std::string&>();
+                assert(page.at("url")==base+code&&text.find("HEAD")==0&&text.substr(text.size()-4)=="TAIL");
+                if(complete)assert(!data.at("truncated")&&!page.contains("shortened"));
+                else assert(data.at("truncated")&&page.at("shortened")&&text.find(marker)!=text.npos&&
+                            text.size()>=1024+marker.size());
+            }
+            return streaming?stream(sink):plain(sink,"Done");
+        };
+        auto answer=m.call(q,small||oversized||excluded?"context":"");
+        if(ceiling)m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
+        if(small)assert(models==1&&!prompts&&!reads&&!searches);
+        else if(oversized)assert(models==1&&prompts==1&&!reads&&searches==1);
+        else if(excluded)assert(models==1&&prompts==1&&reads==1&&!searches);
+        else assert(models==(ceiling?3:2)&&reads==2&&prompts==(ceiling?0:4)&&searches==(ceiling?2:mode=="denied"?0:1)&&
+                    answer.at("info").at("calls")==Json(ceiling?7:4));
+    };
+    for(bool stream:{false,true})for(auto mode:{"after","before","between","denied","full","brief","small",
+                                                "oversized","legacy","private","sensitive","local","ceiling"})
+        mixed(stream,mode);
     // Retain the original per-call gate in both orders. An oversized page
     // cannot unlock a later write, and a page-shaped MCP result stays opaque.
     for(bool remoteFirst:{false,true}) {

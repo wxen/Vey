@@ -2075,15 +2075,18 @@ struct Task {
         // Each of the two UTF-8 cuts can move inward by up to three bytes.
         static constexpr size_t minBytes=1024,minKeep=minBytes+6;
 
-        // A lower bound before reading the next page. Count the two layers
-        // of JSON and the marker even before the actual metadata is known.
-        static size_t pendingCost() {
-            static const auto cost=[] {
+        // A denial is the smallest receipt before dispatch. Reserve a
+        // useful page only after fitting becomes necessary. A search
+        // never requires a page-sized placeholder.
+        static size_t pendingCost(const Json& call,bool fitting=false) {
+            static const auto page=[] {
                 Json row{{"url",""},{"title",""},{"text",std::string(minBytes,'x')+marker},{"shortened",true}};
-                Json data{{"results",Json::array({row})},{"failedCount",0},{"truncated",true}};
-                return jsonCost({{"role","tool"},{"name","page_read"},{"tool_call_id",""},{"content",data.dump()}});
+                return Json{{"results",Json::array({row})},{"failedCount",0},{"truncated",true}}.dump();
             }();
-            return cost;
+            static const auto declined=Json{{"error","user_declined"}}.dump();
+            const auto& name=call.at("name");
+            return jsonCost({{"role","tool"},{"name",name},{"tool_call_id",call.at("id")},
+                             {"content",fitting&&name=="page_read"?page:declined}});
         }
 
         Json excerpt(size_t keep) const {
@@ -2103,8 +2106,9 @@ struct Task {
         size_t floorCost() {
             if(minimum)return minimum;
             minimum=full;
-            // Denials, exhausted reads and short pages are indivisible.
-            if(result.contains("error"))return minimum;
+            // A search hit can look exactly like a page. Preserve the
+            // entire search message, all denials and every short page.
+            if(message.at("name")!="page_read"||result.contains("error"))return minimum;
             check(result.contains("results")&&result.at("results").is_array()&&
                   result.at("results").size()==1&&result.value("failedCount",-1)==0&&
                   result.contains("truncated")&&result.at("truncated").is_boolean(),"context");
@@ -3187,15 +3191,36 @@ struct Task {
             appendContinuation(assistantMessage());
             auto next = agent({{"op","advance"},{"messages",messages},{"round_limit",maxBatches},{"call_limit",maxCalls}});
             check(next.value("action","") == "tools", "loop");
-            // Never use page fitting to advance a mixed or remote batch past
-            // its original per-result gate. Binding identity is local.
+            // Only native public queries can share a batch with fitted
+            // pages. All other proposals retain the original per-result gate.
             const auto& bindings=selected.at("bindings");
-            const auto page=bindings.find("page_read");
-            const bool pageBatch=!worker&&!readId.empty()&&page!=bindings.end()&&
-                page->at("source")==""&&page->at("name")=="page_read"&&
-                std::all_of(calls.begin(),calls.end(),[](const Json& call){return call.at("name")=="page_read";});
+            const bool pageBatch=!worker&&!readId.empty()&&
+                std::any_of(calls.begin(),calls.end(),[](const Json& call){return call.at("name")=="page_read";})&&
+                std::all_of(calls.begin(),calls.end(),[&](const Json& call){
+                    const auto& name=call.at("name").get_ref<const std::string&>();
+                    const bool read=name=="page_read";
+                    if(!read&&(name!="web_search"||searchId.empty()))return false;
+                    const auto binding=bindings.find(name);
+                    if(binding==bindings.end()||binding->at("source")!=""||binding->at("name")!=name)return false;
+                    const auto& service=read?reader.service:search.service;
+                    if(customExa(service)||service.value("legacy",false)||service.contains("binding"))return false;
+                    const auto& args=call.at("arguments");
+                    const auto field=args.find(!read?"query":referenceReader?"ref":"url");
+                    if(args.size()!=1||field==args.end()||!field->is_string())return false;
+                    const auto& value=field->get_ref<const std::string&>();
+                    if(!read)return publicText(lowerASCII(value));
+                    if(!referenceReader)return safePage(value);
+                    for(size_t i=0;i<publishedRefs;++i)
+                        if(value=="p"+std::to_string(i+1))return publicPages.count(pageRefs[i])&&safePage(pageRefs[i]);
+                    return false;
+                });
             const auto room=static_cast<size_t>(inputLimit)-charged;
             std::vector<PendingPage> pages;
+            size_t reserved=0;
+            if(pageBatch) {
+                for(const auto& call:calls)reserved+=PendingPage::pendingCost(call);
+                check(reserved<=room,"context");
+            }
             size_t full=0;
             for (const auto& call : calls) {
                 live();
@@ -3210,11 +3235,13 @@ struct Task {
                     continue;
                 }
                 const auto cost=jsonCost(message);
+                reserved-=PendingPage::pendingCost(call);
                 pages.push_back({std::move(message),result,cost});
                 full+=cost;
-                if(full>room) {
-                    // Check capacity before seeking another approval.
-                    size_t needed=(calls.size()-pages.size())*PendingPage::pendingCost();
+                if(full+reserved>room) {
+                    // Charge immutable results before any later lookup.
+                    size_t needed=0;
+                    for(size_t i=pages.size();i<calls.size();++i)needed+=PendingPage::pendingCost(calls[i],true);
                     for(auto& item:pages)needed+=item.floorCost();
                     check(needed<=room,"context");
                 }
