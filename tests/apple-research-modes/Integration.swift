@@ -4,6 +4,7 @@ import Foundation
 // An isolated host for the real Apple planner, approval, fan-out and synthesis.
 enum Vault {
     static func read(_ id: String) throws -> String {
+        if id == "balance-first" || id == "balance-second" { return id }
         if id == "fixture-sustained" { return "offline-sustained" }
         if id == "fixture-web-key" { return "synthetic-online" }
         if id == "fixture-web-proxy" { return "https://test:example@proxy.example:443" }
@@ -30,8 +31,13 @@ actor Fixture {
     func result() -> ([Data], Int) { (calls, usage) }
     static func stream(_ request: URLRequest, route: ServiceRoute, receive: (Data) async throws -> Void)
         async throws -> HTTPURLResponse {
-        guard route.apiKey == "offline-sustained" else { fatalError("Unexpected simulated stream") }
-        let bytes = try await LongFixture.shared.respond(request, route: route)
+        let bytes: Data
+        if route.apiKey.hasPrefix("balance-") {
+            bytes = try await CreditFixture.shared.respond(request, route)
+        } else {
+            guard route.apiKey == "offline-sustained" else { fatalError("Unexpected simulated stream") }
+            bytes = try await LongFixture.shared.respond(request, route: route)
+        }
         // Deliberately split UTF-8, SSE framing and the continuation marker.
         for start in stride(from:0, to:bytes.count, by:7) {
             try await receive(bytes.subdata(in:start..<min(start+7,bytes.count)))
@@ -39,6 +45,7 @@ actor Fixture {
         return HTTPURLResponse(url:request.url!, statusCode:200, httpVersion:nil, headerFields:nil)!
     }
     static func fetch(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> Data {
+        if route.apiKey.hasPrefix("balance-") { return try await CreditFixture.shared.respond(request, route) }
         if route.apiKey == "offline-sustained" {
             return try await LongFixture.shared.respond(request, route: route)
         }
@@ -235,6 +242,7 @@ actor Fixture {
     }
 
     static func main() async throws {
+        try await creditChecks()
         try await sustainedChecks()
         try await configuredToolChecks()
         try await replyStorageChecks()

@@ -304,3 +304,159 @@ struct ContextPlan: Sendable {
         guard approved else { throw CancellationError() }
     }
 }
+
+/// A pending assistant response and its ordered results form an indivisible
+/// provider exchange. Only newly read, trusted-origin page text can be reduced.
+/// The caller has already charged previous messages, schemas and wire-only data.
+struct FollowUpBatch {
+    private struct Page {
+        let index: Int
+        let body: String
+        let header: String
+        let minimum: Int
+        let whole: Int
+
+        func excerpt(fitting room: Int) throws -> String {
+            var lower = FollowUpBatch.minimumExcerpt
+            var upper = min(room, body.utf8.count)
+            while lower < upper {
+                let mid = lower + (upper - lower + 1) / 2
+                let excerpt = ResearchDraft.excerpt(body, maxBytes: mid)
+                if try FollowUpBatch.encoded(header + excerpt) <= room { lower = mid }
+                else { upper = mid - 1 }
+            }
+            return header + ResearchDraft.excerpt(body, maxBytes: lower)
+        }
+    }
+
+    // Reserve small status messages even when a page fails to load. A
+    // shortened page must still contain at least 1 KiB of the source after
+    // removing the marker and both partial UTF-8 boundaries.
+    static let minimumText = 96
+    static let minimumExcerpt = 1064
+    let publicBatch: Bool
+    private let minimums: [Int]
+    private let reservedCapacity: Int
+    private var received = 0
+    private var bytes: Int
+    private var batch: [Object]
+    private var pages = [Page]()
+
+    /// The size of a JSON string within an existing pair of quotes.
+    private static func encoded(_ text: String) throws -> Int {
+        try Native.json([text]).utf8.count - 4
+    }
+
+    init(assistant: Object, pending: [Object], capacity: Int, bench: ToolBench) throws {
+        guard !pending.isEmpty, pending.count <= 128, capacity <= ContextSize.maximumInput else {
+            throw VeyFault.malformed
+        }
+        reservedCapacity = capacity
+        // A familiar name does not give a remote method the semantics of
+        // the built-in reader. Mixed or unknown batches must fit unchanged.
+        publicBatch = pending.allSatisfy { call in
+            let name = call.string("name")
+            let binding = bench.bindings.object(name)
+            guard name == "page_read" || name == "web_search",
+                  binding.string("source").isEmpty && binding.string("name") == name,
+                  bench.prefs.allowsChatTool(name),
+                  bench.selected.contains(where: { $0.string("name") == name }) else { return false }
+            return PublicReadTrail.standard(name == "page_read" ? bench.pageSource : bench.searchSource)
+        }
+        let count = pending.count + 1
+        guard capacity >= 16 * count else { throw VeyFault.native("context_followup") }
+        let shells: [Object] = pending.map {
+            ["role": "tool", "name": $0.string("name"), "tool_call_id": $0.string("id"), "content": ""]
+        }
+        batch = [assistant] + shells
+        // Invert exactly floor(serialized bytes / 2) + 16 per message.
+        bytes = 2 * (capacity - 16 * count) + 1 - (try Native.json(batch).utf8.count)
+        // Reject an already impossible exchange before a paid lookup,
+        // permission prompt or remote action. Only local reads can run early.
+        minimums = try pending.map { call in
+            let name = call.string("name")
+            guard !bench.canBegin(call), !bench.bindings.object(name).isEmpty else { return 0 }
+            if name == "page_read" {
+                let url = call.object("arguments").string("url")
+                let address = url.isEmpty ? 512 : try Self.encoded(url)
+                return Self.minimumText + address + 32
+            }
+            return Self.minimumText
+        }
+        bytes -= minimums.reduce(0,+)
+        guard bytes >= 0 else { throw VeyFault.native("context_followup") }
+    }
+
+    mutating func append(_ value: ToolDelivery, at offset: Int) throws {
+        let index = offset + 1
+        guard offset == received, minimums.indices.contains(offset),
+              batch[index].string("tool_call_id") == value.id,
+              batch[index].string("name") == value.name else { throw VeyFault.malformed }
+        received += 1
+        batch[index] = value.message
+        bytes += minimums[offset]
+        let whole = try Self.encoded(value.content)
+        if publicBatch, let page = try Self.page(value, index: index, whole: whole) {
+            pages.append(page)
+            bytes -= page.minimum
+        } else {
+            bytes -= whole
+        }
+        // A large immutable result may consume the headroom of a later action.
+        guard bytes >= 0 else { throw VeyFault.native("context_followup") }
+    }
+
+    private static func page(_ value: ToolDelivery, index: Int, whole: Int) throws -> Page? {
+        guard value.name == "page_read", value.outcome == .completed, case .page = value.web,
+              let url = value.localPageURL, WebRequest.shareable(url) else { return nil }
+        var header = "Source URL\n" + url + "\n\n"
+        var body = value.content.hasPrefix(header) ? String(value.content.dropFirst(header.count)) : value.content
+        for marker in ["[Page excerpt shortened]\n", "[Only a partial page was read. The ending may be missing.]\n"]
+            where body.hasPrefix(marker) {
+            header += marker
+            body.removeFirst(marker.count)
+        }
+        guard body.utf8.count > minimumExcerpt else { return nil }
+        let candidate = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if candidate.first == "{" || candidate.first == "[" || candidate.first == "\"" {
+            if (try? JSONSerialization.jsonObject(with: Data(candidate.utf8), options: .fragmentsAllowed)) != nil {
+                return nil
+            }
+        }
+        let minimum = try encoded(header + ResearchDraft.excerpt(body, maxBytes: minimumExcerpt))
+        guard minimum < whole else { return nil }
+        return Page(index: index, body: body, header: header, minimum: minimum, whole: whole)
+    }
+
+    /// Use the ordinary answer round when a public page filled the turn or
+    /// even one more useful excerpt and a small call/receipt would not fit.
+    /// No effect on remote methods, mixed batches or an initial request.
+    func needsAnswer(shortened: Bool, remaining: Int) -> Bool {
+        let minimumRead = (Self.minimumExcerpt + 2 * Self.minimumText) / 2 + 2 * 16
+        return publicBatch && !pages.isEmpty && (shortened || remaining < minimumRead)
+    }
+
+    mutating func finish(capacity: Int) throws -> (messages: [Object], charge: Int, shortened: Bool) {
+        guard received == minimums.count, capacity >= 0, capacity <= ContextSize.maximumInput else {
+            throw VeyFault.native("context_followup")
+        }
+        // A reviewed read can replace reference-only schemas with URL schemas.
+        bytes += 2 * (capacity - reservedCapacity)
+        guard bytes >= 0 else { throw VeyFault.native("context_followup") }
+        let full = try ContextPlan.toolAllowance(batch)
+        if full <= capacity { return (batch, full, false) }
+        // Spend remaining bytes evenly. A short source returns its unused
+        // share before longer sources divide the remaining space.
+        let sorted = pages.sorted { $0.whole - $0.minimum < $1.whole - $1.minimum }
+        for (position, page) in sorted.enumerated() {
+            try Task.checkCancellation()
+            let extra = min(bytes / (sorted.count - position), page.whole - page.minimum)
+            let limit = page.minimum + extra
+            if limit < page.whole { batch[page.index]["content"] = try page.excerpt(fitting: limit) }
+            bytes -= extra
+        }
+        let charge = try ContextPlan.toolAllowance(batch)
+        guard charge <= capacity else { throw VeyFault.native("context_followup") }
+        return (batch, charge, true)
+    }
+}

@@ -27,3 +27,7 @@ Search and page reading share a per-turn transport allowance with manual pre-sea
 These are local Swift and C++ checks. They require no live account or device and do not measure a model's reasoning quality.
 
 The ordinary DeepSeek reader fixture also checks the advertised schema on a real serialized request. It exercises exact resolution through two reorderings, same-batch rejection, expired and wrong-account references, mixed parameters and transition back to typed addresses after individual approval. A previously submitted file keeps its review boundary even when the latest question has no attachment. The input preparation test checks that a user changing the draft during review cannot carry an authorization to that draft.
+
+## Billing and replay
+
+The Responses fixture sends a structured credit failure inside a successful HTTP exchange. When the operator configured a backup credential, a fresh answer can try it once. A failed backup, missing backup, unrelated error message, visible output or completed tool operation must not trigger another attempt. This also exercises the buffered response form. No real service is contacted. The separate [web budget checks](../apple-page-budget/README.md) cover continuation near the input ceiling.

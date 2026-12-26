@@ -231,6 +231,7 @@ Progress updates	进度说明	進捗の表示
 Proxies	代理管理	プロキシ管理
 Proxy	代理	プロキシ
 Quality adds punctuation. Performance uses larger audio buffers. On-device recognition never switches to a network service. Hold to speak, then release to keep or slide up to discard.	质量档自动加标点，性能档使用更大的音频缓冲区。本机识别不会自动联网。长按说话时，松手保留，上滑丢弃。	品質優先では句読点を追加し、速度優先では音声バッファを大きくします。端末上の認識が勝手に通信に切り替わることはありません。長押しして話し、離すと保持、上にスワイプすると破棄します。
+The model service has no remaining credit. Check billing or choose another account.	模型服务余额已用尽。请检查账单或切换账号。	モデルサービスの残高がありません。請求情報を確認するか、別のアカウントを選んでください。
 Quota reached. Trying the backup key.	已达到限额，正在尝试备用密钥。	上限に達したため予備キーを試しています。
 Raw index URL	索引文件直链	インデックスの直接 URL
 Read a file	阅读文件	ファイルを読む
@@ -751,3 +752,4 @@ The draft in this chat will also be deleted.	这段对话的草稿也会删除�
 Drafts on this device	本机草稿	この端末の下書き
 Unsent draft	未发送的草稿	未送信の下書き
 Kept in memory until Vey closes.	仅在内存中暂存，退出 Vey 后清除。	Vey を終了するまでメモリ内でのみ保持します。
+Page excerpts were shortened to fit the remaining context.	为适应剩余上下文，已缩短网页摘录。	残りのコンテキストに収まるよう、ウェブページの抜粋を短くしました。

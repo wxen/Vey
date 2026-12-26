@@ -226,6 +226,10 @@ struct TextDeliveryBuffer {
 }
 
 enum ChatTransport {
+    static func directResponses(_ provider: String, root: String) -> Bool {
+        provider == "openai-responses" && root == "https://api.openai.com/v1"
+    }
+
     static func labUsage(_ provider: String, root: String) -> Bool {
         (provider == "openai" && root == "https://api.openai.com/v1")
             || (provider == "deepseek" && (root == "https://api.deepseek.com" || root == "https://api.deepseek.com/v1"))
@@ -274,7 +278,7 @@ enum ChatTransport {
         ]
         // Only the adapter's verified direct Responses models can change placement.
         // Keep the choice constant through every tool round and the final reply.
-        if route.provider == "openai-responses" && route.baseURL == "https://api.openai.com/v1" {
+        if directResponses(route.provider, root: route.baseURL) {
             params["developerPrefix"] = true
         }
         if stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
@@ -283,12 +287,17 @@ enum ChatTransport {
             if resume { params["resume"] = true }
         }
         if !tools.isEmpty { params["tools"] = tools }
-        if finishOnly { params["answerFromResults"] = true }
-        if !service.extra.isEmpty {
-            var extras = try Native.object(Data(service.extra.utf8))
-            if finishOnly { extras.removeValue(forKey: "parallel_tool_calls") }
-            params["params"] = extras
+        var extras = service.extra.isEmpty ? Object() : try Native.object(Data(service.extra.utf8))
+        if finishOnly {
+            if directResponses(route.provider, root: route.baseURL) {
+                guard !tools.isEmpty && !incremental else { throw VeyFault.config }
+                extras["tool_choice"] = "none"
+            } else {
+                params["answerFromResults"] = true
+                extras.removeValue(forKey: "parallel_tool_calls")
+            }
         }
+        if !extras.isEmpty { params["params"] = extras }
         let packet = try exchange.run(params)
         if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
         if sustainedSeconds != nil {
@@ -402,6 +411,10 @@ enum ChatTransport {
         ]
         if case NetworkFault.http(let code) = error {
             fields["status"] = code
+        } else if case VeyFault.native("quota") = error {
+            // Responses can signal depleted credit in an HTTP 200 stream.
+            // Use only the adapter's structured error, never a text match.
+            fields["failure"] = "quota"
         } else if let urlError = error as? URLError,
             [.cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(urlError.code)
         {

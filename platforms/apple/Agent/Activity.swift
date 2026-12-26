@@ -61,6 +61,8 @@ struct ToolDelivery: Sendable {
     let outcome: ToolOutcome
     let evidence: RequestEvidence
     let web: WebProgress?
+    // Only the built-in reader can set this. Never infer provenance from the returned text.
+    var localPageURL: String? = nil
 
     var message: Object {
         ["role": "tool", "tool_call_id": id, "name": name, "content": content]

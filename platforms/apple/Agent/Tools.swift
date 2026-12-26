@@ -438,7 +438,8 @@ struct ToolBench {
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
                 id: id, name: name, content: String(value.prefix(16000)),
-                outcome: outcome, evidence: localSources, web: web)
+                outcome: outcome, evidence: localSources, web: web,
+                localPageURL: source.isEmpty && origin == "page_read" && outcome == .completed ? args.string("url") : nil)
         }
         do {
             try Task.checkCancellation()

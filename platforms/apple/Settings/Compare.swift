@@ -70,6 +70,9 @@ enum ModelLab {
             "allowLocalHTTP": true, "baseURL": service.baseURL, "stream": service.stream, "apiKey": "",
             "maxTokens": 4096,
         ]
+        if ChatTransport.directResponses(service.provider, root: service.baseURL) {
+            request["developerPrefix"] = true
+        }
         if service.stream && ChatTransport.labUsage(service.provider, root: service.baseURL) {
             request["includeUsage"] = true
         }

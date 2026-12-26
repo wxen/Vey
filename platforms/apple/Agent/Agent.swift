@@ -403,6 +403,8 @@ struct Agent: Sendable {
                 var lastReview: ActivityReview?
                 let canClose = service.useTools && !bench.selected.isEmpty && route.provider == "deepseek"
                     && Service.isDeepSeekRoot(route.baseURL)
+                let directResponses = service.useTools && !bench.selected.isEmpty &&
+                    ChatTransport.directResponses(route.provider, root: route.baseURL)
                 var stalledWebRounds = 0
                 var closeNow = false
                 for round in 0...maxRounds {
@@ -421,24 +423,27 @@ struct Agent: Sendable {
                     // neither spends a tool round nor authorizes a client action.
                     var nextStep = try sustained?.next(resuming: false)
                     let lastBatch = closeNow || round == maxRounds || nextStep?.allowTools == false
-                    let terminal = canClose && round > 0 && lastBatch
+                    let projectResults = canClose && round > 0 && lastBatch
                     if bench.referenceOnly, await bench.refreshReader() {
                         schemaCost = try ContextPlan.toolAllowance(bench.selected)
                     }
                     // A subsequent Messages request must keep the reviewed
                     // tool schemas byte-stable, including on the final turn.
                     let pinned = sustained != nil && route.provider == "anthropic" && round > 0
-                    let available = service.useTools && (!lastBatch || terminal || pinned) ? bench.selected : []
+                    // A direct Responses request can forbid calls while keeping the cached
+                    // schemas. If the last batch used their space, omit them as before.
+                    let freezeMenu = directResponses && round > 0 && lastBatch && inputCount + schemaCost <= remaining
+                    let available = service.useTools && (!lastBatch || projectResults || pinned || freezeMenu)
+                        ? bench.selected : []
                     let cost = available.isEmpty ? 0 : schemaCost
                     guard inputCount + cost <= remaining else { throw VeyFault.native("context_followup") }
                     let selection = bench
                     let validate = evidence.validation(in: store, thread: bench.scope)
                     // A stateless Responses tool exchange is bound to its
-                    // original instructions. Its final tool-free request
-                    // removes all executable schemas, never the prior input.
+                    // original instructions, including on answer-only requests.
                     let retainPrefix = route.provider == "openai-responses" && round > 0 && !bench.selected.isEmpty
                     let system = try activeSystem(prep, original: preparedBench, active: bench,
-                                                  offered: retainPrefix || (!available.isEmpty && !terminal))
+                                                  offered: retainPrefix || (!available.isEmpty && !projectResults))
                     var continuation = false
                     var carry = ""
                     var answer: Answer
@@ -455,8 +460,8 @@ struct Agent: Sendable {
                         answer = try await ChatTransport.receive(
                             exchange, route: callRoute, service: service, system: system, messages: messages,
                             tools: available, effort: step?.effort ?? depth, stream: service.stream,
-                            incremental: prefs.incremental && !terminal && sustained == nil,
-                            budget: step?.output ?? capacity.maximumOutput, finishOnly: terminal,
+                            incremental: prefs.incremental && !lastBatch && sustained == nil,
+                            budget: step?.output ?? capacity.maximumOutput, finishOnly: projectResults || freezeMenu,
                             sustainedSeconds: step?.timeLeft, resume: continuation,
                             validate: validate, accountForEmpty: true, reuseConnection: !turn.conversation.privateMode,
                             onHeaders: {
@@ -472,7 +477,7 @@ struct Agent: Sendable {
                             onCall: { call in
                                 reporter?.cancel()
                                 let key = call.string("id")
-                                if !available.isEmpty && selection.canBegin(call) && !key.isEmpty && started[key] == nil
+                                if !lastBatch && !available.isEmpty && selection.canBegin(call) && !key.isEmpty && started[key] == nil
                                     && started.count < 8
                                 {
                                     hasStarted = true
@@ -565,9 +570,14 @@ struct Agent: Sendable {
                     if sustained != nil && inputCount + max(assistantCharge, wireCharge) + cost > remaining {
                         throw VeyFault.native("context_followup")
                     }
+                    let correction = max(0, wireCharge - assistantCharge)
+                    let needsMenu = round + 1 < maxRounds || canClose || (sustained != nil && route.provider == "anthropic")
+                    let allowance = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
+                    var batch = try FollowUpBatch(assistant: messages[priorCount], pending: pending,
+                                                  capacity: allowance, bench: bench)
                     var outcomes = [ToolOutcome]()
                     var web: WebProgress?
-                    for call in pending {
+                    for (offset, call) in pending.enumerated() {
                         try Task.checkCancellation()
                         try sustained?.requireFollowUp()
                         let result: ToolDelivery
@@ -576,27 +586,45 @@ struct Agent: Sendable {
                         } else {
                             result = try await bench.run(call)
                         }
-                        messages.append(result.message)
+                        try batch.append(result, at: offset)
                         evidence.append(result.evidence)
                         outcomes.append(result.outcome)
                         web = result.web
                     }
                     if !answer.text.isEmpty { try await publish("\n\n") }
-                    // Tool continuations obey the developer ceiling even on unknown model windows.
-                    let batchCharge = try ContextPlan.toolAllowance(Array(messages.dropFirst(priorCount)))
-                    inputCount += batchCharge
-                    // Full wire blocks may contain provider-only content.
-                    // Keep the larger charge for the assistant once.
-                    inputCount += max(0, wireCharge - assistantCharge)
-                    let stalled = !outcomes.isEmpty && outcomes.allSatisfy { $0.failed || $0 == .empty }
-                        && pending.allSatisfy { ["web_search", "page_read"].contains($0.string("name")) }
+                    if bench.referenceOnly, await bench.refreshReader() {
+                        schemaCost = try ContextPlan.toolAllowance(bench.selected)
+                    }
+                    let finalRoom = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
+                    let projected = try batch.finish(capacity: finalRoom)
+                    messages.append(contentsOf: projected.messages.dropFirst())
+                    inputCount += projected.charge + correction
+                    if projected.shortened {
+                        web = .page(shortened: true)
+                        await events(.notice(L("Page excerpts were shortened to fit the remaining context.")))
+                    }
+                    let stalled = batch.publicBatch && !outcomes.isEmpty &&
+                        outcomes.allSatisfy { $0.failed || $0 == .empty }
                     stalledWebRounds = stalled ? stalledWebRounds + 1 : 0
+                    // An identical failed pair already used the per-call repeat
+                    // allowance even if the provider sent both in one response.
+                    let repeated: Bool
+                    if stalled, pending.count == 2, pending[0].string("name") == pending[1].string("name") {
+                        let first = try Native.json(pending[0].object("arguments"))
+                        repeated = try first == Native.json(pending[1].object("arguments"))
+                    } else { repeated = false }
                     // A wholly unavailable proposal cannot gain a capability
                     // by generating it again. Use a remaining answer round.
                     let unoffered = !pending.isEmpty && pending.allSatisfy {
                         bench.bindings.object($0.string("name")).isEmpty
                     }
-                    if canClose && (unoffered || stalledWebRounds >= 2) { closeNow = true }
+                    // A clipped read has spent the available input. Re-offering it can
+                    // strand the evidence in a loop with no room for another result.
+                    if canClose && unoffered { closeNow = true }
+                    if (canClose || directResponses) && (repeated || stalledWebRounds >= 2 ||
+                        batch.needsAnswer(shortened: projected.shortened, remaining: finalRoom - projected.charge)) {
+                        closeNow = true
+                    }
                     lastReview = ActivityReview(outcomes, web: web)
                 }
                 throw VeyFault.native("limit")

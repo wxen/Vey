@@ -56,6 +56,7 @@ func describe(_ error: Error) -> String {
     case .noProvider, .disabled: return L("Add or enable a service in Settings.")
     case .toolDenied: return L("Tool access declined.")
     case .permission: return L("Grant access in system settings to use this feature.")
+    case .native("quota"): return L("The model service has no remaining credit. Check billing or choose another account.")
     case .native("keychain_signature"):
         return L("This build lacks Keychain access. Install a signed copy of Vey.")
     case .native("memory_changed"):

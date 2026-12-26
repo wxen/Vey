@@ -12,6 +12,7 @@ actor LongFixture {
     private var progress = 0
     private var notices = [String]()
     private var schema = ""
+    private var menu = ""
     private var batches = [Int]()
     private var changeBeforeResume: (@Sendable () async throws -> Void)?
 
@@ -20,7 +21,7 @@ actor LongFixture {
         self.batches = batches
         changeBeforeResume = change
         sent = 0; controls = []; text = ""; output = []; progress = 0
-        notices = []; schema = ""
+        notices = []; schema = ""; menu = ""
     }
     func record(_ event: TurnEvent) {
         switch event {
@@ -63,10 +64,21 @@ actor LongFixture {
             if kind == "combinedCeilings" { precondition(budget > 3600) }
         } else { precondition(route.remainingTurnSeconds == nil) }
         if route.provider == "openai-responses" {
-            let input=body.objects("input")
+            let wire = body.objects("input")
+            precondition(wire.first?.string("role") == "developer" && !body.keys.contains("instructions"))
+            let prefix = wire[0].objects("content")
+            precondition(prefix.count == 1 && prefix[0].string("type") == "input_text")
+            let instructions = prefix[0].string("text")
+            precondition(!instructions.isEmpty && wire.dropFirst().allSatisfy { $0.string("role") != "developer" })
+            let input = Array(wire.dropFirst())
             precondition(body["store"] as? Bool == false)
             precondition(input.first?.string("role")=="user" && !body.keys.contains("previous_response_id"))
             controls.append(body.integer("max_output_tokens"))
+            let currentMenu = try Native.json(body.objects("tools"))
+            if turn == 0 {
+                precondition(!body.keys.contains("tool_choice") && !body.objects("tools").isEmpty)
+                menu = currentMenu
+            } else { precondition(menu == currentMenu) }
             if !batches.isEmpty { return try batchBody(turn: turn, body: body) }
             precondition(kind=="ordered" && turn<2)
             func message(_ s:String, _ phase:String) -> Object {
@@ -76,14 +88,14 @@ actor LongFixture {
             var items=[Object]()
             if turn==0 {
                 precondition(!body.objects("tools").isEmpty)
-                schema=body.string("instructions")
+                schema=instructions
                 items=[message("Checking. ","commentary"),
                        ["type":"reasoning","id":"case1","encrypted_content":"INTERNAL_BLOCK","summary":[]],
                        ["type":"function_call","name":"calculate","call_id":"test-one","status":"completed",
                         "arguments":try Native.json(["expression":"6*7"])],
                        message("One total.","commentary")]
             } else {
-                precondition(!schema.isEmpty && schema==body.string("instructions") && body.objects("tools").isEmpty)
+                precondition(!schema.isEmpty && schema==instructions && body.string("tool_choice") == "none")
                 precondition(input.count==6 && input[1].string("content")=="Checking. " &&
                              input[2].string("encrypted_content")=="INTERNAL_BLOCK" &&
                              input[3].string("call_id")=="test-one" && input[4].string("phase")=="commentary" &&
@@ -279,7 +291,7 @@ actor LongFixture {
                               "arguments":try Native.json(["expression":"\(index)+1"]), "status":"completed"])
             }
         } else {
-            if prior == 128 { precondition(body.objects("tools").isEmpty) }
+            if prior == 128 { precondition(body.string("tool_choice") == "none") }
             items.append(["type":"message", "role":"assistant", "status":"completed",
                           "content":[["type":"output_text", "text":"Complete."]]])
         }

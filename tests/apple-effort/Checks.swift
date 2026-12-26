@@ -138,6 +138,12 @@ private struct Checks {
         let exported = try Encode.object(row)
         let posted = try Native.object(await Fixture.shared.body)
         try check((preview.object("body") as NSDictionary).isEqual(to: posted), label)
+        if service.provider == "openai-responses" {
+            let prefix = usePrompt && service.baseURL == "https://api.openai.com/v1"
+                && ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"].contains(service.model)
+            try check((posted.objects("input").first?.string("role") == "developer") == prefix, label)
+            try check(posted.keys.contains("instructions") == (usePrompt && !prefix), label)
+        }
         try check(row.text == "ok" && !row.failed && !row.refused, label)
         try check(exported.string("effort") == preview.string("effort"), label)
         try check(exported.string("requestedEffort") == requested && row.plannedEffort == depths[plan], label)
