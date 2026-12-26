@@ -78,7 +78,7 @@ const defaults = {
   language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
-  confirmEvery:true,registryProxy:"",routeLonger:false
+  confirmEvery:false,registryProxy:"",routeLonger:false
 };
 let preferences={...defaults}, config={services:[],proxies:[]}, notes=[], index={items:[],last:""};
 let selectedImage=null, picking=false, confirming=false;
@@ -187,7 +187,7 @@ function receive(e) {
   if (!slot) return;
   // A native permission times out independently. Dismiss the exact dialog
   // (or skip its queued turn) once the request continues or completes.
-  if(slot.prompt&&(!response.event||["permission","searchDeclined","step","requestAttempt"].includes(response.event))) {
+  if(slot.prompt&&(!response.event||["permission","searchDeclined","webStatus","step","requestAttempt"].includes(response.event))) {
     slot.prompt.cancel?.();
     slot.prompt=null;
   }
@@ -256,13 +256,14 @@ function applySettings() {
 function normalize() {
   // The native store has already committed any 1.2 migration atomically.
   if(Array.isArray(config.installations)){delete preferences.plugin;delete preferences.repositories;}
-  preferences.model=service()?.id||"";
+  // A display fallback is not an explicit destination selection.
+  if(!models().some(s=>s.id===preferences.model))preferences.model="";
   if(!Number.isInteger(preferences.budget)||preferences.budget<1024||preferences.budget>1048576)
     preferences.budget=defaults.budget;
   preferences.routeLonger=preferences.routeLonger===true;
   if (!validConnector(preferences.mcpId,"mcp")) preferences.mcpId="";
-  if(!webChoice("searchId"))preferences.searchId="";
-  if(!webChoice("readId"))preferences.readId="";
+  for(const name of ["search","read"])
+    if(preferences[name+"Id"]&&!webChoice(name+"Id"))selectDestination(name);
 }
 function newState(transient=false,demo=false) {
   const thread={id:uuid(),title:"",messages:[],created:Date.now(),temporary:transient};
@@ -443,8 +444,20 @@ function eligibleWeb(s,pref) {
   if(s.provider==="brave"&&pref==="readId")return false;
   return s.keyless===true?s.provider==="tavily"&&!s.hasKey:s.hasKey===true;
 }
+// Reuse only the deliberately selected official model. A saved web
+// connector, even when inactive, keeps the existing independent controls.
+function deepSeekWeb() {
+  const model=service();
+  if(model?.provider!=="deepseek"||model.localOnly||model.enabled===false||model.disabled||
+     model.hasKey!==true||model.keyless||!currentDestination("model",model)||
+     config.services.some(s=>webProviders.includes(s.provider)))return null;
+  return ["","/v1","/chat/completions","/v1/chat/completions"].some(
+    path=>model.baseURL===formats.deepseek[1]+path)?model:null;
+}
 function webChoice(pref) {
-  return config.services.find(s=>s.id===preferences[pref]&&eligibleWeb(s,pref));
+  if(preferences[pref])return config.services.find(s=>s.id===preferences[pref]&&eligibleWeb(s,pref));
+  // Explicit Off writes a zero version. An untouched choice has no version.
+  return known(preferences,pref==="searchId"?"searchVersion":"readVersion")?null:deepSeekWeb();
 }
 function activeSearch() {
   const selected=webChoice("searchId");
@@ -453,7 +466,10 @@ function activeSearch() {
 const displayWeb=text=>text.replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
   c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
 function researchSources() {
-  return localChat()?[]:config.services.filter(s=>
+  if(localChat())return [];
+  const search=activeSearch();
+  if(search?.provider==="deepseek")return [search];
+  return config.services.filter(s=>
     (s.provider==="exa"||s.provider==="tavily")&&eligibleWeb(s,"searchId"));
 }
 function webAccess(s) {
@@ -717,12 +733,18 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     config=await rpc("service.save",{value});
     invalidateApprovals();
     key.value="";
-    if (!connector) preferences.model=id;
+    if(!connector) {
+      if(!previous.id)selectDestination("model",config.services.find(s=>s.id===id));
+      else if(preferences.model!==id) {
+        preferences.model=id;
+        preferences.modelVersion=-1;
+      }
+    }
     // Editing a selected connector must not silently select a different
     // service or change a paid binding to a keyless one.
     if(previous.id&&(provider!==previous.provider||value.baseURL!==previous.baseURL||
         !!value.keyless!==!!previous.keyless))
-      for(const pref of ["searchId","readId"])if(preferences[pref]===id)preferences[pref]="";
+      for(const name of ["search","read"])if(preferences[name+"Id"]===id)selectDestination(name);
     normalize();
     await savePrefs();
     renderControls();
@@ -762,7 +784,7 @@ function selectModel() {
   page(t("model"),[
     group(...available.map(s=>item("model",s.name,async()=>{
       if(running||listening||confirming||picking)throw {error:"busy"};
-      preferences.model=s.id;
+      selectDestination("model",s);
       await savePrefs();
       closePanel();
       renderControls();
@@ -911,18 +933,26 @@ function depth(up=null) {
     action(t("done"),commit,"primary stretch")],up);
   const chosen=service(),revision=panelRevision;
   if(chosen)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
-    tools:!chosen.localOnly&&!research&&!!(activeSearch()||webChoice("readId")||preferences.mcpId)}).then(data=>{
+    tools:preferences.tools||(!chosen.localOnly&&!!(activeSearch()||webChoice("readId")||preferences.mcpId))}).then(data=>{
     if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
   }).catch(()=>{});
 }
 function tools(up=settings) {
   const here=()=>tools(up);
+  const automatic=deepSeekWeb();
   const selector=(name,pref)=>{
     const mcp=pref==="mcpId";
+    const role=pref==="searchId"?"search":"read";
     const entries=[["",t("offline")],...config.services.filter(s=>mcp?s.provider==="mcp":eligibleWeb(s,pref))
       .map(s=>[s.id,mcp?s.name:webLabel(s)])];
-    return field(t(name),select(entries,preferences[pref],async value=>{
-      preferences[pref]=value;
+    if(!mcp&&automatic)entries.push(["+deepseek",t("auto")+" · DeepSeek"]);
+    const value=!mcp&&automatic&&webChoice(pref)===automatic?"+deepseek":preferences[pref];
+    return field(t(name),select(entries,value,async value=>{
+      if(mcp)preferences[pref]=value;
+      else {
+        selectDestination(role,config.services.find(s=>s.id===value));
+        if(value==="+deepseek")delete preferences[role+"Version"];
+      }
       renderControls();
       await savePrefs();
     }));
@@ -931,7 +961,7 @@ function tools(up=settings) {
     switchPref("localTools","localToolsNote","tools"),switchPref("incremental","incrementalNote"),
     heading("connectors"),selector("mcp","mcpId"),selector("webSearch","searchId"),
     config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
-    selector("pageRead","readId"),muted("webOptions"),
+    selector("pageRead","readId"),automatic?muted("deepSeekWeb"):null,muted("webOptions"),
     action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plus")
   ],up);
 }
@@ -1160,7 +1190,7 @@ function contextButton(message) {
     "aria-label":t("reviewNotes")+" · "+refs.length,onclick:safe(()=>openNoteContext(message))},
     icon("memory",15),dom("span",{},caption));
 }
-const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheWriteTokens","reasoningTokens"];
+const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheMissTokens","cacheWriteTokens","reasoningTokens"];
 function publicUsage(usage) {
   const clean={};
   for(const name of usageKeys) {
@@ -1176,6 +1206,8 @@ function publicInfo(raw,ms,direct) {
     if(Number.isSafeInteger(raw?.[name])&&raw[name]>=0)info[name]=raw[name];
   const effort=publicEffort(raw?.effort);
   if(effort)info.effort=effort;
+  if(Array.isArray(raw?.usageByRound)&&raw.usageByRound.length===info.rounds&&info.rounds>=2&&info.rounds<=6)
+    info.usageByRound=raw.usageByRound.map(publicUsage);
   if(raw?.image===true)info.image=true;
   if(raw?.switched===true)info.switched=true;
   return info;
@@ -1593,6 +1625,7 @@ async function branch(position,edit=false,send=false) {
   if(send&&source.localOnly&&!source.offlineDemo&&!service()?.localOnly)throw {error:"local_conversation"};
   const copy=newState(source.temporary,source.offlineDemo);
   if(source.localOnly)copy.localOnly=true;
+  if(source.historyRoute)copy.historyRoute=source.historyRoute;
   copy.messages=source.messages.slice(0,edit?position:position+1);
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
@@ -1812,7 +1845,7 @@ function renderControls() {
     label(name),icon("close",13));
   if(research) {
     const worker=currentWorkerMode();
-    const title=t("researchPlan")+" · "+researchTopics.length+(worker==="standard"?"":" · "+t(workerLabels[worker]));
+    const title=t("researchPlan")+" · "+(researchTopics.length||t("auto"))+(worker==="standard"?"":" · "+t(workerLabels[worker]));
     modes.push(action(title,editResearch,"control","sliders"),
       chip(t("research"),"research",()=>{clearResearch();renderControls();}));
   }
@@ -1821,9 +1854,9 @@ function renderControls() {
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
   if(!localChat()&&!research&&!running?.review) {
     if(activeSearch())modes.push(chip(t("webSearch"),"network",
-      async()=>{preferences.searchId="";await savePrefs();renderControls();}));
+      async()=>{selectDestination("search");await savePrefs();renderControls();}));
     if(webChoice("readId"))modes.push(chip(t("pageRead"),"network",
-      async()=>{preferences.readId="";await savePrefs();renderControls();}));
+      async()=>{selectDestination("read");await savePrefs();renderControls();}));
   }
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
@@ -1967,7 +2000,7 @@ function turn(message,position) {
     content.append(action(t("services"),()=>services(null),"secondary","sliders"));
   if(["provider_context","context"].includes(message.failure?.error))
     content.append(action(t("model"),selectModel,"secondary","model"));
-  if(message.partial)content.append(muted("partial"));
+  if(message.partial)content.append(muted(message.workerLimitFallback?"workerLimitFallback":"partial"));
   if(message.webPartial===true)content.append(muted("webPartial"));
   const controls=dom("div",{class:"turn-actions"});
   if(message.text) controls.append(ico("copy",t("copy"),async()=>{
@@ -1995,7 +2028,10 @@ function turn(message,position) {
   }
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
     details(message),effortCard(message.info.effort,message.info.depth),
-    dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2))
+    dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2)),
+    ...(publicInfo(message.info,0,false).usageByRound||[]).map((values,i)=>
+      dom("p",{},t("modelReceipt")+" "+(i+1)+" · "+
+        (Object.entries(values).map(([key,n])=>key+" "+tokenCount(n)).join(" · ")||t("noMetrics"))))
   ])));
   content.append(controls);
   if(message.info && preferences.metrics)content.append(details(message));
@@ -2015,18 +2051,56 @@ function renderMessages(older=false) {
 }
 
 
-// The choice to remember an approval lasts only in this renderer session.
-// Model, service revision, conversation and enabled data classes all scope it.
-const permissions=new Set();
+// This key detects changes while a confirmation or tool call is pending.
+// It never authorizes another send. No "Allow once" choice is persisted.
 let approvalEpoch=0;
-function invalidateApprovals() {
-  permissions.clear();
-  approvalEpoch++;
+function invalidateApprovals() { approvalEpoch++; }
+function routeVersion(model) {
+  if(!model)return -1;
+  const proxy=model.proxyId&&config.proxies.find(p=>p.id===model.proxyId);
+  if(model.proxyId&&!proxy)return -1;
+  const values=[model.routeVersion??0,proxy?.routeVersion??0];
+  return values.every(v=>Number.isSafeInteger(v)&&v>=0)?Math.max(...values):-1;
+}
+function selectDestination(name,item) {
+  preferences[name==="model"?"model":name+"Id"]=item?.id||"";
+  preferences[name+"Version"]=item?routeVersion(item):0;
+  invalidateApprovals();
+}
+function currentDestination(name,item) {
+  const version=routeVersion(item);
+  return version>=0&&item.id===preferences[name==="model"?"model":name+"Id"]&&
+    version===(preferences[name+"Version"]??0);
+}
+// Review credentials and contact data in the actual transcript. A topic word is
+// not an action grant. External operations keep their own native permission gate.
+function sensitiveText(text) {
+  if(/\b(?:otp|pin|(?:verification|security|2fa)[ _-]?code)(?:\s+is)?\s*[:=：-]?\s*\d{3,}/i.test(text)||
+     /\b(?:refresh|access|auth|id)[ _-]?token\b["']?\s*[:=]\s*\S/i.test(text))return true;
+  return /(?:\b(?:password|passcode|credential|bearer|secret|private key|api[ _-]?key|authorization|access token|one[- ]time code|credit card|bank account)\b|密码|口令|私钥|密钥|验证码|银行卡|パスワード|秘密鍵|認証コード|カード番号|https?:\/\/[^\s]{0,1024}[?#@]|[\p{L}\p{N}.+_-]@[\p{L}\p{N}._-]{1,253}\.[\p{L}]{2,}|(?:\d[ -]?){12,}|(?:sk-|pk-|ghp_|AKIA)[\w-]{12,})/iu.test(text);
+}
+function ordinaryText(model,context,replay) {
+  if(preferences.confirmEvery!==false||!currentDestination("model",model)||!context.toolScope||
+    state.temporary||state.localOnly||state.offlineDemo||model.localOnly||model.fallback||selectedImage||selectedFile||
+    context.toolScope.mcpId||(!context.toolScope.currentOnly&&sensitiveText(preferences.instructions))||
+    context.switched||context.needs_compaction||
+    context.offset||context.estimated>256000)return false;
+  for(const name of ["search","read"]) {
+    const id=context.toolScope[name+"Id"];
+    const item=id&&config.services.find(item=>item.id===id);
+    if(id&&(!item||item.fallback||(item===model?webChoice(name+"Id")!==model:!currentDestination(name,item))))return false;
+  }
+  // A prior image's dimensions are not an upload. File text, protected quotations
+  // and actual credentials still require review each time they can leave the app.
+  return !replay.some(m=>m.hasAttachment||m.attachmentExcerpt||m.info?.memoryCount||hasPrivateContext(m)||
+    (m.role==="user"&&lexicon.attachment.some(label=>m.text.startsWith(label+"\n\n")||
+      m.text.includes("\n\n"+label+"\n\n")))||sensitiveText(m.text));
 }
 function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
     preferences.notes&&!state.temporary,preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
-    preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description]);
+    preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description,
+    preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion]);
 }
 function recipient(model) {
   return new URL(model.baseURL).host;
@@ -2059,10 +2133,13 @@ function contextReview(model,context) {
   rows.push(muted("contextEstimateHint"));
   return [dom("section",{class:"card context-review"},...rows)];
 }
-function disclosure(model,plan=null,context=null) {
-  const online=!research&&!model.localOnly;
-  const search=online&&activeSearch(),reader=online&&webChoice("readId");
-  const routes=online?[model,...config.services.filter(s=>s.id===preferences.mcpId||s===search||s===reader)]:[model];
+function disclosure(model,plan=null,context=null,ordinary=false) {
+  // Only the main reply can inherit the ordinary connector choices.
+  const scopeForTurn=context?.toolScope,online=!model.localOnly;
+  const search=online&&(!scopeForTurn||scopeForTurn.searchId)&&activeSearch();
+  const reader=online&&(!scopeForTurn||scopeForTurn.readId)&&webChoice("readId");
+  const mcp=online&&(scopeForTurn?.mcpId??preferences.mcpId);
+  const routes=online?[model,...config.services.filter(s=>s!==model&&(s.id===mcp||s===search||s===reader))]:[model];
   const details=routes.map(s=>dom("div",{class:"recipient"},
     dom("strong",{dir:"ltr"},s.localOnly||(s===model&&context?.switched)?s.baseURL:recipient(s)),
     s===search||s===reader?dom("p",{},[s===search?t("webSearch"):"",s===reader?t("pageRead"):"",
@@ -2071,44 +2148,50 @@ function disclosure(model,plan=null,context=null) {
     s===model&&context?.proxyHost?dom("p",{dir:"ltr"},context.proxyHost):null,
     s.fallback?dom("p",{class:"error"},t("fallbackNote")):null));
   const scope=[t("sendQuestion")];
-  if(state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
-  if(preferences.instructions.trim())scope.push(t("instructions"));
-  if(!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
-  if(!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
+  if(!scopeForTurn?.currentOnly&&state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
+  if(!scopeForTurn?.currentOnly&&preferences.instructions.trim())scope.push(t("instructions"));
+  if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
+  if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
-  if(preferences.tools||routes.length>1)scope.push(t("toolData"));
+  if((scopeForTurn?.tools??preferences.tools)||routes.length>1||search||reader)scope.push(t("toolData"));
   return [muted(model.localOnly?"localRisk":"sendNotice"),...details,...contextReview(model,context),
     model.localOnly?muted("localBoundary"):null,
     model.localOnly&&model.baseURL.startsWith("http://")?muted("localPlain"):null,
     dom("p",{class:"scope"},scope.join(" · ")),
     selectedImage?photoPreview(selectedImage):null,selectedImage?muted("imageNotice"):null,
-    ...(research?researchDisclosure(plan):[]),online&&preferences.mcpId?muted("connectorConsent"):null,
+    ...(research?researchDisclosure(plan,scopeForTurn,ordinary):[]),mcp?muted("connectorConsent"):null,
+    search===model||reader===model?muted("deepSeekWeb"):null,
     search||reader?muted("webPrivacy"):null];
+}
+async function confirmationPolicy(active) {
+  invalidateApprovals();
+  // Tightening takes effect immediately. Relax only after a successful write.
+  if(active) {
+    preferences.confirmEvery=true;
+    if(running?.publicReads)await stopRunning();
+  }
+  await writeRecord("prefs",{...preferences,confirmEvery:active});
+  preferences.confirmEvery=active;
 }
 function privacy(up=null) {
   const chosen=service();
   page(t("sendPrivacy"),[
     ...(chosen?disclosure(chosen):[muted("sendNotice")]),
     platform.platform==="android"?muted("contentCheck"):null,
-    toggle("confirmEvery",preferences.confirmEvery,async active=>{
-      permissions.clear();preferences.confirmEvery=active;await savePrefs();
-    },"confirmEveryNote"),
-    action(t("forgetApprovals"),()=>{permissions.clear();notify(t("clearedApprovals"));},"secondary stretch","shield")
+    toggle("confirmEvery",preferences.confirmEvery,confirmationPolicy,"confirmEveryNote"),
+    action(t("forgetApprovals"),async()=>{
+      await confirmationPolicy(true);privacy(up);notify(t("clearedApprovals"));
+    },"secondary stretch","shield")
   ],up);
 }
-async function approveSend(model,plan,context) {
+async function approveSend(model,plan,context,ordinary,reviewHistory) {
+  if(ordinary&&((!research&&!plan)||(context.toolScope.researchPlan===true&&automaticMainOnly(plan))))return true;
   const key=permissionKey(model);
-  const oneTime=!!(model.localOnly||selectedImage||selectedFile||research||context.switched||
-    context.needs_compaction||context.offset||context.estimated>256000);
-  if(!oneTime&&!preferences.confirmEvery&&permissions.has(key))return true;
-  const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context),
-    !oneTime&&!preferences.confirmEvery?muted("rememberApproval"):null],t("send"));
+  const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context,ordinary),
+    reviewHistory?muted("historyRouteReview"):null,
+    !currentDestination("model",model)?muted("routeReview"):null],t("send"));
   if(!decision)return false;
   if(service()?.id!==context.source||permissionKey(model)!==key)throw {error:"consent"};
-  if(!oneTime&&!preferences.confirmEvery) {
-    if(permissions.size>=64)permissions.delete(permissions.values().next().value);
-    permissions.add(key);
-  }
   return true;
 }
 function visionProvider(type) {
@@ -2207,8 +2290,12 @@ function workerCard({mode,settings}) {
     mode==="extended"?muted("workerExtendedNote"):mode==="fast"?muted("workerFastNote"):null);
 }
 function currentResearchPlan(plan) {
-  return !plan||(plan.scope===workerScope()&&plan.topics===researchTopics&&plan.worker.mode===currentWorkerMode()&&
+  return !plan||(plan.scope===workerScope()&&plan.selection===researchTopics&&plan.worker.mode===currentWorkerMode()&&
     (!plan.search||researchSources().includes(plan.search)));
+}
+function automaticMainOnly(plan) {
+  return research&&plan?.automatic===true&&!plan.jobs.length&&plan.parallelism===0&&
+    plan.worker.count===0&&plan.worker.mode==="standard"&&!plan.search&&currentResearchPlan(plan);
 }
 function validTopics(topics) {
   const encoder=new TextEncoder();
@@ -2225,7 +2312,7 @@ async function editResearch() {
   try {options=await workerOptions();}
   finally {loadingWorkers=false;}
   if(!live())return;
-  const count=select([1,2,3].map(n=>[String(n),String(n)]),String(prior.length||3));
+  const count=select([["auto",t("auto")],...[1,2,3].map(n=>[String(n),String(n)])],String(prior.length||"auto"));
   const modes=Object.keys(options?.choices||{}),selected=currentWorkerMode();
   const mode=select(modes.map(key=>[key,t(workerLabels[key])]),modes.includes(selected)?selected:"standard");
   const preview=dom("div",{"aria-live":"polite"});
@@ -2236,11 +2323,15 @@ async function editResearch() {
   const warning=dom("p",{class:"error",role:"alert"},t("researchPlanInvalid"));
   const estimate=dom("strong",{"aria-live":"polite"});
   let proceed;
-  const topics=()=>inputs.slice(0,Number(count.value)).map((box,i)=>box.value.trim()||topicDefault(i));
+  // Explicit counts and custom angles are never replaced by the planner.
+  const requested=()=>count.value==="auto"?
+    inputs.reduce((n,box,i)=>box.value.trim()?i+1:n,!options||mode.value==="standard"?0:1):Number(count.value);
+  const topics=()=>inputs.slice(0,requested()).map((box,i)=>box.value.trim()||topicDefault(i));
+  const validPlan=()=>(count.value==="auto"&&!requested())||validTopics(topics());
   const refresh=()=>{
-    const n=Number(count.value),valid=validTopics(topics());
-    rows.forEach((row,i)=>{row.hidden=i>=n;});
-    estimate.textContent=t("researchPlannedCalls")+" · "+(n+1);
+    const n=requested(),valid=validPlan();
+    rows.forEach((row,i)=>{row.hidden=count.value!=="auto"&&i>=n;});
+    estimate.textContent=t("researchPlannedCalls")+" · "+(n?n+1:"1–4");
     if(options&&mode.value!==previewMode&&modes.includes(mode.value)) {
       previewMode=mode.value;
       replace(preview,workerCard(options.choices[previewMode]));
@@ -2252,7 +2343,7 @@ async function editResearch() {
   mode.addEventListener("change",refresh);
   for(const box of inputs)box.addEventListener("input",refresh);
   const reset=action(t("researchReset"),()=>{
-    count.value="3";mode.value="standard";inputs.forEach(box=>{box.value="";});refresh();
+    count.value="auto";mode.value="standard";inputs.forEach(box=>{box.value="";});refresh();
   });
   const editor=dom("div",{class:"research-editor"},
     field(t("researchCount"),count),estimate,muted("researchTerms"),
@@ -2260,7 +2351,7 @@ async function editResearch() {
     options?preview:null,options?.restriction?muted(options.restriction):null,...rows,warning,reset);
   const gate={live,install:button=>{proceed=button;refresh();}};
   if(!await ask(t("researchPlan"),[muted("researchNote"),editor],t("yes"),t("cancel"),false,gate))return;
-  if(!gate.live()||!validTopics(topics())||(options&&!modes.includes(mode.value)))return;
+  if(!gate.live()||!validPlan()||(options&&!modes.includes(mode.value)))return;
   workerChoice=options&&mode.value!=="standard"?{mode:mode.value,scope}:null;
   researchTopics=topics();
   research=true;
@@ -2270,23 +2361,31 @@ async function editResearch() {
 
 // The local SDK plans before authorization. A new plan always starts without
 // search permission and is discarded on cancel, completion or failure.
-async function researchPlan(text) {
+async function researchPlan(text,toolQuery) {
   if(new TextEncoder().encode(text).length>65536)throw {error:"researchLimit"};
-  const topics=researchTopics,scope=workerScope(),mode=currentWorkerMode();
+  const selection=researchTopics,scope=workerScope(),mode=currentWorkerMode();
+  const automatic=Array.isArray(selection)&&!selection.length&&mode==="standard";
+  const topics=automatic?researchDefaults.map((_,i)=>topicDefault(i)):selection;
   if(!validTopics(topics))throw {error:"research_plan"};
-  const worker=(await workerOptions())?.choices[mode];
-  if(!worker||scope!==workerScope())throw {error:"consent"};
-  const {jobs,parallelism}=await rpc("research",{query:text,topics,parallelism:topics.length,
+  const result=await rpc("research",{query:text,toolQuery,topics:automatic?undefined:topics,automatic,parallelism:topics.length,
     serviceId:service().id,revision:config.revision||0,workerMode:mode,
     instructions:preferences.instructions,depth:preferences.depth,description:preferences.description,
     budget:preferences.budget,tools:preferences.tools});
-  if(!Array.isArray(jobs)||jobs.length!==topics.length||!Number.isInteger(parallelism)||
-     parallelism<1||parallelism>jobs.length)throw {error:"research_plan"};
-  return {jobs,parallelism,topics,query:text,search:null,scope,worker:{...worker,count:jobs.length}};
+  const {jobs,parallelism}=result,currentOnly=result.currentOnly===true;
+  if(!Array.isArray(jobs)||!Number.isInteger(parallelism)||
+     (currentOnly?jobs.length!==0:automatic?(result.automatic!==true||![0,2,3].includes(jobs.length)):jobs.length!==topics.length)||
+     (jobs.length?parallelism<1||parallelism>jobs.length:parallelism!==0))throw {error:"research_plan"};
+  const worker=jobs.length?(await workerOptions())?.choices[mode]:{mode};
+  if(!worker||scope!==workerScope())throw {error:"consent"};
+  return {jobs,automatic,currentOnly,parallelism,selection,topics:topics.slice(0,jobs.length),query:text,search:null,scope,
+    worker:{...worker,count:jobs.length}};
 }
-function researchDisclosure(plan) {
+function researchDisclosure(plan,scope,ordinary=false) {
   const rows=[muted("researchNote")];
   if(!plan)return rows;
+  if(!plan.jobs.length)return [...rows,dom("div",{class:"research-plan"},
+    dom("strong",{},t("worker")+" · 0"),dom("strong",{},t("researchPlannedCalls")+" · 1")),
+    muted("researchDirect")];
   rows.push(dom("div",{class:"research-plan"},
     dom("strong",{},t("worker")+" · "+plan.jobs.length),
     dom("span",{},t("researchParallel")+" · "+plan.parallelism),
@@ -2294,10 +2393,19 @@ function researchDisclosure(plan) {
     workerCard(plan.worker),muted("workerScope"),
     ...plan.topics.map((name,index)=>dom("p",{dir:"auto"},(index+1)+" · "+topicLabel(name,index))),
     muted("researchTerms"),muted("workerMergeLimit"),muted("researchBoundary"));
-  if(localChat())return rows;
+  if(localChat()||scope?.web===false)return rows;
   const sources=researchSources();
   if(!sources.length)return [...rows,muted("researchNoSearch")];
-  // A new dialog always starts off. Changing service discards the consent
+  // Same-recipient public searches share the reviewed worker budget.
+  // The plan still lets the user turn off search for those workers.
+  if(ordinary&&sources[0]===service()&&scope?.searchId===sources[0].id) {
+    const model=sources[0];
+    plan.search=model;
+    rows.push(field(t("researchSource"),select([["",t("offline")],[model.id,webLabel(model)]],model.id,
+      id=>{plan.search=id===model.id?model:null;})));
+    return rows;
+  }
+  // Other services start off. Changing service discards the consent
   // for the previous destination, even when both use the same provider.
   const details=dom("div",{"aria-live":"polite"},muted("researchNoSearch"));
   const selectSource=select([["",t("offline")],...sources.map(s=>[s.id,webLabel(s)])],"",id=>{
@@ -2429,7 +2537,8 @@ function showResearch(message) {
       if(stage.results)add("researchResults",stage.results);
       if(stage.reported)add("researchReported",stage.reported);
       for(const [field,key] of [["inputTokens","researchTokensIn"],["outputTokens","researchTokensOut"],
-          ["totalTokens","researchTokens"]])if(field in stage.usage)add(key,stage.usage[field]);
+          ["totalTokens","researchTokens"],["cachedTokens","researchHits"],["cacheMissTokens","researchMisses"]])
+        if(field in stage.usage)add(key,stage.usage[field]);
     }
     const sources=stage.sources.map(address=>dom("button",{type:"button",class:"source-link",
       "aria-label":t("copyLink")+" · "+address,onclick:safe(()=>copy(address))},
@@ -2615,6 +2724,8 @@ function webPermission(value) {
     card(model,"webReturn"),muted("webPrivacy")];
 }
 function streamEvent(task,worker=false,stage=null) {
+  let webOutcome="",showing=true;
+  const status=text=>{showing=!!text;$("progress").textContent=text;};
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
     if(stage)researchEvent(task.review,stage,event,value);
@@ -2623,6 +2734,7 @@ function streamEvent(task,worker=false,stage=null) {
     if(event==="permission") {
       const current=()=>!value.web||(service()&&task.authorized===permissionKey(task.destination));
       if(!current()){void stopRunning();return;}
+      if(value.web&&!worker)status(t("awaitingWebApproval"));
       const review=value.web?webPermission(value):[muted("confirmNote"),
         dom("strong",{},value.service+" · "+value.tool),dom("pre",{},JSON.stringify(value.arguments,null,2))];
       const slot=inbox.get(id);
@@ -2642,19 +2754,45 @@ function streamEvent(task,worker=false,stage=null) {
       return;
     }
     if(worker)return;
-    if(event==="step")$("progress").textContent=t(({request:"requesting",tools:"loadingTools",
-      continue:"continuing"})[value]||"preparing");
-    if(event==="tool")$("progress").textContent=t("tools")+" · "+value;
+    if(event==="step") {
+      status(value==="continue"&&webOutcome?webOutcome+" · "+t("requesting"):
+        t(value==="request"?"requesting":value==="tools"?"loadingTools":value==="continue"?"continuing":"preparing"));
+      webOutcome="";
+    }
+    if(event==="tool") {
+      webOutcome="";
+      // A web tool can still be declined or blocked. Wait for the native
+      // operation status. Never echo a connector's own name in this line.
+      if(value!=="web_search"&&value!=="page_read")
+        status(t(value==="calculate"?"calculator":value==="local_time"?"checkingTime":"tools"));
+    }
+    if(event==="webStatus") {
+      const {stage:operation,count}=value||{};
+      const valid=Number.isInteger(count)&&count>=0&&count<=5;
+      let text="";
+      if(operation==="searching")text=t("searchingWeb");
+      if(operation==="reading") {
+        if(count===undefined)text=t("readingPage");
+        else if(valid&&count>0)text=t(count===1?"readingResult":"readingOneResult").replace("{n}",count);
+      }
+      if(operation==="results"&&valid)text=t(count===0?"searchEmpty":count===1?"searchOne":"searchCount").replace("{n}",count);
+      if(operation==="pageReceived"||operation==="pageSkipped"||operation==="searchSkipped")text=t(operation);
+      if(!text)return;
+      webOutcome=operation==="searching"||operation==="reading"?"":text;
+      status(text);
+    }
     if(event==="reset") {task.partialText="";replace($("output"));}
     if(event==="delta") {
       task.partialText+=value;
+      // An earlier text frame can run after a tool starts or the user stops.
+      // Clear the status in event order, never in that delayed frame.
+      if(showing&&/\S/u.test(value))status("");
       if(task.frame)return;
       task.frame=requestAnimationFrame(()=>{
         task.frame=0;
-        if(task!==running)return;
+        if(task!==running||task.cancelled)return;
         const area=$("stream");
         const follow=area.scrollHeight-area.clientHeight-area.scrollTop<105;
-        $("progress").textContent="";
         $("output").textContent=task.partialText;
         if(follow)area.scrollTop=area.scrollHeight;
       });
@@ -2663,7 +2801,7 @@ function streamEvent(task,worker=false,stage=null) {
 }
 // Only select from the currently open thread. A draft or interrupted pair
 // does not authorize replay of the abandoned question on a later turn.
-function visibleTurns(items) {
+function visibleTurns(items,replay) {
   const visible=[];
   const eligible=m=>typeof m?.text==="string"&&m.text.trim()&&!transferText(m.text)&&
     !m.failure&&!m.partial&&!m.incomplete&&!m.pending&&!m.streaming&&!m.cancelled&&!m.declined&&
@@ -2676,8 +2814,10 @@ function visibleTurns(items) {
     if(user?.role!=="user"||!eligible(user))continue;
     const answer=items[i+1];
     if(i!==items.length-1&&(answer?.role!=="assistant"||!eligible(answer)))continue;
+    replay?.push(user);
     visible.push({role:"user",content:user.text});
     if(answer) {
+      replay?.push(answer);
       visible.push({role:"assistant",content:answer.text});
       i++;
     }
@@ -2799,8 +2939,8 @@ function historyMatches(messages,raw,budget) {
 }
 
 const contextByteLimit=4*1024*1024;
-function boundedHistory(items,query,budget,recover) {
-  const messages=visibleTurns(items);
+function boundedHistory(items,query,budget,recover,replay) {
+  const messages=visibleTurns(items,replay);
   if(!messages.length||messages[messages.length-1].role!=="user")throw {error:"invalid"};
   // Measure a recent suffix only. Never stringify the discarded transcript.
   // Reserve room for the notes envelope, SDK fields and UTF-8 expansion.
@@ -2827,13 +2967,16 @@ function boundedHistory(items,query,budget,recover) {
 
 // Large note sets are ranked locally in bounded batches before a final SDK
 // ranking. No service receives whole note collections from this helper.
-async function boundedNotes(records,query) {
+async function boundedNotes(records,query,preview=false) {
   if(!records.length)return [];
   const cap=3*1024*1024;
   const encoder=new TextEncoder(),groups=[];
   let batch=[],size=0;
   for(const note of records) {
     const bytes=encoder.encode(JSON.stringify(note)).length+1;
+    // Large collections require a separate retrieval pass. Wait for the
+    // typed instruction check before starting it.
+    if(preview&&size+bytes>cap)return null;
     if(bytes>cap)throw {error:"large"};
     if(size+bytes>cap){groups.push(batch);size=0;batch=[];}
     size+=bytes;batch.push(note);
@@ -2859,7 +3002,8 @@ async function runResearch(task,request,plan) {
   async function lane() {
     while(!task.cancelled&&cursor<jobs.length) {
       const i=cursor++,job=jobs[i],stage=run.workers[i];
-      const worker={...request,memories:[],researchWorker:true,mcpId:"",searchId,approvedResearchSearch:searchId,
+      const worker={...request,memories:[],researchWorker:true,mcpId:"",readId:"",approvedMainTools:undefined,
+        searchId,approvedResearchSearch:searchId,
         workerMode:plan.worker.mode,approvedWorker:plan.worker,
         reviewPosition:i+1,reviewCount:jobs.length,instructions:job.system,messages:job.messages,
         historyOffset:0,historyEvidence:[],recoverHistory:false,retrievalQuery:""};
@@ -2885,7 +3029,16 @@ async function runResearch(task,request,plan) {
   if(reports.every(r=>r.failed)) {
     for(const error of ["restricted_request","restricted_reply","worker_refused"])
       if(run.workers.some(r=>r.error===error))throw {error};
-    if(run.workers.every(r=>r.error==="worker_length"))throw {error:"research_output_limit"};
+    if(run.workers.every(r=>r.error==="worker_length")) {
+      if(!plan.automatic||run.workers.filter(r=>r.model>0).length<2||run.workers.some(r=>r.declined))
+        throw {error:"research_output_limit"};
+      // The primary request is already approved. Keep its original question,
+      // permissions and budget. Do not merge any truncated worker material.
+      run.merge.status="researchSkipped";
+      task.workerLimitFallback=true;
+      task.partial=true;
+      return;
+    }
     const first=run.workers[0].error;
     const same=(known(compatibilityErrors,first)||["provider_context","context","context_bytes"].includes(first))&&
       run.workers.every(r=>r.error===first);
@@ -2897,7 +3050,11 @@ async function runResearch(task,request,plan) {
     if(task.cancelled)throw {error:"cancelled"};
     for(const i of merged.shortened||[])run.workers[i].shortened=true;
     task.partial=merged.failed.length!==0;
-    request.retrievalQuery=historyQuery(query);
+    // Only native source labels accepted by the renderer and successfully
+    // merged can authorize a same-turn read. No URL is copied from prose.
+    if(request.webTurn&&request.publicReads&&request.readId&&Array.isArray(merged.source_ids))
+      request.committedSources=[...run.materials.keys()].filter(id=>merged.source_ids.includes("["+id+"]"));
+    if(!request.approvedMainTools?.noMemory)request.retrievalQuery=historyQuery(query);
     const cite=run.materials.size?"Cite only listed [S#] source labels. Never invent labels.":"";
     request.instructions=[request.instructions,merged.system,cite].filter(Boolean).join("\n");
     request.messages=[...request.messages.slice(0,-1),...merged.messages];
@@ -2950,6 +3107,10 @@ async function sendMessage() {
   const content=$("draft").value,file=selectedFile,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
   const mode=research,scope=permissionKey(primary);
+  // The last plain user message already carries the full question. Avoid
+  // duplicating large drafts on the bridge. Files and worker reports must
+  // always have a separate, typed-only value for tool controls.
+  const toolQuery=!mode&&!file&&question.length>16384?undefined:question||t("attachment");
   const message={role:"user",text};
   if(file)message.hasAttachment=true;
   if(image)message.photo={width:image.width,height:image.height,bytes:image.bytes};
@@ -2957,39 +3118,89 @@ async function sendMessage() {
   const current=()=>research===mode&&service()?.id===primary.id&&permissionKey(primary)===scope&&
     $("draft").value===content&&selectedFile===file&&selectedImage===image;
   const title=state.title||readableTitle(question||t("attachment"));
-  let model=primary,plan=null,request;
+  let model=primary,plan=null,request,skipNotes=false,bindHistory=true;
   confirming=true;
   autoSize();
   try {
     await pendingWrites;
-    if(mode)plan=await researchPlan(text);
+    if(mode)plan=await researchPlan(text,toolQuery);
     if(!current()||!currentResearchPlan(plan))throw {error:"consent"};
-    const items=[...state.messages,message];
+    const items=[...state.messages,message],replay=[];
     // Keep the full globally eligible suffix for routing. Excerpts use
     // the selected route's smaller input allowance after local preflight.
-    const history=boundedHistory(items,question||text,preferences.budget,preferences.olderEvidence&&!state.temporary);
+    const history=boundedHistory(items,question||text,preferences.budget,false,replay);
     // Persist an explicit in-flight marker until the final pair is stored.
     // If a crash or a full record interrupts that second write, this question
     // remains visible but cannot become input to a later model request.
     if(!state.temporary&&exceedsBytes(JSON.stringify({...state,title,
       messages:[...state.messages,{...message,pending:true}],...(primary.localOnly?{localOnly:true}:{})}),recordLimit))
       throw {error:"context_record"};
-    const online=!mode&&!primary.localOnly;
-    const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,
+    const online=!primary.localOnly,parallel=!!plan?.jobs.length;
+    const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,
       instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
       imageToken:image?.token||"",mcpId:online?preferences.mcpId:"",
       searchId:online?activeSearch()?.id||"":"",readId:online?webChoice("readId")?.id||"":"",
-      temporary:!!state.temporary,research:mode,routeLonger:!mode&&preferences.routeLonger===true,
+      temporary:!!state.temporary,research:parallel,researchPlan:!!plan,routeLonger:!mode&&preferences.routeLonger===true,
       messages:history.messages,historyOffset:history.historyOffset};
-    const context=await rpc("context.preview",preview);
+    // The local planner checks the same ranked notes and budget as dispatch. No
+    // note content or IDs are returned in the disclosure or stored in approvals.
+    const mainOnly=automaticMainOnly(plan);
+    const checkNotes=(!mode||mainOnly)&&!state.temporary&&preferences.notes&&preferences.confirmEvery===false;
+    const revisionAtPreview=memoryRevision;
+    const notesForCheck=checkNotes?eligibleNotes():[];
+    let candidates=notesForCheck.length?await boundedNotes(notesForCheck,question||text,true):[];
+    const inspect=()=>rpc("context.preview",candidates?.length?{...preview,checkNoteUse:true,memories:candidates}:preview);
+    let decision=await inspect();
+    if(candidates===null&&!decision?.toolScope?.noMemory) {
+      if(!current()||memoryRevision!==revisionAtPreview)throw {error:"consent"};
+      candidates=await boundedNotes(notesForCheck,question||text);
+      decision=await inspect();
+    }
+    const {usesNotes,...context}=decision||{};
     model=models().find(s=>s.id===context?.id);
     if(!current()||!currentResearchPlan(plan)||!model||context.source!==primary.id||
       !!model.localOnly!==!!primary.localOnly||context.switched!==(primary.id!==model.id)||
       (context.switched&&(!preview.routeLonger||model.routeEligible===false||!primary.contextWindow||
         !(model.contextWindow>primary.contextWindow)))||
       (model.proxyId&&!config.proxies.some(p=>p.id===model.proxyId)))throw {error:"consent"};
-    if(!await approveSend(model,plan,context))return;
-    if(!current()||!currentResearchPlan(plan))throw {error:"consent"};
+    const access=context.toolScope;
+    const currentOnly=access?.currentOnly===true,noMemory=access?.noMemory===true;
+    if((plan&&plan.currentOnly!==currentOnly)||(noMemory&&usesNotes===true))throw {error:"consent"};
+    if(currentOnly) {
+      if(!noMemory||access.noRecord!==true||access.web!==false||access.mcpId||access.searchId||access.readId||
+         parallel||context.switched||context.offset)throw {error:"consent"};
+      history.messages=history.messages.slice(-1);
+      history.historyOffset=0;
+      preview.instructions="";
+      preview.routeLonger=false;
+    }
+    history.recoverHistory=!noMemory&&!state.temporary&&preferences.olderEvidence;
+    if(access) {
+      if(typeof access.tools!=="boolean"||(access.tools&&!preview.tools))throw {error:"consent"};
+      for(const key of ["mcpId","searchId","readId"]) {
+        if(access[key]!==""&&access[key]!==preview[key])throw {error:"consent"};
+        preview[key]=access[key];
+      }
+      preview.tools=access.tools;
+    }
+    // An explicit global selection in another conversation cannot authorize
+    // the replay of this thread. Legacy and imported histories have no route.
+    const changedRecipient=!model.localOnly&&!state.temporary&&(replay.length>1||!!state.branch)&&
+      (state.historyRoute?.id!==model.id||state.historyRoute?.version!==routeVersion(model));
+    // A branch may be resending an old question as its active draft.
+    const reviewHistory=changedRecipient&&(!currentOnly||!!state.branch);
+    // A send that deliberately omits old history cannot approve its future
+    // replay to a different recipient.
+    bindHistory=!changedRecipient||!currentOnly;
+    const ordinary=!reviewHistory&&ordinaryText(model,context,currentOnly?[message]:replay)&&
+      (noMemory||((!candidates?.length||usesNotes===false)&&!(mode&&!mainOnly&&preferences.notes&&eligibleNotes().length)));
+    if(!await approveSend(model,plan,context,ordinary,reviewHistory))return;
+    if(!current()||!currentResearchPlan(plan)||(checkNotes&&memoryRevision!==revisionAtPreview))throw {error:"consent"};
+    // Bind a negative preflight to an empty dispatch. A later ranking must never
+    // add previously unreviewed material to a direct send.
+    const directPlan=ordinary&&mainOnly&&access.researchPlan===true;
+    skipNotes=noMemory||(ordinary&&!mode)||directPlan;
+    if(directPlan)history.recoverHistory=false;
     // Reports, selected notes and later MCP discovery can also displace
     // history. Native preparation checks the actual cutoff before reuse.
     if(history.recoverHistory&&(context.needs_compaction||context.offset||plan||preview.mcpId||
@@ -3000,18 +3211,24 @@ async function sendMessage() {
     }
     request={...preview,...history,sourceService:primary.id,serviceId:model.id,approvedService:model.id,
       approvedRevision:revision,approvedLocal:!!model.localOnly,approvedImage:image?.token||"",
-      approvedContext:mode?undefined:context,incremental:preferences.incremental,memories:[]};
+      approvedContext:parallel?undefined:context,approvedMainTools:parallel?access:undefined,
+      publicReads:ordinary&&!!(preview.searchId||preview.readId||plan?.search),
+      incremental:preferences.incremental,memories:[]};
   }
   finally {confirming=false;autoSize();}
-  return runTurn({request,model,message,title,plan,question,text});
+  return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory});
 }
-async function runTurn({request,model,message,title,plan,question,text,demo=false}) {
+async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,demo=false}) {
   if(!!state.offlineDemo!==demo)throw {error:"consent"};
   const authorized=demo?null:permissionKey(model);
+  const version=routeVersion(model);
+  const historyRoute=bindHistory&&!demo&&!state.temporary&&!model.localOnly&&!model.fallback&&version>=0&&
+    request.sourceService===model.id&&!request.historyOffset&&!request.approvedContext?.needs_compaction?
+    {id:model.id,version}:null;
   const photo=selectedImage;
   selectedImage=null;
-  const task={authorized,destination:model,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
-    review:plan?researchRun(plan,!!state.temporary):null};
+  const task={authorized,destination:model,publicReads:!!request.publicReads,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
+    review:plan?.jobs.length?researchRun(plan,!!state.temporary):null};
   running=task;
   const started=performance.now();
   if(model.localOnly)state.localOnly=true;
@@ -3020,7 +3237,7 @@ async function runTurn({request,model,message,title,plan,question,text,demo=fals
   state.title=title;
   $("draft").value="";
   selectedFile="";
-  const allowedNotes=!demo&&preferences.notes&&!state.temporary?eligibleNotes():[];
+  const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!state.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
   let reply={role:"assistant",model:model.name,text:""};
@@ -3043,7 +3260,14 @@ async function runTurn({request,model,message,title,plan,question,text,demo=fals
     request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
-    if(plan)await runResearch(task,request,plan);
+    if(request.searchId===model.id||request.readId===model.id) {
+      request.webTurn=await rpc("web.begin",{serviceId:model.id,revision:request.approvedRevision,
+        search:request.searchId===model.id,read:request.readId===model.id,workers:plan?.search===model});
+      if(task.cancelled)throw {error:"cancelled"};
+      if(!Number.isSafeInteger(request.webTurn)||request.webTurn<=0||permissionKey(model)!==authorized)
+        throw {error:"consent"};
+    }
+    if(task.review)await runResearch(task,request,plan);
     if(task.cancelled)throw {error:"cancelled"};
     // A note may have expired, been disabled or been edited while research ran.
     // Check the current approval and eligibility before the first model request.
@@ -3057,6 +3281,9 @@ async function runTurn({request,model,message,title,plan,question,text,demo=fals
     }
     let result;
     try {
+      // This is the approved recipient of a committed send. A network
+      // error does not undo that decision. Keep it in the local thread only.
+      if(historyRoute)state.historyRoute=historyRoute;
       result=await rpc("chat",request,streamEvent(task,false,task.review?.final),task.requests);
       if(task.cancelled)throw {error:"cancelled"};
       if(task.review)task.review.final.status="researchComplete";
@@ -3066,9 +3293,11 @@ async function runTurn({request,model,message,title,plan,question,text,demo=fals
     }
     reply.text=result.text;
     reply.partial=task.partial;
+    if(task.workerLimitFallback)reply.workerLimitFallback=true;
     if(task.webPartial)reply.webPartial=true;
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
+    if(!historyRoute||task.direct||result.info?.omitted>0)delete state.historyRoute;
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";
     const blocked=platform.platform==="android"&&["restricted_request","restricted_reply","model_refused"].includes(e?.error);
@@ -3078,6 +3307,7 @@ async function runTurn({request,model,message,title,plan,question,text,demo=fals
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
     if(["output_limit","truncated"].includes(reply.failure.error))reply.incomplete=true;
   } finally {
+    if(request.webTurn)void rpc("web.end",{webTurn:request.webTurn}).catch(report);
     if (task.frame)cancelAnimationFrame(task.frame);
     if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
     if(task.review)keepResearch(reply,task.review);

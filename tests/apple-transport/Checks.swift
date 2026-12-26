@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MIT
+import Foundation
+
+private final class Ledger: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String] = []
+    func add(_ text: String) { lock.withLock { entries.append(text) } }
+    var snapshot: [String] { lock.withLock { entries } }
+}
+
+private actor Gate {
+    private var waiter: CheckedContinuation<Void,Never>?
+    func pause() async { await withCheckedContinuation { waiter = $0 } }
+    func waitForPause() async throws {
+        for _ in 0..<500 {
+            if waiter != nil { return }
+            try await Task.sleep(for:.milliseconds(5))
+        }
+        throw VeyFault.unavailable
+    }
+    func proceed() { waiter?.resume();waiter=nil }
+}
+
+private func check(_ ok: Bool, _ name: String) {
+    if !ok { print("Transport check failed",name); exit(1) }
+}
+
+@main struct Checks {
+    static func origin(_ port: String, id: String = "synthetic", key: String = "fixture-one") -> ServiceRoute {
+        precondition(UInt16(port) != nil)
+        return ServiceRoute(id: id, provider: "deepseek", model: "deepseek-flash",
+                            baseURL: "http://127.0.0.1:" + port + "/v1", apiKey: key)
+    }
+    static func fetch(_ route: ServiceRoute, _ text: String, stream: Bool = true, reuse: Bool = true,
+                      progress: (@Sendable () async -> Void)? = nil) async throws -> Answer {
+        try await ChatTransport.receive(
+            Exchange(), route: route, service: Service(), system: "synthetic",
+            messages: [["role": "user", "content": text]], tools: [], effort: "none", stream: stream,
+            reuseConnection: reuse, onHeaders: progress)
+    }
+    private static func timing(_ port: String) async throws {
+        let route = origin(port)
+        let log = Ledger()
+        var result = ""
+        let answer = try await ChatTransport.receive(
+            Exchange(), route: route, service: Service(), system: "synthetic",
+            messages: [["role":"user","content":"stages"]], tools: [], effort: "none", stream: true,
+            reuseConnection: true, onHeaders: { log.add("headers") }, onDelta: { log.add("delta"); result += $0 })
+        let t = answer.timing
+        let first = t.attempts[0]
+        check(answer.done && answer.text == "visible" && result == "visible", "only public text delivered")
+        check(log.snapshot == ["headers", "delta"], "phase order")
+        check(first.transaction?.reused == false && !first.pooled, "fresh connection")
+        check(first.headers != nil && first.firstBody != nil && first.headers! <= first.firstBody!, "headers before body")
+        check(t.firstEventMS != nil && t.firstTextMS != nil && t.firstToolMS == nil, "observable milestones")
+        check(t.firstEventMS! >= WireTiming.ms(t.began, first.firstBody!), "heartbeat excluded")
+        check(t.firstTextMS! > t.firstEventMS! && t.elapsedMS! >= t.firstTextMS!, "hidden event before public text")
+        check(!t.details.contains("PRIVATE") && !t.details.contains("fixture") && !t.details.contains("127.0."), "no payload in diagnostics")
+        print("SSE", t.details)
+        let warm = try await fetch(route, "zero")
+        check(warm.timing.attempts[0].pooled && warm.timing.attempts[0].transaction?.reused == true, "warm socket")
+        check(warm.usage["cachedTokens"] as? Int == 0, "real zero")
+        print("SSE", warm.timing.details)
+        let counted = try await fetch(route, "tail")
+        check(counted.usage["cachedTokens"] as? Int == 32, "trailing usage-only frame")
+        let missing = try await fetch(route, "unknown")
+        check(missing.usage["cachedTokens"] == nil, "missing metric")
+        let secret = try await fetch(route, "secret", stream:false)
+        check(secret.text == "secret" && secret.timing.firstEventMS == nil && secret.timing.firstTextMS != nil,
+              "buffered completion has no SSE")
+        let tools = try await fetch(route, "tool")
+        check(tools.text.isEmpty && tools.calls.count == 1 && tools.timing.firstToolMS != nil && tools.timing.firstTextMS == nil,
+              "tool-only completions never create a visible-text time")
+        let buffered = try await fetch(route, "tool", stream: false)
+        check(buffered.timing.firstToolMS != nil && buffered.timing.firstEventMS == nil && buffered.timing.firstTextMS == nil,
+              "nonstreaming tool-only")
+        let compatible = ServiceRoute(id: "sparse-openai", provider: "openai", model: "fixture",
+                                      baseURL: route.baseURL, apiKey: "fixture-other")
+        for source in [route,compatible] {
+            let spaced = try await fetch(source, "first-printable")
+            check(spaced.text == "  First line", "keep initial indentation")
+            print("Sparse stream",source.provider,spaced.timing.details)
+            check(spaced.timing.firstTextMS != nil, "visible text time")
+        }
+        for stream in [true, false] {
+            var timing: ChatTiming?
+            var delta = ""
+            do {
+                _ = try await ChatTransport.receive(
+                    Exchange(), route: route, service: Service(), system: "synthetic",
+                    messages: [["role":"user","content":"whitespace"]], tools: [], effort: "none",
+                    stream: stream, onTiming: { timing = $0 }, onDelta: { delta += $0 })
+                preconditionFailure("Blank content is not a completed answer")
+            } catch VeyFault.native("no_text") {}
+            check(delta.isEmpty && timing != nil && timing?.firstTextMS == nil, "blank delta is not visible text")
+        }
+        // Deterministic event ordering also covers a paused producer. The loopback
+        // clock above can include scheduling and TCP coalescing on a loaded runner.
+        var output = TextDeliveryBuffer()
+        check(output.take("  ",end:false,now:1.000) == nil, "hold indentation")
+        check(output.take("　",end:false,now:1.011) == nil, "hold ideographic space")
+        check(output.take("最初",end:false,now:1.012) == "  　最初", "emit first visible immediately")
+        check(output.take("に",end:false,now:1.013) == nil, "bounded frame updates")
+        check(output.take("。",end:true,now:1.014) == "に。", "keep final text")
+        check(output.take("",end:true,now:1.015) == nil, "no replay")
+        check(output.take(String(repeating:"a",count:8192),end:false,now:1.016)?.utf8.count == 8192,
+              "bounded pending bytes")
+        print("Leading whitespace, first visible delta and bounded coalescing passed")
+        let unknown = ChatTiming()
+        check(!unknown.details.contains(L("First text")) && !unknown.details.contains(L("New connection")), "absent samples")
+    }
+    static func usage() throws {
+        let none = ReportedUsage([:], provider:"deepseek")
+        check(none.input == nil && none.output == nil && none.cached == nil, "all missing")
+        var totals = TurnUsage()
+        check(totals.summary == nil, "nothing dispatched")
+        totals.add(input:nil,output:nil,cached:nil)
+        check(totals.summary?.contains(L("Not reported")) == true, "unreported")
+        totals = TurnUsage()
+        totals.add(input:64,output:1,cached:0)
+        check(totals.summary?.contains("0 (0%)") == true, "reported zero")
+        totals.add(input:192,output:7,cached:128)
+        check(totals.input == 256 && totals.output == 8 && totals.summary?.contains("128 (50.0%)") == true,
+              "token-weighted multi-round result")
+        totals.add(input:40,output:5,cached:nil)
+        check(totals.cached == nil && totals.input == 296 && totals.summary?.contains("%") == false, "no partial ratio")
+        let split = ReportedUsage(["cachedTokens":32,"cacheMissTokens":68],provider:"deepseek")
+        check(split.input == 100 && split.cached == 32 && split.miss == 68, "real split")
+        let inconsistent = ReportedUsage(["cachedTokens":33,"cacheMissTokens":68,"inputTokens":100],provider:"deepseek")
+        check(inconsistent.cached == nil && inconsistent.miss == nil, "inconsistent split")
+        check(ReportedUsage(["inputTokens":1,"cacheMissTokens":3],provider:"deepseek").miss == nil,"impossible misses")
+        check(ReportedUsage(["cachedTokens":Int.max,"cacheMissTokens":1],provider:"deepseek").miss == nil,"split overflow")
+        check(split.receipt(round:3).contains("32") && split.receipt(round:3).contains("68"), "safe receipt")
+        check(none.receipt(round:4).contains(L("Not reported")), "missing receipt")
+        check(ReportedUsage(["inputTokens":3,"cachedTokens":4],provider:"deepseek").cached == nil, "impossible ratio")
+        check(ReportedUsage(["cachedTokens":true],provider:"deepseek").cached == nil, "boolean is not a count")
+        check(ReportedUsage(["inputTokens":3,"cachedTokens":4,"cacheWriteTokens":5],provider:"anthropic").input == 12,
+              "Messages counts uncached prompt separately")
+        totals = TurnUsage()
+        totals.add(input:.max,output:.max,cached:.max)
+        totals.add(input:1,output:1,cached:1)
+        check(totals.cached == nil && totals.input == nil && totals.output == nil,"no integer overflow")
+        check(!ChatTransport.labUsage("deepseek", root:"https://custom.invalid"),"custom gateway not opted in")
+        check(ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com"), "explicit official endpoint")
+        check(ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com/v1"), "official versioned endpoint")
+        check(!ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com/custom"), "unrecognized resource path")
+        let role: Object = ["choices":[["delta":["role":"assistant"],"finish_reason":NSNull()]]]
+        let stop: Object = ["choices":[["delta":Object(),"finish_reason":"stop"]],
+                            "usage":["prompt_tokens":96,"completion_tokens":5,
+                                     "prompt_cache_hit_tokens":48,"prompt_cache_miss_tokens":48]]
+        let text = try "data: " + Native.json(role) + "\r\n\r\ndata: " + Native.json(stop) + "\r\n\r\ndata: [DONE]\r\n\r\n"
+        let bytes = Data(text.utf8)
+        for width in [1,2,5,19,bytes.count] {
+            let exchange = try Exchange()
+            _ = try exchange.run(["op":"request","provider":"deepseek","model":"deepseek-flash",
+                                  "baseURL":"https://fixture.invalid","stream":true,"apiKey":"",
+                                  "messages":[["role":"user","content":"synthetic"]]])
+            let decoder = try exchange.stream("deepseek",incremental:false)
+            var answer=Answer()
+            for i in stride(from:0,to:bytes.count,by:width) {
+                answer.add(try decoder.push(bytes.subdata(in:i..<min(bytes.count,i+width))))
+            }
+            answer.add(try decoder.push(Data(),end:true))
+            check(answer.done && answer.usage["cachedTokens"] as? Int == 48 && answer.usage["inputTokens"] as? Int == 96,
+                  "usage on terminal choice at arbitrary chunk boundaries")
+        }
+        #if UPDATED_PROVIDER
+        let event: Object = ["choices":[["message":["content":"ok"],"finish_reason":"stop"]],
+                             "usage":["prompt_tokens":100,"prompt_cache_hit_tokens":80,"prompt_cache_miss_tokens":20,
+                                      "prompt_tokens_details":["cached_tokens":0]]]
+        let parsed = try Native.provider(["op":"parse","provider":"deepseek","data":event])
+        let actual = ReportedUsage(parsed.object("usage"),provider:"deepseek")
+        check(actual.input == 100 && actual.cached == 80 && actual.miss == 20, "explicit split overrides compatibility alias")
+        print("Updated SDK explicit cache split passed")
+        #endif
+    }
+    private static func scope(_ port: String) async throws {
+        Wire.resetChatSessions()
+        var route = origin(port, id:"scope")
+        func sample(_ r: ServiceRoute, _ reused: Bool, privateTurn: Bool = false) async throws {
+            let got = try await fetch(r, "scope", reuse:!privateTurn)
+            let m=got.timing.attempts[0]
+            check(m.pooled == reused && m.transaction?.reused == reused,"route isolation")
+        }
+        try await sample(route,false)
+        try await sample(route,true)
+        try await sample(route,false,privateTurn:true)
+        try await sample(route,false,privateTurn:true)
+        try await sample(route,true)
+        route=origin(port,id:"scope",key:"fixture-two")
+        try await sample(route,false)
+        route=origin(port,id:"scope")
+        try await sample(route,false)
+        route.timeout=31
+        try await sample(route,false)
+        try await sample(route,true)
+        Wire.resetChatSessions()
+        try await sample(route,false)
+        let s=try Wire.session(for:route)
+        defer {s.invalidateAndCancel()}
+        check(s.configuration.httpCookieStorage == nil && !s.configuration.httpShouldSetCookies &&
+              s.configuration.urlCredentialStorage == nil && s.configuration.urlCache == nil &&
+              s.configuration.connectionProxyDictionary?["HTTPEnable"] as? Int == 0 &&
+              s.configuration.timeoutIntervalForRequest == 31 && s.configuration.timeoutIntervalForResource == 62,
+              "ephemeral defaults, timeout and loopback guard")
+        var invalid=route
+        invalid.proxyID="fake"
+        do {_ = try await fetch(invalid,"bad");fatalError("invalid proxy sent")} catch NetworkFault.invalidProxy {}
+        do {
+            _ = try await Wire.data(URLRequest(url:URL(string:"http://127.0.0.1:1")!),route:route)
+            fatalError("origin check skipped")
+        } catch NetworkFault.originMismatch {}
+        let proxy=ServiceRoute(id:"inspection",provider:"deepseek",model:"synthetic",baseURL:"https://origin.invalid",
+                               apiKey:"dummy",proxyID:"p",proxyURL:"https://test:mock@127.0.0.1:8080")
+        let session=try Wire.session(for:proxy)
+        defer {session.invalidateAndCancel()}
+        check(session.configuration.proxyConfigurations.count==1 && !session.configuration.proxyConfigurations[0].allowFailover,
+              "HTTPS CONNECT never implicitly fails over")
+        check(!proxy.direct().poolChat && proxy.direct().proxyID == nil && proxy.direct().proxyURL == nil,"fallback isolated")
+    }
+    private static func concurrency(_ port:String) async throws {
+        let route=origin(port,id:"simultaneous")
+        let before=await Traffic.shared.snapshot()[route.id]?.requests ?? 0
+        try await withThrowingTaskGroup(of:String.self){group in
+            for i in 0..<10 { group.addTask {try await fetch(route,"same-\(i)").text} }
+            var replies=Set<String>()
+            for try await response in group {replies.insert(response)}
+            check(replies==Set((0..<10).map {"same-\($0)"}),"no crossed data")
+        }
+        let left=Gate(),right=Gate()
+        let slow=Task {try await fetch(route,"slow",progress:{await left.pause()}).text}
+        try await left.waitForPause()
+        let peer=Task {try await fetch(route,"sibling",progress:{await right.pause()}).text}
+        try await right.waitForPause()
+        slow.cancel()
+        await left.proceed()
+        await right.proceed()
+        do {_ = try await slow.value;check(false,"cancelled task succeeded")}catch is CancellationError {}
+        let sibling=try await peer.value
+        check(sibling=="sibling","cancelling one task left peer usable")
+        let rotated=Task {try await fetch(route,"delayed",progress:{await left.pause()}).text}
+        try await left.waitForPause()
+        Wire.resetChatSessions()
+        await left.proceed()
+        let response=try await rotated.value
+        check(response=="delayed","reset never aborted active task")
+        var queued=origin(port,id:"queue")
+        queued.concurrency=1
+        let slot=try await Traffic.shared.reserve(queued)
+        let request=Task { [queued] in try await fetch(queued,"queued").timing }
+        try await Task.sleep(for:.milliseconds(25))
+        await Traffic.shared.abandon(queued,at:slot)
+        let waited=try await request.value
+        check((waited.attempts[0].queuedMS ?? 0)>=10,"queued time observed")
+        let blocked=origin(port,id:"blocked")
+        do {
+            _ = try await ChatTransport.receive(
+                Exchange(), route:blocked, service:Service(),system:"",messages:[["role":"user","content":"must-not-send"]],
+                tools:[],effort:"none",stream:true,validate:{throw VeyFault.disabled},reuseConnection:true)
+            fatalError("validation ignored")
+        }catch VeyFault.disabled {}
+        let snapshot=await Traffic.shared.snapshot()
+        check(snapshot[blocked.id]==nil && snapshot[route.id]?.requests==before+13,"lease accounting")
+    }
+    static func queue(_ port:String) async throws {
+        let ledger=Traffic()
+        var first=origin(port,id:"first")
+        first.proxyID="rate";first.proxyConcurrency=1;first.requestsPerMinute=1
+        var other=origin(port,id:"other")
+        other.proxyID=first.proxyID;other.proxyConcurrency=1;other.requestsPerMinute=1
+        let lease=try await ledger.reserve(first)
+        let blocked=Task { [other] in try await ledger.reserve(other) }
+        try await Task.sleep(for:.milliseconds(20))
+        blocked.cancel()
+        do {_ = try await blocked.value;check(false,"cancelled traffic waiter acquired")}catch is CancellationError {}
+        let waiting=Task { [other] in try await ledger.reserve(other) }
+        try await Task.sleep(for:.milliseconds(20))
+        await ledger.abandon(first,at:lease)
+        let released=try await waiting.value
+        await ledger.release(other,code:200,sent:1,received:1,start:released,fallback:false,failed:false)
+        let stillLimited=Task { [first] in try await ledger.reserve(first) }
+        try await Task.sleep(for:.milliseconds(25))
+        stillLimited.cancel()
+        do { _ = try await stillLimited.value;check(false,"rate credit restored after actual request") }
+        catch is CancellationError {}
+        let snapshot=await ledger.snapshot()
+        check(snapshot["first"]==nil && snapshot["other"]?.requests==1 && snapshot["rate"]?.requests==1,
+              "an abandoned or cancelled waiter never consumed a request")
+    }
+    static func failures(_ port: String) async throws {
+        let route=origin(port,id:"failure")
+        _ = try await fetch(route,"warm-for-failure")
+        var failed:ChatTiming?
+        do {
+            _ = try await ChatTransport.receive(Exchange(),route:route,service:Service(),system:"synthetic",
+                messages:[["role":"user","content":"drop"]],tools:[],effort:"none",stream:true,
+                reuseConnection:true,onTiming:{failed=$0})
+            check(false,"dropped response succeeded")
+        } catch { check(!(error is CancellationError),"real network failure delivered") }
+        check(failed?.attempts.count==1 && failed?.firstTextMS==nil && failed?.elapsedMS != nil,
+              "failure timings do not invent a response")
+        do { _ = try await fetch(route,"redirect");fatalError("redirect accepted") }
+        catch NetworkFault.redirect {}
+        do { _ = try await fetch(route,"limit");fatalError("oversize accepted") }
+        catch NetworkFault.tooLarge {}
+        let probe=try await fetch(route,"healthy")
+        check(probe.text=="healthy","failed tasks never poison the pool")
+    }
+    static func main() async {
+        do {try await execute()}
+        catch { print("Transport fixture error", String(describing:type(of:error)), (error as NSError).code); exit(1) }
+    }
+    static func execute() async throws {
+        guard CommandLine.arguments.count==2, let port=UInt16(CommandLine.arguments[1]),port>0 else {fatalError("local port")}
+        try usage()
+        try await timing(String(port))
+        try await scope(String(port))
+        try await concurrency(String(port))
+        try await failures(String(port))
+        try await queue(String(port))
+        Wire.resetChatSessions()
+        print("Real loopback, cancellation, concurrency, routing, status and usage checks passed")
+    }
+}

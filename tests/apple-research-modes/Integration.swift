@@ -33,12 +33,25 @@ actor Fixture {
         try await shared.reply(request, route: route)
     }
     func reply(_ request: URLRequest, route: ServiceRoute) throws -> Data {
-        guard let data = request.httpBody, route.apiKey.isEmpty, request.value(forHTTPHeaderField: "Authorization") == nil,
+        let bearer = request.value(forHTTPHeaderField: "Authorization")
+        let synthetic = route.provider == "deepseek" && route.apiKey == "synthetic-online"
+            && bearer == "Bearer synthetic-online" && request.url?.host == "api.deepseek.com"
+        guard let data = request.httpBody, synthetic || (route.apiKey.isEmpty && bearer == nil),
             !replies.isEmpty else { fatalError("Unexpected retry or credential") }
         calls.append(data)
         let value = replies.removeFirst()
         if value == "context" { throw NetworkFault.contextLimit }
         if value == "rate" { throw NetworkFault.http(429) }
+        if ["lookup","reviewed-lookup","read","read-ref"].contains(value) {
+            let search = value == "lookup" || value == "reviewed-lookup"
+            let args = try Native.json(search ? ["query": value == "lookup" ? "Library hours" : "OTP 123456"] :
+                (value == "read-ref" ? ["ref": "p1"] : ["url": WebResponder.target]))
+            let tool: Object = ["id": value + String(calls.count), "type": "function",
+                                "function": ["name": search ? "web_search" : "page_read", "arguments": args]]
+            let part: Object = ["role": "assistant", "tool_calls": [tool]]
+            return try JSONSerialization.data(withJSONObject:
+                ["choices": [["message": part, "finish_reason": "tool_calls"] as Object]])
+        }
         if value == "calculator" {
             let tool: Object = ["id":"fixture","type":"function","function":["name":"calculate","arguments":#"{"expression":"3*6"}"#]]
             return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,
@@ -77,12 +90,14 @@ actor Fixture {
         app.researchPlan.count = 1
         let narrowed = try app.disclosure(.research)!
         precondition(narrowed.fingerprint != approved.fingerprint)
+        app.delivery = approved
         app.approve(approved, remember: true)
         precondition(app.lastPlan == nil && app.prefs.approvals.isEmpty)
         app.researchPlan.count = 2
         app.researchPlan.worker = .standard
         let standard = try app.disclosure(.research)!
         precondition(standard.fingerprint != approved.fingerprint)
+        app.delivery = approved
         app.approve(approved, remember: true)
         precondition(app.lastPlan == nil)
         app.researchPlan.worker = .extended
@@ -90,6 +105,7 @@ actor Fixture {
         let customized = try app.disclosure(.research)!
         precondition(!customized.fingerprint.contains("Secret custom question"))
         app.researchPlan.angles[0] = "Edited question"
+        app.delivery = customized
         app.approve(customized, remember: true)
         precondition(app.lastPlan == nil)
         app.chooseModel(pro.id)
@@ -102,6 +118,7 @@ actor Fixture {
         let custom = try app.disclosure(.research)!
         precondition(custom.worker?.limit == 1900 && custom.fingerprint != standard.fingerprint)
         app.prefs.services[0].extra = #"{"max_tokens":1931}"#
+        app.delivery = custom
         app.approve(custom, remember: false)
         precondition(app.lastPlan == nil)
         app.prefs.services[0].extra = ""
@@ -180,11 +197,19 @@ actor Fixture {
     }
 
     static func main() async throws {
+        try await automaticChecks()
+        try await automaticWebChecks()
+        try await publicAccessChecks()
         try await stagedContextChecks()
         try await capacityEdges()
         try await contextChecks()
         try confirmations()
         try await webRouting()
+        try await deepSeekRouting()
+        try await recipientChecks()
+        try await pageReferenceChecks()
+        try await terminalAnswerChecks()
+        try await memoryControls()
         try await pendingWebApproval()
         try await researchWebScope()
         try await libraryChecks()
@@ -204,5 +229,235 @@ actor Fixture {
         try await test(.standard, provider: "openai-responses", replies: ["max_output_tokens"], count: 1, failure: .native("research_output_limit"))
         try await test(.extended, provider: "openai-responses", replies: ["content_filter"], count: 1, failure: .native("provider_refused"))
         try await test(.standard, provider: "openai-responses", replies: ["other"], count: 1, failure: .unavailable)
+    }
+}
+
+extension Integration {
+    @MainActor static func automaticChecks() async throws {
+        var model = Service.preset(.chat, "deepseek")
+        model.stream = false
+        let app = Session()
+        app.prefs.services = [model]
+        app.prefs.selectedChat = model.id
+        app.mode = .research
+        app.draft = "你有哪些工具？"
+        let direct = try app.disclosure(.research)!
+        let plan = direct.research!
+        precondition(plan.automatic && plan.count == 0 && plan.valid && plan.topics.isEmpty && plan.readLinks)
+        precondition(!direct.needsConfirmation(strict:false, nextModel:false, remembered:[]))
+        let jobs = try plan.jobs(question: app.draft)
+        precondition(jobs.isEmpty && plan.costSummary.contains("· 1"))
+        app.researchPlan.count = 3
+        let manual = try app.disclosure(.research)!
+        precondition(manual.research?.count == 3 && manual.fingerprint != direct.fingerprint)
+        app.approve(direct, remember: false)
+        precondition(app.lastPlan == nil)
+        app.researchPlan = ResearchPlan()
+        let approved = try app.disclosure(.research)!
+        app.send()
+        precondition(app.delivery == nil && app.lastPlan == approved.research && app.pendingPrompt != nil)
+        let folder = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathExtension("automatic")
+        let store = LocalStore(at: folder, origin: "fixture")
+        let thread = Conversation(title: "Tool selection", privateMode: true)
+        var prefs = Preferences()
+        prefs.services = [model]
+        prefs.selectedChat = model.id
+        let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
+        for query in ["你有哪些工具？", "What tools can you use?", "使えるツールを教えて"] {
+            for research in [false, true] {
+                let turn = UserTurn(conversation: thread, history: [Message(role: "user", text: query)],
+                                    research: research, image: nil, mime: nil)
+                await Fixture.shared.reset(["stop"])
+                try await agent.run(turn)
+                let (calls, _) = await Fixture.shared.result()
+                precondition(calls.count == 1)
+                let packet = try Native.object(calls[0])
+                let names = Set(packet.objects("tools").map { $0.object("function").string("name") })
+                precondition(names.isSuperset(of: ["calculate", "web_search", "page_read"]))
+                precondition(names.isDisjoint(with: ["memory_search", "document_find", "image_generate"]))
+            }
+        }
+        var history = [Message]()
+        var prefix = ""
+        for query in ["你好", "18 * 24", "今天的新闻"] {
+            history.append(Message(role: "user", text: query))
+            let turn = UserTurn(conversation: thread, history: history, research: false, image: nil, mime: nil)
+            await Fixture.shared.reset(["stop"])
+            try await agent.run(turn)
+            let (calls, _) = await Fixture.shared.result()
+            precondition(calls.count == 1)
+            let packet = try Native.object(calls[0])
+            let tools = packet.objects("tools")
+            let system = packet.objects("messages").first?.string("content") ?? ""
+            let names = tools.map { $0.object("function").string("name") }
+            precondition(names == ["calculate", "page_read", "web_search"] && system.contains("web_search"))
+            let thisPrefix = try Native.json(["system": system, "tools": tools])
+            precondition(prefix.isEmpty || prefix == thisPrefix)
+            prefix = thisPrefix
+            history.append(Message(role: "assistant", text: "verified"))
+        }
+        for (query, expected) in [("Verify one date.", 0), ("多角度核对证据", 2), ("Three independent reviews", 3)] {
+            let active = ResearchPlan().resolved(for: query)
+            precondition(active.automatic && active.count == expected)
+            let turn = UserTurn(conversation: thread, history: [Message(role: "user", text: query)],
+                                research: true, image: nil, mime: nil, researchPlan: active)
+            await Fixture.shared.reset(Array(repeating: "stop", count: expected + 1))
+            try await agent.run(turn)
+            let (calls, _) = await Fixture.shared.result()
+            precondition(calls.count == expected + 1)
+            for call in calls.dropLast() {
+                let request = try Native.object(call)
+                precondition(request.objects("tools").isEmpty)
+            }
+        }
+        let workload = "多角度核对证据，看看延期有多大影响。"
+        let auto = UserTurn(conversation:thread,history:[Message(role:"user",text:workload)],
+                            research:true,image:nil,mime:nil)
+        await Fixture.shared.reset(["partial","length","stop"])
+        try await agent.run(auto)
+        let (recovered,_)=await Fixture.shared.result()
+        precondition(recovered.count == 3)
+        let reply=String(decoding:recovered.last!,as:UTF8.self)
+        precondition(reply.contains(workload) && reply.contains("No independent analysis completed.")
+            && !reply.contains("DO-NOT-MERGE") && !reply.contains("unverified reports"))
+        for fault in ["denied","interrupted"] {
+            await Fixture.shared.reset(["length",fault])
+            do { try await agent.run(auto);preconditionFailure("A refusal or transport error must not trigger a fresh answer") }
+            catch let e as VeyFault {
+                precondition(e == (fault=="denied" ? .native("provider_refused") : .unavailable))
+            }
+            let (stopped,_) = await Fixture.shared.result()
+            precondition(stopped.count == 2)
+        }
+        print("All-length automatic plan used its one authorized primary call. Mixed failures stopped.")
+        func prepare(_ text: String, _ options: Preferences) async throws -> ToolBench {
+            let turn = UserTurn(conversation: thread, history: [Message(role: "user", text: text)],
+                                research: false, image: nil, mime: nil)
+            let host = Agent(prefs: options, store: store, events: { _ in }, allow: { _ in false })
+            return try await host.prepare(turn, routes: [options.services[0]]).2
+        }
+        let mixed = try await prepare("Search the web, read https://example.com and calculate 18 * 24.", prefs)
+        let offered = Set(mixed.selected.map { $0.string("name") })
+        precondition(offered.isSuperset(of: ["calculate", "web_search", "page_read"]))
+        let denied = try await mixed.run(["id": "deny", "name": "web_search", "arguments": ["query": "fixture"]])
+        precondition(denied.outcome == .declined)
+        let local = try await mixed.run(["id": "allow", "name": "calculate", "arguments": ["expression": "18 * 24"]])
+        precondition(local.outcome == .completed && local.content.contains("432"))
+        let noTools = try await prepare("Do not use tools. Write a greeting.", prefs)
+        precondition(noTools.selected.isEmpty && noTools.availableTools.isEmpty && noTools.peers.isEmpty)
+        let offline = try await prepare("Offline only. Calculate 18 * 24.", prefs)
+        precondition(Set(offline.selected.map { $0.string("name") }) == ["calculate"])
+        let longControl = String(repeating: "上下文", count: 3100) + "，请不要联网。" + String(repeating: "more", count: 2500)
+        let restricted = try ToolDiscovery.selection(longControl, from: Native.tools(["op":"catalog"]).objects("tools"))
+        precondition(!ToolDiscovery.permitsNetwork(restricted.object("hints")))
+        precondition(restricted.object("bindings")["web_search"] == nil)
+        let noWeb = try await prepare("Do not search. Calculate 18 * 24.", prefs)
+        precondition(Set(noWeb.availableTools).isDisjoint(with: ["web_search", "page_read"]))
+        precondition(noWeb.selected.contains { $0.string("name") == "calculate" })
+        prefs.choose(.disabled, for: .search)
+        prefs.choose(.disabled, for: .read)
+        let limited = try await prepare("What tools can you use?", prefs)
+        precondition(Set(limited.availableTools).isDisjoint(with: ["web_search", "page_read"]))
+        prefs.services[0].useTools = false
+        let disabled = try await prepare("What tools can you use?", prefs)
+        precondition(disabled.selected.isEmpty && disabled.availableTools.isEmpty)
+        print("Independent planning, approved counts, multilingual tool availability, combinations and opt-outs passed.")
+    }
+}
+
+extension Integration {
+    @MainActor static func memoryControls() async throws {
+        let db = LocalStore(at:URL(fileURLWithPath:CommandLine.arguments[1] + ".scope"),origin:"scope")
+        let model = Service.preset(.chat,"deepseek")
+        var prefs = Preferences()
+        prefs.services = [model]
+        prefs.selectedChat = model.id
+        prefs.memoryModel = model.id
+        prefs.singleTimeline = true
+        prefs.useMemory = true
+        prefs.autoRemember = true
+        prefs.useDocuments = true
+        prefs.customPrompt = "SAVED-PREFERENCE"
+        var thread = Conversation(title:"Scope")
+        thread.checkpoint = "EARLIER-SUMMARY"
+        thread.instructions = "THREAD-PREFERENCE"
+        prefs.longID = thread.id
+        let old = Message(role:"user",text:"OLDER-QUESTION",time:200,attachmentExcerpt:"OLD-FILE")
+        let prev = Message(role:"assistant",text:"OLDER-REPLY",time:220)
+        try await db.persist(thread,messages:[old,prev])
+        try await db.save(Recall(id:"pinned",text:"PRIVATE-RECALL",pinned:true),document:false)
+        let agent = Agent(prefs:prefs,store:db,events:{_ in},allow:{_ in false})
+        let denied = ["Don't use my saved notes.","不要使用我保存的笔记。","保存したメモは使わないでください。"]
+        let ephemeral = ["Don't remember this.","不要记住这件事。","これは覚えないでください。"]
+        let isolated = ["Use only this message.","换个话题，只用我这条消息里写的内容。",
+                        "今回のメッセージに書いたことだけを使ってください。"]
+        let neutral = ["New topic.","翻译“不要使用我保存的笔记，不要记住这件事。”",
+                       "「保存したメモは使わないで。これは覚えないで」を訳して。","An ordinary follow-up"]
+        for text in denied + ephemeral + isolated + neutral {
+            let only = isolated.contains(text),read = !only && !denied.contains(text)
+            let write = neutral.contains(text)
+            let now = Message(role:"user",text:text,time:250,attachmentExcerpt:only ? "CURRENT-FILE" : nil)
+            var turn = UserTurn(conversation:thread,history:[old,prev,now],research:false,image:nil,mime:nil,staged:true)
+            let (packet,base,bench)=try await agent.prepare(turn,routes:[model])
+            let raw=try Native.json(base)
+            precondition(raw.contains("OLDER-QUESTION") == !only && raw.contains("OLDER-REPLY") == !only)
+            precondition(raw.contains("OLD-FILE") == !only)
+            precondition(raw.contains("CURRENT-FILE") == only)
+            precondition(packet.string("system").contains("SAVED-PREFERENCE") == !only)
+            precondition(packet.string("system").contains("THREAD-PREFERENCE") == !only)
+            precondition(!raw.contains("EARLIER-SUMMARY"))
+            precondition(raw.contains("PRIVATE-RECALL") == read)
+            precondition(bench.availableTools.contains("memory_search") == read)
+            precondition(bench.canBegin(["name":"memory_search"]) == read)
+            precondition(bench.prefs.useMemory == read && bench.prefs.autoRemember == write)
+            precondition((bench.prefs.approvedMemoryService(current:prefs) != nil) == write)
+            if only {
+                precondition(bench.availableTools == ["calculate"] && base.count == 1)
+                turn = UserTurn(conversation:thread,history:[old,prev,now],research:true,image:nil,mime:nil,staged:true)
+                turn.researchPlan.count = 3
+                precondition(!turn.resolved().runsAnalyses)
+                let (_,single,secondary)=try await agent.prepare(turn,routes:[model])
+                precondition(single.count == 1 && !secondary.hasNotes)
+            }
+            if !read {
+                let late=try await bench.run(["id":uuid(),"name":"memory_search","arguments":["query":"PRIVATE-RECALL"]])
+                precondition(late.outcome == .declined && late.evidence.memories.isEmpty)
+            }
+        }
+        let app=Session()
+        app.prefs=prefs
+        app.current = thread
+        app.messages=[old,prev]
+        app.draft="Use only this message."
+        let narrow=app.deliveryInput(.chat, question: app.deliveryQuestion).settings
+        precondition(!narrow.autoRemember && !narrow.useMemory && !narrow.useDocuments)
+        precondition(narrow.instructions.isEmpty && !narrow.retrieveEarlier && !narrow.canRouteLonger)
+        app.draft="Next message."
+        let normal=app.deliveryInput(.chat, question: app.deliveryQuestion).settings
+        precondition(normal.autoRemember && normal.useMemory && normal.useDocuments && normal.retrieveEarlier)
+        precondition(normal.customPrompt==prefs.customPrompt && app.messages==[old,prev])
+        var extraction = prefs
+        extraction.singleTimeline = false
+        extraction.services[0].stream = false
+        let recording = Session()
+        recording.prefs = extraction
+        recording.current = Conversation(title:"Current input only")
+        recording.conversations = [recording.current]
+        for text in ephemeral + denied + isolated + neutral {
+            recording.messages = [Message(role:"user",text:text)]
+            let previous = recording.savedNotes.count
+            // Exercise the production maintenance method even with a stale
+            // previously approved snapshot that allowed automatic extraction.
+            await Fixture.shared.reset(["stop"])
+            await recording.maintain(recording.current,approved:extraction)
+            let (attempts,_) = await Fixture.shared.result()
+            let n = neutral.contains(text) ? 1 : 0
+            precondition(attempts.count == n && recording.savedNotes.count == previous+n)
+            if n == 1 {
+                let projected = try Native.object(attempts[0])
+                precondition(projected.objects("messages").last?.string("content") == text)
+            }
+        }
+        print("Three-language one-turn memory controls, actual extraction admission, isolated history, late recall rejection and restoration passed.")
     }
 }

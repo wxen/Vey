@@ -50,7 +50,7 @@ Response WindowsHost::request(const Request& request,const Sink& sink,const std:
     auto& last=body.at("messages").back();
     if (last.at("role")=="user" && last.at("content")==questions[current] &&
         body.at("tools").dump().find("calculate")!=std::string::npos) {
-        Json args{{"operation","multiply"},{"a",6},{"b",7}};
+        Json args{{"expression","6*7"}};
         Json call{{"index",0},{"type","function"},{"id","demo-1"},
             {"function",{{"name","calculate"},{"arguments",args.dump()}}}};
         sink(event({{"tool_calls",Json::array({call})}}));

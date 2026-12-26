@@ -9,12 +9,48 @@ struct ResearchPlan: Equatable, Sendable {
         "Look for independent alternatives, edge cases and contrary evidence",
         "Test real-world feasibility, costs and unresolved assumptions",
     ]
-    var count = 3
+    // The editor retains its existing 1...3 range. An untouched plan uses
+    // that range as a ceiling. An explicit selection, including 3, is exact.
+    private var requestedCount: Int?
+    private var resolvedCount: Int?
+    var count: Int {
+        get { requestedCount ?? resolvedCount ?? Self.defaults.count }
+        set { requestedCount = newValue; resolvedCount = nil }
+    }
+    var automatic: Bool {
+        requestedCount == nil && worker == .standard && documents == nil && !hasCustomAngle
+    }
+    var runsAnalyses: Bool { count > 0 }
+    func resolved(for question: String) -> Self {
+        resolved(for: TurnContextPolicy(question))
+    }
+    func resolved(for policy: TurnContextPolicy) -> Self {
+        if policy.currentOnly {
+            var isolated = ResearchPlan()
+            isolated.resolvedCount = 0
+            isolated.memory = false
+            isolated.knowledge = false
+            isolated.readLinks = false
+            isolated.search = search
+            isolated.followUpTools = followUpTools
+            return isolated
+        }
+        guard resolvedCount == nil, automatic, valid else { return self }
+        var plan = self
+        // An unavailable planner can never authorize extra provider work.
+        let suggestion = try? Native.agent([
+            "op": "research_plan", "query": policy.question, "limit": Self.defaults.count,
+        ])
+        let n = suggestion?.integer("count") ?? 0
+        plan.resolvedCount = (2...Self.defaults.count).contains(n) ? n : 0
+        return plan
+    }
     var worker = ResearchWorkerMode.standard
     var angles = ["", "", ""]
     var search = true
     var followUpTools = true
-    var readLinks = false
+    // Reading a public source is part of ordinary evidence checking. A disabled reader stays off.
+    var readLinks = true
     var knowledge = true
     /// nil retains the ordinary automatic lookup. A selection is local to this research plan.
     var documents: [ResearchDocument]?
@@ -23,7 +59,7 @@ struct ResearchPlan: Equatable, Sendable {
     var hasCustomAngle: Bool {
         angles.prefix(max(0, count)).contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
-    var requiresReview: Bool { hasCustomAngle || worker != .standard || (knowledge && documents != nil) || (search && followUpTools && readLinks) }
+    var requiresReview: Bool { hasCustomAngle || worker != .standard || (knowledge && documents != nil) }
 
     /// Changing the model must leave the user's angles and source restrictions intact.
     mutating func changeModel(from previous: Service?, to next: Service?) {
@@ -38,6 +74,7 @@ struct ResearchPlan: Equatable, Sendable {
         }
     }
     var valid: Bool {
+        if resolvedCount == 0 { return automatic && angles.count == Self.defaults.count }
         let entries = topics
         if knowledge, let documents,
             !(1...8).contains(documents.count) || Set(documents.map(\.id)).count != documents.count { return false }
@@ -50,6 +87,10 @@ struct ResearchPlan: Equatable, Sendable {
         return topic == Self.defaults[index] ? L(topic) : topic
     }
     var costSummary: String {
+        if automatic && resolvedCount == nil {
+            return L("Auto") + " · " + L("Independent analyses") + " · 0–\(Self.defaults.count)\n"
+                + L("Planned model requests") + " · 1–\(Self.defaults.count + 1)"
+        }
         let base = L("Planned model requests") + " · \(count + 1)\n"
             + L("One request per analysis and one synthesis. Search, tools or retries can add requests and cost.")
         guard worker == .extended else { return base }
@@ -58,12 +99,26 @@ struct ResearchPlan: Equatable, Sendable {
 
     /// Reject clearly impossible requests before any billable worker or search starts.
     /// Actual reports are separately fitted to the full context by ResearchDraft.
-    func preflight(question: String, instructions: String, budget: Int, workerBudget: Int? = nil) throws {
-        guard budget >= 128, (workerBudget ?? budget) >= 128 else { throw VeyFault.native("context_reserve") }
-        let workers = try jobs(question: question)
+    func preflight(question: String, instructions: String, budget: Int, workerBudget: Int? = nil,
+                   instructionProfile: String = "decision") throws {
+        try preflight(policy: TurnContextPolicy(question), instructions: instructions, budget: budget,
+                      workerBudget: workerBudget, instructionProfile: instructionProfile)
+    }
+    func preflight(policy: TurnContextPolicy, instructions: String, budget: Int, workerBudget: Int?,
+                   instructionProfile: String) throws {
+        guard policy.valid else { throw VeyFault.config }
+        let question = policy.question
+        let plan = resolved(for: policy)
+        guard plan.valid else { throw VeyFault.config }
+        guard budget >= 128, !plan.runsAnalyses || (workerBudget ?? budget) >= 128 else {
+            throw VeyFault.native("context_reserve")
+        }
+        let workers = try plan.resolvedJobs(question: question)
         let input: Object = [
             "op": "prepare", "messages": [["role": "user", "content": question]],
-            "instructions": instructions, "depth": "high", "research": true, "budget": budget,
+            "instructions": instructions, "depth": plan.runsAnalyses ? "high" : "auto",
+            "research": plan.runsAnalyses, "stable_prefix": true, "budget": budget,
+            "instruction_profile": instructionProfile,
         ]
         _ = try Native.agent(input)
         for job in workers { try Self.check(job, evidence: "", budget: workerBudget ?? budget) }
@@ -90,8 +145,10 @@ struct ResearchPlan: Equatable, Sendable {
         result.useMemory = base.useMemory && memory && !privateMode
         result.autoRemember = base.autoRemember && result.useMemory
         result.useDocuments = base.useDocuments && knowledge && !privateMode
-        result.enabledTools = base.enabledTools && followUpTools && search
-        if !readLinks || !result.enabledTools { result.choose(.disabled, for: .read) }
+        // A manual pre-search is independent of later synthesis calls.
+        result.enabledTools = base.enabledTools && search
+        if !followUpTools { result.maxRounds = 0 }
+        if !readLinks || !followUpTools || !result.enabledTools { result.choose(.disabled, for: .read) }
         if !search {
             result.services.removeAll { $0.kind == .search || $0.kind == .mcp }
             result.builtInSearch = false
@@ -100,7 +157,11 @@ struct ResearchPlan: Equatable, Sendable {
         return result
     }
     func jobs(question: String) throws -> [Object] {
+        try resolved(for: question).resolvedJobs(question: question)
+    }
+    private func resolvedJobs(question: String) throws -> [Object] {
         guard valid else { throw VeyFault.config }
+        guard runsAnalyses else { return [] }
         let result = try Native.agent([
             "op": "research", "query": question, "parallelism": count, "topics": topics,
         ])
@@ -211,6 +272,7 @@ struct ResearchWorkerReceipt: Sendable {
         return fields.isEmpty ? L("No effort field sent") : fields.joined(separator: "\n")
     }
     func summary(count: Int) -> String {
+        if count == 0 { return L("Independent analyses") + " · 0" }
         return L("Independent analyses") + " · \(count) · " + mode.title
             + "\n" + L("Output token limit per analysis") + " · " + limitLabel
             + "\n" + L("API effort") + " · " + apiLabel

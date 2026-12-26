@@ -46,7 +46,9 @@ extension Checks {
         }
         options.followUpTools = false
         let firstOnly = options.settings(prefs, privateMode: false)
-        precondition(!firstOnly.enabledTools && firstOnly.ordered(.search).count == 1)
+        precondition(firstOnly.enabledTools == prefs.enabledTools && firstOnly.maxRounds == 0
+                     && firstOnly.endpoint(.read, privateMode: false) == .disabled
+                     && firstOnly.ordered(.search).count == 1)
         options.followUpTools = true
         options.search = false
         let narrowed = options.settings(prefs, privateMode: false)

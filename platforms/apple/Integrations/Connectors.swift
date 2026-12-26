@@ -378,17 +378,20 @@ struct WebRequest {
     }
 
     init(operation: WebOperation, value: String, route: ServiceRoute, limit: Int = 5) throws {
-        guard ["exa", "tavily", "brave"].contains(route.provider), (1...20).contains(limit) else {
+        guard ["exa", "tavily", "brave", "deepseek"].contains(route.provider), (1...20).contains(limit) else {
             throw VeyFault.config
         }
-        let root = Service.preset(.search, route.provider).baseURL
+        let deepSeek = route.provider == "deepseek"
+        let root = deepSeek ? Service.deepSeekOrigin : Service.preset(.search, route.provider).baseURL
         let legacy = route.provider == "exa" && operation == .search && route.baseURL != root
-        if !legacy { guard root == route.baseURL else { throw NetworkFault.originMismatch } }
+        if deepSeek {
+            guard Service.isDeepSeekRoot(route.baseURL) else { throw NetworkFault.originMismatch }
+        } else if !legacy && root != route.baseURL { throw NetworkFault.originMismatch }
         if route.webTrial {
             guard route.provider == "tavily", route.apiKey.isEmpty else { throw VeyFault.config }
         } else if !legacy && route.apiKey.isEmpty { throw NetworkFault.missingKey }
         var post: Object = [
-            "op": "request", "provider": route.provider, "baseURL": route.baseURL, "apiKey": route.apiKey,
+            "op": "request", "provider": route.provider, "baseURL": legacy ? route.baseURL : root, "apiKey": route.apiKey,
         ]
         var response: Object = ["op": "parse", "provider": route.provider]
         if !legacy {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 import SwiftUI
+import CryptoKit
 
 struct Recipient: Identifiable, Sendable {
     let id: String
@@ -9,6 +10,24 @@ struct Recipient: Identifiable, Sendable {
     let purpose: String
     let proxy: String
     let allowsDirect: Bool
+}
+
+extension Preferences {
+    /// A stable receipt belongs to the actual recipient of a thread. Cosmetic names
+    /// and inference settings cannot change it. No credentials are read or saved.
+    func chatRevision(_ service: Service) -> String {
+        let proxy = proxies.first { $0.id == service.proxyID }
+        let identity: [String?] = [
+            service.id, service.provider, service.baseURL, service.model, service.pluginID,
+            service.keyID, service.alternateKeyID, service.proxyID, proxy?.secretID,
+            service.directOnProxyAuth ? "direct-fallback" : "no-fallback",
+            service.isLocalChat ? "local" : "remote",
+        ]
+        let bytes = identity.map { value in
+            value.map { "\($0.utf8.count):" + $0 } ?? "-"
+        }.joined(separator: "|")
+        return "v1:" + Data(SHA256.hash(data: Data(bytes.utf8))).base64EncodedString()
+    }
 }
 
 struct DeliveryReview: Identifiable {
@@ -20,6 +39,17 @@ struct DeliveryReview: Identifiable {
     let recipients: [Recipient]
     let data: [String]
     let fingerprint: String
+    let automaticText: Bool
+    let changedRecipient: Bool
+    var canRemember: Bool {
+        !changedRecipient && !privateMode && attachmentID == nil && action.kind == .chat && research?.requiresReview != true
+    }
+
+    func needsConfirmation(strict: Bool, nextModel: Bool, remembered: [String]) -> Bool {
+        if strict || privateMode || attachmentID != nil || nextModel || changedRecipient || research?.requiresReview == true { return true }
+        if automaticText { return false }
+        return !canRemember || !remembered.contains(fingerprint)
+    }
     let privateMode: Bool
     let local: Bool
     let research: ResearchPlan?
@@ -30,14 +60,42 @@ struct DeliveryReview: Identifiable {
 /// Informed permission is tied to the actual destinations, including optional routes.
 /// No credentials, chat contents, files or user names enter the saved authorization.
 extension Session {
+    /// One synchronous preparation only. Approving a sheet always starts a
+    /// fresh check, as do dispatch and subsequent messages.
+    struct DeliveryInput {
+        let action: Composition
+        let policy: TurnContextPolicy?
+        let plan: ResearchPlan?
+        let settings: Preferences
+    }
+    func deliveryInput(_ action: Composition, question: String) -> DeliveryInput {
+        let base = chatPreferences
+        guard action.kind == .chat else {
+            return DeliveryInput(action: action, policy: nil, plan: nil, settings: base)
+        }
+        let policy = TurnContextPolicy(question)
+        let plan = action == .research ? resolvedResearchPlan(policy) : nil
+        let narrowed = policy.applying(to: base)
+        return DeliveryInput(action: action, policy: policy, plan: plan,
+                             settings: plan?.settings(narrowed, privateMode: current.privateMode) ?? narrowed)
+    }
     func disclosure(_ action: Composition) throws -> DeliveryReview? {
+        try disclosure(for: deliveryInput(action, question: deliveryQuestion))
+    }
+    func disclosure(for input: DeliveryInput) throws -> DeliveryReview? {
+        let action = input.action
         guard let kind = action.kind else { return nil }
-        let plan = action == .research ? activeResearchPlan : nil
-        let prefs = settings(for: action)
+        let plan = input.plan
+        let prefs = input.settings
+        let isolated = input.policy?.currentOnly == true
         let candidates = prefs.ordered(kind, preferred: kind == .chat ? selected?.id : nil)
         guard let first = candidates.first else { return nil }
+        // Older threads and imports have no receipt. Confirm their first transfer once.
+        let changed = kind == .chat && (current.reviewNextModel == true ||
+            (!messages.isEmpty && current.chatRecipientRevision != prefs.chatRevision(first)))
         var services = [Recipient]()
         var keys = [String]()
+        var additionalRecipient = false
         func include(_ service: Service?, _ reason: String) {
             guard let item = service, item.enabled, let url = URL(string: item.baseURL), let host = url.host else {
                 return
@@ -51,7 +109,12 @@ extension Session {
                 item.directOnProxyAuth ? "1" : "0", reason,
             ]
             if item.webTrial == true { keys.append("web-trial") }
-            keys.append(key.joined(separator: "\u{1e}"))
+            if (reason == "Tool discovery" || reason == "Memory model" || reason == "Description model"
+                || reason == "Text to speech") && item.id != first.id { additionalRecipient = true }
+            // Do not persist display names, URLs, identifiers or an ambiguous concatenation.
+            let parts = key + [item.kind.rawValue, item.useTools ? "tools" : "no-tools",
+                               item.pluginID ?? "", item.isLocalChat ? "device" : "network"]
+            keys.append(parts.map { "\($0.utf8.count):" + $0 }.joined())
             services.append(
                 Recipient(
                     id: item.id + "-" + reason, name: name, address: address, purpose: L(reason),
@@ -63,15 +126,16 @@ extension Session {
         }
         var data = [L("Your current message")]
         if kind == .chat {
+            guard let policy = input.policy, policy.valid else { throw VeyFault.config }
             if first.isLocalChat {
                 data.insert(L("Only the selected local service receives this turn. Network helpers and backups are off."), at: 0)
             }
-            if current.reviewNextModel == true {
+            if changed {
                 data.insert(
-                    L("The previous request stopped. Confirm the new model and the context it will receive."), at: 0
+                    L("Confirm the model that will receive this conversation."), at: 0
                 )
             }
-            data.append(L("Relevant chat context and enabled instructions"))
+            if !isolated { data.append(L("Relevant chat context and enabled instructions")) }
             if !current.privateMode {
                 if prefs.singleTimeline && prefs.retrieveEarlier && current.id == prefs.longID {
                     data.append(L("Relevant earlier requests from this chat"))
@@ -83,25 +147,24 @@ extension Session {
                 if prefs.autoRemember && prefs.useMemory {
                     include(candidates.first(where: { $0.id == prefs.memoryModel }), "Memory model")
                 }
-                if prefs.description == "delegate" {
-                    include(candidates.first(where: { $0.id == prefs.narrator }), "Description model")
-                }
                 if prefs.readAloud { include(prefs.ordered(.speech).first, "Text to speech") }
             }
-            if prefs.enabledTools
+            let online = !prefs.isLocalTurn && policy.permitsNetwork
+            let web = online && policy.permitsWeb
+            let mayUseTools = prefs.enabledTools && prefs.maxRounds > 0 && policy.permitsTools
                 && (first.useTools || (prefs.autoFallback && candidates.contains(where: { $0.useTools })))
-            {
+            if mayUseTools {
                 data.append(L("Results from permitted tools"))
-                let query = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                for s in prefs.toolServers(for: query.isEmpty ? L("Describe the attached file.") : query) {
-                    include(s, "Tool discovery")
+                if !current.privateMode && prefs.description == "delegate" && prefs.theme.showToolActivity {
+                    include(candidates.first(where: { $0.id == prefs.narrator }), "Description model")
+                }
+                if online {
+                    for s in prefs.toolServers(for: policy.question) { include(s, "Tool discovery") }
                 }
             }
-            let mayUseTools = prefs.enabledTools
-                && (first.useTools || (prefs.autoFallback && candidates.contains(where: { $0.useTools })))
             let searchUse = action == .research ? WebUse.research : WebUse.search
-            let target = prefs.endpoint(searchUse, privateMode: current.privateMode)
-            if mayUseTools || (action == .research && plan?.search == true) {
+            let target = prefs.endpoint(searchUse, privateMode: current.privateMode, chat: first)
+            if web && (mayUseTools || (prefs.enabledTools && plan?.automatic == false && plan?.search == true)) {
                 if let service = target.service {
                     include(service, searchUse.label)
                 } else if mayUseTools && target == .builtin {
@@ -117,11 +180,11 @@ extension Session {
                     data.append(L("The selected web service is unavailable. No alternative will receive the request."))
                 }
             }
-            if mayUseTools {
-                let reader = prefs.endpoint(.read, privateMode: current.privateMode)
+            if web && mayUseTools {
+                let reader = prefs.endpoint(.read, privateMode: current.privateMode, chat: first)
                 if let service = reader.service {
                     include(service, "Read a link")
-                    data.append(L("The page service can receive a full URL after your confirmation."))
+                    data.append(L("The reading service receives the full URL of each page it opens."))
                 } else if reader == .unavailable {
                     data.append(L("The selected page reader is unavailable. Vey will not open the link directly."))
                 }
@@ -133,6 +196,7 @@ extension Session {
         }
         if services.isEmpty { return nil }
         keys.insert(action.rawValue, at: 0)
+        if isolated { keys.append("single-message") }
         var contextInfo: String?
         if kind == .chat {
             keys.append("input-\(prefs.boundedInput)")
@@ -154,13 +218,18 @@ extension Session {
         }
         let worker = try plan.map { try ResearchWorkerReceipt($0.worker, for: first) }
         if let plan, let worker {
-            let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let policy = input.policy else { throw VeyFault.config }
             let cap = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort)
             try plan.preflight(
-                question: prompt.isEmpty ? L("Describe the attached file.") : prompt,
-                instructions: [prefs.instructions, current.instructions].filter { !$0.isEmpty }.joined(separator: "\n"),
-                budget: cap.available(prefs.boundedInput), workerBudget: worker.inputBudget(prefs.boundedInput))
-            keys.append(worker.fingerprint)
+                policy: policy,
+                instructions: [prefs.instructions, isolated ? "" : current.instructions].filter { !$0.isEmpty }.joined(separator: "\n"),
+                budget: cap.available(prefs.boundedInput),
+                workerBudget: plan.runsAnalyses ? worker.inputBudget(prefs.boundedInput) : nil,
+                instructionProfile: first.instructionProfile)
+            keys.append(plan.automatic ? "automatic" : "manual")
+            keys.append(plan.followUpTools ? "follow-up-tools" : "no-follow-up-tools")
+            keys.append(plan.readLinks ? "allow-links" : "no-links")
+            if plan.runsAnalyses { keys.append(worker.fingerprint) }
             keys.append("passes-\(plan.count)")
             keys.append(plan.search ? "search-enabled" : "no-search")
         }
@@ -169,19 +238,31 @@ extension Session {
                 prefs.useMemory, prefs.useDocuments, prefs.enabledTools, prefs.alwaysAllowReadTools,
                 prefs.singleTimeline && prefs.retrieveEarlier,
             ].map { $0 ? "1" : "0" })
+        let preferred = current.modelID ?? prefs.selectedChat
+        let intended = preferred.map { $0 == first.id } ?? (candidates.count == 1)
+        let ordinary = kind == .chat && intended && !additionalRecipient && !current.privateMode
+            && attachment == nil && !changed
+            && (plan == nil || (plan?.automatic == true && plan?.runsAnalyses == false))
+        let digest = SHA256.hash(data: try JSONEncoder().encode(keys))
+        let scope = "routes-v2:" + Data(digest).base64EncodedString()
         return DeliveryReview(
             turnID: current.id, draft: draft, attachmentID: attachment?.id, action: action, recipients: services,
-            data: data, fingerprint: keys.joined(separator: "\u{1f}"), privateMode: current.privateMode,
+            data: data, fingerprint: scope, automaticText: ordinary, changedRecipient: changed, privateMode: current.privateMode,
             local: first.isLocalChat, research: plan, worker: worker, contextInfo: contextInfo)
     }
     private func stillMatches(_ review: DeliveryReview) -> Bool {
-        !running && !preparing && current.id == review.turnID && current.privateMode == review.privateMode
-            && draft == review.draft && attachment?.id == review.attachmentID && mode == review.action
-            && (try? disclosure(mode))?.fingerprint == review.fingerprint
-            && review.research == (mode == .research ? activeResearchPlan : nil)
+        guard !running, !preparing, current.id == review.turnID, current.privateMode == review.privateMode,
+              draft == review.draft, attachment?.id == review.attachmentID, mode == review.action,
+              let fresh = try? disclosure(mode) else { return false }
+        return fresh.fingerprint == review.fingerprint && fresh.research == review.research
+    }
+
+    func dismissDelivery(_ id: String) {
+        if delivery?.id == id { delivery = nil }
     }
 
     func approve(_ review: DeliveryReview, remember: Bool) {
+        guard delivery?.id == review.id else { return }
         delivery = nil
         guard reviewingLibrary == nil, stillMatches(review) else { return }
         if let plan = review.research, let documents = plan.documents {
@@ -209,7 +290,7 @@ extension Session {
             }
             return
         }
-        if remember && !review.privateMode && review.research?.requiresReview != true {
+        if remember && review.canRemember && !prefs.confirmEveryTime && current.reviewNextModel != true {
             var approvals = prefs.approvals
             approvals.removeAll { $0 == review.fingerprint }
             approvals.append(review.fingerprint)
@@ -272,8 +353,7 @@ struct ApprovalSheet: View {
                         Text(plan.costSummary).font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                if !review.privateMode && review.attachmentID == nil && !app.prefs.confirmEveryTime
-                    && review.research?.requiresReview != true
+                if review.canRemember && !app.prefs.confirmEveryTime && app.current.reviewNextModel != true
                 {
                     Toggle(L("Remember this choice for these routes"), isOn: $remember)
                 }
@@ -283,7 +363,7 @@ struct ApprovalSheet: View {
                     .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { app.delivery = nil } }
+                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { app.dismissDelivery(review.id) } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(L("Allow and send")) { app.approve(review, remember: remember) }
                             .accessibilityIdentifier("approve-transfer")

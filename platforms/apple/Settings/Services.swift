@@ -223,9 +223,13 @@ struct CustomInstruction: Identifiable, Codable, Equatable, Sendable {
 }
 struct Preferences: Codable, Equatable, Sendable {
     var services = Service.official
+    #if VEY_INTERNAL
+        /// Device-local IDs only. Never serialized into an exchange or a transfer profile.
+        var presetServiceIDs: [String]?
+    #endif
     var proxies = [ProxyProfile]()
     var webRouting = [String: WebRouting]()
-    // Absent choices preserve pre-existing Exa priority and the direct page reader.
+    // Automatic routing respects explicit bindings, including the built-in proxy profile.
     var webChoices: [String: WebChoice]?
     var selectedChat: String?
     var memoryModel: String?
@@ -251,7 +255,8 @@ struct Preferences: Codable, Equatable, Sendable {
     var customPrompt = ""
     var skills = [CustomInstruction]()
     var enabledTools = true
-    var alwaysAllowReadTools = false
+    // The explicit, saved false value on an older installation stays strict.
+    var alwaysAllowReadTools = true
     var builtInSearch = true
     var installed = [Plugin]()
     var catalogCopies: [CatalogCopy]?
@@ -339,8 +344,12 @@ struct Preferences: Codable, Equatable, Sendable {
             _ = try Wire.validateProxy(transientProxy)
         }
         let raw = try transientProxy ?? proxy.map { try Vault.read($0.secretID) }
+        // The chat codec appends the resource path. Accept pasted first-party
+        // completion URLs without sending to a doubled path.
+        let root = s.provider == "deepseek" && s.kind == .chat && Service.isDeepSeekRoot(s.baseURL) && s.baseURL.hasSuffix("/chat/completions")
+            ? String(s.baseURL.dropLast("/chat/completions".count)) : s.baseURL
         return ServiceRoute(
-            id: s.id, provider: s.provider, model: s.model, baseURL: s.baseURL, apiKey: token, voice: s.voice,
+            id: s.id, provider: s.provider, model: s.model, baseURL: root, apiKey: token, voice: s.voice,
             proxyID: transientProxy == nil ? s.proxyID : "unsaved-proxy",
             proxyURL: raw, directOnProxyAuth: s.directOnProxyAuth,
             concurrency: s.concurrency, proxyConcurrency: proxy?.concurrency ?? 8,
@@ -685,8 +694,25 @@ enum WebEndpoint: Equatable, Sendable {
 }
 
 extension Service {
+    // Keep a single instruction set for the approved turn, including its capacity preview.
+    var instructionProfile: String {
+        provider == "anthropic" && model == "claude-sonnet-5-6" ? "attribution" : "decision"
+    }
+    static let deepSeekOrigin = "https://api.deepseek.com"
+    static func isDeepSeekRoot(_ address: String) -> Bool {
+        ["", "/v1", "/chat/completions", "/v1/chat/completions"].contains { address == deepSeekOrigin + $0 }
+    }
+
+    // Derive access only from an active first-party chat. A model name, compatible
+    // gateway, plug-in or similar hostname cannot give access to its credential.
+    var includesDeepSeekWeb: Bool {
+        kind == .chat && provider == "deepseek" && enabled && useTools && pluginID == nil && !isLocalChat
+            && keyID?.isEmpty == false && Self.isDeepSeekRoot(baseURL) && (try? validated()) != nil
+    }
+
     var officialWeb: Bool {
-        kind == .search && kind.adapters.contains(provider) && baseURL == Service.preset(.search, provider).baseURL
+        includesDeepSeekWeb || (kind == .search && kind.adapters.contains(provider)
+            && baseURL == Service.preset(.search, provider).baseURL)
     }
 
     func supports(_ use: WebUse) -> Bool {
@@ -714,7 +740,7 @@ extension Preferences {
         webChoices = updated.isEmpty ? nil : updated
     }
 
-    func endpoint(_ use: WebUse, privateMode: Bool) -> WebEndpoint {
+    func endpoint(_ use: WebUse, privateMode: Bool, chat: Service? = nil) -> WebEndpoint {
         guard !isLocalTurn else { return .disabled }
         let operation = choice(use)
         switch operation {
@@ -723,6 +749,13 @@ extension Preferences {
             if use == .read { return .builtin }
             return use == .search && builtInSearch ? .builtin : .unavailable
         case .automatic:
+            let profile = use == .read ? WebTool.page : WebTool.search
+            if builtInSearch, enabledTools, (maxRounds > 0 || use == .research), webRouting[profile.rawValue] == nil,
+                !services.contains(where: { $0.kind == .search }),
+                let model = chat ?? ordered(.chat, preferred: selectedChat).first,
+                services.contains(model), model.includesDeepSeekWeb {
+                return .configured(model)
+            }
             if use == .read { return .builtin }
             // Adding a provider must not silently change an older user's destination.
             if let exa = ordered(.search).first(where: { $0.provider == "exa" }) {

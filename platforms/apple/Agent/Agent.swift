@@ -10,7 +10,16 @@ struct UserTurn: Sendable {
     /// Normal chat can be prepared with an uncommitted last message. The host
     /// writes it only after routing and consent, immediately before dispatch.
     var staged = false
+    // A normal send names one model. A different provider is a distinct disclosure.
+    var verifyBackup = false
     var query: String { history.last?.text ?? "" }
+    var runsAnalyses: Bool { research && researchPlan.runsAnalyses }
+    func resolved() -> Self {
+        guard research else { return self }
+        var copy = self
+        copy.researchPlan = researchPlan.resolved(for: query)
+        return copy
+    }
 }
 
 /// One worker owns its in-memory tool context. The UI receives only public events.
@@ -22,8 +31,14 @@ struct Agent {
 
     /// Exposed separately for offline regression tests of real prompt inputs.
     func prepare(_ turn: UserTurn, routes: [Service]) async throws -> (Object, [Object], ToolBench) {
+        let turn = turn.resolved()
         guard let first = routes.first else { throw VeyFault.noProvider }
-        let selected = self.prefs.forChat(preferred: first.id, requireLocal: turn.conversation.deviceOnly == true)
+        guard !turn.research || (turn.researchPlan.valid && !(turn.runsAnalyses && turn.staged)) else {
+            throw VeyFault.config
+        }
+        let policy = TurnContextPolicy(turn.query)
+        let selected = policy.applying(to: self.prefs.forChat(
+            preferred: first.id, requireLocal: turn.conversation.deviceOnly == true))
         if first.isLocalChat || turn.conversation.deviceOnly == true {
             guard selected.isLocalTurn, selected.services.first == first else { throw VeyFault.disabled }
             _ = try first.validated()
@@ -34,23 +49,28 @@ struct Agent {
         let mayUseLonger = prefs.canRouteLonger && !turn.research && turn.image == nil && !first.isLocalChat
         let readBudget = first.totalWindow > 0 && !mayUseLonger
             ? min(prefs.contextBudget, first.totalWindow) : prefs.contextBudget
-        let instructions = [prefs.instructions, turn.conversation.instructions].filter { !$0.isEmpty }.joined(
+        let threadInstructions = policy.currentOnly ? "" : turn.conversation.instructions
+        let checkpoint = policy.currentOnly ? "" : turn.conversation.checkpoint
+        let instructions = [prefs.instructions, threadInstructions].filter { !$0.isEmpty }.joined(
             separator: "\n")
-        if turn.research {
+        if turn.runsAnalyses {
             let receipt = try ResearchWorkerReceipt(turn.researchPlan.worker, for: first)
             let main = try ModelCapacity(first, depth: prefs.effort == "auto" ? "high" : prefs.effort)
             try turn.researchPlan.preflight(
                 question: turn.query, instructions: instructions,
-                budget: main.available(prefs.boundedInput), workerBudget: receipt.inputBudget(prefs.boundedInput))
+                budget: main.available(prefs.boundedInput), workerBudget: receipt.inputBudget(prefs.boundedInput),
+                instructionProfile: first.instructionProfile)
         }
         var context = ModelHistory(rows: turn.history)
-        if turn.conversation.privateMode {
+        if policy.currentOnly {
+            context = ModelHistory(rows: Array(turn.history.suffix(1)))
+        } else if turn.conversation.privateMode {
             context = ModelHistory.bounded(turn.history, budget: readBudget)
         }
         let useEarlier =
             !turn.conversation.privateMode && prefs.singleTimeline && prefs.longID == turn.conversation.id
             && prefs.retrieveEarlier
-        if !turn.conversation.privateMode, let last = turn.history.last {
+        if !policy.currentOnly, !turn.conversation.privateMode, let last = turn.history.last {
             let anchor = turn.staged ? turn.history.dropLast().last(where: { $0.complete }) : last
             if let anchor {
                 context = try await store.recent(
@@ -101,10 +121,16 @@ struct Agent {
         bench.hasFiles = files.hasEligibleRecords
         bench.restrictedDocuments = turn.research && turn.researchPlan.documents != nil
         bench.attachmentCount = attachments.count
-        if prefs.enabledTools && (first.useTools || (prefs.autoFallback && routes.contains(where: { $0.useTools })))
+        // A previous file can survive outside the twelve-message document index.
+        // Exclude the typed reader before its schema enters routing estimates.
+        bench.externalContext = turn.image != nil || context.rows.contains { $0.attachmentExcerpt?.isEmpty == false }
+        bench.chat = first
+        if prefs.enabledTools && prefs.maxRounds > 0
+            && (first.useTools || (prefs.autoFallback && routes.contains(where: { $0.useTools })))
         {
-            if !prefs.toolServers(for: turn.query).isEmpty { await events(.phase(L("Finding relevant tools"))) }
             try await bench.setup(turn.query, research: turn.research)
+            await bench.readTrail.protect(instructions, userText: turn.query)
+            _ = await bench.refreshReader()
         }
         var sendable = context.rows.filter { $0.complete && !$0.promptText.isEmpty }
         while sendable.first?.role == "assistant" { sendable.removeFirst() }
@@ -119,10 +145,11 @@ struct Agent {
         guard history.last?.string("role") == "user" else { throw VeyFault.malformed }
         let sharedNotes = try memories.map { try Encode.object($0) }
         let plannedNotes = HistoryNotes.passages(
-            context, checkpoint: turn.conversation.checkpoint, budget: prefs.contextBudget) + sharedNotes
+            context, checkpoint: checkpoint, budget: prefs.contextBudget) + sharedNotes
         if let plan = try await ContextPlan.decide(
             preferences: prefs, routes: routes, turn: turn, messages: history, instructions: instructions,
-            schemas: first.useTools ? bench.selected : [], memories: plannedNotes, allow: allow)
+            schemas: first.useTools ? bench.selected : [], availableTools: first.useTools ? bench.availableTools : [],
+            memories: plannedNotes, allow: allow)
         {
             prefs.contextBudget = plan.input
             bench.contextPlan = plan
@@ -133,23 +160,27 @@ struct Agent {
             }
         }
         var researchDraft: ResearchDraft?
-        if turn.research {
-            let research = Research(prefs: prefs, service: first, events: events, authorize: allow)
+        if turn.runsAnalyses {
+            let research = Research(prefs: prefs, service: first, events: events, authorize: allow,
+                                    readTrail: bench.readTrail)
             researchDraft = try await research.collect(
                 question: turn.query, documents: documents,
                 attachedID: turn.history.last?.attachmentExcerpt == nil ? nil : turn.history.last?.id,
-                scope: turn.conversation.id, plan: turn.researchPlan, store: store, attachmentCount: attachments.count)
+                scope: turn.conversation.id, plan: turn.researchPlan, store: store, attachmentCount: attachments.count,
+                privateMode: turn.conversation.privateMode)
         }
         let localContext = HistoryNotes.passages(
-            context, checkpoint: turn.conversation.checkpoint, budget: prefs.contextBudget)
+            context, checkpoint: checkpoint, budget: prefs.contextBudget)
         var input: Object = [
             "op": "prepare", "scope": turn.conversation.id, "messages": history, "instructions": instructions,
             "depth": prefs.effort,
-            "description": prefs.description, "budget": prefs.contextBudget, "research": turn.research,
-            "checkpoint": context.truncated ? "" : turn.conversation.checkpoint, "tools": !bench.selected.isEmpty,
+            "description": prefs.description, "budget": prefs.contextBudget, "research": turn.runsAnalyses,
+            "checkpoint": context.truncated ? "" : checkpoint, "tools": first.useTools && !bench.selected.isEmpty,
+            "available_tools": first.useTools ? bench.availableTools : [], "stable_prefix": true,
+            "instruction_profile": first.instructionProfile,
             "memories": localContext + sharedNotes,
         ]
-        if turn.research { input["retrieval_query"] = turn.query }
+        if turn.runsAnalyses { input["retrieval_query"] = turn.query }
         if turn.conversation.privateMode { input["memory_enabled"] = false }
         var prep: Object
         if let draft = researchDraft {
@@ -171,7 +202,7 @@ struct Agent {
                 var expanded = context
                 expanded.truncated = true
                 let earlier = HistoryNotes.passages(
-                    expanded, checkpoint: turn.conversation.checkpoint, budget: prefs.contextBudget)
+                    expanded, checkpoint: checkpoint, budget: prefs.contextBudget)
                 input["memories"] = earlier + sharedNotes
                 input["checkpoint"] = ""
                 prep = try Native.agent(input)
@@ -215,6 +246,13 @@ struct Agent {
         }
         var base = prep.objects("messages")
         guard !base.isEmpty else { throw VeyFault.malformed }
+        // The twelve-message index is only for local document lookup. A much
+        // older attachment can still be in the actual model payload or in a
+        // clipped opening/related request retained after context compaction.
+        let forwardedAttachment = sendable.suffix(base.count).contains { $0.attachmentExcerpt?.isEmpty == false }
+        let retainedExcerpt = flags.contains("opening_excerpt") || flags.contains("related_excerpt")
+        let attachmentInExcerpt = retainedExcerpt && base.last?.string("content").contains("<attachment>") == true
+        bench.externalContext = turn.image != nil || forwardedAttachment || attachmentInExcerpt
         if let image = turn.image {
             let parts: [Object] = [
                 ["type": "text", "text": base.last!.string("content")],
@@ -227,9 +265,10 @@ struct Agent {
 
     func run(_ turn: UserTurn, commit: (@Sendable () async throws -> Void)? = nil) async throws {
         let preferred = turn.conversation.modelID ?? prefs.selectedChat
-        let settings = prefs.forChat(preferred: preferred, requireLocal: turn.conversation.deviceOnly == true)
+        let settings = TurnContextPolicy(turn.query).applying(to: prefs.forChat(
+            preferred: preferred, requireLocal: turn.conversation.deviceOnly == true))
         let instance = Agent(prefs: settings, store: store, events: events, allow: allow)
-        try await instance.execute(turn, preferred: preferred, commit: commit)
+        try await instance.execute(turn.resolved(), preferred: preferred, commit: commit)
     }
 
     private func execute(
@@ -238,12 +277,12 @@ struct Agent {
         var routes = prefs.ordered(.chat, preferred: preferred)
         // Never treat a local handler as an implicit backup for an external chat.
         if routes.first?.isLocalChat != true { routes.removeAll(where: \.isLocalChat) }
-        let (prep, base, bench) = try await prepare(turn, routes: routes)
+        let (prep, base, preparedBench) = try await prepare(turn, routes: routes)
         let required = prep.integer("estimated_tokens")
-        let overhead = try ContextPlan.toolAllowance(bench.selected)
+        let overhead = try ContextPlan.toolAllowance(preparedBench.selected)
         let depth = prep.string("depth")
-        var longerUsed = bench.contextPlan?.switched == true
-        if let selected = bench.contextPlan?.chosen.service, longerUsed {
+        var longerUsed = preparedBench.contextPlan?.switched == true
+        if let selected = preparedBench.contextPlan?.chosen.service, longerUsed {
             // Consent is for this destination only. A smaller route must not receive the larger prompt.
             routes = [selected]
         } else {
@@ -257,16 +296,19 @@ struct Agent {
         }
         try Task.checkCancellation()
         if turn.staged {
-            guard let commit, !turn.research else { throw VeyFault.config }
+            guard let commit, !turn.runsAnalyses else { throw VeyFault.config }
             try await commit()
         }
         var index = 0, alternate = false, hasStarted = false
         while index < routes.count {
             try Task.checkCancellation()
             let service = routes[index]
+            var bench = preparedBench
+            bench.activate(service, alternate: alternate)
             let route = try prefs.route(service, alternate: alternate)
             let capacity = try ModelCapacity(service, depth: depth, schemas: bench.selected)
             let remaining = capacity.available(prefs.boundedInput)
+            var schemaCost = overhead
             var inputCount = required
             await events(.route(service.title))
             var messages = base
@@ -274,22 +316,30 @@ struct Agent {
             do {
                 let exchange = try Exchange()
                 var lastReview: ActivityReview?
+                let canClose = service.useTools && !bench.selected.isEmpty && route.provider == "deepseek"
+                    && Service.isDeepSeekRoot(route.baseURL)
+                var stalledWebRounds = 0
+                var closeNow = false
                 for round in 0...prefs.maxRounds {
                     try Task.checkCancellation()
                     var reporter: Task<Void, Never>?
                     if let review = lastReview {
                         await events(.review(review))
                         reporter = startReporter(review, privateMode: turn.conversation.privateMode)
-                    } else {
-                        await events(.phase(L("Connecting to") + " " + service.title))
                     }
                     var started = [String: Task<ToolDelivery, Error>]()
                     defer {
                         reporter?.cancel()
                         for task in started.values { task.cancel() }
                     }
-                    let available = service.useTools && round < prefs.maxRounds ? bench.selected : []
-                    if inputCount + (available.isEmpty ? 0 : overhead) > remaining {
+                    // Use an existing remaining request to finish with the evidence
+                    // already collected. Never append a paid retry after this call.
+                    let terminal = canClose && round > 0 && (closeNow || round == prefs.maxRounds)
+                    if bench.referenceOnly, await bench.refreshReader() {
+                        schemaCost = try ContextPlan.toolAllowance(bench.selected)
+                    }
+                    let available = service.useTools && (round < prefs.maxRounds || terminal) ? bench.selected : []
+                    if inputCount + (available.isEmpty ? 0 : schemaCost) > remaining {
                         throw VeyFault.native("context_followup")
                     }
                     let selection = bench
@@ -298,9 +348,14 @@ struct Agent {
                     let answer = try await ChatTransport.receive(
                         exchange, route: route, service: service, system: prep.string("system"),
                         messages: messages, tools: available, effort: prep.string("depth"), stream: service.stream,
-                        incremental: prefs.incremental,
-                        budget: capacity.maximumOutput,
-                        validate: validate,
+                        incremental: prefs.incremental && !terminal,
+                        budget: capacity.maximumOutput, finishOnly: terminal,
+                        validate: validate, reuseConnection: !turn.conversation.privateMode,
+                        onHeaders: {
+                            if round == 0 && prefs.diagnostics && !turn.conversation.privateMode {
+                                await events(.detail(L("Response headers")))
+                            }
+                        },
                         onDelta: { value in
                             reporter?.cancel()
                             hasStarted = true
@@ -317,7 +372,13 @@ struct Agent {
                             }
                         })
                     reporter?.cancel()
-                    let u = answer.usage
+                    let u = ReportedUsage(answer.usage, provider: route.provider)
+                    if prefs.diagnostics && !turn.conversation.privateMode {
+                        await events(.detail(answer.timing.details))
+                        if route.provider == "deepseek" {
+                            await events(.detail(u.receipt(round: round + 1)))
+                        }
+                    }
                     if prefs.diagnostics && !turn.conversation.privateMode,
                         let settings = answer.effortReceipt
                     {
@@ -325,15 +386,15 @@ struct Agent {
                         let value = settings.value.map { " = " + $0 } ?? ""
                         await events(.detail(L("API effort") + " · " + field + value))
                     }
-                    await events(
-                        .usage(u.integer("inputTokens"), u.integer("outputTokens"), u.integer("cachedTokens")))
+                    await events(.usage(u.input, u.output, u.cached))
                     if answer.incomplete {
                         await events(.incomplete)
                         await events(.notice(L("The model reached its output limit.")))
                     }
                     if answer.refused { await events(.refused(service.id)) }
                     if answer.calls.isEmpty { return }
-                    guard !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
+                    guard !terminal, !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
+                    if round > 0 { await bench.readTrail.confirmDelivery() }
                     hasStarted = true
                     let priorCount = messages.count
                     messages.append(["role": "assistant", "content": answer.text, "calls": answer.calls])
@@ -343,9 +404,22 @@ struct Agent {
                     let next = try Native.agent([
                         "op": "advance", "messages": messages, "round_limit": prefs.maxRounds, "call_limit": 24,
                     ])
-                    guard next.string("action") == "tools" else { throw VeyFault.native("limit") }
+                    guard next.string("action") == "tools" else {
+                        // No result exists for this rejected batch. Discard its
+                        // unapplied calls, retaining only earlier resolved batches.
+                        if canClose && round > 0 && started.isEmpty
+                            && ["repeat_limit", "call_limit"].contains(next.string("reason"))
+                            && messages.dropLast().last?.string("role") == "tool" {
+                            messages.removeLast()
+                            closeNow = true
+                            continue
+                        }
+                        throw VeyFault.native("limit")
+                    }
+                    let pending = next.objects("pending")
                     var outcomes = [ToolOutcome]()
-                    for call in next.objects("pending") {
+                    var web: WebProgress?
+                    for call in pending {
                         try Task.checkCancellation()
                         let result: ToolDelivery
                         if let job = started[call.string("id")] {
@@ -356,11 +430,16 @@ struct Agent {
                         messages.append(result.message)
                         evidence.append(result.evidence)
                         outcomes.append(result.outcome)
+                        web = result.web
                     }
                     if !answer.text.isEmpty { await events(.delta("\n\n")) }
                     // Tool continuations obey the developer ceiling even on unknown model windows.
                     inputCount += try ContextPlan.toolAllowance(Array(messages.dropFirst(priorCount)))
-                    lastReview = ActivityReview(outcomes)
+                    let stalled = !outcomes.isEmpty && outcomes.allSatisfy { $0.failed || $0 == .empty }
+                        && pending.allSatisfy { ["web_search", "page_read"].contains($0.string("name")) }
+                    stalledWebRounds = stalled ? stalledWebRounds + 1 : 0
+                    if canClose && stalledWebRounds >= 2 { closeNow = true }
+                    lastReview = ActivityReview(outcomes, web: web)
                 }
                 throw VeyFault.native("limit")
             } catch {
@@ -390,6 +469,21 @@ struct Agent {
                     alternate = true
                     await events(.notice(L("Quota reached. Trying the backup key.")))
                 case "next_provider":
+                    guard routes.indices.contains(index + 1) else { throw error }
+                    if turn.verifyBackup {
+                        let next = routes[index + 1]
+                        let host = URL(string: next.baseURL)?.host ?? L("Unavailable")
+                        let profile = prefs.proxies.first { $0.id == next.proxyID }
+                        let path = profile?.name ?? (next.proxyID == nil ? L("Direct") : L("Unavailable"))
+                        let detail = [L("Your current message"), L("Relevant chat context and enabled instructions"),
+                                      L("Results from permitted tools"),
+                                      next.directOnProxyAuth ? L("Direct requests can disclose your source IP.") : ""]
+                            .filter { !$0.isEmpty }.joined(separator: "\n")
+                        let request = Decision(name: L("Backup"), destination: next.title + " · " + host + " · " + path,
+                                               preview: detail)
+                        guard await allow(request) else { throw CancellationError() }
+                        try Task.checkCancellation()
+                    }
                     index += 1
                     alternate = false
                     await events(.notice(L("Service unavailable. Trying the next configured route.")))

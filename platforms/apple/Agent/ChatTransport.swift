@@ -17,10 +17,113 @@ struct EffortReceipt: Codable, Sendable {
     }
 }
 
+/// Counts obtained from the native provider decoder. Missing fields must survive the event path.
+struct ReportedUsage: Sendable {
+    let input: Int?
+    let output: Int?
+    let cached: Int?
+    let miss: Int?
+
+    init(_ usage: Object, provider: String) {
+        func read(_ name: String) -> Int? {
+            guard let value = usage[name] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+                let n = value as? Int, n >= 0 else { return nil }
+            return n
+        }
+        func sum(_ a: Int, _ b: Int) -> Int? {
+            let (value, overflow) = a.addingReportingOverflow(b)
+            return overflow ? nil : value
+        }
+        var total = read("inputTokens")
+        var hit = read("cachedTokens")
+        var missed = read("cacheMissTokens")
+        if provider == "anthropic", let base = total {
+            // For Messages, input_tokens excludes both read and newly written cache blocks.
+            if let readTokens = hit, let writes = read("cacheWriteTokens") {
+                total = sum(base, readTokens).flatMap { sum($0, writes) }
+            } else if hit != nil || read("cacheWriteTokens") != nil {
+                total = nil
+            }
+        } else if let hits = hit, let misses = missed {
+            let combined = sum(hits, misses)
+            if total == nil { total = combined }
+            if combined == nil || combined != total { hit = nil; missed = nil }
+        }
+        if let hits = hit, let total, hits > total { hit = nil }
+        if let misses = missed, let total, misses > total { missed = nil }
+        input = total
+        output = read("outputTokens")
+        cached = hit
+        miss = missed
+    }
+
+    /// Public counters only. Missing readings must not imply a zero hit rate.
+    func receipt(round: Int) -> String {
+        let absent = L("Not reported")
+        return L("Model request") + " " + String(round) + " · " + L("Cached") + " "
+            + (cached.map(String.init) ?? absent) + " · " + L("Cache misses") + " "
+            + (miss.map(String.init) ?? absent)
+    }
+}
+
+/// Monotonic timings from entering ChatTransport. Never keep payloads, URLs or credentials here.
+struct ChatTiming: Sendable {
+    let began = ProcessInfo.processInfo.systemUptime
+    var requestReadyMS: Int?
+    var firstEventMS: Int?
+    var firstTextMS: Int?
+    var firstToolMS: Int?
+    var elapsedMS: Int?
+    var attempts: [WireTiming] = []
+
+    func now() -> Int { WireTiming.ms(began, ProcessInfo.processInfo.systemUptime) }
+}
+
+private final class AttemptCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [WireTiming] = []
+    func add(_ value: WireTiming) { lock.withLock { values.append(value) } }
+    var snapshot: [WireTiming] { lock.withLock { values.sorted { $0.entered < $1.entered } } }
+}
+
+/// Observe the first dispatched SSE data field without parsing or retaining any private payload.
+/// A heartbeat/comment, partial line, or an empty data field alone never qualifies.
+private struct FirstEvent {
+    private static let prefix: [UInt8] = Array("data:".utf8)
+    private var column = 0
+    private var possible = true
+    private var nonempty = false
+    private var previousCR = false
+    private var bom = 0
+
+    mutating func consume(_ data: Data, end: Bool = false) -> Bool {
+        for byte in data {
+            if bom < 3 {
+                if byte == [UInt8(0xEF), 0xBB, 0xBF][bom] { bom += 1; continue }
+                bom = 3
+            }
+            if byte == 10 && previousCR { previousCR = false; continue }
+            previousCR = byte == 13
+            if previousCR || byte == 10 {
+                if column == 0 && nonempty { return true }
+                column = 0; possible = true
+            } else {
+                if possible {
+                    if column < Self.prefix.count { possible = byte == Self.prefix[column] }
+                    else if byte != 32 && byte != 9 { nonempty = true }
+                }
+                column += 1
+            }
+        }
+        return end && nonempty
+    }
+}
+
 struct Answer {
     var text = ""
     var calls = [Object]()
     var usage = Object()
+    var timing = ChatTiming()
     var done = false
     var incomplete = false
     var outputLimitReached = false
@@ -37,50 +140,91 @@ struct Answer {
     }
 }
 
+/// Hold leading indentation for the first printable chunk. A throttle
+/// must never make that chunk wait for a later provider event.
+struct TextDeliveryBuffer {
+    private var pending = ""
+    private var last: TimeInterval?
+    mutating func take(_ delta: String, end: Bool, now: TimeInterval) -> String? {
+        pending += delta
+        guard !pending.isEmpty else { return nil }
+        if let last {
+            guard end || now - last >= 0.045 || pending.utf8.count >= 8192 else { return nil }
+        } else if !delta.contains(where: { !$0.isWhitespace }) {
+            return nil
+        }
+        defer { pending = "" }
+        last = now
+        return pending
+    }
+}
+
 enum ChatTransport {
     static func labUsage(_ provider: String, root: String) -> Bool {
         (provider == "openai" && root == "https://api.openai.com/v1")
-            || (provider == "deepseek" && root == "https://api.deepseek.com")
+            || (provider == "deepseek" && (root == "https://api.deepseek.com" || root == "https://api.deepseek.com/v1"))
     }
 
     static func receive(
         _ exchange: Exchange, route: ServiceRoute, service: Service, system: String,
         messages: [Object], tools: [Object], effort: String, stream: Bool,
-        incremental: Bool = false, budget: Int = 8192, comparison: Bool = false, researchWorker: Bool = false,
+        incremental: Bool = false, budget: Int = 8192, comparison: Bool = false, researchWorker: Bool = false, finishOnly: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
+        reuseConnection: Bool = false, onHeaders: (@Sendable () async -> Void)? = nil,
+        onTiming: ((ChatTiming) -> Void)? = nil,
         onDelta: (String) async -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
         var route = route
+        let attempts = AttemptCollector()
+        var timing = ChatTiming()
+        route.poolChat = reuseConnection && !comparison && !researchWorker
+        if let onHeaders { route.onHeaders = onHeaders }
+        let report = route.onTiming
+        route.onTiming = { attempts.add($0); report?($0) }
+        defer {
+            if let onTiming {
+                if timing.elapsedMS == nil {
+                    timing.elapsedMS = timing.now()
+                    timing.attempts = attempts.snapshot
+                }
+                onTiming(timing)
+            }
+        }
         if let validate { route.beforeResume = validate }
         var params: Object = [
             "op": "request", "provider": route.provider, "model": route.model, "apiKey": route.apiKey,
             "baseURL": route.baseURL, "system": system, "messages": messages,
             "scope": route.id, "stream": stream, "effort": effort, "maxTokens": budget, "allowLocalHTTP": true,
         ]
-        if comparison && stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
+        if stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
         if !tools.isEmpty { params["tools"] = tools }
-        if !service.extra.isEmpty { params["params"] = try Native.object(Data(service.extra.utf8)) }
+        if finishOnly { params["answerFromResults"] = true }
+        if !service.extra.isEmpty {
+            var extras = try Native.object(Data(service.extra.utf8))
+            if finishOnly { extras.removeValue(forKey: "parallel_tool_calls") }
+            params["params"] = extras
+        }
         let packet = try exchange.run(params)
         if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
         let request = try Native.request(packet, for: route)
         var answer = Answer()
+        timing.requestReadyMS = timing.now()
         answer.effort = packet.string("appliedEffort")
         answer.effortReceipt = EffortReceipt(packet)
         if stream {
             let decoder = try exchange.stream(route.provider, incremental: incremental)
-            var buffered = Data(), textBuffer = ""
-            var lastUpdate = ProcessInfo.processInfo.systemUptime
+            var buffered = Data(), output = TextDeliveryBuffer()
+            var firstEvent = FirstEvent()
             func drain(_ batch: Object, force: Bool) async throws {
+                if timing.firstToolMS == nil && !batch.objects("calls").isEmpty { timing.firstToolMS = timing.now() }
                 answer.add(batch)
                 guard answer.text.utf8.count < 1024 * 1024, answer.calls.count <= 32 else {
                     throw NetworkFault.tooLarge
                 }
-                textBuffer += batch.string("text")
-                let now = ProcessInfo.processInfo.systemUptime
-                if !textBuffer.isEmpty && (force || now - lastUpdate > 0.045 || answer.text == textBuffer) {
-                    await onDelta(textBuffer)
-                    textBuffer = ""
-                    lastUpdate = now
+                if let delta = output.take(batch.string("text"), end: force,
+                                           now: ProcessInfo.processInfo.systemUptime) {
+                    if timing.firstTextMS == nil { timing.firstTextMS = timing.now() }
+                    await onDelta(delta)
                 }
                 if incremental {
                     for call in batch.objects("calls") { await onCall(call) }
@@ -88,6 +232,7 @@ enum ChatTransport {
             }
             let response = try await Wire.stream(request, route: route) { bytes in
                 try Task.checkCancellation()
+                if timing.firstEventMS == nil && firstEvent.consume(bytes) { timing.firstEventMS = timing.now() }
                 buffered.append(bytes)
                 if buffered.count > 4096 || bytes.contains(10) || bytes.contains(13) {
                     let batch = try decoder.push(buffered)
@@ -96,6 +241,7 @@ enum ChatTransport {
                 }
             }
             guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
+            if timing.firstEventMS == nil && firstEvent.consume(Data(), end: true) { timing.firstEventMS = timing.now() }
             try await drain(decoder.push(buffered, end: true), force: true)
         } else {
             let data = try await Connectors.fetch(request, route: route, limit: 12 * 1024 * 1024)
@@ -105,6 +251,7 @@ enum ChatTransport {
                 "model": route.model, "scope": route.id, "data": raw,
             ])
             answer.add(reply)
+            if !answer.calls.isEmpty { timing.firstToolMS = timing.now() }
             if researchWorker, answer.incomplete, !answer.refused {
                 // Only explicit output-limit signals justify advice to change the ceiling.
                 let reason = reply.string("finishReason")
@@ -112,15 +259,21 @@ enum ChatTransport {
                     || (route.provider == "openai-responses"
                         && raw.object("incomplete_details").string("reason") == "max_output_tokens")
             }
-            if !answer.text.isEmpty { await onDelta(answer.text) }
+            if answer.text.contains(where: { !$0.isWhitespace }) {
+                timing.firstTextMS = timing.now()
+                await onDelta(answer.text)
+            }
         }
         guard answer.done else { throw NetworkFault.response }
         if answer.refused { answer.calls.removeAll() }
         // Let the lab and research account for empty terminal responses, including their usage.
-        if !comparison && !researchWorker && answer.text.isEmpty {
+        if !comparison && !researchWorker && !answer.text.contains(where: { !$0.isWhitespace }) {
             if answer.refused { throw VeyFault.native("provider_refused") }
             if answer.calls.isEmpty { throw VeyFault.native("no_text") }
         }
+        timing.elapsedMS = timing.now()
+        timing.attempts = attempts.snapshot
+        answer.timing = timing
         return answer
     }
 
@@ -128,14 +281,14 @@ enum ChatTransport {
         _ service: Service, prefs: Preferences, system: String, messages: [Object],
         effort: String = "low", limit: Int = 768, researchWorker: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
-        onUsage: @Sendable (Int, Int, Int) async -> Void = { _, _, _ in }
+        onUsage: @Sendable (Int?, Int?, Int?) async -> Void = { _, _, _ in }
     ) async throws -> String {
         let route = try prefs.route(service)
         let reply = try await receive(
             Exchange(), route: route, service: service, system: system, messages: messages,
             tools: [], effort: effort, stream: false, budget: limit, researchWorker: researchWorker, validate: validate)
-        let usage = reply.usage
-        await onUsage(usage.integer("inputTokens"), usage.integer("outputTokens"), usage.integer("cachedTokens"))
+        let usage = ReportedUsage(reply.usage, provider: route.provider)
+        await onUsage(usage.input, usage.output, usage.cached)
         if researchWorker {
             if reply.refused { throw VeyFault.native("provider_refused") }
             if reply.outputLimitReached { throw VeyFault.native("worker_length") }

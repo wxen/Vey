@@ -143,7 +143,7 @@ struct SettingsPage: View {
                     }
                 }.padding(.vertical, 5)
                 #if VEY_INTERNAL
-                    if !app.prefs.services.contains(where: { $0.kind == .chat }) { Destination(.invite) }
+                    if InternalImport.mayOffer(app.prefs) { Destination(.invite) }
                 #endif
                 Picker(L("Language"), selection: $app.prefs.language) {
                     Text(L("System")).tag("system"); Text("English").tag("en"); Text("简体中文").tag("zh");
@@ -232,7 +232,9 @@ struct SettingsPage: View {
                 Text(L("Unlock your preset")).font(.largeTitle.bold())
                 Text(
                     L(
-                        "Enter the separate setup key once. Your own encrypted service settings will be imported into this device’s keychain. You can edit or remove them later."
+                        InternalImport.keepsSettings(app.prefs)
+                        ? "Enter the setup key to add missing services. New entries start disabled. Existing settings stay unchanged."
+                        : "Enter the separate setup key once. Your own encrypted service settings will be imported into this device’s keychain. You can edit or remove them later."
                     )
                 )
                 .foregroundStyle(.secondary)

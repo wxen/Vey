@@ -308,7 +308,7 @@ struct DeveloperPage: View {
                 Toggle(L("Enable tools"), isOn: $app.prefs.enabledTools)
                 Toggle(L("Start completed read-only calls while streaming"), isOn: $app.prefs.incremental)
                 Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
-                Toggle(L("Skip repeat prompts for automatic chat search"), isOn: $app.prefs.alwaysAllowReadTools)
+                Toggle(L("Allow public searches and link reads without asking"), isOn: $app.prefs.alwaysAllowReadTools)
                 Stepper(L("Tool rounds") + "   \(app.prefs.maxRounds)", value: $app.prefs.maxRounds, in: 1...24)
                 ContextCountPicker(label: "Context budget", presets: ContextSize.developer, hint: nil, input: true,
                                    count: Binding(get: { app.prefs.boundedInput },
@@ -320,7 +320,7 @@ struct DeveloperPage: View {
             } footer: {
                 Text(
                     L(
-                        "The description model receives public outcomes and counts. Selected web services use their own proxy settings. Research searches and link reads require approval."
+                        "The description model receives public outcomes and counts. Searches and page reads follow your web and proxy settings. Temporary chats and sensitive requests still ask first."
                     ))
             }
             Section(L("Diagnostics")) {

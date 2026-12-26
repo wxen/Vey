@@ -171,7 +171,7 @@ extension Integration {
         rows.append(Message(id:"current",role:"user",text:"Retrieve the midpoint.",time:3000))
         func size() throws -> Int {
             let packet = try Native.agent([
-                "op":"context_route","depth":"medium","budget":1_000_000,"routes":[["id":"test","window":0,"reserve":0] as Object],
+                "op":"context_route","stable_prefix":true,"depth":"medium","budget":1_000_000,"routes":[["id":"test","window":0,"reserve":0] as Object],
                 "messages":rows.map { ["role":$0.role,"content":$0.text] },
             ])
             return packet.integer("estimated")

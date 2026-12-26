@@ -123,11 +123,26 @@ struct Fixture final:Host {
             assert(url==(windows?"http://127.0.0.1:19648/v1/chat/completions":
                     "https://127.0.0.1:19648/v1/chat/completions"));
             assert(request.body.find("web_search")==std::string::npos);
+        } else if(url=="https://api.deepseek.com/v1/chat/completions"||
+                  url=="https://api.deepseek.com/v1/tools/search"||url=="https://api.deepseek.com/v1/tools/fetch") {
+            assert(request.headers.at("Authorization")=="Bearer deepseek-fixture-only");
+            assert(request.method=="POST"&&request.proxy.empty());
+            assert(request.body.find("deepseek-fixture-only")==std::string::npos);
         } else assert(!request.headers.contains("Authorization")&&!request.headers.contains("x-api-key")&&
                !request.headers.contains("x-goog-api-key"));
         trace.push_back({{"method",request.method},{"url",url},{"local",request.localChat}});
+        if(request.modelRequest&&url=="https://api.deepseek.com/v1/chat/completions") {
+            const auto body=Json::parse(request.body);
+            for(const auto& item:body.value("tools",Json::array()))
+                if(item.at("function").at("name")=="page_read")
+                    trace.back()["readerSchema"]=item.at("function").at("parameters");
+        }
         if(feeds.contains(url)) {
-            const auto& item=feeds.at(url);
+            auto& feed=feeds.at(url);
+            // An ordered synthetic exchange can require several tool rounds.
+            assert(!feed.is_array()||!feed.empty());
+            auto item=feed.is_array()?feed.front():feed;
+            if(feed.is_array())feed.erase(0);
             auto status=item.value("status",200);
             if(status==200)sink(item.at("raw").get<std::string>());
             return {status,0,{},{}};

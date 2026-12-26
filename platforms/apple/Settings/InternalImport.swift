@@ -13,59 +13,96 @@
                 authenticating: Data("app.wxen.vey.internal/v1".utf8))
             return try Native.object(plain)
         }
+        static func keepsSettings(_ input: Preferences) -> Bool {
+            input.services.contains { $0.kind != .catalog } || !input.proxies.isEmpty
+                || !input.webRouting.isEmpty || input.selectedChat != nil
+        }
+        static func mayOffer(_ prefs: Preferences) -> Bool {
+            guard available else { return false }
+            let installed = Set(prefs.presetServiceIDs ?? [])
+            return !prefs.services.contains { installed.contains($0.id) }
+        }
+
+        // An existing operator profile is never replaced or silently rerouted.
+        // New services remain inactive during a merge, including web and backup choices.
         static func apply(code: String, to input: Preferences) throws -> Preferences {
-            guard let url = Bundle.main.url(forResource: "Preset", withExtension: "vdat"),
-                input.services.allSatisfy({ $0.kind == .catalog })
+            guard mayOffer(input), let url = Bundle.main.url(forResource: "Preset", withExtension: "vdat")
             else { throw VeyFault.config }
             let data = try decode(Data(contentsOf: url), code: code)
-            guard data.integer("version") == 1, let keys = data["tokens"] as? [String], !keys.isEmpty else {
-                throw VeyFault.config
-            }
+            let entries = data.objects("services")
+            guard data.integer("version") == 1, let keys = data["tokens"] as? [String],
+                !keys.isEmpty, (1...128).contains(entries.count) else { throw VeyFault.config }
             let route = data.string("proxy")
             _ = try Wire.validateProxy(route)
+            let pristine = !keepsSettings(input)
+            let custom = input.services.filter { $0.kind != .catalog }
+            var next = [(Service,Int,Int,Bool)]()
+            for (i,entry) in entries.enumerated() {
+                let provider = entry.string("provider")
+                guard let kind = ServiceKind.allCases.first(where: { $0.adapters.contains(provider) }),
+                    kind != .catalog, kind != .mcp else { throw VeyFault.config }
+                var service = Service.preset(kind,provider)
+                service.baseURL = entry.string("baseURL")
+                service.model = entry.string("model")
+                service.voice = entry.string("voice")
+                service.enabled = pristine && (entry["enabled"] as? Bool ?? true)
+                service.priority = pristine ? i : min(100, input.services.count + i)
+                service.concurrency = 20
+                service.timeout = kind == .video ? 420 : 180
+                if kind == .chat { service.name = service.model }
+                if entry.string("id").hasPrefix("closeai-") && kind != .chat { service.name = "CloseAI · " + service.model }
+                let primary = entry.integer("keyIndex"), alternate = entry.integer("alternateKeyIndex")
+                guard primary > 0, primary <= keys.count, alternate >= 0, alternate <= keys.count
+                else { throw VeyFault.config }
+                // Validate before writing keychain items. Match only routes already held on this device.
+                service = try service.validated()
+                let collision = custom.contains {
+                    $0.kind == kind && $0.provider == provider && $0.baseURL == service.baseURL
+                        && $0.model == service.model && $0.voice == service.voice
+                }
+                if collision { continue }
+                next.append((service,primary,alternate,entry.flag("proxied")))
+            }
+            // A legacy installation may already have all services but no import marker.
+            if next.isEmpty { return input }
             var written = [String]()
             do {
                 var p = input
-                let profile = ProxyProfile(name: "Tokyo", secretID: try Vault.write(route), concurrency: 24)
-                written.append(profile.secretID)
-                p.proxies.append(profile)
-                for tool in WebTool.allCases where p.webRouting[tool.rawValue] == nil {
-                    p.bindProxy(tool.rawValue, proxy: profile.id)
-                }
-                func add(_ i: Int) throws -> String {
-                    guard keys.indices.contains(i - 1) else { throw VeyFault.config }
-                    let id = try Vault.write(keys[i - 1])
+                func store(_ secret: String) throws -> String {
+                    let id = try Vault.write(secret)
                     written.append(id)
                     return id
                 }
-                for (i, entry) in data.objects("services").enumerated() {
-                    let provider = entry.string("provider")
-                    guard let kind = ServiceKind.allCases.first(where: { $0.adapters.contains(provider) }) else {
-                        throw VeyFault.config
+                var proxyID: String?
+                if pristine || next.contains(where: { $0.3 }) {
+                    let profile = ProxyProfile(name: pristine ? "Tokyo" : "Tokyo · Vey Internal",
+                                               secretID: try store(route), concurrency: 24)
+                    proxyID = profile.id
+                    p.proxies.append(profile)
+                    if pristine {
+                        for tool in WebTool.allCases { p.bindProxy(tool.rawValue, proxy: profile.id) }
                     }
-                    var s = Service.preset(kind, provider)
-                    s.baseURL = entry.string("baseURL")
-                    s.model = entry.string("model")
-                    s.voice = entry.string("voice")
-                    s.enabled = entry["enabled"] as? Bool ?? true
-                    s.proxyID = entry.flag("proxied") ? profile.id : nil
-                    s.keyID = try add(entry.integer("keyIndex"))
-                    if entry.integer("alternateKeyIndex") > 0 {
-                        s.alternateKeyID = try add(entry.integer("alternateKeyIndex"))
-                    }
-                    s.priority = i
-                    s.concurrency = 20
-                    s.timeout = kind == .video ? 420 : 180
-                    if kind == .chat { s.name = s.model }
-                    if entry.string("id").hasPrefix("closeai-") && kind != .chat { s.name = "CloseAI · " + s.model }
-                    if provider == "deepseek" { p.memoryModel = s.id; p.narrator = s.id }
-                    if p.selectedChat == nil && kind == .chat { p.selectedChat = s.id }
-                    p.services.append(try s.validated())
                 }
-                p.autoFallback = true
-                p.selectNextOnRefusal = true
-                p.theme = ChatTheme()
-                p.language = "zh"
+                for (item,primary,alternate,proxied) in next {
+                    var service = item
+                    service.proxyID = proxied ? proxyID : nil
+                    service.keyID = try store(keys[primary - 1])
+                    if alternate > 0 { service.alternateKeyID = try store(keys[alternate - 1]) }
+                    if pristine {
+                        if service.provider == "deepseek" { p.memoryModel = service.id; p.narrator = service.id }
+                        if p.selectedChat == nil && service.kind == .chat && service.enabled {
+                            p.selectedChat = service.id
+                        }
+                    }
+                    p.services.append(try service.validated())
+                }
+                p.presetServiceIDs = next.map { $0.0.id }
+                if pristine {
+                    p.autoFallback = true
+                    p.selectNextOnRefusal = true
+                    p.theme = ChatTheme()
+                    p.language = "zh"
+                }
                 try p.save()
                 return p
             } catch {

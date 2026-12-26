@@ -1,9 +1,38 @@
+import CryptoKit
 import Foundation
 import Network
 
 enum NetworkFault: Error, Equatable {
     case badEndpoint, invalidProxy, missingKey, originMismatch, redirect, response, overloaded, tooLarge
     case http(Int), contextLimit
+}
+
+/// One physical attempt. The zero point is a monotonic clock, never a user timestamp.
+/// Transaction intervals come from the system. Missing observations stay nil.
+struct WireTiming: Sendable {
+    let entered = ProcessInfo.processInfo.systemUptime
+    var queuedMS: Int?
+    var validationMS: Int?
+    var resumed: TimeInterval?
+    var headers: TimeInterval?
+    var firstBody: TimeInterval?
+    var finished: TimeInterval?
+    var pooled = false
+    var transaction: Transaction?
+
+    struct Transaction: Sendable {
+        let reused: Bool
+        let proxied: Bool
+        let dnsMS: Int?
+        let connectMS: Int?
+        let tlsMS: Int?
+        let uploadMS: Int?
+        let waitMS: Int?
+    }
+
+    static func ms(_ start: TimeInterval, _ end: TimeInterval) -> Int {
+        Int(max(0, end - start) * 1000)
+    }
 }
 
 struct ServiceRoute: Sendable {
@@ -21,6 +50,10 @@ struct ServiceRoute: Sendable {
     var requestsPerMinute = 0
     var timeout: Double = 120
     var webTrial = false
+    // Only a non-private chat can opt in. Discovery, media and WebSockets remain independent.
+    var poolChat = false
+    var onHeaders: (@Sendable () async -> Void)?
+    var onTiming: (@Sendable (WireTiming) -> Void)?
     /// Revalidate revocable evidence after waiting for all client rate and concurrency slots.
     var beforeResume: (@Sendable () async throws -> Void)?
 
@@ -53,6 +86,7 @@ struct ServiceRoute: Sendable {
         copy.proxyURL = nil
         copy.proxyID = nil
         copy.directOnProxyAuth = false
+        copy.poolChat = false
         return copy
     }
 }
@@ -73,6 +107,12 @@ actor Traffic {
     private var counts: [String: TrafficCount] = [:]
     private var inUse: [String: Int] = [:]
     private var starts: [String: [TimeInterval]] = [:]
+    // A signal is never a permit. Every waiter must recheck both limits inside this actor.
+    private struct Waiter {
+        let ids: Set<String>
+        let signal: AsyncStream<Void>.Continuation
+    }
+    private var waiters = [UUID: Waiter]()
     private let key = "vey.traffic.v1"
     init() {
         if let data = UserDefaults.standard.data(forKey: key),
@@ -83,6 +123,14 @@ actor Traffic {
     }
     func snapshot() -> [String: TrafficCount] { counts }
     func reset() { counts = [:]; UserDefaults.standard.removeObject(forKey: key) }
+    private func notify(_ route: ServiceRoute) {
+        guard !waiters.isEmpty else { return }
+        let ids = [route.id, route.proxyID].compactMap { $0 }
+        for waiter in waiters.values where !waiter.ids.isDisjoint(with: ids) {
+            waiter.signal.finish()
+        }
+    }
+
     @discardableResult
     func reserve(_ r: ServiceRoute) async throws -> TimeInterval {
         let start = ProcessInfo.processInfo.systemUptime
@@ -106,7 +154,25 @@ actor Traffic {
                 }
                 return now
             }
-            try await Task.sleep(nanoseconds: 120_000_000)
+            var next = start + max(r.timeout, 60)
+            if let p = r.proxyID, r.requestsPerMinute > 0, let history = starts[p],
+                history.count >= r.requestsPerMinute, let oldest = history.first
+            {
+                next = min(next, oldest + 60)
+            }
+            // Subscribe before suspending so a concurrent release cannot be missed.
+            let id = UUID()
+            let (events, signal) = AsyncStream<Void>.makeStream()
+            waiters[id] = Waiter(ids: Set([r.id, r.proxyID].compactMap { $0 }), signal: signal)
+            let delay = min(60, max(0.001, next - now))
+            let timer = Task.detached {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                signal.finish()
+            }
+            var it = events.makeAsyncIterator()
+            _ = await it.next()
+            timer.cancel()
+            waiters[id] = nil
         }
     }
     /// An abandoned reservation never made a request. Restore its slot and its
@@ -120,6 +186,7 @@ actor Traffic {
         {
             starts[proxy]?.remove(at: index)
         }
+        notify(route)
     }
     func release(
         _ r: ServiceRoute, code: Int, sent: Int, received: Int, start: TimeInterval, fallback: Bool, failed: Bool
@@ -137,12 +204,16 @@ actor Traffic {
             values.lastMilliseconds = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
             counts[id] = values
         }
+        notify(r)
         if let data = try? JSONEncoder().encode(counts) { UserDefaults.standard.set(data, forKey: key) }
     }
 }
 
 private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    enum Part { case response(HTTPURLResponse), bytes(Data) }
+    enum Part {
+        case response(HTTPURLResponse, TimeInterval), bytes(Data, TimeInterval)
+        case transaction(WireTiming.Transaction)
+    }
     let output: AsyncThrowingStream<Part, Error>.Continuation?
     init(_ output: AsyncThrowingStream<Part, Error>.Continuation? = nil) { self.output = output }
     func urlSession(
@@ -161,17 +232,122 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
             return
         }
         if output == nil { completionHandler(.allow); return }
-        output?.yield(.response(r))
+        output?.yield(.response(r, ProcessInfo.processInfo.systemUptime))
         completionHandler(.allow)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        if case .dropped = output?.yield(.bytes(data)) {
+        if case .dropped = output?.yield(.bytes(data, ProcessInfo.processInfo.systemUptime)) {
             output?.finish(throwing: NetworkFault.overloaded)
             dataTask.cancel()
         }
     }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        // Never retain a metrics object. It includes the URL, headers and endpoint addresses.
+        guard let m = metrics.transactionMetrics.last, m.resourceFetchType == .networkLoad,
+            m.requestStartDate != nil else { return }
+        func elapsed(_ start: Date?, _ end: Date?) -> Int? {
+            guard let start, let end, end >= start else { return nil }
+            return Int(end.timeIntervalSince(start) * 1000)
+        }
+        output?.yield(.transaction(.init(
+            reused: m.isReusedConnection, proxied: m.isProxyConnection,
+            dnsMS: elapsed(m.domainLookupStartDate, m.domainLookupEndDate),
+            connectMS: elapsed(m.connectStartDate, m.connectEndDate),
+            tlsMS: elapsed(m.secureConnectionStartDate, m.secureConnectionEndDate),
+            uploadMS: elapsed(m.requestStartDate, m.requestEndDate),
+            waitMS: elapsed(m.requestEndDate, m.responseStartDate))))
+    }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         output?.finish(throwing: error)
+    }
+}
+
+/// The caller holds this object for the entire transfer. Rotation and eviction drop only the
+/// pool's reference. They cannot cancel an in-flight request or invalidate a suspended sibling.
+private final class SessionOwner: @unchecked Sendable {
+    let session: URLSession
+    init(_ configuration: URLSessionConfiguration) {
+        session = URLSession(configuration: configuration, delegate: Transfer(), delegateQueue: nil)
+    }
+    deinit { session.finishTasksAndInvalidate() }
+}
+
+private final class ChatSessions: @unchecked Sendable {
+    static let shared = ChatSessions()
+    private struct Slot {
+        let fingerprint: SHA256.Digest
+        let owner: SessionOwner
+        var expires: ContinuousClock.Instant
+        var active = 1
+    }
+    private let lock = NSLock()
+    private var slots: [String: Slot] = [:]
+    private var scheduled = false
+
+    private func schedule() {
+        guard !scheduled, let deadline = slots.values.filter({ $0.active == 0 }).map(\.expires).min() else { return }
+        scheduled = true
+        Task.detached(priority: .utility) { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            self?.expire()
+        }
+    }
+    private func expire() {
+        lock.withLock {
+            scheduled = false
+            let now = ContinuousClock.now
+            slots = slots.filter { $0.value.active > 0 || $0.value.expires > now }
+            schedule()
+        }
+    }
+    func reset() { lock.withLock { slots.removeAll() } }
+
+    func release(_ owner: SessionOwner, for id: String) {
+        lock.withLock {
+            guard var slot = slots[id], slot.owner === owner else { return }
+            slot.active -= 1
+            slot.expires = ContinuousClock.now.advanced(by: .seconds(60))
+            slots[id] = slot
+            schedule()
+        }
+    }
+
+    func acquire(_ route: ServiceRoute, _ request: URLRequest, _ configuration: URLSessionConfiguration)
+        -> (SessionOwner, Bool)
+    {
+        guard route.poolChat, !route.id.isEmpty, route.proxyID != "unsaved-proxy",
+            request.httpMethod == "POST", let url = request.url,
+            request.value(forHTTPHeaderField: "Cookie") == nil,
+            request.value(forHTTPHeaderField: "Proxy-Authorization") == nil
+        else { return (SessionOwner(configuration), false) }
+        // No request bodies, plaintext credentials or signed URLs in the lookup table. Include
+        // all actual headers as well as route credentials, even for providers using query auth.
+        var fields = [route.provider, route.model, route.baseURL, route.apiKey, route.proxyID ?? "",
+                      route.proxyURL ?? "", String(route.directOnProxyAuth), String(route.timeout),
+                      url.absoluteString, String(request.timeoutInterval)]
+        for (name, value) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) {
+            fields += [name, value]
+        }
+        guard let data = try? JSONEncoder().encode(fields) else { return (SessionOwner(configuration), false) }
+        let signature = SHA256.hash(data: data)
+        return lock.withLock {
+            let now = ContinuousClock.now
+            let until = now.advanced(by: .seconds(60))
+            if var prior = slots[route.id], prior.active > 0 || prior.expires > now,
+                prior.fingerprint == signature
+            {
+                prior.active += 1
+                prior.expires = until
+                slots[route.id] = prior
+                return (prior.owner, true)
+            }
+            let fresh = SessionOwner(configuration)
+            slots[route.id] = Slot(fingerprint: signature, owner: fresh, expires: until)
+            if slots.count > 8, let oldest = slots.min(by: { $0.value.expires < $1.value.expires }) {
+                slots.removeValue(forKey: oldest.key)
+            }
+            return (fresh, false)
+        }
     }
 }
 
@@ -256,6 +432,8 @@ enum Wire {
         }
         return c
     }
+    static func resetChatSessions() { ChatSessions.shared.reset() }
+
     static func session(for route: ServiceRoute) throws -> URLSession {
         URLSession(configuration: try configuration(route), delegate: Transfer(), delegateQueue: nil)
     }
@@ -270,21 +448,34 @@ enum Wire {
     ) async throws -> HTTPURLResponse {
         guard let url = request.url, route.accepts(url) else { throw NetworkFault.originMismatch }
         try Task.checkCancellation()
+        var timing = WireTiming()
+        defer {
+            if timing.finished == nil { timing.finished = ProcessInfo.processInfo.systemUptime }
+            route.onTiming?(timing)
+        }
         let cfg = try configuration(route)
+        let queued = ProcessInfo.processInfo.systemUptime
         let reservation = try await Traffic.shared.reserve(route)
+        timing.queuedMS = WireTiming.ms(queued, reservation)
         let pair = AsyncThrowingStream<Transfer.Part, Error>.makeStream(bufferingPolicy: .bufferingOldest(256))
         let delegate = Transfer(pair.continuation)
-        let session = URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
-        let task = session.dataTask(with: request)
+        let (owner, pooled) = ChatSessions.shared.acquire(route, request, cfg)
+        timing.pooled = pooled
+        defer { ChatSessions.shared.release(owner, for: route.id) }
+        let task = owner.session.dataTask(with: request)
+        task.delegate = delegate
         var response: HTTPURLResponse?
         var received = 0
         var rejection = Data()
         let start = ProcessInfo.processInfo.systemUptime
         let sent = request.httpBody?.count ?? 0
-        defer { session.invalidateAndCancel() }
         do {
             try Task.checkCancellation()
-            try await route.beforeResume?()
+            if let validate = route.beforeResume {
+                let checking = ProcessInfo.processInfo.systemUptime
+                try await validate()
+                timing.validationMS = WireTiming.ms(checking, ProcessInfo.processInfo.systemUptime)
+            }
             try Task.checkCancellation()
         } catch {
             task.cancel()
@@ -293,18 +484,24 @@ enum Wire {
         }
         do {
             try await withTaskCancellationHandler {
+                timing.resumed = ProcessInfo.processInfo.systemUptime
                 task.resume()
                 for try await part in pair.stream {
                     try Task.checkCancellation()
                     switch part {
-                    case .response(let r):
+                    case .transaction(let observation):
+                        timing.transaction = observation
+                    case .response(let r, let arrived):
+                        timing.headers = arrived
                         response = r
                         if (300...399).contains(r.statusCode) && route.publicMirror(request, redirect: r) == nil {
                             throw NetworkFault.redirect
                         }
                         if r.statusCode == 407 && route.proxyURL != nil { throw NetworkFault.http(407) }
                         if r.expectedContentLength > limit { throw NetworkFault.tooLarge }
-                    case .bytes(let data):
+                        if (200...299).contains(r.statusCode) { await route.onHeaders?() }
+                    case .bytes(let data, let arrived):
+                        if timing.firstBody == nil && !data.isEmpty { timing.firstBody = arrived }
                         received += data.count
                         guard received <= limit else { throw NetworkFault.tooLarge }
                         if let status = response?.statusCode, (200...299).contains(status) {
@@ -338,7 +535,10 @@ enum Wire {
             await Traffic.shared.release(
                 route, code: response?.statusCode ?? 0, sent: received == 0 ? 0 : sent,
                 received: received, start: start, fallback: fallback, failed: true)
-            if fallback { return try await stream(request, route: route.direct(), limit: limit, receive: receive) }
+            if fallback {
+                timing.finished = ProcessInfo.processInfo.systemUptime
+                return try await stream(request, route: route.direct(), limit: limit, receive: receive)
+            }
             if route.proxyURL != nil && isProxyAuth(error) { throw NetworkFault.http(407) }
             throw error
         }

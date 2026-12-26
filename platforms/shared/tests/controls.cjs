@@ -33,7 +33,7 @@ function create(src) {
   const words=fs.readFileSync(path.join(src,"words.js"),"utf8");
   const js=fs.readFileSync(path.join(src,"app.js"),"utf8");
   const hooks=[
-    "globalThis.hooks={lexicon,appearance,receive,permissionKey,permissions,saveNotes,applySettings,disclosure,",
+    "globalThis.hooks={lexicon,appearance,receive,permissionKey,saveNotes,applySettings,disclosure,",
     "set:(p,l)=>{platform=p;locale=l;preferences={...defaults,language:['en','zh','ja'][l]};state=newState();},",
     "scope:()=>({preferences,state,platform,notes}),",
     "route:fn=>{channel=raw=>{const data=JSON.parse(raw);const err=fn(data);queueMicrotask(()=>receive({data:{id:data.id,ok:!err,value:true,error:err}}))}},",
@@ -91,11 +91,10 @@ async function audit(base){
   const model={id:"example",baseURL:"https://demo.invalid/v1",name:"Fixture",model:"local"};
   prefs.instructions="PRIVATE-SYNTHETIC-INSTRUCTION";prefs.notes=true;
   const prior=api.permissionKey(model);
-  api.permissions.add(prior);
   api.scope().notes.push({id:"a",text:"New note"});
   await api.saveNotes();
   summary.instructionRetainedInApproval=prior.includes("PRIVATE-SYNTHETIC-INSTRUCTION");
-  summary.oldApprovalStillUsableAfterNewNote=api.permissions.has(api.permissionKey(model));
+  summary.oldApprovalStillUsableAfterNewNote=prior===api.permissionKey(model);
   {
     assert(!summary.instructionRetainedInApproval&&!summary.oldApprovalStillUsableAfterNewNote);
     const history=api.history([

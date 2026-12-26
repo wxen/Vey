@@ -221,6 +221,7 @@ Play	播放	再生
 Plugin repositories	插件仓库	プラグインリポジトリ
 Plugins	插件	プラグイン
 Preparing your request	正在准备请求	リクエストを準備中
+Working on your request	正在处理请求	リクエストを処理中
 Preview	预览	プレビュー
 Preview blocks external resources, navigation, device access and persistent website storage. Only run code you trust.	预览会阻止外部资源、页面跳转和设备访问，也不会持久保存网站数据。请只运行可信代码。	プレビューでは外部リソース、画面遷移、端末へのアクセス、サイトデータの永続保存を制限します。信頼できるコードだけを実行してください。
 Priority	优先级	優先順位
@@ -238,6 +239,17 @@ Read replies aloud	自动朗读回复	返信を読み上げる
 Reading	阅读	読みやすさ
 Reading locally	正在本机读取	端末で読み込み中
 Reading tool results	正在核对工具结果	ツールの結果を確認中
+Searching the web	正在搜索网页	ウェブを検索中
+1 web result	找到 1 条网页结果	ウェブ検索結果 1 件
+%ld web results	找到 %ld 条网页结果	ウェブ検索結果 %ld 件
+Opening a web page	正在打开网页	ウェブページを開いています
+Opening a search result	正在打开一条搜索结果	検索結果のページを開いています
+Reviewing search results	正在查看搜索结果	検索結果を確認中
+Page text received	已收到网页正文	ページの本文を取得しました
+Reviewing page text	正在查看网页正文	ページの本文を確認中
+Only part of the page was received.	只收到了部分网页正文。	ページの本文を一部だけ取得しました。
+No page text was returned.	未能获取网页正文。	ページの本文を取得できませんでした。
+This message has reached the limit for this web operation.	本条消息中此项联网操作已达次数上限。	このメッセージでのウェブ操作が回数の上限に達しました。
 Reading width	正文宽度	本文の幅
 Ready when you are.	准备好了，随时可以开始。	いつでも始められます。
 Recent	最近	最近
@@ -618,17 +630,17 @@ Tavily receives your queries or links. The trial has limits and never switches t
 Remove the saved key and save before switching to a trial.	要切换到试用，请先移除已存密钥并保存。	試用に切り替えるには、保存済みのキーを削除して設定を保存してください。
 Brave Search is available in temporary chats. It cannot read a link you provide.	Brave Search 仅用于临时对话中的搜索，不支持读取指定链接。	Brave Search は一時チャットの検索で利用できます。指定したリンクの読み込みには対応していません。
 Read directly on this device	由本机读取网页	この端末から直接取得
-Automatic · Exa first	自动 · 优先使用 Exa	自動 · Exa を優先
-Automatic search keeps Exa priority. Without Exa, an enabled built-in search can contact DuckDuckGo.	自动模式优先使用 Exa。没有 Exa 时，启用的内置搜索可向 DuckDuckGo 发送查询。	自動検索は Exa を優先します。Exa がない場合、有効な内蔵検索が DuckDuckGo に問い合わせることがあります。
-Direct reading contacts the website. A reading service receives the full link. Confirm each use of a selected provider.	本机读取会访问目标网站。选择读取服务后，该服务会收到完整链接。每次使用指定服务前均需确认。	直接取得では端末がサイトに接続します。読み込みサービスにはリンク全体が渡ります。指定したサービスは使用のたびに確認が必要です。
+Automatic web service	自动选择联网服务	ウェブサービスを自動選択
+Automatic search prefers Exa. With only official DeepSeek configured, each message allows up to two paid searches and two paid page reads on that account. Otherwise built-in search can use DuckDuckGo.	自动搜索优先使用 Exa。仅配置官方 DeepSeek 时，每条消息最多通过该账号付费搜索两次、读取网页两次。其他情况下，内置搜索可使用 DuckDuckGo。	自動検索は Exa を優先します。公式 DeepSeek のみを設定した場合、同じアカウントでメッセージごとに有料検索と有料ページ取得を各 2 回まで行えます。それ以外では内蔵検索が DuckDuckGo を使うことがあります。
+Direct reading contacts the website. A reading service receives the full link. You can turn off search and page reading separately.	本机读取会访问目标网站。网页读取服务会收到完整链接。搜索和网页读取可以分别关闭。	直接取得では端末がサイトに接続します。読み込みサービスにはリンク全体が渡ります。検索とページ取得は個別に無効にできます。
 Save a web service before choosing it. Adding Tavily or Brave does not change existing routes.	请先添加并保存网络服务，再在这里选择。添加 Tavily 或 Brave 不会自动更改现有设置。	ウェブサービスを保存してからここで選択します。Tavily や Brave の追加だけで既存の経路は変わりません。
-The page service can receive a full URL after your confirmation.	确认后，网页读取服务可以收到完整网址。	確認すると読み込みサービスに URL 全体が渡ります。
+The reading service receives the full URL of each page it opens.	网页读取服务会收到所请求页面的完整网址。	読み込みサービスには開くページの URL 全体が渡ります。
 Tavily’s trial is rate limited. No paid key or different provider was used.	Tavily 免密钥试用已限流。本次未使用付费密钥，也没有改走其他服务。	Tavily の試用は利用制限に達しました。有料キーや代替サービスは使っていません。
 The web service is rate limited. Try again later.	网络服务已限流，请稍后再试。	ウェブサービスの利用制限に達しました。しばらくしてからお試しください。
 Use a short public HTTPS link without private tokens, a query or a fragment.	请使用不含私密令牌、查询参数或片段的简短公开 HTTPS 链接。	秘密トークン、クエリ、フラグメントを含まない短い公開 HTTPS リンクを使ってください。
 Allow reading links during synthesis	允许汇总时读取链接	統合時のリンク読み込みを許可
-Skip repeat prompts for automatic chat search	普通对话自动搜索时免逐次确认	通常チャットの自動検索では毎回の確認を省略
-The description model receives public outcomes and counts. Selected web services use their own proxy settings. Research searches and link reads require approval.	描述模型只收到公开结果摘要和次数。选定的网络服务使用各自的代理设置。研究搜索和链接读取均需逐次确认。	進捗モデルには公開用の結果と件数だけを渡します。ウェブサービスごとにプロキシが適用されます。調査の検索とリンクの読み込みには毎回確認が必要です。
+Allow public searches and link reads without asking	搜索和读取公开网页时免确认	公開情報の検索とリンクの読み込みを確認なしで許可
+The description model receives public outcomes and counts. Searches and page reads follow your web and proxy settings. Temporary chats and sensitive requests still ask first.	描述模型只收到公开结果摘要和次数。搜索和读页遵循联网及代理设置。临时对话和敏感请求仍会先确认。	進捗モデルには公開用の結果と件数だけを渡します。検索とページ取得にはウェブとプロキシの設定が適用されます。一時チャットや機密性の高いリクエストでは確認します。
 Web tools are off in this local chat.	本机对话已停用联网工具。	この端末内のチャットではウェブツールは無効です。
 The selected page reader is unavailable. Vey will not open the link directly.	所选网页读取服务不可用，Vey 不会改为直接访问链接。	選択したページ取得サービスを利用できません。Vey が直接リンクを開くことはありません。
 Temporary chat	临时对话	一時チャット
@@ -667,3 +679,26 @@ Choose a live model or take turns. Opening this screen does not start a call.	�
 Open gateway key manager	打开网关密钥管理页	ゲートウェイのキー管理を開く
 Sign in on your gateway, then paste its API key here. The browser uses its own network settings.	在网关中登录，然后在这里粘贴网关签发的 API 密钥。浏览器使用自己的网络设置。	ゲートウェイにサインインし、発行された API キーをここに貼り付けます。ブラウザには独自のネットワーク設定が適用されます。
 Enter the gateway HTTPS origin or its /v1 address. For other paths, open your own key manager and paste a gateway API key.	请填写网关的 HTTPS 站点地址或 /v1 地址。若使用其他路径，请自行打开网关密钥管理页，粘贴网关签发的 API 密钥。	ゲートウェイの HTTPS オリジンまたは /v1 のアドレスを入力します。別のパスを使う場合は、ご利用のキー管理ページを開き、発行された API キーを貼り付けてください。
+Receiving response	正在接收响应	応答を受信中
+Not reported	未报告	報告なし
+Request milestones (ms)	请求累计用时（毫秒）	リクエスト開始からの経過時間（ミリ秒）
+Request ready	请求就绪	リクエスト準備完了
+Resumed	开始传输	転送開始
+Response headers	收到响应头	応答ヘッダー受信
+First body bytes	收到首段响应数据	最初の応答データ
+First event	首个数据事件	最初のデータイベント
+First completed tool call	首个完整工具调用	最初のツール呼び出し確定
+Transport intervals (ms)	传输分段用时（毫秒）	転送区間の所要時間（ミリ秒）
+Queue	排队	待ち行列
+Validation	发送前复核	送信前の確認
+Reused connection	复用连接	接続を再利用
+New connection	新建连接	新規接続
+Upload	上传	アップロード
+Response wait	发完请求至首个响应字节	送信完了から応答開始まで
+Enter the setup key to add missing services. New entries start disabled. Existing settings stay unchanged.	输入解锁码可补入缺少的服务。新增服务默认停用，现有设置保持不变。	設定キーを入力すると不足しているサービスが追加されます。既存の設定を維持し、新しいサービスは無効にしておきます。
+This message has reached its DeepSeek web limit for this operation.	这条消息已达到此项 DeepSeek 联网操作的次数上限。	このメッセージでの該当する DeepSeek ウェブ操作が上限に達しました。
+Confirm the model that will receive this conversation.	请确认接收这段对话的模型。	この会話の送信先となるモデルを確認してください。
+This link was not in the message or the search results.	这条链接未出现在本次消息或搜索结果中。	このリンクは今回のメッセージにも検索結果にも含まれていません。
+All analyses reached their output limit. The main model will answer without them.	各项分析均达到输出上限，主模型将根据已有资料直接回答。	すべての分析が出力上限に達しました。主モデルが分析結果を使わずに回答します。
+Model request	模型请求	モデルリクエスト
+Cache misses	未命中	キャッシュミス

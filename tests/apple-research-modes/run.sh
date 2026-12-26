@@ -19,7 +19,7 @@ xcrun swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos
     -whole-module-optimization -module-cache-path "$work/modules" -import-objc-header platforms/apple/VeyBridge.h "${flags[@]}" \
     vendor/app-ui-sdk/Sources/AppUI/Theme.swift platforms/apple/{Agent,Network,Localization}/*.swift \
     platforms/apple/Storage/{Store,Models}.swift platforms/apple/Integrations/Connectors.swift platforms/apple/Settings/Services.swift \
-    platforms/apple/Media/{MediaEngine,MediaBytes}.swift platforms/apple/Files/TransferMarker.swift \
+    platforms/apple/Media/{MediaEngine,MediaBytes}.swift platforms/apple/Files/TransferMarker.swift platforms/apple/Transfer/PortablePacket.swift \
     platforms/apple/App/Disclosure.swift platforms/apple/UI/ResearchView.swift \
     "$work"/*.o -lc++ -lsqlite3 "$fixture/Integration.swift" "$fixture/Library.swift" "$fixture/Review.swift" "$fixture/WebChecks.swift" "$fixture/ContextChecks.swift" "$work/SessionFixture.swift" -o "$work/integration"
 cp platforms/apple/Localization/Language.tsv "$work/"

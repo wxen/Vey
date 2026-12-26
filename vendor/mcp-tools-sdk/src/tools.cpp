@@ -1,5 +1,6 @@
 #include "vey/tools.h"
 #include "intent.hpp"
+#include "turn_controls.hpp"
 #include <optional>
 #include <locale>
 #include <nlohmann/json.hpp>
@@ -603,19 +604,110 @@ S unique_name(const S &base, Terms &used, std::map<S, size_t> &next) {
     }
 }
 
+// A stable, bounded read set gives a model useful options even when a short
+// natural-language question has no lexical overlap with the tool names.
+// A hint never enables a service, authorizes a call or starts discovery.
+struct ToolHints {
+    bool inventory = false, no_tools = false, offline = false, no_web = false;
+    bool no_memory = false, no_record = false, current_only = false;
+    ToolHints() = default;
+    explicit ToolHints(const S &raw) {
+        const auto q = vey_tools_detail::TurnControls::directives(raw);
+        auto has = [&](std::initializer_list<const char *> words) {
+            for (auto word : words)
+                if (q.find(word) != S::npos) return true;
+            return false;
+        };
+        inventory = has({"what tools", "which tools", "list your tools", "tools do you", "your capabilities",
+                         "what can you do", "can you browse", "can you search", "your available tools",
+                         "哪些工具", "什么工具", "有工具", "可用工具", "能做什么", "能干什么", "能用什么", "能联网",
+                         "可以联网", "有什么能力", "哪些能力", "能搜", "使えるツール", "使えますか", "何ができ",
+                         "どんなツール", "利用できるツール", "検索でき"});
+        no_tools = has({"without using tools", "without tools", "no tool calls", "do not call tools",
+                        "do not use tools", "don't use tools", "don't call tools", "no tools please",
+                        "do not use any tools", "don't use any tools", "do not call any tools", "no tools,",
+                        "do not invoke tools", "without any tools", "don’t use tools", "don’t call tools",
+                        "别调用任何工具", "不要用任何工具", "不使用工具", "不要用工具",
+                        "不要使用工具", "不用工具", "禁止调用工具", "不调用任何工具", "不要调用工具",
+                        "不要调用任何工具", "别用工具", "别调用工具", "ツールを使わず", "ツールは使わない",
+                        "ツールを使用しない", "ツールを使わない"});
+        const vey_tools_detail::TurnControls controls(q);
+        no_memory = controls.no_memory || no_tools;
+        no_record = controls.no_record || no_tools;
+        current_only = controls.current_only;
+        offline = no_tools || current_only || has({"stay offline", "offline only", "without going online", "do not go online",
+                                  "no external calls", "no network requests", "keep this offline",
+                                  "不要联网", "请勿联网", "别联网", "禁止联网", "不联网回答", "仅限离线", "只在本机",
+                                  "不准联网", "仅限本地", "不要访问外部", "不要访问互联网", "不要访问网络",
+                                  "完全离线", "仅用本地", "只用本地", "不访问网络", "不要使用网络", "只用我提供的",
+                                  "do not use the internet", "no external tools", "オフラインで", "ネットに接続せず", "通信しないで"});
+        no_web = offline || has({"do not search", "do not browse", "don't search", "don't browse",
+                                "without searching", "without browsing", "no web search",
+                                "不必搜索", "不用联网", "别搜索", "不要搜索", "无需联网", "不要上网",
+                                "不要查网页", "不需要搜索", "禁止搜索", "不许搜索", "别查网页", "不必联网",
+                                "don’t browse", "don’t search", "no online search", "ウェブ検索しない",
+                                "别上网", "不用搜索", "不要检索网页", "検索しないで", "検索せず", "ネット検索不要"});
+    }
+    bool permitted(const S &source, const S &name) const {
+        if (no_tools) return false;
+        if (current_only)
+            return source.empty() && (name == "calculate" || name == "local_time"
+                || name == "time_now" || name == "current_time");
+        if (no_memory && (name == "memory_search" || (!source.empty() &&
+            vey_tools_detail::TurnControls::any(lower(name), {"memory", "memories", "recall", "saved_notes"}))))
+            return false;
+        if (no_record && !source.empty() && vey_tools_detail::TurnControls::any(
+                lower(name), {"memory_write", "write_memory", "save_memory", "save_note", "store_memory",
+                              "append_note", "create_note", "update_memory", "remember_fact"}))
+            return false;
+        if (offline)
+            return source.empty() && (name == "calculate" || name == "local_time" || name == "time_now" || name == "current_time" ||
+                name == "calendar_list" || name == "document_find" || name == "memory_search");
+        return !no_web || (name != "web_search" && name != "page_read");
+    }
+    static bool core(const S &name) {
+        return name == "calculate" || name == "local_time" || name == "time_now" || name == "current_time" ||
+               name == "web_search" || name == "page_read";
+    }
+};
+
 J select_tools(const J &j) {
-    const auto query = lower(clip(field(j, "query"), 4096));
+    const auto entry = j.find("query");
+    if (entry != j.end() && !entry->is_string()) reject("type", "Expected a string field");
+    const auto query = entry == j.end() ? S{} : lower(clip(entry->get_ref<const S &>(), 4096));
     const auto q = terms(query);
     const auto &tools = list(j, "tools", 4096);
     const size_t limit = bounded(j, "limit", 8, 0, 256);
     const auto fill = j.value("fill", false);
     std::optional<vey_tools_detail::BuiltinIntents> intent;
-    if (j.value("builtin_intents", false)) intent.emplace(query);
+    const bool dynamic = j.value("dynamic", false);
+    ToolHints hints;
+    if (dynamic) {
+        // Rank the short prefix. Check opt-outs once across the entire typed
+        // request in bounded, overlapping spans. Never concatenate unrelated
+        // head and tail fragments into a directive. Match UTF-8 bytes exactly.
+        const auto &raw = j.contains("query") ? j.at("query").get_ref<const S &>() : query;
+        constexpr size_t step = 16384, overlap = 128;
+        if (raw.size() <= query.size()) hints = ToolHints(query);
+        else for (size_t start = 0; start < raw.size(); start += step) {
+            const ToolHints next(lower(raw.substr(start, step + overlap)));
+            hints.inventory |= next.inventory;
+            hints.no_tools |= next.no_tools;
+            hints.offline |= next.offline;
+            hints.no_web |= next.no_web;
+            hints.no_memory |= next.no_memory;
+            hints.no_record |= next.no_record;
+            hints.current_only |= next.current_only;
+            if (hints.no_tools && hints.current_only) break;
+        }
+    }
+    if (dynamic || j.value("builtin_intents", false)) intent.emplace(query);
     struct Entry {
         size_t index;
         S name;
         int score;
         bool pinned;
+        bool reserved;
     };
     J skipped = J::array(), chosen = J::array(), bindings = J::object();
     std::vector<Entry> entries;
@@ -647,13 +739,24 @@ J select_tools(const J &j) {
                 if (k.empty()) continue;
                 if (q.count(k) || (k.size() >= 3 && query.find(k) != S::npos)) score += 6;
             }
+            if (dynamic && !hints.permitted(source, name)) continue;
             if (intent && source.empty()) score = intent->score(name, score);
+            const bool builtin = source.empty();
+            const bool reader = ToolHints::core(name) || name == "memory_search" || name == "document_find";
+            bool reserved = false;
+            if (dynamic && builtin) {
+                if (reader) score = std::max(score, 8);
+                if (hints.inventory) score = std::max(score, 1);
+                // A large remote list cannot displace the small trusted read set
+                // by repeating input keywords. Preserve an explicit local request.
+                reserved = reader || hints.inventory || pinned || score >= 64;
+            }
             if (!seen.emplace(source, name).second) reject("duplicate", "Duplicate tool definition");
             const auto key =
                 unique_name(safe_name(source.empty() ? name : source + "__" + name), used, next);
             ++eligible;
             if (query.empty() || fill || pinned || score > 0)
-                entries.push_back({i, key, score, pinned});
+                entries.push_back({i, key, score, pinned, reserved});
         } catch (const Error &e) {
             skipped.push_back({{"index", i}, {"code", e.code}});
         } catch (const J::exception &) {
@@ -661,25 +764,52 @@ J select_tools(const J &j) {
         }
     }
     std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+        if (a.reserved != b.reserved) return a.reserved;
         if (a.pinned != b.pinned) return a.pinned;
         return a.score > b.score;
     });
+    if (dynamic) {
+        // Rank for admission, then serialize the admitted set deterministically.
+        // Tool activations, disabled entries and permission scopes still take precedence.
+        if (entries.size() > limit) entries.resize(limit);
+        std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+            const bool ac = ToolHints::core(a.name), bc = ToolHints::core(b.name);
+            if (ac != bc) return ac;
+            return a.name < b.name;
+        });
+    }
     for (const auto &e : entries) {
         if (chosen.size() >= limit) break;
         auto &item = tools[e.index];
         const auto name = field(item, "name");
         auto description = field(item, "description");
         if (description.empty()) description = name;
+        // Describe only the grammar implemented by the built-in expression
+        // evaluator. Hosts with their own numeric schema retain their contract.
+        if (dynamic && field(item, "source").empty() && name == "calculate" &&
+            description == "Evaluate a numeric expression and return its value.")
+            description = "Arithmetic with + - * / ^, parentheses, abs, sqrt, ceil, floor, round, min, max, pi and e. "
+                          "Postfix % divides by 100. Use ceil for whole packages. No remainder, dates or code.";
+        if (dynamic && field(item, "source").empty() && name == "memory_search" &&
+            description == "Retrieve relevant saved notes from the permitted workspace.")
+            description = "Look up permitted personal notes. Search one short, distinctive name or topic at a time. "
+                          "If a necessary fact or a later correction is missing, try a different relevant term. "
+                          "Check who and when each match concerns. A partial match cannot establish the rest.";
         chosen.push_back({{"name", e.name},
                           {"description", clip(description, 1024)},
                           {"inputSchema", item.at("inputSchema")}});
         bindings[e.name] = {{"source", field(item, "source")}, {"name", name}, {"index", e.index}};
     }
     const auto deferred = eligible - chosen.size();
-    return {{"tools", std::move(chosen)},
-            {"bindings", std::move(bindings)},
-            {"skipped", std::move(skipped)},
-            {"deferred", deferred}};
+    J result = {{"tools", std::move(chosen)},
+                {"bindings", std::move(bindings)},
+                {"skipped", std::move(skipped)},
+                {"deferred", deferred}};
+    if (dynamic) result["hints"] = {{"inventory", hints.inventory}, {"no_tools", hints.no_tools},
+                                   {"offline", hints.offline}, {"no_web", hints.no_web},
+                                   {"no_memory", hints.no_memory}, {"no_record", hints.no_record},
+                                   {"current_only", hints.current_only}};
+    return result;
 }
 
 J catalog() {
@@ -792,9 +922,25 @@ class Calculator {
         auto name = source.substr(start, cursor - start);
         if (name == "pi") return 3.14159265358979323846;
         if (name == "e") return 2.71828182845904523536;
-        if ((name != "sqrt" && name != "abs") || !eat('(')) reject("expression", "Unknown function");
-        const auto x = sum(depth + 1);
+        const bool reduction = name == "min" || name == "max";
+        if ((!reduction && name != "sqrt" && name != "abs" && name != "ceil" &&
+             name != "floor" && name != "round") || !eat('('))
+            reject("expression", "Unknown function");
+        auto x = sum(depth + 1);
+        if (reduction) {
+            unsigned count = 1;
+            while (eat(',')) {
+                if (++count > 16) reject("complexity", "Too many function arguments");
+                auto y = sum(depth + 1);
+                x = name == "min" ? std::min(x, y) : std::max(x, y);
+            }
+            if (count < 2) reject("expression", "Expected at least two arguments");
+        }
         if (!eat(')')) reject("expression", "Missing closing parenthesis");
+        if (reduction) return x;
+        if (name == "ceil") return std::ceil(x);
+        if (name == "floor") return std::floor(x);
+        if (name == "round") return std::round(x);
         if (name == "sqrt") return finite(std::sqrt(x));
         return std::fabs(x);
     }

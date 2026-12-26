@@ -148,6 +148,46 @@ import Foundation
         do {
             _ = try InternalImport.apply(code: code, to: prefs); fatalError("preset overwrote existing settings")
         } catch {}
+        precondition(!InternalImport.mayOffer(prefs))
+        if CommandLine.arguments.count == 2 {
+            var manual = Preferences()
+            var prior = configured[1]
+            prior.name = "Manually selected account"
+            prior.keyID = try Vault.write("local-fixture-only")
+            prior.priority = 19
+            manual.services.append(prior)
+            manual.selectedChat = prior.id
+            manual.memoryModel = prior.id
+            manual.narrator = prior.id
+            manual.language = "ja"
+            manual.confirmEveryTime = true
+            manual.webRouting[WebTool.search.rawValue] = WebRouting()
+            manual.approvals = ["prior"]
+            precondition(InternalImport.mayOffer(manual))
+            try manual.save()
+            let preserved = Vault.secrets
+            Vault.failOn = preserved.count + 1
+            do {
+                _ = try InternalImport.apply(code: code, to: manual)
+                fatalError("expected a partial merge failure")
+            } catch {
+                let unchanged = try Preferences.load()
+                precondition(unchanged == manual && Vault.secrets == preserved)
+            }
+            Vault.failOn = nil
+            let combined = try InternalImport.apply(code: code, to: manual)
+            precondition(Array(combined.services.prefix(manual.services.count)) == manual.services)
+            precondition(combined.services.count == manual.services.count + 1)
+            precondition(combined.services.last?.enabled == false && combined.services.last?.proxyID != nil)
+            precondition(combined.selectedChat == prior.id && combined.memoryModel == prior.id && combined.narrator == prior.id)
+            precondition(combined.language == "ja" && combined.confirmEveryTime && combined.approvals == manual.approvals)
+            precondition(!combined.autoFallback && !combined.selectNextOnRefusal && combined.webRouting == manual.webRouting)
+            precondition(!InternalImport.mayOffer(combined) && combined.ordered(.chat) == [prior])
+            let afterMerge = try Preferences.load()
+            let priorToken = try Vault.read(prior.keyID!)
+            precondition(afterMerge == combined && priorToken == "local-fixture-only")
+            print("Manual service, route and language preserved. Duplicate skipped. Inactive additions and rollback passed.")
+        }
         Vault.secrets = [:]
         let service = Service.official[1], route = try Preferences().route(service)
         let url = URL(string: service.baseURL)!

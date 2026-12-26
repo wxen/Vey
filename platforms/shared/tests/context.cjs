@@ -64,7 +64,7 @@ function setup(platform,lang,seed={}) {
     "globalThis.hooks={t,lexicon,reason,receive,turn,details,settings,closePanel,back,initialNotes,contextButton,memories,",
     "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,attachImage,",
     "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
-    "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,permissions,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
+    "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
     "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,visibleTurns,",
     "importTransfer:value=>importTransfer(JSON.parse(JSON.stringify(value))),",
     "reopen:()=>initialize(channel),",
@@ -76,7 +76,7 @@ function setup(platform,lang,seed={}) {
     "model:'chat-demo',baseURL:'https://demo.invalid/v1'},",
     "{provider:'exa',name:'Search',id:'search',baseURL:'https://lookup.invalid'},",
     "{provider:'mcp',name:'External',id:'mcp',baseURL:'https://mcp.invalid'}]};",
-    "preferences={...defaults,model:'local',notes:true,confirmEvery:false,...data.prefs};",
+    "preferences={...defaults,model:'local',notes:true,confirmEvery:true,...data.prefs};",
     "notes=data.notes||[];state={id:'current',title:'Visible',messages:[],...data.thread};renderControls();}",
     "};"
   ].join("");
@@ -181,10 +181,10 @@ async function memoryFlow(platform,lang) {
     "private sheets use Android capture protection only");
   await badge.click();
   const previously=api.permissionKey(api.service());
-  check(api.permissions.has(previously),"original approval exists");
+  check(!previously.includes(body),"in-flight key omits note contents");
   bridge.write=(_q,respond)=>respond(null,"vault");
   await button("disableNote").click();
-  check(api.scope().notes[0].enabled!==false&&!api.permissions.has(previously),"failed write leaves memory unchanged");
+  check(api.scope().notes[0].enabled!==false&&api.permissionKey(api.service())!==previously,"failed write leaves memory unchanged");
   delete bridge.write;
   await button("disableNote").click();
   check(store.memory[0].enabled===false&&api.eligibleNotes().length===1&&panel.textContent.includes(t("disabledNow")),
@@ -217,7 +217,8 @@ async function memoryFlow(platform,lang) {
 async function legacyFlow(platform,lang) {
   const earlier={role:"assistant",text:"Visible answer",model:"Local",info:{
     memories:[noteId,"deleted","restricted","repeat"],depth:"InvalidMetric",
-    estimated:"InvalidMetric",usage:{inputTokens:7,outputTokens:noteId,raw:"NoteBody"}}};
+    estimated:"InvalidMetric",usage:{inputTokens:7,outputTokens:noteId,raw:"NoteBody"},rounds:2,
+    usageByRound:[{cachedTokens:0,raw:"NoteBody",secret:noteId},{cachedTokens:noteId}]}};
   const thread={messages:[{role:"user",text:"Visible prompt"},earlier]};
   const notes=[{id:noteId,text:body},{id:"restricted",text:"RestrictedEntry",private:true},
     {id:"repeat",text:"RestrictedEntry"},{id:"repeat",text:"RestrictedEntry"}];
@@ -226,6 +227,9 @@ async function legacyFlow(platform,lang) {
   check(!hidden.test(row.textContent),"legacy reference does not leak");
   await button("diagnostics",row).click();
   check(!hidden.test(panel.textContent)&&panel.textContent.includes("inputTokens"),"legacy diagnostics numeric allowlist");
+  check(panel.textContent.includes(t("modelReceipt")+" 1")&&panel.textContent.includes("cachedTokens 0")
+    &&panel.textContent.includes(t("modelReceipt")+" 2")&&panel.textContent.includes(t("noMetrics")),
+    "per-response zero, absent report, numeric allowlist");
   api.closePanel();await row.querySelector(".context-button").click();
   check(panel.textContent.includes(t("noteVersionUnknown"))&&panel.textContent.includes(t("untitledNote"))&&
     panel.walk().filter(x=>x.classList.contains("note-unavailable")).length===3&&!hidden.test(panel.textContent),
@@ -280,7 +284,7 @@ function replan() {
   // An older excerpt consumes part of the budget. The second SDK prepare
   // can select fewer notes. Compare the receipt to the actual wire body.
   const memories=Array.from({length:6},(_,i)=>({id:"opaque-"+i,updated:i,pinned:true,
-    text:"Marker"+i+" sample."+" xyz ".repeat(20)}));
+    text:"Marker"+i+" sample."+" xyz ".repeat(23)}));
   const base={id:"test-1",op:"chat",serviceId:"local",approvedService:"local",approvedRevision:3,
     messages:[{role:"user",content:"What was the lantern color?"}],memories,memoryRevision:0,historyOffset:2,
     budget:1024,historyEvidence:[{index:0,user:"prev "+"evidence words ".repeat(10),assistant:"long ago."}]};
@@ -305,9 +309,12 @@ function wirePlanner(app,options={}) {
   app.bridge.merge=(q,reply)=>reply(outbound(q).reply.value);
 }
 async function choose(app) {
-  const selection=app.api.chooseResearch();await app.decide("yes");await selection;
+  const selection=app.api.chooseResearch();await app.decide("yes",dialog=>{
+    const count=dialog.querySelector("select");
+    count.value="3";count.events.change({});
+  });await selection;
   check(app.api.scope().research&&!app.ids.modes.textContent.includes("External")&&
-    !app.ids.modes.textContent.includes(app.t("webSearch")),"research scope replaces ordinary connectors");
+    !app.ids.modes.textContent.includes(app.t("webSearch")),"worker editor never inherits connector grants");
 }
 async function decision(app,{search=false,approve=true,count=3,limit=3,configured=true}={}) {
   const {ids,t,confirm,button}=app;
@@ -316,7 +323,8 @@ async function decision(app,{search=false,approve=true,count=3,limit=3,configure
     confirm.textContent.includes(t("researchParallel")+" · "+limit)&&confirm.textContent.includes(t("researchTerms"))&&
     confirm.textContent.includes(t("workerMergeLimit"))&&!confirm.textContent.includes(t("workerShortened")),
     "provider plan and pricing disclosure");
-  check(confirm.textContent.includes("demo.invalid")&&!confirm.textContent.includes("mcp.invalid")&&
+  check(confirm.textContent.includes("demo.invalid")&&
+    confirm.textContent.includes("mcp.invalid")===!!app.api.scope().preferences.mcpId&&
     !confirm.textContent.includes("Private instruction")&&!hidden.test(confirm.textContent),"destination privacy");
   const picker=confirm.walk().find(e=>e.attrs["aria-label"]===t("researchSource"));
   check(!confirm.querySelector("input")&&confirm.textContent.includes(t("researchNoSearch")),"research starts off");
@@ -351,8 +359,10 @@ async function defaultResearch(platform,lang) {
   check(reviews.every(q=>q.workerMode==="standard"&&q.approvedWorker.mode==="standard"&&
     q.approvedWorker.count===3&&!q.approvedWorker.settings.outputLimit)&&!final.workerMode&&!final.approvedWorker,
     "gateway defaults remain uncapped by the client, synthesis has no worker override");
-  check(!final.searchId&&!final.mcpId&&!final.researchWorker&&final.memories.length===1&&
-    final.instructions.includes("Private instruction"),"final independent context");
+  check(final.searchId==="search"&&final.mcpId==="mcp"&&!final.researchWorker&&final.memories.length===1&&
+    final.approvedMainTools.mcpId==="mcp"&&final.instructions.includes("Private instruction"),"reviewed parent scope");
+  check(transport.slice(0,-1).every(r=>r.discovery===0)&&transport.at(-1).discovery===2,
+    "only synthesis discovers the approved connector");
   const state=api.scope().state,message=state.messages.at(-1);
   check(!message.failure&&message.initialContext?.notes[0].id===noteId&&!api.scope().research&&
     api.scope().preferences.searchId==="search"&&api.scope().preferences.mcpId==="mcp",
@@ -426,7 +436,8 @@ async function grantedResearch(platform,lang,temporary=false) {
   await send;
   const chats=requests.filter(q=>q.op==="chat"),merge=requests.find(q=>q.op==="merge");
   check(chats.length===4&&chats.slice(0,-1).every(q=>q.approvedResearchSearch==="search"&&q.searchId==="search"&&
-    !q.mcpId&&!q.memories.length)&&!chats.at(-1).searchId&&!chats.at(-1).approvedResearchSearch,
+    !q.mcpId&&!q.readId&&!q.approvedMainTools&&!q.memories.length)&&chats.at(-1).searchId==="search"&&
+    chats.at(-1).approvedMainTools.searchId==="search"&&!chats.at(-1).approvedResearchSearch,
     "only authorized workers have search");
   check(merge.reports[0].sources.length===0&&merge.reports[1].failed&&merge.reports[2].sources.length===Number(!temporary)
     &&(temporary||merge.reports[2].sources[0]===source),"ordered merge of actual approved source addresses only");
@@ -679,7 +690,7 @@ async function effortFlow(platform,lang) {
   const original=clone(api.scope().config);
   bridge.chat=(_,reply)=>reply(null,"responses_required");
   ids.draft.value="Incompatible combination";
-  await api.sendMessage();
+  const retry=api.sendMessage();await decide();await retry;
   const failed=api.scope().state.messages.at(-1);
   const failure=api.turn(failed,3);
   check(failure.textContent.includes(t("effortResponsesOnly"))&&!!button("services",failure)&&
@@ -697,9 +708,9 @@ async function assignmentFlow(platform,lang) {
   const setCount=n=>{count.value=String(n);count.events.change();};
   const set=(i,text)=>{boxes[i].value=text;boxes[i].events.input();};
   const commit=button("yes",confirm);
-  check(count.value==="3"&&boxes.length===3&&count.attrs["aria-label"]===t("researchCount")&&
+  check(count.value==="auto"&&boxes.length===3&&count.attrs["aria-label"]===t("researchCount")&&
     boxes[0].attrs["aria-label"].includes(t("researchScope"))&&
-    confirm.textContent.includes(t("researchPlannedCalls")+" · 4"),"three localized Apple defaults");
+    confirm.textContent.includes(t("researchPlannedCalls")+" · 1–4"),"automatic plan and local defaults");
   set(0,"  Custom angle  ");set(1,"Custom ANGLE");
   check(commit.disabled&&!confirm.querySelector(".error").hidden,"case-insensitive duplicate");
   set(1,"別".repeat(171));
@@ -711,7 +722,7 @@ async function assignmentFlow(platform,lang) {
   check(!commit.disabled&&boxes[1].parentNode.hidden&&confirm.textContent.includes(t("researchPlannedCalls")+" · 2"),
     "inactive assignments ignored");
   await button("researchReset",confirm).click();
-  check(!commit.disabled&&count.value==="3"&&boxes.every(x=>!x.value),"restore defaults");
+  check(!commit.disabled&&count.value==="auto"&&boxes.every(x=>!x.value),"restore defaults");
   const names=["PrivateAngle-A","比較材料の条件"];
   setCount(2);set(0,"  "+names[0]+"  ");set(1,names[1]);
   await commit.click();await first;
@@ -764,7 +775,7 @@ async function assignmentFlow(platform,lang) {
   check(!visible.includes(names[0])&&!visible.includes(names[1])&&!visible.includes("ExactSnippet")&&
     !visible.includes(source)&&!visible.includes(noteId),"assignments and materials remain transient");
   const anew=api.chooseResearch();await next();
-  check(confirm.querySelector("select").value==="3"&&confirm.walk().filter(x=>x.kind==="textarea").every(x=>!x.value),
+  check(confirm.querySelector("select").value==="auto"&&confirm.walk().filter(x=>x.kind==="textarea").every(x=>!x.value),
     "subsequent research begins fresh");
   await button("cancel",confirm).click();await anew;
 }
@@ -783,7 +794,7 @@ async function metadataErrors() {
       };
       ids.draft.value="Follow up";
       const send=api.sendMessage();
-      if(mode==="throw")await decide();
+      await decide();
       await send;
       const last=api.scope().state.messages.at(-1);
       check(last.failure&&!hidden.test(JSON.stringify(last)+api.turn(last,1).textContent),"JS error sanitized");

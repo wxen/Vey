@@ -17,6 +17,8 @@ struct Conversation: Identifiable, Codable, Hashable, Sendable {
     var instructions = ""
     var modelID: String?
     var reviewNextModel: Bool?
+    /// Local routing metadata. Nearby and portable formats project chat text only.
+    var chatRecipientRevision: String?
     /// Sticky after the first local turn, including branches and app restarts.
     var deviceOnly: Bool?
     var tags: [String] = []

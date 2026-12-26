@@ -86,11 +86,11 @@ struct ContextPlan: Sendable {
 
     static func decide(
         preferences: Preferences, routes: [Service], turn: UserTurn, messages: [Object],
-        instructions: String, schemas: [Object], memories: [Object], allow: Permission
+        instructions: String, schemas: [Object], availableTools: [String] = [], memories: [Object], allow: Permission
     ) async throws -> ContextPlan? {
         guard let first = routes.first else { throw VeyFault.noProvider }
         let depth = try Native.agent([
-            "op": "depth", "query": messages.last?.string("content") ?? turn.query, "depth": preferences.effort, "research": turn.research,
+            "op": "depth", "query": messages.last?.string("content") ?? turn.query, "depth": preferences.effort, "research": turn.runsAnalyses,
         ]).string("depth")
         let current = try ModelCapacity(first, depth: depth, schemas: schemas)
         let budget = preferences.boundedInput
@@ -103,7 +103,9 @@ struct ContextPlan: Sendable {
             if options.count > 1 {
                 var query: Object = [
                     "op": "context_route", "budget": budget, "messages": messages,
-                    "depth": depth, "instructions": instructions, "research": turn.research,
+                    "depth": depth, "instructions": instructions, "research": turn.runsAnalyses,
+                    "available_tools": availableTools, "stable_prefix": true,
+                    "instruction_profile": first.instructionProfile,
                     "description": preferences.description, "tools": !schemas.isEmpty,
                     "overhead": overhead, "route_longer": true, "routes": options.map(\.settings),
                 ]

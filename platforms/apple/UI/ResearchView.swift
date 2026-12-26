@@ -7,7 +7,7 @@ struct ResearchEditor: View {
     @State var plan: ResearchPlan
     @State private var choosingDocuments = false
     let thread: String
-    private var route: WebEndpoint { app.chatPreferences.endpoint(.research, privateMode: app.current.privateMode) }
+    private var route: WebEndpoint { app.chatPreferences.endpoint(.research, privateMode: app.current.privateMode, chat: app.selected) }
     private var service: Service? { route.service }
 
     var body: some View {
@@ -63,7 +63,7 @@ struct ResearchEditor: View {
                             Toggle(L("Allow tools during synthesis"), isOn: $plan.followUpTools)
                                 .accessibilityIdentifier("research-additional-tools")
                             if plan.followUpTools {
-                                let reader = app.chatPreferences.endpoint(.read, privateMode: app.current.privateMode)
+                                let reader = app.chatPreferences.endpoint(.read, privateMode: app.current.privateMode, chat: app.selected)
                                 if reader.offered {
                                     Toggle(L("Allow reading links during synthesis"), isOn: $plan.readLinks)
                                         .accessibilityIdentifier("research-allow-pages")

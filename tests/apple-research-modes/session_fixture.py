@@ -33,8 +33,10 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     func scheduleSave() {}
     func fail(_ error: Error) { self.error = describe(error) }
     func persist(_ entry: Conversation) async {}
+    var savedNotes=[Recall]()
+    func addRecall(_ note: Recall, document: Bool) async { savedNotes.append(note) }
 '''+section('    func stop() {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    let voiceBoundary')+section('    var maySend: Bool','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
-        _ = (runID, thread, snapshot)
+        _ = (runID, thread, snapshot, verifyBackup)
         lastPlan = selectedPlan
     }
 }
@@ -48,4 +50,8 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     func stopAutomatic() { automaticStops += 1 }
 }
 '''
+organization=Path("platforms/apple/App/Organization.swift").read_text()
+a=organization.index("    func maintain(")
+b=organization.index("    func addRecall(",a)
+code+="\nextension Session {\n"+organization[a:b]+"}\n"
 Path(sys.argv[1]).write_text(code, encoding='utf-8')

@@ -1,6 +1,6 @@
 # Plan a research turn
 
-Use the research control near the composer when separate lines of inquiry could help. Start with ordinary chat for a short, focused question. [Six controlled examples](../tests/research-schedules/README.md) had the same total content score for three parallel analyses and a single reply. The single reply was faster on four questions.
+The development branch can search, read and calculate in ordinary chat. An untouched research plan uses the main agent alone for a focused request. It may add two or three independent analyses for separable questions. An explicit worker count takes priority. Use the research control near the composer when separate lines of inquiry could help. Start with ordinary chat for a short, focused question. [Six controlled examples](../tests/research-schedules/README.md) had the same total content score for three parallel analyses and a single reply. The single reply was faster on four questions.
 
 <p align="center">
   <img src="screenshots/iphone-en-worker-fast.png" width="31%" alt="Provider settings and the cost of three analyses">
@@ -40,3 +40,7 @@ If a chosen document changed, was deleted, became unavailable to this chat or ex
 ## What the evidence supports
 
 The [selection tests](../tests/apple-research-modes/README.md) and [precision study](../tests/apple-research-inputs/precision/README.md) explain the distinction between suggestions and selected inputs. The [paired attribution study](../tests/research-attribution/README.md) stopped after two service failures. It did not justify changing the default instruction. These are controlled checks of a limited set of cases.
+
+## Automatic worker exhaustion
+
+If every analysis in an automatically sized plan reaches the output limit, Vey discards every unfinished report and keeps the single planned primary request. It uses the original question and any permitted evidence. It never retries workers to increase the budget. A refusal, cancellation or transport failure cannot trigger this path. When you explicitly choose the number of analyses, the turn still stops if none completes.

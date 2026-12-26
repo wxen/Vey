@@ -17,3 +17,13 @@ These cases establish transfer scope and settings under the fixture. They cannot
 ## Longer conversations and web permissions
 
 The [capacity checks](ContextChecks.swift) exercise a staged draft, an actual store read, compatibility filtering, attachment-driven effort, output reserves, saved notes, before-send and explicit post-error approvals, a tool continuation, and a request with 1,000,000 estimated input tokens. The QA models use synthetic hostnames. The [web checks](WebChecks.swift) use local synthetic responses only. These are separate checks from live inference.
+
+## Conversation and network policy regressions
+
+New checks exercise ordinary inventory and source access, dynamic worker counts including zero, anonymous in-memory search and read fixtures, stale sheet IDs and saved routing revisions. They verify that an automatic plan with exhausted analysts can keep its original primary request without using a partial report. A provider refusal still stops that path. The terminal DeepSeek fixture retains the user message, prior visible dialogue and structured outcome text while rejecting extra tool calls.
+
+Search and page reading share a per-turn transport allowance with manual pre-search. HTTP 429, cancellation and simultaneous proxy-path reservations all have controlled outcomes. The host verifies that a permission covering a sensitive search cannot grant a subsequent page read. A text attachment can still require review when it is outside the twelve most recent messages but present in the model input. Recording prior status or a cosmetic style preference alone does not request a second confirmation.
+
+These are local Swift and C++ checks. They require no live account or device and do not measure a model's reasoning quality.
+
+The ordinary DeepSeek reader fixture also checks the advertised schema on a real serialized request. It exercises exact resolution through two reorderings, same-batch rejection, expired and wrong-account references, mixed parameters and transition back to typed addresses after individual approval. A previously submitted file keeps its review boundary even when the latest question has no attachment. The input preparation test checks that a user changing the draft during review cannot carry an authorization to that draft.

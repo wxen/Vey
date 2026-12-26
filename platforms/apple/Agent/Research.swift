@@ -5,6 +5,7 @@ struct Research {
     let service: Service
     let events: EventSink
     let authorize: Permission
+    var readTrail = PublicReadTrail()
     /// Give each source room before assigning spare bytes to long passages.
     /// A document whose title happens to be a URL never becomes a web action.
     static func evidence(_ candidates: [(String, String)], maxBytes: Int, web: Set<String> = [])
@@ -137,10 +138,12 @@ struct Research {
 
     func collect(
         question: String, documents: [Recall], attachedID: String? = nil, scope: String = "",
-        plan: ResearchPlan = ResearchPlan(), store: LocalStore, attachmentCount: Int
+        plan: ResearchPlan = ResearchPlan(), store: LocalStore, attachmentCount: Int, privateMode: Bool = false
     ) async throws
         -> ResearchDraft
     {
+        let plan = plan.resolved(for: question)
+        guard plan.valid && plan.runsAnalyses else { throw VeyFault.config }
         let worker = try ResearchWorkerReceipt(plan.worker, for: service)
         let workerBudget = try worker.inputBudget(prefs.contextBudget)
         let jobs = try plan.jobs(question: question)
@@ -152,17 +155,26 @@ struct Research {
         var candidates = local.candidates
         let origins = local.origins
         var web = [Object]()
-        if plan.search, let search = prefs.endpoint(.research, privateMode: false).service {
+        // Automatic analysis never sends the question to an external search
+        // service in advance. The main model may request a reviewed lookup.
+        if !plan.automatic, plan.search, prefs.enabledTools, let search = prefs.endpoint(.research, privateMode: privateMode, chat: service).service,
+            try ToolDiscovery.permitsWeb(ToolDiscovery.selection(question, from: []).object("hints"))
+        {
             let query = WebEvidence.query(question, characters: 1000)
             guard !query.isEmpty else { throw VeyFault.config }
             let request = Decision(name: "web_search", destination: prefs.webRecipient(search), preview: query)
-            let granted = await authorize(request)
+            let automatic = !privateMode && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime
+                && search.officialWeb && attachmentCount == 0 && documents.isEmpty
+                && PublicReadTrail.publicQuery(query)
+            let granted = automatic ? true : await authorize(request)
             if granted {
+                if !automatic { await readTrail.restrict() }
                 await events(.phase(L("Checking sources")))
                 do {
                     let batch = try await Connectors.web(
-                        .search, value: query, route: prefs.route(search), limit: 9)
+                        .search, value: query, route: readTrail.bounded(prefs.route(search), .search), limit: 9)
                     web = batch.items
+                    if search.officialWeb { await readTrail.record(web.map { $0.string("url") }) }
                     if batch.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
                     if batch.failedCount > 0 { await events(.notice(L("Some web results were unavailable."))) }
                 } catch is CancellationError { throw CancellationError() } catch {
@@ -241,8 +253,19 @@ struct Research {
             }
         }
         try Task.checkCancellation()
-        try Self.requireReport(reports)
-        await events(.phase(L("Checking findings against the question")))
+        // The original synthesis remains in the approved budget. If every
+        // auto-selected worker exhausted its allowance, answer from the
+        // question and permitted sources. Never reuse an incomplete report.
+        let mainOnly = plan.automatic && jobs.count >= 2 && reports.count == jobs.count
+            && reports.allSatisfy { $0["failure"] == "length" && $0["text"] == nil }
+        if mainOnly {
+            await events(.notice(L("All analyses reached their output limit. The main model will answer without them.")))
+        } else {
+            try Self.requireReport(reports)
+            await events(.phase(L("Checking findings against the question")))
+        }
+        // Preserve the reviewed angle order even when workers finish out of order.
+        reports = jobs.compactMap { job in reports.first { $0["id"] == job.string("id") } }
         let finished = jobs.map { job in
             reports.contains { $0["id"] == job.string("id") && $0["text"] != nil }
         }
@@ -252,7 +275,8 @@ struct Research {
                     topics: plan.topics, completed: finished,
                     materials: data.materials, reduced: data.reduced)))
         return ResearchDraft(
-            question: question, reports: reports, sources: sources, materials: data.materials, evidence: records)
+            question: question, reports: mainOnly ? [] : reports, sources: sources, materials: data.materials,
+            evidence: records)
     }
     static func requireReport(_ reports: [[String: String]]) throws {
         if reports.contains(where: { $0["text"] != nil }) { return }
@@ -321,7 +345,14 @@ struct ResearchDraft: Sendable {
                 "sources": references.filter { text.contains($0) },
             ]
         }
-        let merge = try Native.agent(["op": "merge", "query": question, "reports": entries])
+        let merge: Object
+        if reports.isEmpty {
+            merge = ["system": "No independent analysis completed. Address the original request from the available "
+                + "context and verified evidence. Be clear about any unresolved point.",
+                "messages": [["role": "user", "content": question]]]
+        } else {
+            merge = try Native.agent(["op": "merge", "query": question, "reports": entries])
+        }
         let sourceList: String
         if !materials.isEmpty {
             // Keep original excerpts ahead of the unverified reports. Every label

@@ -3,6 +3,7 @@ import Foundation
 
 private actor CaptionLog {
     private(set) var captions = [String]()
+    private(set) var updates = [String]()
     private(set) var attempts = 0
     private var waiters = [CheckedContinuation<Void, Never>]()
     func started() {
@@ -15,6 +16,10 @@ private actor CaptionLog {
     }
     func record(_ event: TurnEvent) {
         if case .caption(_, let text) = event { captions.append(text) }
+        switch event {
+        case .notice(let text), .phase(let text): updates.append(text)
+        default: break
+        }
     }
 }
 
@@ -62,6 +67,33 @@ extension Checks {
         precondition(serialized.contains("2/5"))
         let refusal = try Native.json(denied.request(locale: "zh"))
         precondition(refusal.contains("error") && !refusal.contains("The tool returned a result"))
+        let results = ActivityReview([.matches(3)], web: .results(3, shortened: false))
+        let page = ActivityReview([.completed], web: .page(shortened: true))
+        let report = try Native.json(page.request(locale: "en"))
+        precondition(report == (try? Native.json(ActivityReview([.completed]).request(locale: "en"))))
+        let opening = WebProgress.opening(resultCount: 3)
+        let direct = WebProgress.opening(resultCount: nil)
+        for style in ["native", "guided", "delegate"] {
+            precondition(results.caption(style: style, visible: true).contains("3"))
+            precondition(!results.caption(style: style, visible: true).contains(L("Opening a search result")))
+            precondition(opening.caption(style: style, visible: true).contains("3") == (style != "native"))
+            precondition(direct.caption(style: style, visible: true) == L("Opening a web page"))
+            precondition(page.caption(style: style, visible: true) == L("Only part of the page was received."))
+            precondition(opening.caption(style: style, visible: false) == L("Working on your request"))
+            precondition(results.caption(style: style, visible: false) == L("Working on your request"))
+        }
+        let batch = ActivityReview([.unavailable, .completed], web: .page(shortened: false))
+        precondition(batch.caption(style: "guided", visible: true).contains("1/2"))
+        let trail = PublicReadTrail()
+        let address = "https://example.com/news"
+        await trail.record([address])
+        let original = await trail.resultCount(for: address)
+        await trail.record([address], resultCount: 3)
+        let exact = await trail.resultCount(for: address)
+        let similar = await trail.resultCount(for: address + "/more")
+        precondition(original == nil && exact == 3 && similar == nil)
+        let updates = await snapshot.updates.joined(separator: "\n")
+        precondition(!updates.contains("secret-remote-tool") && !updates.contains("harbor"))
         var cursor = ActivityCursor()
         cursor.begin(mixed)
         precondition(cursor.accepts(mixed.id))

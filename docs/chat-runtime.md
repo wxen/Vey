@@ -1,0 +1,64 @@
+# Conversation runtime
+
+This page describes the development branch. Existing installed releases do not change when this branch changes.
+
+## Ordinary turns
+
+Configure a chat service and send a question. The regular agent can search, read a public page and calculate in one conversation. It can choose no tools. Enabled notes, documents and specialist capabilities depend on the active profile and the platform. Inventory questions can expose more host definitions. A provider reporting a capability in text is not proof that an operation ran. Use the actual result or the activity receipt.
+
+The host removes disabled or ineligible services, considers the typed request and filters any discovered tool schemas. The native selection algorithm reserves a bounded group of read tools, then orders admitted schemas consistently. Negative instructions in a long typed message are checked independently of the short ranking prefix. Natural-language matching is a convenience. Use the [web settings](web-routing.md) to disable search or reading. User text inside an attachment or a worker report cannot grant extra access.
+
+With a new profile, sending normal text in a new conversation uses the intended model without a route sheet. A short public search or trusted public link can run without a separate decision. The user can enable stricter confirmation. A route receipt for an existing conversation is local to that device. It excludes the secret itself. A changed destination, account revision or proxy, or legacy history without a matching receipt, can require a new decision. Cosmetic display names do not establish a new account. Cancellation does not approve another pending sheet. A separate tool server retains its own permissions. Private chats, saved or sensitive inputs, attachments, writes and paid media retain additional checks. Existing stricter preferences persist after upgrade. See [shared client compatibility](../platforms/shared/README.md) for older empty web selections.
+
+## Per-message scope
+
+The host recognizes a small set of direct requests in English, Chinese and Japanese. The controls narrow access for one message. They leave the global preference and existing chat history unchanged.
+
+| Request | Behavior |
+| --- | --- |
+| Do not use my saved notes | Skip saved-note input and recall for this message. The visible conversation can still be used. |
+| Do not remember this | Skip the optional extraction request and automatic note save. It does not delete a message or change normal chat persistence. |
+| Use only this message | Do not supply previous turns, older page attachments, checkpoint, saved instructions or library notes. Exclude network helpers and extra analyses. The selected chat service can still receive this message and explicit current attachments. |
+
+Ordinary topic changes are not deletion requests. Quoted text may be the subject of an editing request. These language cues are a convenience, with known limitations in ambiguous or quoted input. Use a temporary chat and explicit controls when you need a specific privacy boundary.
+
+The host passes a stable wording choice into both preparation and context estimation. The decision profile is the default. The exact Messages model identifier claude-sonnet-5-6 uses the attribution profile. It pays particular attention to changes and to the speaker behind each claim. Neither profile changes the service's reasoning field or permits additional tools.
+
+All supported platforms present the same local arithmetic expression to a model. The host validates the expression and runs a bounded calculator. It supports decimal and exponent notation, parentheses, percentages, powers, absolute value, square root, floor, ceiling, nearest-integer rounding and bounded minimum or maximum. A calculation failure does not become a number. Existing offline calculator controls remain separate.
+
+## A web request
+
+1. Resolve one service for the requested operation. Never turn an unavailable choice into permission to contact another provider. The official DeepSeek automatic route shares the selected chat key and network policy. A model name alone cannot activate it.
+2. Check the operation, arguments, scope and actual receiver. For automatic page reads, bind the public link to the current message or an approved source in the current turn. A guessed address on the automatic DeepSeek path can return a local correction to the model. It does not start a network request.
+3. Account for the request when it is dispatched. One user question shares up to two DeepSeek searches and two page reads across all model rounds and independent analyses. A dispatched failure consumes a slot. Vey does not change the device proxy. Explicitly configured direct fallback can expose the originating address. Windows and Android do not retry a DeepSeek web request directly.
+4. Report only events that have happened. Search result counts come from the actual response. Only a matching result can trigger the wording that a returned page is being opened. The local status driver does not send individual results, page addresses or the private model state to a narrator. No progress timer starts a new search.
+5. Normalize results and recheck enabled evidence before continuing. Ignore unstructured control syntax as an executable action. On an eligible DeepSeek final request, the transport uses the original user question and validated public outcomes as data, preserving the previous visible chat and user preferences. No tool schema, call ID or private continuation state is sent in this closing projection. The host rejects a later attempt to run another operation.
+
+These are application dispatch limits. The provider can meter tokens, search and page reading separately. The Apple fallback and the hosted tools all need a network to reach new online sources. Local arithmetic, history, notes and eligible document search can work offline.
+
+### From a search result to a source
+
+On the automatic same-account DeepSeek path, an eligible ordinary question without an address can use a short page reference. Each labeled result carries its full URL and a local name such as `p1`. The reader accepts one `ref` from already delivered results. A label keeps its meaning when a later list changes order. It cannot be guessed in the batch that created it, inherited from a worker, carried into a new question or used to authorize a different service. The provider receives the checked HTTPS address. The label has no value outside this turn.
+
+A supplied address, separate provider or reviewed source uses the ordinary `url` interface. If a public query needs individual approval, the next round can switch back to reviewed URLs. Prior permission for that query does not also authorize reading a page. Failed references stay local. A title or snippet alone does not establish that the model saw the body.
+
+## Separate analysis
+
+A focused request can run through the main agent alone, including in research mode. A request for distinct lines of inquiry may add two or three analyses. A manually selected count takes precedence. All analyses share the per-message web budget. A worker limit includes all generated tokens the provider counts, so a small limit can end before a usable answer. Incomplete reports cannot be compressed into facts.
+
+If all automatic workers finish solely by exhausting their output limits, the main agent can use its already planned request without the unfinished reports. The host does not silently rerun workers or turn a refusal into an additional generation. The [research controls](research-plans.md) explain per-platform defaults and manual plans.
+
+## Timing and accounting
+
+Apple prepares the normalized message, one-turn policy, research plan and narrowed settings once per synchronous send. The original draft remains available until staging or submission succeeds. This is an immutable local value. It is never reused across sends, after a review sheet or to authorize later tool calls. A new check validates the current destination and evidence before dispatch.
+
+A local waiting state starts on submission. Selected route, transport dispatch, first response headers, first stream event and first visible answer are different milestones. On Apple, enabling diagnostics makes these measurements available for ordinary non-private turns. In eligible Apple chat sessions the client can reuse a transport for the same account and proxy. A scope or credential change separates sessions. Private turns do not opt in. No background ping contains the chat credential.
+
+The cache is controlled by the service. An identical prefix and unchanged tool ordering can help. They do not guarantee an immediate cache hit. A response can contain an explicit zero, a positive count or no reading. Do not derive a cache-hit rate from an incomplete group. A cache write and an input miss are different facts. In developer diagnostics each model response can carry its own hit and miss readings. A shorter prompt may cost less even with fewer hits.
+
+## Verification
+
+- [Apple state and web checks](../tests/apple-research-modes/WebChecks.swift) exercise restored destinations, synthetic queries, exhaustion and stale grants.
+- [Apple transport](../tests/apple-transport/README.md) uses a loopback fixture, an in-memory proxy substitute and server timing. It cannot predict end-to-end iPhone network latency.
+- The [native shared checks](../platforms/shared/tests/engine.cpp), [consent renderer](../platforms/shared/tests/grants.cjs), [orchestration](../platforms/shared/tests/orchestration.cjs) and [progress checks](../platforms/shared/tests/progress.cjs) use synthetic responses. Local test profiles cannot attest to store binaries or the availability of any live service.
+- The set of test cases and deterministic controls can establish specific behaviors. They cannot guarantee the capabilities, initiative or reasoning quality of another client or model.

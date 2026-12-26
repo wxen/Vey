@@ -1,5 +1,16 @@
 # Changes
 
+## Unreleased
+
+- Respect explicit one-turn restrictions on saved context and automatic note extraction before sending. Keep quotes, instructions, tool results and visible status separate.
+- Use the same bounded calculation function for agent work on all supported platforms. Preserve the separate offline calculator.
+- Prepare the Apple send policy once per attempt and check it again after review. Keep returned page references local to a single question.
+- Make ordinary public lookup and calculation available without a research-mode gate. Keep explicit tool restrictions.
+- Bound the official DeepSeek web path across analyses and close a resolved tool turn without another dispatch.
+- Keep routine text sends on the selected recipient across new chats. Recheck a changed account before handing it prior history.
+- Record public progress, per-response cache evidence and Apple transport milestones. Respect interrupted and partial replies.
+- See the [runtime contract](docs/chat-runtime.md) and [web controls](docs/web-routing.md).
+
 ## 1.3.0 · 24 December 2026
 
 - Connect a [same-device model](docs/local-chat.md). Keep branches on the local route and exclude remote helpers and automatic fallback. Start a new conversation before changing to an online model. On Apple devices, recheck the voice destination on selection changes and stop stale capture, playback and live work.

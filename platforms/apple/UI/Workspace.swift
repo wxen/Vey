@@ -105,7 +105,9 @@ struct Workspace: View {
         } message: {
             Text(L("The current request will stop and unsent changes will be discarded."))
         }
-        .sheet(item: $app.delivery) { review in ApprovalSheet(review: review).environment(app) }
+        .sheet(item: Binding(get: { app.delivery }, set: { [id = app.delivery?.id] presented in
+            if presented == nil, let id { app.dismissDelivery(id) }
+        })) { review in ApprovalSheet(review: review).environment(app) }
         .sheet(item: $app.panel) { panel in
             SheetContent(panel: panel).environment(app)
                 .preferredColorScheme(app.prefs.theme.colorScheme)

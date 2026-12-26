@@ -233,7 +233,7 @@ final class Fixture implements AutoCloseable {
         }
         if("user".equals(role) && content.contains("6 × 7")) {
             if (!body.optString("tools").contains("calculate")) throw new IllegalStateException("Tool not selected");
-            String args="{\"a\":6,\"b\":7,\"operation\":\"multiply\"}";
+            String args="{\"expression\":\"6*7\"}";
             JSONObject call=new JSONObject().put("type","function").put("id","fixture-call-"+calls.get())
                     .put("index",0).put("function",new JSONObject().put("name","calculate").put("arguments",args));
             write(out,event(new JSONObject().put("tool_calls",new JSONArray().put(call)),null));

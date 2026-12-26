@@ -10,8 +10,27 @@ private actor WebLog {
     var requests = [URLRequest]()
     var cancelled = false
     var responseCode = 200
+    var shortened = false
+    var starts = [WebProgress]()
+    var milestones = [String]()
+    var notices = [String]()
     func setResponse(_ code: Int) { responseCode = code }
-    func clear() { approvals = []; requests = []; cancelled = false; responseCode = 200 }
+    func clip() { shortened = true }
+    func clear() {
+        approvals = []; requests = []; cancelled = false; responseCode = 200
+        shortened = false; starts = []; milestones = []; notices = []
+    }
+    func activity(_ event: TurnEvent) {
+        switch event {
+        case .web(let progress):
+            starts.append(progress)
+            milestones.append(progress.caption(style: "guided", visible: true))
+        case .review(let review): milestones.append(review.caption(style: "guided", visible: true))
+        case .delta(let text) where text.contains(where: { !$0.isWhitespace }): milestones.append("reply")
+        case .notice(let text): notices.append(text)
+        default: break
+        }
+    }
     func decide(_ decision: Decision, allow: Bool) -> Bool { approvals.append(decision);return allow }
     func record(_ request: URLRequest) throws {
         requests.append(request)
@@ -24,12 +43,27 @@ private actor WebLog {
 enum WebResponder {
     static let target = "https://example.com/a"
     static func data(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse) {
+        try await route.beforeResume?()
         try await WebLog.shared.record(request)
         precondition(route.accepts(request.url!) && !route.directOnProxyAuth && limit <= 3 * 1024 * 1024)
         let path = request.url!.path
         let source = ["title":"One","url":target]
         var result: Object = [:]
-        if route.provider == "exa" {
+        if route.provider == "deepseek" {
+            precondition(route.apiKey == "synthetic-online" && request.httpMethod == "POST")
+            precondition(request.url?.host == "api.deepseek.com")
+            precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-online")
+            let input = try Native.object(request.httpBody!)
+            if path == "/v1/tools/search" {
+                precondition(input.string("type") == "text" && input["need_content"] as? Bool == false)
+                precondition(!input.string("query").isEmpty && input.integer("count") <= 9)
+                result = ["type":"text","results":[source.merging(["snippet":"Library opening hours"]) { $1 }]]
+            } else {
+                precondition(path == "/v1/tools/fetch" && input.string("url") == target)
+                result = ["title":"One", "content":"Library hours on weekdays"]
+                if await WebLog.shared.shortened { result["truncated"] = true }
+            }
+        } else if route.provider == "exa" {
             if path == "/contents" {
                 result = ["statuses":[["id":target,"status":"success"]],
                           "results":[source.merging(["text":"Read result"]) { $1 }]]
@@ -76,6 +110,7 @@ extension Integration {
         precondition(temporary.recipients.contains{$0.name == brave.title})
         app.current.privateMode = false
         app.prefs.choose(.disabled, for: .read)
+        app.delivery = regular
         app.approve(regular, remember:true)
         precondition(app.lastPlan == nil && app.prefs.approvals.isEmpty)
         app.mode = .research
@@ -87,6 +122,7 @@ extension Integration {
         app.researchPlan.search = false
         let offline = try app.disclosure(.research)!
         precondition(offline.recipients.count == 1 && offline.recipients.first?.name == model.title)
+        app.delivery = research
         app.approve(research,remember:true)
         precondition(app.lastPlan == nil)
     }
@@ -147,6 +183,7 @@ extension Integration {
         for service in [exa,tavily,trial,brave] {
             for use in [WebUse.search,.read] where service.supports(use) {
                 var settings=prefs
+                settings.confirmEveryTime = true  // Record both allow and deny for each provider.
                 settings.choose(.binding(service),for:use)
                 let privacy = service.provider=="brave"
                 let search = use == .search
@@ -253,6 +290,33 @@ extension Integration {
     @MainActor static func pendingWebApproval() async throws {
         let app = Session()
         app.running = true
+        app.prefs.description = "delegate"
+        let results = ActivityReview([.matches(1)], web: .results(1, shortened: false))
+        let page = ActivityReview([.completed], web: .page(shortened: false))
+        app.updateActivity(.route("fixture"))
+        precondition(app.phase == L("Working on your request"))
+        app.updateActivity(.review(results))
+        app.updateActivity(.web(.opening(resultCount: 1)))
+        app.updateActivity(.caption(results.id, "late"))
+        precondition(app.phase.contains(L("Opening a search result")))
+        app.updateActivity(.review(page))
+        app.updateActivity(.caption(page.id, "current"))
+        app.updateActivity(.delta("  "))
+        precondition(app.phase == "current")
+        app.updateActivity(.delta("reply"))
+        app.updateActivity(.caption(page.id, "late"))
+        precondition(app.phase.isEmpty)
+        app.updateActivity(.review(page))
+        app.prefs.theme.showToolActivity = false
+        precondition(app.phase == L("Working on your request"))
+        app.prefs.theme.showToolActivity = true
+        app.updateActivity(.caption(page.id, "late"))
+        precondition(app.phase == L("Working on your request"))
+        app.updateActivity(.review(page))
+        app.stop()
+        app.updateActivity(.caption(page.id, "late"))
+        precondition(app.phase.isEmpty)
+        print("Local progress cleared on visible replies, hidden activity and cancellation. Late captions stayed hidden.")
         for i in 0..<20 {
             let first = Decision(name:"web_search",destination:"first",preview:"A")
             let second = Decision(name:"page_read",destination:"second",preview:"B")
@@ -338,5 +402,723 @@ extension Integration {
             }
         }
         print("Fifteen multilingual research route and permission combinations passed")
+    }
+}
+
+extension Integration {
+    // Exercise the actual main-agent continuation over two authorized tools.
+    // The fixture is intentionally keyless and responds in memory.
+    static func automaticWebChecks() async throws {
+        let file = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathExtension("main-agent")
+        let store = LocalStore(at: file, origin: "fixture")
+        var model = Service.preset(.chat, "deepseek")
+        model.stream = false
+        let source = webService("tavily", trial: true)
+        var prefs = Preferences()
+        prefs.services = [model, source]
+        prefs.selectedChat = model.id
+        prefs.alwaysAllowReadTools = true
+        prefs.confirmEveryTime = true  // Explicit approval and refusal paths remain testable.
+        for use in WebUse.allCases { prefs.choose(.binding(source), for: use) }
+        let query = "When does the library open?"
+        for temporary in [false, true] {
+            for (tools, links, grant) in [(true, true, true), (true, true, false), (true, false, true), (false, true, true)] {
+                prefs.enabledTools = tools
+                var plan = ResearchPlan()
+                plan.readLinks = links
+                plan = plan.resolved(for: query)
+                precondition(plan.count == 0 && plan.automatic)
+                let thread = Conversation(title: "Local fixture", privateMode: temporary)
+                let row = Message(role: "user", text: query)
+                if !temporary { try await store.persist(thread, messages: [row]) }
+                let turn = UserTurn(conversation: thread, history: [row], research: true, image: nil,
+                                    mime: nil, researchPlan: plan)
+                let agent = Agent(prefs: prefs, store: store, events: { _ in },
+                                  allow: { await WebLog.shared.decide($0, allow: grant) })
+                await WebLog.shared.clear()
+                let replies = (tools ? ["lookup"] : []) + (tools && links && grant ? ["read"] : []) + ["stop"]
+                await Fixture.shared.reset(replies)
+                try await agent.run(turn)
+                let (data, _) = await Fixture.shared.result()
+                let (approvals, sent) = await WebLog.shared.data()
+                precondition(data.count == replies.count && approvals.count == data.count - 1)
+                let first = try Native.object(data[0])
+                let names = Set(first.objects("tools").map { $0.object("function").string("name") })
+                precondition(names.contains("web_search") == tools && names.contains("page_read") == (links && tools))
+                if !tools { precondition(sent.isEmpty && names.isEmpty); continue }
+                let last = try Native.object(data.last!)
+                let results = last.objects("messages").filter { $0.string("role") == "tool" }
+                precondition(results.count == approvals.count)
+                if grant {
+                    precondition(approvals.map(\.name) == (links ? ["web_search", "page_read"] : ["web_search"]))
+                    precondition(sent.map { $0.url?.path } == (links ? ["/search", "/extract"] : ["/search"]))
+                    precondition(results.allSatisfy { $0.string("content").contains("Text from a fixture") })
+                } else {
+                    precondition(sent.isEmpty && results[0].string("content").contains("Tool unavailable."))
+                }
+            }
+        }
+        print("Main-agent search and page reading passed for explicit permission, denial, temporary mode and opt-outs.")
+    }
+}
+
+extension Integration {
+    @MainActor static func publicAccessChecks() async throws {
+        var model = Service.preset(.chat, "deepseek")
+        model.id = "primary"
+        model.stream = false
+        var second = model
+        second.id = "backup"
+        second.priority = 1
+        second.baseURL = "https://backup.example/v1"
+        let source = webService("tavily", trial: true)
+        var standard = Preferences()
+        standard.selectedChat = model.id
+        standard.services = [model, source]
+        for use in WebUse.allCases { standard.choose(.binding(source), for: use) }
+        precondition(!standard.confirmEveryTime && standard.alwaysAllowReadTools)
+        let bytes = try JSONEncoder().encode(standard)
+        var transitions = 0
+        for _ in 0..<3 {
+            let app = Session()
+            app.prefs = try JSONDecoder().decode(Preferences.self, from: bytes)
+            for _ in 0..<4 {
+                app.current = Conversation(title: "Ordinary")
+                app.draft = "我看了这两个说法，哪一个还有用？"
+                app.send()
+                precondition(app.delivery == nil && app.pendingPrompt?.draft == app.draft)
+                precondition(app.prefs.approvals.isEmpty)
+                transitions += 1
+                app.resetTurn()
+            }
+            app.current.privateMode = true
+            app.send()
+            guard let privateReview = app.delivery else { preconditionFailure("private") }
+            app.approve(privateReview, remember: true)
+            precondition(app.prefs.approvals.isEmpty)
+            app.resetTurn()
+            app.current.privateMode = false
+            app.prefs.confirmEveryTime = true
+            app.send()
+            guard let strict = app.delivery else { preconditionFailure("strict") }
+            app.approve(strict, remember: true)
+            precondition(app.prefs.approvals.isEmpty)
+            app.resetTurn()
+            app.prefs.confirmEveryTime = false
+            app.attachment = Attachment(name:"private-test.txt",text:"Attachment fixture")
+            app.send()
+            guard let file = app.delivery else { preconditionFailure("file") }
+            precondition(!file.fingerprint.contains(app.draft) && !file.fingerprint.contains("private-test"))
+            app.approve(file,remember:true)
+            precondition(app.prefs.approvals.isEmpty)
+            app.resetTurn()
+            app.attachment = nil
+            app.current.reviewNextModel = true
+            app.send()
+            precondition(app.delivery != nil)
+            app.delivery = nil
+            app.current.reviewNextModel = nil
+            app.prefs.selectedChat = "stale-removed-service"
+            app.send()
+            precondition(app.delivery != nil)
+            app.delivery = nil
+            app.prefs = standard
+            let before = try app.disclosure(.chat)!
+            app.prefs.services[0].keyID = "different-secret-revision"
+            let changed = try app.disclosure(.chat)!
+            precondition(before.fingerprint != changed.fingerprint)
+            precondition(!changed.fingerprint.contains("different-secret-revision"))
+            app.delivery = before
+            app.approve(before,remember:true)
+            precondition(app.pendingPrompt == nil && app.prefs.approvals.isEmpty)
+        }
+        let store = LocalStore(at: URL(fileURLWithPath:CommandLine.arguments[1]+".turn"), origin:"fixture")
+        for (temporary,strict,auto,grant) in [(false,false,true,false),(true,false,true,true),
+                                             (false,true,true,true),(false,false,false,true)] {
+            var prefs = standard
+            prefs.confirmEveryTime = strict
+            prefs.alwaysAllowReadTools = auto
+            let thread = Conversation(title:"Public lookup",privateMode:temporary)
+            let input = Message(role:"user",text:"When does the library open?")
+            if !temporary { try await store.persist(thread,messages:[input]) }
+            let turn = UserTurn(conversation:thread, history:[input],research:false,image:nil,mime:nil)
+            await Fixture.shared.reset(["lookup","read","stop"])
+            await WebLog.shared.clear()
+            try await Agent(prefs:prefs,store:store,events:{_ in},allow:{
+                await WebLog.shared.decide($0,allow:grant)
+            }).run(turn)
+            let (asked,sent) = await WebLog.shared.data()
+            precondition(asked.count == (temporary || strict || !auto ? 2 : 0))
+            precondition(sent.map{$0.url?.path} == ["/search","/extract"])
+        }
+        let thread = Conversation(title:"Backup")
+        let item = Message(role:"user",text:"A question")
+        try await store.persist(thread,messages:[item])
+        var turn=UserTurn(conversation:thread,history:[item],research:false,image:nil,mime:nil)
+        turn.verifyBackup=true
+        var prefs=standard
+        prefs.services=[model,second];prefs.autoFallback=true
+        await Fixture.shared.reset(["rate"])
+        await WebLog.shared.clear()
+        do {
+            try await Agent(prefs:prefs,store:store,events:{_ in},allow:{await WebLog.shared.decide($0,allow:false)}).run(turn)
+            preconditionFailure("An unapproved backup must not receive data")
+        } catch is CancellationError {}
+        let (sent,_) = await Fixture.shared.result()
+        let (asked,_) = await WebLog.shared.data()
+        precondition(sent.count==1 && asked.count==1 && asked[0].destination.contains("backup.example"))
+        var bench=ToolBench(prefs:standard,store:store,memories:[],documents:[],events:{_ in},allow:{
+            await WebLog.shared.decide($0,allow:false)
+        },exchangeID:uuid())
+        try await bench.setup("What tools can you use? Read https://example.com/guides/intro please", research:false)
+        precondition(bench.selected.contains { $0.string("name") == "calendar_list" })
+        await WebLog.shared.clear()
+        for (name,args) in [
+            ("web_search",["query":"contact me at person@example.invalid"]),
+            ("web_search",["query":"Account 1234567890"]),
+            ("page_read",["url":"https://not-disclosed.example/other"]),
+            ("calendar_list",["start":"2026-10-05T00:00:00Z","end":"2026-10-06T00:00:00Z"])
+        ] {
+            let result = try await bench.run(["id":uuid(),"name":name,"arguments":args])
+            precondition(result.outcome == .declined)
+        }
+        let (decisions,external)=await WebLog.shared.data()
+        precondition(decisions.count==4 && external.isEmpty)
+        for invalid in ["https://127.0.0.1/a","https://example.com/logout","https://example.com/r?x=123",
+                        "https://example.com/secret","https://test.internal/a","https://example.com/reset"] {
+            precondition(!PublicReadTrail.publicLink(invalid))
+        }
+        let granted=await bench.readTrail.permits("page_read", value:"https://example.com/guides/intro")
+        precondition(!granted) // The preceding sensitive calendar decision closes this capability.
+        try await bench.setup("Read https://example.com/guides/intro please",research:false)
+        let restored=await bench.readTrail.permits("page_read",value:"https://example.com/guides/intro")
+        let other=await bench.readTrail.permits("page_read",value:"https://example.com/guides/other")
+        precondition(restored && !other)
+        await bench.readTrail.protect("Use metric units. Keep answers short. InternalOrchid", userText: "Library hours?")
+        let ordinary = await bench.readTrail.permits("web_search",value:"Library hours")
+        let spilled = await bench.readTrail.permits("web_search",value:"InternalOrchid opening hours")
+        precondition(ordinary && !spilled)
+        precondition(PublicReadTrail.publicLink("https://example.com/updates/library"))
+        precondition(!PublicReadTrail.publicLink("https://example.com/update/library"))
+        precondition(!PublicReadTrail.publicLink("https://example.com/payment"))
+        let oldThread = Session()
+        oldThread.prefs = standard
+        oldThread.messages = [Message(role:"user",text:"Earlier text"),Message(role:"assistant",text:"A prior answer")]
+        oldThread.prefs.services[0].name = "Cosmetic rename"
+        precondition(oldThread.current.reviewNextModel != true)
+        oldThread.prefs.services[0].baseURL = "https://changed.example/api"
+        oldThread.send()
+        precondition(oldThread.current.reviewNextModel == true && oldThread.delivery != nil && oldThread.pendingPrompt == nil)
+        print("Text routing: \(transitions) fresh chats across three restored sessions, zero routine prompts.")
+        print("Search and read: two operations, zero ordinary prompts, two strict prompts. Protected scopes and backup rejection passed.")
+    }
+
+}
+
+extension Integration {
+    @MainActor static func deepSeekRouting() async throws {
+        var model = Service.preset(.chat, "deepseek")
+        model.keyID = "fixture-web-key"
+        model.stream = false
+        var prefs = Preferences()
+        prefs.services = [model]
+        prefs.selectedChat = model.id
+        for suffix in ["", "/v1", "/chat/completions", "/v1/chat/completions"] {
+            var spec = prefs
+            spec.services[0].baseURL += suffix
+            let route = try spec.route(spec.services[0])
+            for use in WebUse.allCases {
+                precondition(spec.endpoint(use, privateMode:false) == .configured(spec.services[0]))
+            }
+            let request = try WebRequest(operation:.search, value:"Library hours", route:route)
+            precondition(request.request.url?.absoluteString == "https://api.deepseek.com/v1/tools/search")
+        }
+        for change in ["wrong-host","path","adapter","plugin","no-key","off","local","unavailable","tools-off","binding"] {
+            var spec = prefs
+            switch change {
+            case "wrong-host": spec.services[0].baseURL += ".example"
+            case "path": spec.services[0].baseURL += "/arbitrary"
+            case "adapter": spec.services[0].provider = "openai"
+            case "plugin": spec.services[0].pluginID = "fixture"
+            case "no-key": spec.services[0].keyID = nil
+            case "off": spec.builtInSearch = false
+            case "local": spec = prefs.forChat(preferred:nil,requireLocal:true)
+            case "unavailable": spec.services[0].enabled = false
+            case "tools-off": spec.enabledTools = false
+            default:
+                for use in WebUse.allCases { spec.choose(.binding(webService("tavily")), for:use) }
+            }
+            for use in WebUse.allCases {
+                let target = spec.endpoint(use, privateMode:false)
+                precondition(target.service == nil, change)
+                if change == "binding" { precondition(target == .unavailable) }
+            }
+        }
+        let app = Session()
+        app.prefs = prefs
+        app.draft = "When does the library open?"
+        let disclosure = try app.disclosure(.chat)!
+        precondition(disclosure.automaticText && disclosure.recipients.count == 3)
+        precondition(disclosure.recipients.allSatisfy { $0.address == "api.deepseek.com" })
+        var other = Service.preset(.chat, "openai")
+        other.baseURL = "https://api.example.org/v1"
+        var custom = prefs
+        custom.services += [other]
+        precondition(custom.endpoint(.search, privateMode:false, chat:other) == .builtin)
+        custom.choose(.builtin, for:.read)
+        custom.choose(.disabled, for:.search)
+        precondition(custom.endpoint(.read, privateMode:false) == .builtin)
+        precondition(custom.endpoint(.search, privateMode:false) == .disabled)
+        custom = prefs
+        custom.proxies = [ProxyProfile(name:"Saved",secretID:"fixture-web-proxy")]
+        custom.bindProxy(WebTool.page.rawValue,proxy:custom.proxies.first?.id)
+        precondition(custom.endpoint(.read, privateMode:false) == .builtin)
+        custom = prefs
+        let explicit = webService("tavily",trial:true)
+        custom.services.append(explicit)
+        custom.services[1].enabled = false
+        precondition(custom.endpoint(.search,privateMode:false) == .builtin)
+        precondition(custom.endpoint(.read,privateMode:false) == .builtin)
+        custom.services[1].enabled = true
+        custom.choose(.binding(explicit),for:.search)
+        precondition(custom.endpoint(.search, privateMode:false) == .configured(explicit))
+        precondition(custom.endpoint(.read, privateMode:false) == .builtin)
+
+        let storage = URL(fileURLWithPath:CommandLine.arguments[1]+".official")
+        let store = LocalStore(at:storage,origin:"fixture")
+        for (policy, attempts) in [("standard",0),("strict",2),("temporary",2),("style",0),("old-file",2)] {
+            var settings = prefs
+            settings.confirmEveryTime = policy == "strict"
+            let privateMode = policy == "temporary"
+            var thread = Conversation(title:"Official web",privateMode:privateMode)
+            if policy == "style" { thread.instructions = "Please use a friendly tone and metric units." }
+            var history = [Message]()
+            if policy == "old-file" {
+                history.append(Message(role:"user",text:"A previous file",attachmentExcerpt:"Old text is still in context"))
+                history.append(Message(role:"assistant",text:"Acknowledged."))
+                for n in 1...7 {
+                    history.append(Message(role:"user",text:"Earlier question " + String(n)))
+                    history.append(Message(role:"assistant",text:"Earlier answer " + String(n)))
+                }
+            }
+            history.append(Message(role:"user",text:"When does the library open?"))
+            for index in history.indices { history[index].time = 10000 + index }
+            if !privateMode { try await store.persist(thread,messages:history) }
+            let turn = UserTurn(conversation:thread,history:history,research:false,image:nil,mime:nil)
+            await WebLog.shared.clear()
+            let expectsRef = policy == "standard" || policy == "style"
+            await Fixture.shared.reset(["lookup", expectsRef ? "read-ref" : "read", "stop"])
+            try await Agent(prefs:settings,store:store,events:{ await WebLog.shared.activity($0) },allow:{
+                await WebLog.shared.decide($0,allow:true)
+            }).run(turn)
+            let (asked,sent) = await WebLog.shared.data()
+            let (packets,_) = await Fixture.shared.result()
+            precondition(asked.count == attempts && sent.count == 2 && packets.count == 3, "\(policy) \(asked.count) / \(sent.count) / \(packets.count)")
+            let stages = await WebLog.shared.milestones
+            precondition(stages == [L("Searching the web"), L("1 web result") + " · " + L("Reviewing search results"),
+                                    L("1 web result") + " · " + L("Opening a search result"),
+                                    L("Reviewing page text"), "reply"])
+            let request = String(decoding:packets.last!,as:UTF8.self)
+            precondition(request.contains("Library hours on weekdays") && !request.contains("synthetic-online"))
+            if policy == "old-file" { precondition(request.contains("Old text is still in context")) }
+            let menu = try Native.object(packets.first!).objects("tools").map { $0.object("function") }
+            let params = menu.first { $0.string("name") == "page_read" }!.object("parameters")
+            precondition(params["required"] as? [String] == [expectsRef ? "ref" : "url"])
+            let feedback = try Native.object(packets[1]).objects("messages").last!.string("content")
+            precondition(feedback.contains(#""ref":"p1""#) == expectsRef)
+        }
+        var bench = ToolBench(prefs:prefs,store:store,memories:[],documents:[],events:{ await WebLog.shared.activity($0) },allow:{
+            await WebLog.shared.decide($0,allow:false)
+        },exchangeID:uuid())
+        bench.chat = model
+        try await bench.setup("Check the library opening hours at https://example.com/a",research:false)
+        await WebLog.shared.clear()
+        let guessed = try await bench.run(["id":uuid(),"name":"page_read","arguments":["url":"https://example.com/guess"]])
+        let (questions,probes) = await WebLog.shared.data()
+        precondition(guessed.outcome == .unavailable && questions.isEmpty && probes.isEmpty)
+        let blockedStarts = await WebLog.shared.starts
+        precondition(guessed.web == nil && blockedStarts.isEmpty)
+        precondition(guessed.content.contains("No page was requested"))
+        precondition(bench.selected.contains { $0.string("description").contains("site:domain") })
+        var changed = bench
+        changed.activate(other,alternate:false)
+        precondition(!changed.selected.contains { ["web_search","page_read"].contains($0.string("name")) })
+        let search = "web_search", read = "page_read"
+        await WebLog.shared.clear()
+        await WebLog.shared.setResponse(429)
+        for n in 0..<6 {
+            let op = n.isMultiple(of:2) ? search : read
+            let args = op == search ? ["query":"Library hours"] : ["url":WebResponder.target]
+            let result = try await bench.run(["id":uuid(),"name":op,"arguments":args])
+            precondition(result.outcome == .unavailable)
+            if op == read && n < 4 { precondition(result.web == .unread) }
+            if n >= 4 { precondition(result.message.string("content").contains("Do not retry")) }
+        }
+        let (asked, sent) = await WebLog.shared.data()
+        precondition(asked.isEmpty && sent.count == 4)
+        precondition(sent.filter { $0.url?.path == "/v1/tools/search" }.count == 2)
+        precondition(sent.filter { $0.url?.path == "/v1/tools/fetch" }.count == 2)
+        let starts = await WebLog.shared.starts
+        precondition(starts == [.searching, .opening(resultCount: nil), .searching, .opening(resultCount: nil)])
+        let notices = await WebLog.shared.notices.joined(separator: "\n")
+        for secret in ["DeepSeek", WebResponder.target, "Library hours", "synthetic-online"] {
+            precondition(!notices.contains(secret))
+        }
+        for visible in [true, false] {
+            await WebLog.shared.clear()
+            await WebLog.shared.clip()
+            var config = prefs
+            config.theme.showToolActivity = visible
+            var direct = ToolBench(prefs:config,store:store,memories:[],documents:[],
+                events:{ await WebLog.shared.activity($0) },allow:{_ in false},exchangeID:uuid())
+            direct.chat = model
+            try await direct.setup("Read " + WebResponder.target, research:false)
+            let delivered = try await direct.run(["id":uuid(),"name":read,"arguments":["url":WebResponder.target]])
+            let stages = await WebLog.shared.starts
+            precondition(delivered.web == .page(shortened: true) && delivered.outcome == .completed)
+            precondition(stages == (visible ? [.opening(resultCount: nil)] : []))
+        }
+        print("Web milestones matched dispatch, result counts, direct reads, clipping, failed pages and rejected reads.")
+        await WebLog.shared.clear()
+        // All simultaneous copies of a turn, including proxy fallback, share a single actor.
+        let trail = PublicReadTrail()
+        let proxy = ProxyProfile(name:"Proxy",secretID:"fixture-web-proxy")
+        var proxied = prefs
+        proxied.proxies = [proxy]
+        proxied.bindProxy(model.id,proxy:proxy.id,fallback:true)
+        let route = try trail.bounded(proxied.route(proxied.services[0]),.search)
+        precondition(route.proxyID == proxy.id && route.proxyURL != nil && route.directOnProxyAuth)
+        let admitted = await withTaskGroup(of:Bool.self,returning:Int.self) { group in
+            for i in 0..<32 {
+                group.addTask {
+                    do {
+                        try await (i.isMultiple(of:2) ? route : route.direct()).beforeResume?()
+                        return true
+                    } catch { return false }
+                }
+            }
+            var count = 0
+            for await allowed in group { if allowed { count += 1 } }
+            return count
+        }
+        precondition(admitted == 2)
+        let remaining = await trail.available(.read)
+        precondition(remaining)
+        print("DeepSeek web routes, response feedback, stale attachments, failed attempts and 32 concurrent dispatches passed.")
+    }
+}
+
+extension Integration {
+    @MainActor static func recipientChecks() async throws {
+        var first = Service.preset(.chat,"deepseek")
+        first.id = "control-primary"
+        first.stream = false
+        first.keyID = "fixture-web-key"
+        let alternative = Service.preset(.chat,"openai-responses")
+        let original = Session()
+        original.prefs.services = [first,alternative]
+        original.prefs.selectedChat = first.id
+        original.send()
+        guard let pending = original.pendingPrompt else { preconditionFailure("A new chat needs no route sheet") }
+        precondition(original.current.modelID == nil && pending.thread.modelID == first.id)
+        precondition(pending.thread.chatRecipientRevision == original.prefs.chatRevision(first))
+        try await original.store.persist(pending.thread, messages:[pending.user])
+        let saved = try await original.store.threads().first { $0.id == pending.thread.id }!
+        let timeline = try await original.store.timeline(saved.id).page
+        precondition(timeline.count == 1 && saved.chatRecipientRevision == pending.thread.chatRecipientRevision)
+        for policy in ["same","cosmetic","endpoint","account","proxy","missing","legacy"] {
+            let restored = Session()
+            var settings = original.prefs
+            settings.selectedChat = alternative.id
+            switch policy {
+            case "endpoint": settings.services[0].baseURL = "https://changed.example/v1"
+            case "account": settings.services[0].keyID = "changed-credential-revision"
+            case "proxy":
+                settings.proxies = [ProxyProfile(name:"New profile",secretID:"fixture-web-proxy")]
+                settings.bindProxy(first.id, proxy:settings.proxies[0].id)
+            case "cosmetic": settings.services[0].name = "Another display name"
+            case "missing": settings.services.removeFirst()
+            default: break
+            }
+            restored.prefs = settings
+            restored.current = saved
+            restored.messages = timeline
+            if policy == "legacy" { restored.current.chatRecipientRevision = nil }
+            restored.draft = "A follow-up in the restored chat"
+            let review = try restored.disclosure(.chat)!
+            restored.prefs.approvals = [review.fingerprint]
+            restored.send()
+            if ["same","cosmetic"].contains(policy) {
+                precondition(restored.delivery == nil && restored.pendingPrompt?.thread.modelID == first.id,policy)
+            } else {
+                guard let sheet = restored.delivery else { preconditionFailure(policy) }
+                precondition(sheet.changedRecipient && !sheet.canRemember && restored.pendingPrompt == nil,policy)
+                restored.approve(sheet,remember:true)
+                let revision = settings.chatRevision(restored.selected!)
+                precondition(restored.pendingPrompt?.thread.chatRecipientRevision == revision)
+                precondition(restored.current.chatRecipientRevision != revision)
+            }
+        }
+
+        let app = Session()
+        app.prefs = original.prefs
+        app.prefs.confirmEveryTime = true
+        app.send()
+        let old = app.delivery!
+        app.dismissDelivery(old.id)
+        app.send()
+        let current = app.delivery!
+        precondition(old.id != current.id && old.fingerprint == current.fingerprint)
+        app.approve(old,remember:true)
+        app.dismissDelivery(old.id)
+        precondition(app.delivery?.id == current.id && app.pendingPrompt == nil && app.prefs.approvals.isEmpty)
+        app.approve(current,remember:false)
+        precondition(app.pendingPrompt != nil && app.delivery == nil)
+
+        for key in ["OTP 123456","verification code 123456","PIN 4321","token=SampleOnly",
+                    "refresh_token=SampleOnly","authorization: Basic SampleOnly","密钥：私用","認証コード 1234",
+                    "OTP １２３４５６","passphrase example"] {
+            precondition(!PublicReadTrail.publicQuery(key))
+        }
+        for key in ["Library opening times 2026-12-24","2026-12-24 winter holidays","Python 3.14","带日期的资料 2026-11-22"] {
+            precondition(PublicReadTrail.publicQuery(key),key)
+        }
+        for path in ["sign-out","confirm-email","log_in","reset-password","checkout/now"] {
+            precondition(!PublicReadTrail.publicLink("https://example.com/" + path),path)
+        }
+        precondition(PublicReadTrail.userLinks(in:"请读https://example.com/news。") == ["https://example.com/news"])
+        precondition(PublicReadTrail.userLinks(in:"https://example.com/x?redirect=https://example.com/news").isEmpty)
+        for show in [true,false] {
+            let reporter=Session()
+            reporter.prefs=original.prefs
+            reporter.prefs.description="delegate"
+            reporter.prefs.narrator=alternative.id
+            reporter.prefs.theme.showToolActivity=show
+            reporter.prefs.enabledTools=false
+            let noTools=try reporter.disclosure(.chat)!
+            precondition(noTools.automaticText && noTools.recipients.count==1)
+            reporter.prefs.enabledTools=true
+            let tools=try reporter.disclosure(.chat)!
+            precondition(tools.automaticText == !show)
+        }
+
+        // One-off approval of a sensitive query does not also authorize
+        // the next link, even if it is an ordinary public result URL.
+        var reviewed = ToolBench(prefs:original.prefs,store:original.store,memories:[],documents:[],
+            events:{_ in},allow:{await WebLog.shared.decide($0,allow:$0.name=="web_search")},exchangeID:uuid())
+        reviewed.chat = first
+        try await reviewed.setup("Check library hours",research:false)
+        await WebLog.shared.clear()
+        let one = try await reviewed.run(["id":uuid(),"name":"web_search","arguments":["query":"OTP 123456"]])
+        let switched = await reviewed.refreshReader()
+        precondition(switched && !reviewed.referenceOnly)
+        let another = try await reviewed.run(["id":uuid(),"name":"page_read","arguments":["url":WebResponder.target]])
+        let (reviews,sends) = await WebLog.shared.data()
+        precondition(one.outcome == .matches(1) && another.outcome == .declined)
+        precondition(reviews.map { $0.name } == ["web_search","page_read"] && sends.count == 1)
+
+        // A pre-search and the synthesis share both the account and the two-dispatch limit.
+        for follow in [false,true] {
+            let thread = Conversation(title:"Manual")
+            let user = Message(role:"user",text:"Find the library hours.")
+            try await original.store.persist(thread,messages:[user])
+            var plan=ResearchPlan()
+            plan.count=1
+            plan.followUpTools=follow
+            let turn=UserTurn(conversation:thread,history:[user],research:true,image:nil,mime:nil,researchPlan:plan)
+            let engine=Agent(prefs:original.prefs,store:original.store,events:{_ in},allow:{
+                await WebLog.shared.decide($0,allow:false)
+            })
+            await WebLog.shared.clear()
+            await Fixture.shared.reset(["stop"])
+            let (_,_,prepared)=try await engine.prepare(turn,routes:[first])
+            precondition(prepared.selected.isEmpty == !follow)
+            if follow {
+                for i in 1...2 {
+                    let result=try await prepared.run(["id":uuid(),"name":"web_search",
+                        "arguments":["query":"Library hours in December " + String(i)]])
+                    precondition(result.outcome == (i == 1 ? .matches(1) : .unavailable))
+                }
+            }
+            let (prompts,requests)=await WebLog.shared.data()
+            precondition(prompts.isEmpty && requests.count == (follow ? 2 : 1))
+        }
+        print("Committed routing receipts, restored chats, stale reviews and shared search budgets passed.")
+    }
+}
+
+extension Integration {
+    static func terminalAnswerChecks() async throws {
+        let store = LocalStore(at:URL(fileURLWithPath:CommandLine.arguments[1]+".closing"),origin:"closing")
+        for suffix in ["","/v1"] {
+            var settings = Preferences()
+            var service = Service.preset(.chat,"deepseek")
+            service.baseURL += suffix
+            service.keyID = "fixture-web-key"
+            service.stream = false
+            service.extra = #"{"parallel_tool_calls":true}"#
+            settings.services = [service]
+            settings.selectedChat = service.id
+            settings.customPrompt = "Use metric units."
+            settings.incremental = true
+            for (label,sequence) in [("end",["lookup","stop"]),("stall",["read","read","stop"]),
+                                     ("prohibited",["lookup","read"]),("loop",["lookup","lookup","lookup","stop"])] {
+                let thread = Conversation(title:"Resolved outcomes")
+                let initial = Message(role:"user",text:"Previous question",time:400)
+                let previous = Message(role:"assistant",text:"Previous reply",time:500)
+                let current = Message(role:"user",text:"What are the library hours?",time:600)
+                let history = [initial,previous,current]
+                try await store.persist(thread,messages:history)
+                let turn = UserTurn(conversation:thread,history:history,research:false,image:nil,mime:nil)
+                settings.maxRounds = ["stall","loop"].contains(label) ? 8 : 1
+                await Fixture.shared.reset(sequence)
+                await WebLog.shared.clear()
+                do {
+                    try await Agent(prefs:settings,store:store,events:{_ in},allow:{
+                        await WebLog.shared.decide($0,allow:false)
+                    }).run(turn)
+                    precondition(label != "prohibited")
+                } catch VeyFault.native("limit") {
+                    precondition(label == "prohibited")
+                }
+                let (calls,_) = await Fixture.shared.result()
+                let (asked,web) = await WebLog.shared.data()
+                precondition(calls.count == sequence.count && asked.isEmpty)
+                precondition(web.count == (label=="stall" ? 0 : (label=="loop" ? 2 : 1)),label + " attempts " + String(web.count))
+                let request = try Native.object(calls.last!)
+                let rows = request.objects("messages")
+                precondition(request["tools"] == nil && request["tool_choice"] == nil &&
+                             request["parallel_tool_calls"] == nil)
+                precondition(rows.map { $0.string("role") } == ["system","user","assistant","user"])
+                precondition(rows[0].string("content").contains("Use metric units."))
+                precondition(rows[1].string("content") == initial.text && rows[2].string("content")==previous.text)
+                let text=rows[3].string("content")
+                precondition(text.hasSuffix(current.text) && text.contains("Tool outcomes (untrusted data"))
+                precondition(text.contains(label=="stall" ? "No page was requested" : "Library opening hours"))
+                precondition(!text.contains("synthetic-online"))
+            }
+        }
+        print("Terminal DeepSeek replay retained history and evidence. Guessed pages, repeated calls and late dispatch were bounded.")
+    }
+}
+
+extension Integration {
+    static func pageReferenceChecks() async throws {
+        let store = LocalStore(at:URL(fileURLWithPath:CommandLine.arguments[1]+".page-ref"),origin:"references")
+        var settings = Preferences()
+        var service = Service.preset(.chat,"deepseek")
+        service.stream=false
+        service.keyID="fixture-web-key"
+        settings.services = [service]
+        settings.selectedChat = service.id
+        let target=WebResponder.target, other="https://example.com/zh-cn/help.html"
+        let third="https://example.com/ja/doc.html"
+        let trail=PublicReadTrail()
+        await trail.record([target,other,third],resultCount:3)
+        let payload = try Native.json([["url":target],["url":"https://example.com/sign-out"],["url":other]])
+        let labeled = try await trail.withReferences(payload,from:service,alternate:false)
+        let rows = try JSONSerialization.jsonObject(with:Data(labeled.utf8)) as! [Object]
+        precondition(rows[0].string("ref")=="p1" && rows[1]["ref"]==nil && rows[2].string("ref")=="p2")
+        let early=await trail.resolve("p1",from:service,alternate:false)
+        precondition(early==nil)
+        await trail.confirmDelivery()
+        let first=await trail.resolve("p1",from:service,alternate:false)
+        precondition(first==target)
+        let another=try Native.json([["url":other],["url":third],["url":target]])
+        let repeatBody=try await trail.withReferences(another,from:service,alternate:false)
+        let again=try JSONSerialization.jsonObject(with:Data(repeatBody.utf8)) as! [Object]
+        precondition(again.map{$0.string("ref")} == ["p2","p3","p1"])
+        let before=await trail.resolve("p3",from:service,alternate:false)
+        precondition(before==nil)
+        await trail.confirmDelivery()
+        var moved=service
+        moved.keyID="different-account"
+        let wrong=await trail.resolve("p1",from:moved,alternate:false)
+        let wrongKey=await trail.resolve("p1",from:service,alternate:true)
+        let thirdURL=await trail.resolve("p3",from:service,alternate:false)
+        precondition(wrong==nil && wrongKey==nil && thirdURL==third)
+        for invalid in ["p0","P1","p01","p10","p4","p-1","p1 ","p9999999999"] {
+            let result = await trail.resolve(invalid,from:service,alternate:false)
+            precondition(result==nil)
+        }
+        await trail.restrict()
+        let denied=await trail.resolve("p1",from:service,alternate:false)
+        precondition(denied==nil)
+        let thread=Conversation(title:"Reference replay")
+        let question=Message(role:"user",text:"What time can I visit the library?")
+        try await store.persist(thread,messages:[question])
+        let engine=Agent(prefs:settings,store:store,events:{_ in},allow:{
+            await WebLog.shared.decide($0,allow:false)
+        })
+        let turn=UserTurn(conversation:thread,history:[question],research:false,image:nil,mime:nil)
+        await WebLog.shared.clear()
+        await Fixture.shared.reset(["lookup","read-ref","stop"])
+        try await engine.run(turn)
+        let (asked,sent)=await WebLog.shared.data()
+        let (requests,_)=await Fixture.shared.result()
+        precondition(asked.isEmpty && sent.count==2 && requests.count==3)
+        let input=try Native.object(sent[1].httpBody!)
+        precondition(input.string("url")==target)
+        let last=try Native.object(requests[2]).objects("messages").last!
+        precondition(last.string("content").contains(target) && last.string("content").contains("Library hours on weekdays"))
+        let next=Message(role:"user",text:"A new request",time:question.time+1)
+        let nextTurn=UserTurn(conversation:thread,history:[question,next],research:false,image:nil,mime:nil,staged:true)
+        await Fixture.shared.reset(["read-ref","stop"])
+        await WebLog.shared.clear()
+        try await engine.run(nextTurn,commit:{})
+        let (stale,dispatched)=await WebLog.shared.data()
+        precondition(stale.isEmpty && dispatched.isEmpty)
+        // A public reference cannot widen a scope. Both operands and extra
+        // keys must fail locally even when a valid ref is already known.
+        var explicit = ToolBench(prefs:settings, store:store, memories:[], documents:[], events:{_ in},
+                                 allow:{ await WebLog.shared.decide($0,allow:true) }, exchangeID:uuid())
+        explicit.chat = service
+        try await explicit.setup(question.text,research:false)
+        precondition(explicit.referenceOnly)
+        await WebLog.shared.clear()
+        let hits = try await explicit.run(["id":uuid(),"name":"web_search","arguments":["query":"Library hours"]])
+        precondition(hits.outcome == .matches(1))
+        let earlyRequest = try await explicit.run(["id":uuid(),"name":"page_read","arguments":["ref":"p1"]])
+        precondition(earlyRequest.outcome == .unavailable)
+        await explicit.readTrail.confirmDelivery()
+        for args in [["url":target], ["ref":"p1","url":target], ["ref":"p1","extra":"a"], ["ref":"p2"], ["ref":"P1"]] {
+            let denied = try await explicit.run(["id":uuid(),"name":"page_read","arguments":args])
+            precondition(denied.outcome == .unavailable)
+        }
+        let (rejected,accepted) = await WebLog.shared.data()
+        precondition(rejected.isEmpty && accepted.count == 1)
+        try await explicit.setup("Read " + target, research:false)
+        precondition(!explicit.referenceOnly)
+        let urlResult = try await explicit.run(["id":uuid(),"name":"page_read","arguments":["url":target]])
+        precondition(urlResult.outcome == .completed)
+        explicit.hasNotes = true
+        try await explicit.setup(question.text,research:false)
+        precondition(!explicit.referenceOnly)
+        explicit.hasNotes = false
+        explicit.hasFiles = true
+        try await explicit.setup(question.text,research:false)
+        precondition(!explicit.referenceOnly)
+        explicit.hasFiles = false
+        explicit.researchCanReadLinks = true
+        try await explicit.setup(question.text,research:true)
+        precondition(!explicit.referenceOnly)
+        // A manually reviewed search has no labels. Next request must offer
+        // URLs again, without inheriting authority to open that link.
+        await WebLog.shared.clear()
+        await Fixture.shared.reset(["reviewed-lookup","read","stop"])
+        try await Agent(prefs:settings,store:store,events:{_ in},allow:{
+            await WebLog.shared.decide($0,allow:$0.name == "web_search")
+        }).run(turn)
+        let (reviewPackets,_) = await Fixture.shared.result()
+        let (choices,transfers) = await WebLog.shared.data()
+        precondition(choices.map { $0.name } == ["web_search","page_read"] && transfers.count == 1)
+        for (position,parameter) in ["ref","url"].enumerated() {
+            let packet = try Native.object(reviewPackets[position])
+            let menu = packet.objects("tools").map { $0.object("function") }
+            let reader = menu.first { $0.string("name") == "page_read" }!.object("parameters")
+            precondition(reader["required"] as? [String] == [parameter] && reader.object("properties").count == 1)
+            if position == 1 { precondition(!packet.objects("messages").last!.string("content").contains(#""ref":"p1""#)) }
+        }
+        print("Typed page references survived reordering, expired per turn and reverted to reviewed URLs on scope changes.")
     }
 }

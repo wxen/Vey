@@ -81,7 +81,7 @@ async function settings(host,lang) {
 async function review(host,lang) {
   const app=fixture(host,lang),{api,t,transport,decide,requests,ids}=app;
   const original=api.scope().preferences.model;
-  for(const service of api.scope().config.services)api.permissions.add(api.permissionKey(service));
+  api.scope().preferences.confirmEvery=false; // A window switch must still prompt.
   const inspect=dialog=>{
     for(const text of [t("contextOnce"),t("contextCost"),t("contextEstimate"),t("contextReserve"),
         "Alternative","wide","https://long.invalid/v1","Relay","relay.invalid:443",t("fallbackNote"),"3,072"])
@@ -215,9 +215,15 @@ async function restart(host,records) {
   assert.equal(app.api.scope().state.id,"current");
   return app;
 }
-async function nextTurn(app,forbidden,required) {
+async function nextTurn(app,forbidden,required,unknownRecipient=false) {
   app.ids.draft.value="Look up LANTERN73 gate again.";
-  const p=app.api.sendMessage();await app.decide();await p;
+  const p=app.api.sendMessage();
+  await new Promise(resolve=>setImmediate(resolve));
+  if(unknownRecipient)await app.decide("send",dialog=>
+    assert(dialog.textContent.includes(app.t("historyRouteReview")),"legacy replay must identify the unknown recipient"));
+  else if(app.preview?.offset||app.preview?.needs_compaction)await app.decide();
+  else assert(!app.confirm.open,"a dormant history option does not require approval");
+  await p;
   const chat=app.requests.find(q=>q.op==="chat"),preview=app.requests.find(q=>q.op==="context.preview");
   assert(chat&&preview);
   for(const packet of [preview,chat,app.transport[0].sent]) {
@@ -238,7 +244,7 @@ async function legacyRestart(host) {
     "thread-current":{id:"current",title:"Old chat",messages:list}});
   assert.equal(app.api.scope().state.messages.length,list.length);
   assert(app.ids.messages.textContent.includes("ORPHAN_1")&&app.ids.messages.textContent.includes("ORPHAN_2"));
-  await nextTurn(app,hidden,["KEEP_Q","KEEP_A","ANOTHER_Q","ANOTHER_A"]);
+  await nextTurn(app,hidden,["KEEP_Q","KEEP_A","ANOTHER_Q","ANOTHER_A"],true);
 }
 async function failedWrite(host,error) {
   const app=fixture(host,0,{messages:[],prefs:{notes:false,routeLonger:false}});

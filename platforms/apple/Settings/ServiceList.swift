@@ -180,26 +180,24 @@ private struct WebChoices: View {
         ForEach(WebUse.allCases, id: \.rawValue) { use in
             let current = app.prefs.choice(use)
             let services = app.prefs.ordered(.search).filter { $0.supports(use) }
-            let actual = app.chatPreferences.endpoint(use, privateMode: app.current.privateMode)
+            let actual = app.chatPreferences.endpoint(use, privateMode: app.current.privateMode, chat: app.selected)
             Picker(L(use.label), selection: Binding(
                 get: { app.prefs.choice(use) },
                 set: { app.prefs.choose($0, for: use) }
             )) {
                 Text(L("Disabled")).tag(WebChoice.disabled)
+                Text(L("Automatic web service")).tag(WebChoice.automatic)
                 if use == .read {
-                    Text(L("Read directly on this device")).tag(WebChoice.automatic)
-                } else {
-                    Text(L("Automatic · Exa first")).tag(WebChoice.automatic)
-                    if use == .search, app.prefs.builtInSearch {
-                        Text(L("Built-in web search")).tag(WebChoice.builtin)
-                    }
+                    Text(L("Read directly on this device")).tag(WebChoice.builtin)
+                } else if use == .search, app.prefs.builtInSearch {
+                    Text(L("Built-in web search")).tag(WebChoice.builtin)
                 }
                 ForEach(services) { service in
                     Text(verbatim: app.prefs.webTitle(service)).tag(WebChoice.binding(service))
                 }
                 if case .configured = current, !services.contains(where: { WebChoice.binding($0) == current }) {
                     Text(L("Unavailable")).tag(current)
-                } else if current == .builtin && (use != .search || !app.prefs.builtInSearch) {
+                } else if current == .builtin && actual == .unavailable {
                     Text(L("Unavailable")).tag(current)
                 }
             }.accessibilityIdentifier("choose-web-" + use.rawValue)
@@ -214,9 +212,9 @@ private struct WebChoices: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
-        Text(L("Automatic search keeps Exa priority. Without Exa, an enabled built-in search can contact DuckDuckGo."))
+        Text(L("Automatic search prefers Exa. With only official DeepSeek configured, each message allows up to two paid searches and two paid page reads on that account. Otherwise built-in search can use DuckDuckGo."))
             .font(.footnote).foregroundStyle(.secondary)
-        Text(L("Direct reading contacts the website. A reading service receives the full link. Confirm each use of a selected provider."))
+        Text(L("Direct reading contacts the website. A reading service receives the full link. You can turn off search and page reading separately."))
             .font(.footnote).foregroundStyle(.secondary)
         Text(L("Save a web service before choosing it. Adding Tavily or Brave does not change existing routes."))
             .font(.footnote).foregroundStyle(.secondary)

@@ -2,36 +2,47 @@
 
 A search sends words to a search engine. Reading a page sends a full link to a reading service or opens that site from the device. Select each one independently. A keyless lookup still leaves the device. A saved notebook can be searched offline.
 
-The published 1.3 builds have a smaller selection. The controls described here are in the 1.4 development tree. [API contracts](https://github.com/wxen/ai-providers-sdk/blob/main/docs/web.md) and the [provider comparison](web-capabilities.md) cover available operations and possible future work.
+This page describes the unreleased development branch. Older builds can use different defaults. [API contracts](https://github.com/wxen/ai-providers-sdk/blob/main/docs/web.md) and the [provider comparison](web-capabilities.md) cover available operations and possible future work.
 
 ## Supported operations
 
 | Source | Chat search | Read a specific page | Research search |
 | --- | --- | --- | --- |
+| Selected official DeepSeek model | Search | Fetch | Shared search budget |
 | Exa with a key at its official address | Yes | Contents | Yes |
 | Existing Exa-compatible gateway | Legacy search | No | Yes |
 | Tavily with a key | Basic Search | Basic Extract | Yes |
-| Tavily keyless trial | Basic Search subject to limits | Basic Extract subject to limits | Yes, with confirmation |
+| Tavily keyless trial | Basic Search subject to limits | Basic Extract subject to limits | Yes, subject to the current review policy |
 | Brave Search | Temporary chats only | No | No |
 | Built-in Apple tools | DuckDuckGo HTML when enabled | Device contacts the website | A tool in synthesis when eligible |
 | Same-device model conversation | No | No | No |
 
 The clients register at most one canonical `web_search` and one `page_read`. Both names are reserved even when an operation is disabled. A custom MCP tool with a different name is a separate capability and can still require its own permission. Source availability does not force a model to call a tool.
 
+## Automatic use and controls
+
+A new profile sends ordinary text and relevant chat context to the selected model without a separate route confirmation. This also works in a new chat. A short public search can run without another prompt. A related public link can be read when it was supplied by the user or returned by a search in this turn. Sensitive input, attachments, saved material used in the request, temporary sessions, unknown recipients and untrusted operations keep separate checks. Previously saved strict settings remain effective. To review ordinary sends, enable the per-message confirmation preference.
+
+When the current model is explicitly configured with the DeepSeek adapter, a saved key and an official address, and there is no saved web service, an automatic web operation can use the same account and proxy. The host recognizes the official HTTPS origin with optional /v1 and chat completion resource paths. A compatible gateway, plugin or model name alone does not qualify. A different selected provider, a disabled operation, an explicit built-in choice and a local-only conversation take priority. A tool error cannot authorize a new recipient.
+
+One message has a shared DeepSeek ceiling of **two searches and two page reads**. These are upper bounds. Workers, synthesis, failed dispatch attempts and application retries share them. Opening a new chat does not reset an in-flight turn. A new user message has its own allowance. At the [Search](https://api-docs.deepseek.com/guides/search/) and [Fetch](https://api-docs.deepseek.com/guides/fetch/) rates checked on 26 December 2026, four successful requests cost USD 0.003 altogether. Model input for the resulting text and all generated tokens are billed separately. This is a request-count limit, not a spending guarantee. Check the provider for current rates.
+
+A public search result can carry a short reference on the automatic DeepSeek path. The client resolves it only against results already supplied to this model for this message. It still sends the full checked HTTPS address to Fetch. Typed URLs, distinct providers and separately confirmed sources keep their exact-address flow. A link on a results list is distinct from a successfully read page. See [source checks](chat-runtime.md#from-a-search-result-to-a-source).
+
 ## Apple devices
 
 1. Open **Settings → Services → Add service → Web search**. Pick the API format, enter a dedicated key or explicitly enable the Tavily trial and save. Keep a proxy on this service if you use one. A connection test is a live query that can consume quota.
 2. Expand **Web tools** in Services. Choose **Chat search**, **Read a link** and **Research search** independently. A saved service becomes a choice. Adding Tavily or Brave alone does not send requests to it.
 3. Use **Disabled** for an operation you do not want. If a pinned account, service or endpoint changes, check and reselect it. If its proxy is missing the request stops.
-4. For a research turn, inspect **Plan**. Search before analysis and access to tools during synthesis are distinct. Page reading in synthesis starts off. To enable it, allow follow-up tools and turn on **Allow reading links during synthesis**. Each research search and each page request needs its own approval.
+4. For a research turn, inspect **Plan**. Search before analysis and access to tools during synthesis are distinct. Allow follow-up tools and **Allow reading links during synthesis** to make the reader available. Both are enabled in new plans. Automatic research does not send an advance search. Manual research can share an initial search among workers.
 
-Automatic mode retains Exa priority for existing profiles. If there is no active Exa service, enabled built-in search may use DuckDuckGo as a tool. Built-in reading goes from the device to the approved site. These two built-in routes have separate settings in **Proxies**. The ordinary automatic search confirmation preference does not waive review of an explicitly selected service or a research query. A multi-line research question is converted to a bounded, single-line search phrase. The full user question remains in the analysis.
+Automatic mode retains Exa priority for existing profiles. If the DeepSeek and Exa paths do not apply, enabled built-in search may use DuckDuckGo. Explicit built-in reading goes from the device to the approved site. These two built-in routes have separate settings in **Proxies**. An explicit binding to a built-in route takes precedence over automatic use of a chat key. A multi-line research question is converted to a bounded, single-line search phrase. The full user question remains in the analysis.
 
 The [iPhone test screen](screenshots/iphone-en-web-tools.png) shows a keyless reader after relaunch, with search and research still on automatic. The screenshot predates the separate context switch.
 
 ## Windows and Android
 
-In **Settings → Tools**, save a connector. Select search and page reading separately. Both start off in a new installation. A research request has an independent one-turn source choice and an unchecked permission. An eligible Exa or Tavily service can be chosen for its reviewers. Synthesis does not inherit the ordinary page reader. See the [shared client instructions](../platforms/shared/README.md) for per-operation limits and what a user can inspect before allowing a request.
+Use **Settings → Tools** to choose a connector or turn off each operation. Eligible DeepSeek accounts offer automatic lookup without saving a second key. A plan can opt out of reviewer searches. See the [shared client instructions](../platforms/shared/README.md) for per-operation limits and what a user can inspect before allowing a request.
 
 ## What to check before sending
 

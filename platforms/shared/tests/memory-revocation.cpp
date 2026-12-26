@@ -80,7 +80,7 @@ struct Test final:Host {
             toolMade=true;
             if(point=="tool")revoke();
             const bool external=point=="permission";
-            auto args=external?Json::object():Json{{"a",6},{"b",7},{"operation","multiply"}};
+            auto args=external?Json::object():Json{{"expression","6*7"}};
             Json fn{{"name",external?"remote__solve":"calculate"},{"arguments",args.dump()}};
             Json action{{"id","qa-tool"},{"type","function"},{"function",fn}};
             Json message{{"role","assistant"},{"content",""},{"tool_calls",Json::array({action})}};

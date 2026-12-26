@@ -33,7 +33,7 @@ class Test(http.server.BaseHTTPRequestHandler):
         reason="stop"
         if text.startswith("Calculate") or text=="injected-tool":
             name="calculate" if text.startswith("Calculate") else "web_search"
-            args={"a":6,"b":7,"operation":"multiply"} if name=="calculate" else {"query":"blocked"}
+            args={"expression":"6*7"} if name=="calculate" else {"query":"blocked"}
             msg={"role":"assistant","content":"","tool_calls":[{"id":"one","type":"function",
                 "function":{"name":name,"arguments":json.dumps(args)}}]}
             reason="tool_calls"

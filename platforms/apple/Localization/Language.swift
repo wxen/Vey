@@ -70,6 +70,8 @@ func describe(_ error: Error) -> String {
         return L("Check the service format, model and API root.")
     case .native("trial_limited"):
         return L("Tavily’s trial is rate limited. No paid key or different provider was used.")
+    case .native("web_turn_limit"):
+        return L("This message has reached its DeepSeek web limit for this operation.")
     case .native("web_limited"):
         return L("The web service is rate limited. Try again later.")
     case .native("public_web_link"):

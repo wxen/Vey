@@ -30,7 +30,7 @@ The new selector can offer multiple media tools for one brief. In [nine paired t
 
 [Set a window for each model](docs/context-windows.md) and a separate input ceiling of up to 1,048,576 tokens. Optional routing offers a compatible larger model before history would be shortened. Review the new destination for this turn.
 
-[Choose search and page reading separately](docs/web-routing.md). Use Exa or Tavily to search or read a link, or use Brave Search in a temporary chat. Research search has its own authorization. The public application does not include paid credentials.
+[Choose search and page reading separately](docs/web-routing.md). Use Exa or Tavily to search or read a link, or use Brave Search in a temporary chat. In the development branch, ordinary chat can use permitted public sources without switching modes. If you set up only the official DeepSeek API, each message can use up to two paid searches and two paid page reads with that account. Disable either operation in web settings. The public application does not include paid credentials.
 
 [Does preserving history help?](tests/context-benefit/README.md) On 18 fictional conversations, DeepSeek Flash answered six correctly under a simulated short window and 18 with the longer route. Supplying the full history manually also scored 18. Qwen3 0.6B answered two correctly in each condition.
 

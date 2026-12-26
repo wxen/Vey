@@ -62,6 +62,7 @@ struct PendingPrompt {
 
 @Observable @MainActor
 final class Session {
+    @ObservationIgnored private var activity = ActivityCursor()
     var prefs: Preferences {
         didSet {
             if prefs.language != oldValue.language {
@@ -69,10 +70,15 @@ final class Session {
                 UserDefaults.standard.set(prefs.language, forKey: "vey.locale")
             }
             if oldValue.readAloud && !prefs.readAloud { VoiceReader.shared.stopAutomatic() }
+            if running && oldValue.theme.showToolActivity && !prefs.theme.showToolActivity {
+                activity.clear()
+                if !phase.isEmpty { phase = L("Working on your request") }
+            }
             let routesChanged = prefs.services != oldValue.services || prefs.proxies != oldValue.proxies
                 || prefs.contextBudget != oldValue.contextBudget || prefs.routeLonger != oldValue.routeLonger
                 || prefs.webChoices != oldValue.webChoices || prefs.webRouting != oldValue.webRouting
                 || prefs.builtInSearch != oldValue.builtInSearch || prefs.alwaysAllowReadTools != oldValue.alwaysAllowReadTools
+                || prefs.confirmEveryTime != oldValue.confirmEveryTime || prefs.autoFallback != oldValue.autoFallback
             if running && (routesChanged || (oldValue.useMemory && !prefs.useMemory)
                 || (oldValue.useDocuments && !prefs.useDocuments) || (oldValue.enabledTools && !prefs.enabledTools))
             {
@@ -80,6 +86,7 @@ final class Session {
                 stop()
             }
             if routesChanged {
+                Wire.resetChatSessions()
                 Task { await ToolCatalogCache.shared.reset() }
                 let previous = oldValue.forChat(preferred: current.modelID ?? oldValue.selectedChat)
                 if previous.isLocalTurn, previous.services.first != nil, (!messages.isEmpty || !draft.isEmpty || attachment != nil),
@@ -94,6 +101,20 @@ final class Session {
                 let previous = oldValue.ordered(.chat, preferred: current.modelID ?? oldValue.selectedChat).first
                 researchPlan.changeModel(from: previous, to: selected)
                 if previous != selected { delivery = nil }
+                // A manually selected destination is sufficient for a new ordinary chat.
+                // A changed recipient must not inherit the previous account's conversation.
+                if !messages.isEmpty, let prior = previous {
+                    let profile = oldValue.proxies.first { $0.id == prior.proxyID }
+                    let next = selected
+                    let revised = prefs.proxies.first { $0.id == next?.proxyID }
+                    if prior.id != next?.id || prior.provider != next?.provider || prior.model != next?.model
+                        || prior.baseURL != next?.baseURL || prior.keyID != next?.keyID
+                        || prior.alternateKeyID != next?.alternateKeyID || prior.proxyID != next?.proxyID
+                        || prior.directOnProxyAuth != next?.directOnProxyAuth || profile?.secretID != revised?.secretID
+                    {
+                        current.reviewNextModel = true
+                    }
+                }
             }
             if routesChanged || prefs.selectedChat != oldValue.selectedChat
                 || prefs.speechMode != oldValue.speechMode || prefs.voiceLanguage != oldValue.voiceLanguage
@@ -124,7 +145,6 @@ final class Session {
     var attachment: Attachment?
     var error: String?
     var phase = ""
-    private var activity = ActivityCursor()
     var notices = [String]()
     var response = ""
     var responseModel = ""
@@ -152,7 +172,7 @@ final class Session {
     @ObservationIgnored private var loadingToken = uuid()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var safeToWrite = true
-    @ObservationIgnored private var metrics = (input: 0, output: 0, cached: 0)
+    @ObservationIgnored private var metrics = TurnUsage()
     @ObservationIgnored private var generated: [(String, String)] = []
     @ObservationIgnored private var initialNotes: [InitialNote]?
     @ObservationIgnored private var clippedAnswer = false
@@ -172,15 +192,16 @@ final class Session {
     var protectedLocalContent: Bool {
         current.deviceOnly == true || (localChatOnly && (!messages.isEmpty || !draft.isEmpty || attachment != nil))
     }
-    var activeResearchPlan: ResearchPlan {
+    var deliveryQuestion: String {
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? L("Describe the attached file.") : typed
+    }
+    var activeResearchPlan: ResearchPlan { resolvedResearchPlan(TurnContextPolicy(deliveryQuestion)) }
+    func resolvedResearchPlan(_ policy: TurnContextPolicy) -> ResearchPlan {
         var result = researchPlan
         if current.privateMode || !prefs.useDocuments || !result.knowledge { result.documents = nil }
         if localChatOnly { result.search = false; result.followUpTools = false }
-        return result
-    }
-    func settings(for action: Composition) -> Preferences {
-        let base = chatPreferences
-        return action == .research ? activeResearchPlan.settings(base, privateMode: current.privateMode) : base
+        return result.resolved(for: policy)
     }
     let voiceBoundary = VoiceBoundary()
 
@@ -261,7 +282,36 @@ final class Session {
     }
     func stop() {
         run?.cancel()
+        activity.clear()
+        phase = ""
         if let decision { resolve(decision.id, allowed: false) }
+    }
+    /// Local text is transient. Only a matching review can accept a delayed description.
+    func updateActivity(_ event: TurnEvent) {
+        switch event {
+        case .phase(let text):
+            activity.clear()
+            phase = text
+        case .web(let progress):
+            activity.clear()
+            phase = progress.caption(style: prefs.description, visible: prefs.theme.showToolActivity)
+        case .review(let review):
+            activity.begin(review)
+            phase = review.caption(style: prefs.description, visible: prefs.theme.showToolActivity)
+        case .caption(let id, let value):
+            guard activity.accepts(id), prefs.theme.showToolActivity, prefs.description == "delegate" else { return }
+            phase = value
+        case .delta(let value):
+            if !phase.isEmpty && value.contains(where: { !$0.isWhitespace }) {
+                activity.clear()
+                phase = ""
+            }
+        case .route:
+            activity.clear()
+            let waiting = L("Working on your request")
+            if phase != waiting { phase = waiting }
+        default: break
+        }
     }
     func ask(_ approval: Decision) async -> Bool {
         guard running, !Task.isCancelled, decision == nil else { return false }
@@ -290,7 +340,7 @@ final class Session {
         token = uuid()
         activity.clear()
         running = false; response = ""; phase = ""; notices = []; generated = []; responseModel = ""
-        metrics = (0, 0, 0)
+        metrics = TurnUsage()
         initialNotes = nil
         pendingReview = nil
         clippedAnswer = false
@@ -398,6 +448,7 @@ final class Session {
                 rootMessage: message.id)
             thread.modelID = parent.modelID; thread.instructions = parent.instructions
             thread.reviewNextModel = parent.reviewNextModel
+            thread.chatRecipientRevision = parent.chatRecipientRevision
             if protectedLocalContent {
                 thread.deviceOnly = true
                 thread.modelID = parent.modelID ?? selected?.id
@@ -424,7 +475,11 @@ final class Session {
             error = L("Start a new chat to use an online model. This chat stays on this device.")
             return
         }
-        if current.modelID != id { stopVoice(); delivery = nil }
+        if current.modelID != id {
+            if !messages.isEmpty && selected?.id != id { current.reviewNextModel = true }
+            stopVoice()
+            delivery = nil
+        }
         researchPlan.changeModel(from: selected, to: choice)
         prefs.selectedChat = id
         current.modelID = id
@@ -437,12 +492,22 @@ final class Session {
             if case .media(let name, _) = event { Home.discardAsset(name) }
             return
         }
+        if run?.isCancelled == true || Task.isCancelled {
+            switch event {
+            case .phase, .web, .review, .caption, .route: return
+            default: break
+            }
+        }
         #if os(iOS)
             if prefs.liveProgress && !current.privateMode {
                 switch event {
-                case .route: LiveStatus.shared.update(id: runID, phase: .connecting)
-                case .delta: if response.isEmpty { LiveStatus.shared.update(id: runID, phase: .responding) }
-                case .review: LiveStatus.shared.update(id: runID, phase: .tools)
+                case .route: LiveStatus.shared.update(id: runID, phase: .preparing)
+                case .delta(let value):
+                    if !phase.isEmpty && value.contains(where: { !$0.isWhitespace }) {
+                        LiveStatus.shared.update(id: runID, phase: .responding)
+                    }
+                case .review, .web:
+                    if prefs.theme.showToolActivity { LiveStatus.shared.update(id: runID, phase: .tools) }
                 case .phase(let stage):
                     if stage.contains(L("Running tool")) || stage == L("Reading tool results") {
                         LiveStatus.shared.update(id: runID, phase: .tools)
@@ -454,29 +519,19 @@ final class Session {
                 }
             }
         #endif
+        updateActivity(event)
         switch event {
-        case .phase(let text):
-            activity.clear()
-            phase = text
-            record(text)
-        case .review(let review):
-            activity.begin(review)
-            let reading = L("Reading tool results")
-            phase =
-                prefs.description == "native" || !prefs.theme.showToolActivity
-                ? reading : review.summary + " " + reading
-            record(phase)
-        case .caption(let id, let value):
-            guard activity.accepts(id), prefs.theme.showToolActivity else { return }
-            phase = value
-        case .delta(let value):
-            if !phase.isEmpty { activity.clear(); phase = "" }
-            response += value
+        case .phase, .review: record(phase)
+        case .web, .caption: break
+        case .delta(let value): response += value
         case .notice(let value): notices.append(value); record(value)
-        case .route(let value): responseModel = value; record(value)
+        case .route(let value):
+            // A selected route does not imply that a socket is being opened.
+            responseModel = value
+            record(value)
         case .detail(let value): record(value)
         case .usage(let input, let output, let cached):
-            metrics.input += input; metrics.output += output; metrics.cached += cached
+            metrics.add(input: input, output: output, cached: cached)
         case .media(let file, let kind): generated.append((file, kind))
         case .initialNotes(let references):
             if !current.privateMode { initialNotes = references }
@@ -521,10 +576,9 @@ final class Session {
     }
 
     func send(approved: String? = nil) {
-        guard maySend else { return }
-        var text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard maySend, delivery == nil else { return }
+        let text = deliveryQuestion
         let attach = attachment
-        if text.isEmpty { text = L("Describe the attached file.") }
         var action = mode
         if action == .chat && selected == nil {
             if text.range(of: #"^[0-9\s\+\-*/^().%×÷−]+$"#, options: .regularExpression) != nil {
@@ -539,10 +593,6 @@ final class Session {
             error = L("This model accepts text only. Remove the image or attach a text document.")
             return
         }
-        if let kind = action.kind, settings(for: action).ordered(kind).isEmpty {
-            panel = .services
-            return
-        }
         if action == .research && !researchPlan.valid {
             error = L("Use distinct angles of up to 512 bytes each.")
             return
@@ -552,13 +602,18 @@ final class Session {
             error = L("Use the transfer option in Settings to import this file.")
             return
         }
+        let input = deliveryInput(action, question: text)
+        let snapshot = input.settings
+        if let kind = action.kind, snapshot.ordered(kind).isEmpty {
+            panel = .services
+            return
+        }
         let review: DeliveryReview?
-        do { review = try disclosure(action) } catch { fail(error); return }
+        do { review = try disclosure(for: input) } catch { fail(error); return }
         if let review, approved != review.fingerprint,
-            (attach != nil || current.privateMode || prefs.confirmEveryTime
-                || review.research?.requiresReview == true
-                || (action.kind == .chat && current.reviewNextModel == true)
-                || !prefs.approvals.contains(review.fingerprint))
+            review.needsConfirmation(strict: prefs.confirmEveryTime,
+                                     nextModel: action.kind == .chat && current.reviewNextModel == true,
+                                     remembered: prefs.approvals)
         {
             delivery = review
             return
@@ -568,6 +623,7 @@ final class Session {
         // Research can contact separate workers before the final reply. Keep
         // it on the reviewed service and validate its budgets before this point.
         let staged = action == .chat || action == .canvas
+            || (action == .research && review?.research?.runsAnalyses == false)
         var proposed = current
         if localChatOnly {
             proposed.deviceOnly = true
@@ -575,7 +631,14 @@ final class Session {
         }
         if action.kind == .chat {
             originalSelection = selected?.id
-            proposed.reviewNextModel = nil
+            let isolated = input.policy?.currentOnly == true && !messages.isEmpty
+            if let selected {
+                // An isolated send authorizes only this message. It cannot
+                // silently approve transferring the older thread on the next turn.
+                proposed.modelID = selected.id
+                if !isolated { proposed.chatRecipientRevision = prefs.chatRevision(selected) }
+            }
+            if !isolated { proposed.reviewNextModel = nil }
         }
         let time = max(ClockStamp.now, (messages.last?.time ?? 0) + 1)
         if proposed.title.isEmpty {
@@ -586,14 +649,15 @@ final class Session {
             role: "user", text: text, time: time, filename: attach?.name, attachmentExcerpt: attach?.text)
         let thread = proposed
         let prompt = PendingPrompt(id: runID, thread: thread, user: user, draft: draft, attachmentID: attach?.id, mode: mode)
-        let selectedPlan = activeResearchPlan
-        let snapshot = settings(for: action)
+        let selectedPlan = review?.research ?? ResearchPlan()
+        let verifyBackup = review.map { $0.automaticText && approved != $0.fingerprint
+            && !prefs.approvals.contains($0.fingerprint) } ?? false
         if staged { pendingPrompt = prompt }
         else { appendPrompt(prompt) }
         if action == .research { researchPlan.worker = .standard }
         let visible = messages + (staged ? [user] : [])
         running = true
-        phase = L("Preparing your request")
+        phase = action == .chat || action == .canvas ? L("Working on your request") : L("Preparing your request")
         #if os(iOS)
             if snapshot.liveProgress && action != .calculate && !thread.privateMode {
                 let state: VeyLivePhase =
@@ -622,7 +686,8 @@ final class Session {
                     let agent = Agent(prefs: snapshot, store: store, events: events, allow: allow)
                     let turn = UserTurn(
                         conversation: context, history: visible, research: action == .research,
-                        image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan, staged: staged)
+                        image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan, staged: staged,
+                        verifyBackup: verifyBackup)
                     try await agent.run(turn) { [weak self] in
                         guard let self else { throw CancellationError() }
                         try await self.commitPrompt(runID)
@@ -667,10 +732,7 @@ final class Session {
             pendingReview = nil
             return
         }
-        let counts = metrics
-        let summary =
-            counts.input + counts.output > 0
-            ? "↑ \(counts.input)  ↓ \(counts.output)  " + L("Cached") + " \(counts.cached)" : nil
+        let summary = metrics.summary
         let nextTime = max(ClockStamp.now, (messages.last?.time ?? 0) + 1)
         var new = [Message]()
         let complete = failure == nil && !wasCancelled && !clippedAnswer

@@ -22,6 +22,36 @@ enum ToolOutcome: Equatable, Sendable {
     var failed: Bool { self == .declined || self == .unavailable || self == .duplicate }
 }
 
+/// Only the local status line gets web milestones. No addresses, queries or source text.
+enum WebProgress: Equatable, Sendable {
+    case searching, opening(resultCount: Int?)
+    case results(Int, shortened: Bool), page(shortened: Bool), unread
+
+    func caption(style: String, visible: Bool) -> String {
+        guard visible else { return L("Working on your request") }
+        let brief = style == "native"
+        func countLabel(_ count: Int) -> String {
+            count == 1 ? L("1 web result") : String(format: L("%ld web results"), count)
+        }
+        switch self {
+        case .searching: return L("Searching the web")
+        case .opening(let count):
+            guard let count else { return L("Opening a web page") }
+            let action = L("Opening a search result")
+            return brief ? action : countLabel(count) + " · " + action
+        case .results(let count, let shortened):
+            guard count > 0 else { return L("The search found no matches.") }
+            if brief { return countLabel(count) }
+            return countLabel(count) + " · " +
+                (shortened ? L("Some search excerpts were shortened.") : L("Reviewing search results"))
+        case .page(let shortened):
+            if shortened { return L("Only part of the page was received.") }
+            return brief ? L("Page text received") : L("Reviewing page text")
+        case .unread: return L("No page text was returned.")
+        }
+    }
+}
+
 /// Concurrent tool jobs exchange immutable values. Create the JSON
 /// dictionary only on the receiving side when preparing the next request.
 struct ToolDelivery: Sendable {
@@ -30,6 +60,7 @@ struct ToolDelivery: Sendable {
     let content: String
     let outcome: ToolOutcome
     let evidence: RequestEvidence
+    let web: WebProgress?
 
     var message: Object {
         ["role": "tool", "tool_call_id": id, "name": name, "content": content]
@@ -40,9 +71,19 @@ struct ToolDelivery: Sendable {
 struct ActivityReview: Sendable {
     let id = uuid()
     private let outcomes: [ToolOutcome]
+    private let web: WebProgress?
 
-    init(_ outcomes: [ToolOutcome]) {
+    init(_ outcomes: [ToolOutcome], web: WebProgress? = nil) {
         self.outcomes = Array(outcomes.prefix(24))
+        // Never describe a mixed batch by whichever tool happened to finish last.
+        self.web = outcomes.count == 1 ? web : nil
+    }
+
+    func caption(style: String, visible: Bool) -> String {
+        guard visible else { return L("Working on your request") }
+        if let web { return web.caption(style: style, visible: visible) }
+        let reading = L("Reading tool results")
+        return style == "native" ? reading : summary + " " + reading
     }
 
     var summary: String {
@@ -90,4 +131,82 @@ struct ActivityCursor: Sendable {
     mutating func begin(_ review: ActivityReview) { active = review.id }
     mutating func clear() { active = nil }
     func accepts(_ id: String) -> Bool { active == id }
+}
+
+/// The per-turn details include tool continuations and research workers. Suppress a total
+/// if even one contributing request omitted that field. A reported zero remains a zero.
+struct TurnUsage: Sendable {
+    private(set) var count = 0
+    private(set) var input: Int? = 0
+    private(set) var output: Int? = 0
+    private(set) var cached: Int? = 0
+
+    mutating func add(input: Int?, output: Int?, cached: Int?) {
+        func sum(_ current: Int?, _ part: Int?) -> Int? {
+            guard let current, let part, part >= 0 else { return nil }
+            let (total, overflow) = current.addingReportingOverflow(part)
+            return overflow ? nil : total
+        }
+        count += 1
+        self.input = sum(self.input, input)
+        self.output = sum(self.output, output)
+        self.cached = sum(self.cached, cached)
+    }
+
+    var summary: String? {
+        guard count > 0 else { return nil }
+        let unknown = L("Not reported")
+        if input == nil && output == nil && cached == nil { return L("Tokens") + " · " + unknown }
+        let up = input.map(String.init) ?? "—"
+        let down = output.map(String.init) ?? "—"
+        var read = cached.map(String.init) ?? unknown
+        if let cached, let input, input > 0, cached <= input {
+            let rate = 100 * Double(cached) / Double(input)
+            let percent: String
+            if cached == 0 { percent = "0" }
+            else if cached == input { percent = "100" }
+            else if rate < 0.1 { percent = "<0.1" }
+            else if rate > 99.9 { percent = ">99.9" }
+            else { percent = String(format: "%.1f", rate) }
+            read += " (\(percent)%)"
+        }
+        return "↑ \(up)  ↓ \(down)  " + L("Cached") + " " + read
+    }
+}
+
+extension ChatTiming {
+    /// Milestones are cumulative. Connection time can include TLS. Do not sum these fields.
+    var details: String {
+        var marks = [L("Request milestones (ms)")]
+        func mark(_ name: String, _ n: Int?) {
+            if let n { marks.append(name + " \(n)") }
+        }
+        mark(L("Request ready"), requestReadyMS)
+        if let last = attempts.last {
+            mark(L("Resumed"), last.resumed.map { WireTiming.ms(began, $0) })
+            mark(L("Response headers"), last.headers.map { WireTiming.ms(began, $0) })
+            mark(L("First body bytes"), last.firstBody.map { WireTiming.ms(began, $0) })
+        }
+        mark(L("First event"), firstEventMS)
+        mark(L("First text"), firstTextMS)
+        mark(L("First completed tool call"), firstToolMS)
+        mark(L("Total time"), elapsedMS)
+        for (i, item) in attempts.enumerated() {
+            marks.append(L("Transport intervals (ms)") + (attempts.count > 1 ? " #\(i + 1)" : ""))
+            mark(L("Queue"), item.queuedMS)
+            mark(L("Validation"), item.validationMS)
+            if let t = item.transaction {
+                marks.append(t.reused ? L("Reused connection") : L("New connection"))
+                if t.proxied { marks.append(L("Proxy")) }
+                mark("DNS", t.dnsMS)
+                mark(L("Connection"), t.connectMS)
+                mark("TLS", t.tlsMS)
+                mark(L("Upload"), t.uploadMS)
+                mark(L("Response wait"), t.waitMS)
+            } else {
+                marks.append(L("Connection") + " · " + L("Not reported"))
+            }
+        }
+        return marks.joined(separator: " · ")
+    }
 }

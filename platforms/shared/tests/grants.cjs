@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: MIT
+// Drive real renderer events over the native in-memory catalog fixture. A
+// restart recreates the VM and C++ process from the same synthetic records.
+"use strict";
+const assert=require("node:assert/strict");
+const {spawn}=require("node:child_process");
+const {createInterface}=require("node:readline");
+const path=require("node:path");
+const ui=process.env.VEY_GRANT_FIXTURES||__dirname;
+const {setup}=require(path.join(ui,"context.cjs"));
+const driver=require(path.join(ui,"driver-path.cjs"))("catalog");
+const old=process.argv.includes("--baseline");
+const tick=()=>new Promise(r=>setTimeout(r,1));
+const config={id:"fixture",provider:"openai",name:"Selected",model:"sample",
+  baseURL:"https://selected.invalid/v1",stream:false,apiKey:""};
+async function launch(platform,records={},first=true) {
+  const child=spawn(driver,[],{stdio:["pipe","pipe","inherit"]});
+  const stopped=new Promise(resolve=>child.on("exit",resolve));
+  const pending=[];
+  createInterface({input:child.stdout}).on("line",line=>pending.shift()(JSON.parse(line)));
+  let serial=0;
+  function send(request) {
+    return new Promise(resolve=>{
+      pending.push(resolve);child.stdin.write(JSON.stringify({id:"test-"+(++serial),...request})+"\n");
+    });
+  }
+  async function run(op,data={}) {
+    const row=await send({op,...data});
+    assert(row.ok,op+" "+(row.error||""));
+    return row.value;
+  }
+  const close=async()=>{child.stdin.end();assert.equal(await stopped,0);};
+  try {
+    await run("fixture.platform",{platform});
+    await run("fixture.seed",{records});
+    if(first)await run("service.save",{value:first===true?config:first});
+    const app=setup(platform,0);
+    const {api,bridge,ids,confirm,panel,t,button}=app;
+    for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","effort.preview","web.begin","web.end"])
+      bridge[op]=async(q,reply)=>{const answer=await send(q);reply(answer.value,answer.error);};
+    bridge.ready=(_,reply)=>reply({platform,locale:"en-US"});
+    await api.reopen();
+    async function choose(name=config.name) {
+      api.selectModel();
+      const row=panel.walk().find(e=>e.kind==="button"&&e.textContent.includes(name));
+      assert(row);await row.click();
+    }
+    async function turn(text="Explain the seasons.",approve=true,failure="") {
+      ids.draft.value=text;
+      let done=false,prompts=0,error;
+      const waiting=api.sendMessage().catch(e=>{error=e;}).finally(()=>{done=true;});
+      for(let i=0;i<2000&&!done;i++) {
+        await tick();
+        if(confirm.open) {
+          assert.equal(confirm.attrs["aria-label"],t("sendToModel"));
+          ++prompts;
+          await button(approve?"send":"cancel",confirm).click();
+        }
+      }
+      assert(done,"unfinished synthetic send");await waiting;
+      if(error)throw error;
+      if(failure)assert.equal(api.scope().state.messages.at(-1)?.failure?.error,failure);
+      else if(approve)assert.equal(api.scope().state.messages.at(-1)?.text,"OK");
+      else { assert.equal(ids.draft.value,text);ids.draft.value=""; }
+      return prompts;
+    }
+    async function snapshot() {
+      const prefs=await run("read",{record:"prefs"});
+      const index=await run("read",{record:"index"});
+      const services=await run("config");
+      // Only public synthetic models without keys are used for restarts.
+      assert(services.services.every(s=>!s.hasKey));
+      services.services.forEach(s=>{s.apiKey="";});
+      const next={services,"data-prefs":prefs};
+      if(index) {
+        next["data-index"]=index;
+        for(const item of index.items)next["data-thread-"+item.id]=await run("read",{record:"thread-"+item.id});
+      }
+      return next;
+    }
+    return {app,run,turn,snapshot,choose,close};
+  } catch(e) {await close();throw e;}
+}
+async function series(platform,strict) {
+  const records=strict===null?{}:{"data-prefs":{confirmEvery:strict}};
+  let host=await launch(platform,records),calls=0;
+  const counts=[];
+  try {
+    await host.choose();
+    for(const n of [3,3,2]) {
+      if(counts.length===1)await host.app.api.freshChat();
+      if(counts.length===2) {
+        calls+=(await host.run("fixture.trace")).length;
+        const data=await host.snapshot();
+        assert(!JSON.stringify(data["data-prefs"]).includes("Explain the seasons."));
+        await host.close();
+        host=await launch(platform,data,false);
+        await host.app.api.freshChat();
+      }
+      let prompts=0;
+      for(let i=0;i<n;i++)prompts+=await host.turn();
+      counts.push(prompts);
+    }
+    calls+=(await host.run("fixture.trace")).length;
+    assert.equal(calls,8);
+    const expected=old?strict===false?[1,1,1]:[3,3,2]:strict===true?[3,3,2]:[0,0,0];
+    assert.deepEqual(counts,expected);
+    console.log(JSON.stringify({platform,preference:strict??"fresh",modelRequests:calls,
+      sameChat:counts[0],newChat:counts[1],afterRestart:counts[2],prompts:counts.reduce((a,b)=>a+b)}));
+  } finally {await host.close();}
+}
+async function selectedLookups(platform) {
+  const host=await launch(platform);
+  const {api,t,panel}=host.app;
+  try {
+    await host.choose();
+    const endpoint="https://api.tavily.com",url="https://example.com/library";
+    api.setConfig(await host.run("service.save",{value:{id:"trial",provider:"tavily",name:"Public",
+      keyless:true,baseURL:endpoint}}));
+    api.tools();
+    for(const label of ["webSearch","pageRead"]) {
+      const choice=panel.walk().find(e=>e.kind==="select"&&e.attrs["aria-label"]===t(label));
+      choice.value="trial";await choice.events.change({});
+    }
+    api.closePanel();
+    const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
+    const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{
+      id:name,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
+    const feed={
+      [config.baseURL+"/chat/completions"]:[tool("web_search",{query:"library hours"}),tool("page_read",{url}),
+        result({role:"assistant",content:"OK"},"stop")],
+      [endpoint+"/search"]:{raw:JSON.stringify({results:[{url,content:"Opening hours"}]})},
+      [endpoint+"/extract"]:{raw:JSON.stringify({results:[{url,raw_content:"Hours by day"}]})}
+    };
+    assert.equal(await host.turn("Explain this label."),0);
+    host.app.api.scope().state.messages.at(-1).text="购买、付款、删除、送金 and @.";
+    host.app.api.scope().preferences.instructions="Use brief answers.";
+    await host.run("fixture.feed",{feeds:feed});
+    assert.equal(await host.turn("Find the library hours."),0);
+    const trace=await host.run("fixture.trace");
+    assert.deepEqual(trace.slice(1).map(r=>new URL(r.url).pathname),
+      ["/v1/chat/completions","/search","/v1/chat/completions","/extract","/v1/chat/completions"]);
+    assert(!host.app.requests.some(r=>r.op==="answer"));
+    assert(!JSON.stringify(await host.run("read",{record:"prefs"})).includes(url));
+    console.log(platform+" selected search + result read: 3 model calls, 2 public reads, 0 prompts.");
+  } finally {await host.close();}
+}
+async function deepSeekLookups(platform) {
+  const root="https://api.deepseek.com/v1",chat=root+"/chat/completions";
+  const service={...config,baseURL:chat,provider:"deepseek",model:"deepseek-v4-flash",apiKey:"deepseek-fixture-only"};
+  const url="https://example.com/library";
+  const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
+  const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{
+    id:name,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
+  const done=result({role:"assistant",content:"OK"},"stop");
+  const feeds={
+    [chat]:[tool("web_search",{query:"library hours"}),tool("page_read",{ref:"p1"}),done],
+    [root+"/tools/search"]:{raw:JSON.stringify({type:"text",results:[{url,snippet:"Opening hours"}]})},
+    [root+"/tools/fetch"]:{raw:JSON.stringify({content:"Hours by day"})}
+  };
+  let host=await launch(platform,{},service);
+  try {
+    await host.choose();
+    await host.run("fixture.feed",{feeds});
+    assert.equal(await host.turn("Find the library hours."),0);
+    const trace=await host.run("fixture.trace");
+    assert.deepEqual(trace.map(e=>e.url),
+      [chat,root+"/tools/search",chat,root+"/tools/fetch",chat]);
+    for(const row of trace.filter(e=>e.url===chat))assert.deepEqual(row.readerSchema,{
+      type:"object",additionalProperties:false,required:["ref"],properties:{ref:{type:"string",
+        minLength:2,maxLength:3,description:"Reference from a delivered result, for example p1."}}
+    });
+    const {requests,ids,button,api}=host.app;
+    const budget=()=>requests.filter(q=>q.op==="web.begin"||q.op==="web.end");
+    assert.deepEqual(budget().map(e=>e.op),["web.begin","web.end"]);
+    assert.equal(budget()[1].webTurn,requests.find(q=>q.op==="chat").webTurn);
+    assert(!JSON.stringify(requests).includes(service.apiKey));
+    await host.run("fixture.feed",{feeds:{[chat]:done}});
+    assert.equal(await host.turn("Explain seasons without tools."),0);
+    assert.equal(budget().length,2);
+    for(const question of ["图书馆".repeat(2000)+"。不要联网。",
+      "x".repeat(20480)+"。请不要搜索。","x".repeat(16380)+"不要联网。"+"y".repeat(8192)]) {
+      await api.freshChat();
+      assert.equal(await host.turn(question),0,"ordinary typed question "+question.length);
+      const request=requests.filter(e=>e.op==="chat").at(-1);
+      assert(!request.searchId&&!request.readId&&!request.webTurn);
+      assert.equal(request.toolQuery??request.messages.at(-1).content,question);
+      assert.equal(request.toolQuery===undefined,question.length>16384);
+    }
+    assert.equal(budget().length,2,"a late no-web instruction cannot open a budget");
+    await api.freshChat();
+    await host.run("fixture.feed",{feeds:{...feeds,[chat]:[tool("page_read",{url}),done]}});
+    assert.equal(await host.turn("请读"+url+"。"),0);
+    const direct=(await host.run("fixture.trace")).slice(-3);
+    assert.deepEqual(direct.map(row=>row.url),[chat,root+"/tools/fetch",chat]);
+    for(const row of direct.filter(e=>e.url===chat)) {
+      assert.deepEqual(row.readerSchema.required,["url"]);
+      assert.deepEqual(Object.keys(row.readerSchema.properties),["url"]);
+    }
+    // An automatic research plan can choose just the main model. Even
+    // without workers, both the preflight and actual menu must stay URL-only.
+    const choosePlan=async(count="auto")=>{
+      await api.freshChat();
+      const opening=api.chooseResearch(),dialog=host.app.confirm;
+      for(let i=0;i<2000&&!dialog.open;i++)await tick();
+      const picker=dialog.querySelector("select");
+      assert.equal(picker.value,"auto");
+      if(count!=="auto"){picker.value=count;picker.events.change({});}
+      await button("yes",dialog).click();await opening;
+    };
+    const local=api.scope().preferences;
+    local.notes=true;
+    local.olderEvidence=true;
+    await api.saveNotes([{id:"unrelated",updated:1,text:"QUARTZ_RED"}]);
+    await choosePlan();
+    await host.run("fixture.feed",{feeds:{...feeds,
+      [chat]:[tool("web_search",{query:"library hours"}),tool("page_read",{url}),done]}});
+    assert.equal(await host.turn("Find the library hours."),0);
+    const plan=requests.filter(q=>q.op==="context.preview").at(-1);
+    const main=requests.filter(q=>q.op==="chat").at(-1);
+    assert(plan.researchPlan&&!plan.research&&main.researchPlan&&!main.research&&main.publicReads);
+    assert.equal(main.approvedContext.toolScope.researchPlan,true);
+    assert(plan.checkNoteUse&&plan.memories.length===1&&!main.memories.length&&!("memoryRevision" in main));
+    assert(!main.recoverHistory&&!main.historyEvidence.length&&!main.retrievalQuery);
+    assert(!main.approvedWorker&&!main.approvedResearchSearch&&!main.approvedMainTools);
+    assert.equal(requests.filter(q=>q.op==="web.begin").at(-1).workers,false);
+    assert(!requests.some(q=>(q.op==="chat"&&q.researchWorker)||q.op==="merge"));
+    const research=(await host.run("fixture.trace")).slice(-5);
+    assert.deepEqual(research.map(e=>e.url),[chat,root+"/tools/search",chat,root+"/tools/fetch",chat]);
+    for(const row of research.filter(e=>e.url===chat))assert.deepEqual(row.readerSchema.required,["url"]);
+    const count=requests.filter(q=>q.op==="chat").length;
+    const budgets=budget().length;
+    await host.run("fixture.feed",{feeds:{[chat]:done}});
+    for(const [kind,text] of [["strict","Hello."],["sensitive","OTP 123456"],["workers","Three independent reviews"],
+      ["manual","Hello."],["suppressed-manual","Use only this message."],["pinned","Hello."]]) {
+      local.confirmEvery=kind==="strict";
+      if(kind==="pinned")await api.saveNotes([{id:"pinned",updated:2,pinned:true,text:"PINE_MARKER"}]);
+      await choosePlan(kind.endsWith("manual")?"1":"auto");
+      assert.equal(await host.turn(text,false),1,kind+" must retain review");
+      const checked=requests.filter(q=>q.op==="context.preview").at(-1);
+      assert.equal(checked.research,kind==="workers"||kind==="manual");
+    }
+    assert.equal(requests.filter(q=>q.op==="chat").length,count);
+    assert.equal(budget().length,budgets);
+    local.notes=false;
+    local.olderEvidence=false;
+    await api.freshChat();
+    console.log(platform+" automatic main-only plan, 0 extra confirmations, URL-only reader, no note replay or worker grant. Strict, sensitive, manual and worker checks passed.");
+    await button("webSearch",ids.modes).click();
+    await button("pageRead",ids.modes).click();
+    assert(!ids.modes.textContent.includes(host.app.t("webSearch"))&&!ids.modes.textContent.includes(host.app.t("pageRead")));
+    const prefs=await host.run("read",{record:"prefs"});
+    assert.equal(prefs.searchVersion,0);
+    assert.equal(prefs.readVersion,0);
+    assert(!JSON.stringify(api.scope().state).includes("webTurn"));
+    await host.close();
+    host=await launch(platform,{"data-prefs":prefs},service);
+    assert.equal(await host.turn("Find the library hours."),0);
+    assert(!host.app.requests.some(q=>q.op==="web.begin"||(q.op==="chat"&&(q.searchId||q.readId))));
+    console.log(platform+" automatic DeepSeek search + result read, no-tools override and durable Off passed.");
+  } finally {await host.close();}
+}
+async function boundaries(platform) {
+  const host=await launch(platform);
+  try {
+    const {app,run,turn,choose}=host,{api,bridge,ids,panel,button,t}=app;
+    assert.equal(await turn("Check the selection.",false),1,"fallback model not selected");
+    await choose();
+    assert.equal(await turn(),0);
+    const prefs=api.scope().preferences;
+    for(const text of ["Explain the word purchase.","解释删除线的用法。","送金という言葉の意味は？","What does @ mean?",
+      "2026-12-24 winter holidays","请读https://example.com/news。","How do I pin a shortcut?"])
+      assert.equal(await turn(text),0);
+    prefs.instructions="Use concise replies in metric units.";
+    assert.equal(await turn("Test style."),0);
+    prefs.instructions="";
+    prefs.olderEvidence=true;
+    assert.equal(await turn("Hello again."),0);
+    prefs.olderEvidence=false;
+    prefs.notes=true;
+    await api.saveNotes([{id:"synthetic",enabled:true,text:"UniqueSaturnMarker"}]);
+    assert.equal(await turn("What is a croissant?"),0);
+    assert.deepEqual(app.requests.filter(q=>q.op==="chat").at(-1).memories,[]);
+    const before=(await run("fixture.trace")).length;
+    for(const text of ["Review my password settings.","API key: synthetic","解释如何保护银行卡。","test@example.invalid",
+      "OTP 123456","PIN 4321","verification code 123456","refresh_token=SampleOnly"])
+      assert.equal(await turn(text,false),1);
+    prefs.instructions="Bearer synthetic";
+    assert.equal(await turn("Test instructions.",false),1);prefs.instructions="";
+    await api.saveNotes([{id:"synthetic",enabled:true,pinned:true,text:"Marker"}]);
+    assert.equal(await turn("Test saved notes.",false),1);prefs.notes=false;
+    await api.freshChat();
+    bridge.open=(_,done)=>done("Attachment marker");
+    await button("attach",ids.footnote).click();
+    assert.equal(await turn("Check my attachment.",false),1);
+    await ids.attachment.querySelector("button").click();
+    assert.equal((await run("fixture.trace")).length,before);
+    const update=async value=>api.setConfig(await run("service.save",{value}));
+    await update({...config,id:"mcp",provider:"mcp",baseURL:"https://tools.invalid"});
+    assert.equal(await turn(),0,"unrelated service preserved the model route");
+    prefs.mcpId="mcp";
+    assert.equal(await turn("Use the connector.",false),1);prefs.mcpId="";
+    await update({...config,baseURL:"https://changed.invalid/v1"});
+    assert.equal(await turn("Changed endpoint."),1);
+    assert.equal(await turn("No inherited allowance.",false),1);
+    await choose();assert.equal(await turn(),0);
+    await update({...config,baseURL:"https://changed.invalid/v1",apiKey:"fixture-only"});
+    assert.equal(await turn("Changed key.",false),1);
+    const transfer=app.ctx.VeyTransferUI.projection({thread:api.scope().state,notes:[],prefs,labels:api.lexicon.attachment});
+    assert(!/Version|confirmEvery|publicReads|fixture-only/.test(JSON.stringify(transfer.profile)));
+    await update({...config,clearKey:true});await choose();
+    // The native fixture records local settings only. It cannot use a proxy.
+    const proxy=async name=>api.setConfig(await run("proxy.save",{value:{id:"test",name:"Test",
+      url:"https://"+name+":fixture@proxy.example:443"}}));
+    const route=async fallback=>api.setConfig(await run("routes",{value:{id:"batch",ids:[config.id],proxyId:"test",fallback}}));
+    await proxy("test1");await route(false);
+    assert.equal(await turn("Review this route.",false),1);
+    await choose();await proxy("test2");
+    assert.equal(await turn("Review this proxy.",false),1);
+    await choose();await route(true);
+    assert.equal(await turn("Review fallback.",false),1);
+    await update(config);await choose();
+    await api.freshChat(true);assert.equal(await turn(),1);assert.equal(await turn(),1);
+    assert(api.scope().state.temporary);
+    await ids.footnote.querySelector(".destination").click();
+    await button("forgetApprovals",panel).click();
+    assert(prefs.confirmEvery&&panel.textContent.includes(t("confirmEvery")));
+    assert.equal((await run("read",{record:"prefs"})).confirmEvery,true);
+  } finally {await host.close();}
+}
+
+async function replay(platform) {
+  let host=await launch(platform);
+  try {
+    await host.choose();
+    const rows=host.app.api.scope().state.messages;
+    rows.push({role:"user",text:"Explain this article."},
+              {role:"assistant",text:"Delete and purchase / 删除与付款 / 購入と削除 / @"},
+              {role:"user",text:"Picture.",photo:{width:10,height:10,bytes:42}},
+              {role:"assistant",text:"OK",info:{image:true}});
+    assert.equal(await host.turn(),1,"unknown legacy history needs one recipient review");
+    assert.equal(await host.turn(),0,"legacy history now has a reviewed recipient");
+    const data=await host.snapshot();
+    await host.close();host=await launch(platform,data,false);
+    assert.equal(await host.turn(),0,"restored metadata is not an upload");
+    const state=host.app.api.scope().state;
+    state.messages.push({role:"user",text:"API key: synthetic",pending:true});
+    assert.equal(await host.turn(),0,"abandoned message is not replayed");
+    state.messages.push({role:"user",text:"Attached text\n\nLegacy file text"},{role:"assistant",text:"OK"});
+    assert.equal(await host.turn("Check the history.",false),1,"legacy file text still requires review");
+    state.messages.push({role:"user",text:"Text file contents",hasAttachment:true},{role:"assistant",text:"OK"});
+    assert.equal(await host.turn(),1,"review replayed attachment bytes");
+    assert.equal(await host.turn("Again.",false),1,"one-time approval must not persist");
+    await host.app.api.freshChat();
+    const active=host.app.api.scope();
+    active.preferences.notes=true;
+    await host.app.api.saveNotes([{id:"earlier",enabled:true,text:"UniqueSaturnMarker"}]);
+    const prior=host.app.bridge["context.preview"];
+    host.app.bridge["context.preview"]=async(q,reply)=>prior(q,async(value,error)=>{
+      await host.app.api.saveNotes([{id:"new",text:"New material",enabled:true,pinned:true}]);
+      reply(value,error);
+    });
+    const attempts=host.app.requests.filter(q=>q.op==="chat").length;
+    await assert.rejects(host.turn("Describe the seasons."),e=>e?.error==="consent");
+    assert.equal(host.app.requests.filter(q=>q.op==="chat").length,attempts,"stale preflight stopped");
+    host.app.bridge["context.preview"]=prior;
+    assert.equal(await host.turn("Describe the seasons.",false),1,"newly pinned material is protected");
+  }finally{await host.close();}
+}
+async function historyRoutes(platform) {
+  const title="Original conversation.";
+  const second={...config,id:"second",name:"Second model",baseURL:"https://second.invalid/v1"};
+  for(const change of ["service","host","model","key","proxy","proxyKey","branch","label"]) {
+    let host=await launch(platform);
+    try {
+      const {app,run,turn,choose}=host,{api,ids}=app;
+      const save=async(op,value)=>api.setConfig(await run(op,{value}));
+      const proxy=async user=>save("proxy.save",{id:"fixtureProxy",name:"Proxy",
+        url:"https://"+user+":fixture@proxy.invalid:443"});
+      const route=async()=>save("routes",{id:"route",ids:[config.id],proxyId:"fixtureProxy",fallback:false});
+      if(change==="proxyKey"){await proxy("before");await route();}
+      await choose();
+      assert.equal(await turn(title),0);
+      const initial=JSON.stringify(api.scope().state.historyRoute);
+      assert(initial);
+      await api.freshChat();
+      if(change==="service"||change==="branch") {
+        await save("service.save",second);await choose(second.name);
+        assert.equal(await turn("Fresh text to the new service."),0);
+      } else {
+        if(change==="host")await save("service.save",{...config,baseURL:"https://changed.invalid/v1"});
+        if(change==="model")await save("service.save",{...config,model:"different"});
+        if(change==="key")await save("service.save",{...config,apiKey:"only-a-fixture"});
+        if(change==="proxy"){await proxy("before");await route();}
+        if(change==="proxyKey")await proxy("after");
+        if(change==="label")await save("service.save",{...config,name:"Renamed"});
+        await choose(change==="label"?"Renamed":config.name);
+      }
+      await ids.history.walk().find(e=>e.kind==="button"&&e.textContent===title).click();
+      if(change==="label") {
+        assert.equal(await turn("Same destination."),0);
+        continue;
+      }
+      if(change==="branch")await api.branch(1);
+      const before=(await run("fixture.trace")).length;
+      assert.equal(await turn("Resume.",false),1,change);
+      assert.equal(await turn("Still undecided.",false),1);
+      assert.equal((await run("fixture.trace")).length,before,"declined route must not dispatch");
+      assert.equal(JSON.stringify(api.scope().state.historyRoute),initial,"decline preserves local proof");
+      if(change!=="service")continue;
+      await run("fixture.feed",{feeds:{[second.baseURL+"/chat/completions"]:{status:503}}});
+      assert.equal(await turn("Approve the switch.",true,"http"),1);
+      assert.equal(api.scope().state.historyRoute.id,second.id);
+      await run("fixture.feed",{feeds:{}});
+      assert.equal(await turn("Continue after network failure."),0);
+      assert(!app.requests.some(q=>["chat","context.preview"].includes(q.op)&&JSON.stringify(q).includes("historyRoute")));
+      const projection=app.ctx.VeyTransferUI.projection({thread:api.scope().state,notes:[],
+        prefs:api.scope().preferences,labels:api.lexicon.attachment});
+      assert(!JSON.stringify(projection.profile).includes("historyRoute"));
+      const records=await host.snapshot();
+      await host.close();
+      host=await launch(platform,records,false);
+      assert.equal(await host.turn("Same receiver after restart."),0);
+    } finally {await host.close();}
+  }
+  console.log(platform+" closed-chat route changes, declines, failed handoff, branch and restart passed.");
+}
+(async()=>{
+  for(const platform of ["android","windows"]) {
+    for(const policy of [null,false,true])await series(platform,policy);
+    if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);}
+  }
+  console.log("Native round-trip prompt checks passed.");
+})().catch(e=>{console.error(e);process.exitCode=1;});

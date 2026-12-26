@@ -53,12 +53,78 @@ actor ToolCatalogCache {
     func reset() { items.removeAll() }
 }
 
+/// A narrowing value for one typed message. Never persist this copy of
+/// Preferences. A write opt-out does not erase or suppress the visible thread.
+struct TurnContextPolicy: Sendable {
+    let question: String
+    let valid: Bool
+    let permitsTools: Bool
+    let permitsNetwork: Bool
+    let permitsWeb: Bool
+    let noMemory: Bool
+    let noRecord: Bool
+    let currentOnly: Bool
+
+    init(_ typed: String) {
+        question = typed
+        let hints = (try? ToolDiscovery.selection(typed, from: []).object("hints")) ?? [:]
+        valid = ["current_only", "no_memory", "no_record", "no_tools", "offline", "no_web"]
+            .allSatisfy { hints[$0] is Bool }
+        permitsTools = valid && !hints.flag("no_tools")
+        permitsNetwork = valid && ToolDiscovery.permitsNetwork(hints)
+        permitsWeb = valid && ToolDiscovery.permitsWeb(hints)
+        currentOnly = !valid || hints.flag("current_only")
+        noMemory = currentOnly || hints.flag("no_memory")
+        noRecord = noMemory || hints.flag("no_record")
+    }
+
+    func applying(to original: Preferences) -> Preferences {
+        var settings = original
+        if noRecord { settings.autoRemember = false }
+        if noMemory {
+            settings.useMemory = false
+            settings.retrieveEarlier = false
+        }
+        if currentOnly {
+            settings.useDocuments = false
+            settings.customPrompt = ""
+            settings.skills = []
+            settings.builtInSearch = false
+            settings.narrator = nil
+            settings.readAloud = false
+            settings.autoFallback = false
+            settings.routeLonger = false
+            settings.selectNextOnRefusal = false
+            if settings.description == "delegate" { settings.description = "native" }
+            for use in WebUse.allCases { settings.choose(.disabled, for: use) }
+        }
+        return settings
+    }
+}
+
 /// Discover at most three servers simultaneously. Slow optional connections
 /// cannot indefinitely hold the main request. Results stay in preference order.
 struct ToolDiscovery: Sendable {
     let id: String
     let peer: MCPPeer
     let data: Data
+
+    // The same local intent check is used before contacting MCP servers
+    // and when selecting the final, bounded set of callable schemas.
+    static func selection(_ query: String, from entries: [Object]) throws -> Object {
+        try Native.tools([
+            "op": "select", "query": query, "tools": entries, "limit": 10,
+            "builtin_intents": true, "dynamic": true,
+        ])
+    }
+
+    static func permitsNetwork(_ hints: Object) -> Bool {
+        !hints.flag("no_tools") && !hints.flag("offline")
+    }
+
+    static func permitsWeb(_ hints: Object) -> Bool {
+        permitsNetwork(hints) && !hints.flag("no_web")
+    }
 
     static func discover(
         _ servers: [Service], prefs: Preferences, thread: String, privateMode: Bool,

@@ -97,7 +97,10 @@ async function beforeConsent() {
 }
 async function beforeSynthesis() {
   const {api,ids,requests,decide,bridge}=await prepare("windows",2);
-  const start=api.chooseResearch();await decide("yes");await start;
+  const start=api.chooseResearch();await decide("yes",dialog=>{
+    const count=dialog.querySelector("select");
+    count.value="3";count.events.change({});
+  });await start;
   bridge.research=(q,done)=>done({jobs:q.topics.map((name,i)=>({id:"w"+i,system:"review",messages:[
     {role:"user",content:name}]})),parallelism:3});
   bridge.merge=(_,done)=>done({system:"merge",failed:[],messages:[{role:"user",content:"question"}]});

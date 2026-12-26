@@ -15,7 +15,7 @@ const services=[model,exa,paid,trial,brave,{...exa,id:"custom",baseURL:"https://
   {...trial,id:"ambiguous",hasKey:true}];
 const profile={revision:4,services,proxies:[]};
 function start(platform,lang,prefs={},temporary=false) {
-  const app=setup(platform,lang,{thread:{temporary},prefs:{tools:false,confirmEvery:false,...prefs}});
+  const app=setup(platform,lang,{thread:{temporary},prefs:{tools:false,confirmEvery:true,...prefs}});
   app.api.setConfig(profile);
   return app;
 }
@@ -143,7 +143,7 @@ async function approval(platform,lang,temporary) {
   if(temporary)check(!store["thread-current"]&&!store.index,"temporary thread not persisted");
 }
 async function interrupted(platform,lang,mode) {
-  const {api,bridge,ids,requests,confirm,decide}=start(platform,lang,{readId:"trial"});
+  const {api,bridge,ids,requests,confirm,decide,t}=start(platform,lang,{readId:"trial"});
   let finish;
   bridge.chat=(q,done,emit)=>{
     finish=done;
@@ -154,6 +154,7 @@ async function interrupted(platform,lang,mode) {
   ids.draft.value="Review";
   const turn=api.sendMessage();await decide("send");await tick();
   check(confirm.open&&confirm.textContent.includes("PrivateMarker"),"pending permission");
+  check(ids.progress.textContent===t("awaitingWebApproval"),"no page read claimed before permission");
   if(mode==="cancel")await api.stopRunning();
   else if(mode==="timeout")finish(null,"timeout");
   else {
@@ -168,7 +169,10 @@ async function research(platform,lang,mode) {
   const {api,bridge,ids,t,decide,requests,confirm,panel,store}=start(platform,lang,{readId:"exa",searchId:"trial"});
   const source=mode==="trial"?trial:mode==="paid"?paid:null;
   const query="港".repeat(510)+"🧭末";
-  const opening=api.chooseResearch();await decide("yes");await opening;
+  const opening=api.chooseResearch();await decide("yes",dialog=>{
+    const count=dialog.querySelector("select");
+    count.value="3";count.events.change({});
+  });await opening;
   check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("pageRead")),
     "ordinary connectors hidden");
   bridge.research=(q,reply)=>{
@@ -215,18 +219,94 @@ async function research(platform,lang,mode) {
   });
   await turn;
   const calls=requests.filter(q=>q.op==="chat");
-  check(calls.length===4&&calls.every(q=>!q.readId&&!q.mcpId&&
-    (q.researchWorker&&source?q.approvedResearchSearch===source.id&&q.searchId===source.id:
-      !q.searchId&&!q.approvedResearchSearch)),"only authorized reviewers receive a search service");
+  check(calls.length===4&&calls.slice(0,-1).every(q=>q.researchWorker&&!q.readId&&!q.mcpId&&!q.approvedMainTools&&
+    (source?q.approvedResearchSearch===source.id&&q.searchId===source.id:!q.searchId&&!q.approvedResearchSearch)),
+    "only authorized reviewers receive a search service");
+  const main=calls.at(-1);
+  check(!main.approvedResearchSearch&&main.searchId==="trial"&&main.readId==="exa"&&
+    main.approvedMainTools.searchId===main.searchId&&main.approvedMainTools.readId===main.readId,
+    "main reply uses its own explicitly selected services");
   const state=api.scope().state;
   await api.turn(state.messages.at(-1),1).querySelector(".research-button").click();
   check(panel.textContent.includes("api.tavily.com")===!!source&&!JSON.stringify(store).includes(query)&&
     !JSON.stringify(store).includes("api.tavily.com")&&api.scope().preferences.searchId==="trial"&&
     api.scope().preferences.readId==="exa","session-only indicator and ordinary choices preserved");
 }
+async function deepSeek(platform,lang,mode) {
+  const app=setup(platform,lang,{prefs:{tools:false,confirmEvery:mode==="strict",modelVersion:4}});
+  const {api,bridge,t,ids,decide,confirm,requests}=app;
+  const selected={...model,provider:"deepseek",baseURL:"https://api.deepseek.com",hasKey:true,routeVersion:4};
+  const use=(...services)=>api.setConfig({...profile,services});
+  if(mode==="auto") {
+    for(const override of [{provider:"openai",model:"deepseek-v4-flash"},{baseURL:"https://api.deepseek.com.other"},
+      {baseURL:selected.baseURL+"/proxy"},{baseURL:selected.baseURL+":443"},{hasKey:false},{routeVersion:5},
+      {proxyId:"missing"},{localOnly:true},{keyless:true},{disabled:true}]) {
+      use({...selected,...override});
+      check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("pageRead")),
+        "unavailable or unselected model cannot expose DeepSeek web");
+    }
+    use(selected,trial);
+    check(!ids.modes.textContent.includes(t("webSearch")),"an unselected saved connector wins");
+    for(const path of ["","/v1","/chat/completions","/v1/chat/completions"]) {
+      use({...selected,baseURL:selected.baseURL+path});
+      check(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),
+        "both automatic choices on canonical model paths");
+    }
+    api.tools();
+    const search=field(app,"webSearch"),read=field(app,"pageRead");
+    check(search.value==="+deepseek"&&read.value==="+deepseek"&&app.panel.textContent.includes(t("deepSeekWeb")),
+      "automatic selection and shared cost disclosure");
+    await change(search,"");
+    check(!ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),
+      "individual search opt-out");
+    await change(search,"+deepseek");
+    check(!("searchVersion" in api.scope().preferences),"restore automatic choice");
+    api.closePanel();
+  }
+  use(selected);
+  const opening=api.chooseResearch();await decide("yes",dialog=>{
+    const count=dialog.querySelector("select");
+    count.value="3";count.events.change({});
+  });await opening;
+  bridge.research=(q,reply)=>reply({jobs:q.topics.map((name,i)=>({id:"w"+i,system:"review",
+    messages:[{role:"user",content:name}]})),parallelism:3});
+  bridge["context.preview"]=(q,reply)=>reply({source:q.serviceId,id:q.serviceId,switched:false,estimated:150,input_budget:16384,
+    toolScope:{tools:false,web:true,searchId:q.searchId,readId:q.readId,mcpId:""}});
+  bridge["web.begin"]=(_,reply)=>reply(71);
+  bridge["web.end"]=(_,reply)=>reply(true);
+  bridge.chat=(q,reply,emit)=>{
+    const result={text:"Done.",info:{}};
+    if(q.researchWorker&&q.searchId&&q.reviewPosition<=2) {
+      const address="https://example.com/docs/"+q.reviewPosition;
+      emit("searchResults",{count:1,sources:[address]});
+      result.researchMaterials=[{id:"S"+q.reviewPosition,address,text:"Schedule."}];
+    }
+    reply(result);
+  };
+  bridge.merge=(_,reply)=>reply({system:"merge",failed:[],source_ids:["[S1]","[S9]"],
+    messages:[{role:"user",content:"question"}]});
+  ids.draft.value="Find library hours.";
+  const turn=api.sendMessage();
+  await tick();
+  const picker=confirm.querySelector("select");
+  check(picker?.value===(mode==="strict"?"":selected.id)&&!confirm.querySelector("input")&&
+    confirm.textContent.includes(t("deepSeekWeb")),"reviewer search uses same approved recipient only for ordinary questions");
+  if(mode==="off")await change(picker,"");
+  await decide("send");await turn;await tick();
+  const calls=requests.filter(q=>q.op==="chat"),begins=requests.filter(q=>q.op==="web.begin");
+  check(begins.length===1&&begins[0].workers===(mode==="auto")&&begins[0].search&&begins[0].read&&
+    calls.length===4&&calls.every(q=>q.webTurn===71)&&requests.filter(q=>q.op==="web.end"&&q.webTurn===71).length===1,
+    "one budget across reviewers and synthesis");
+  check(calls.slice(0,3).every(q=>q.researchWorker&&!q.readId&&q.searchId===(mode==="auto"?selected.id:"")&&
+    q.approvedResearchSearch===q.searchId)&&calls[3].searchId===selected.id&&calls[3].readId===selected.id,
+    "reviewer opt-out preserves main tools, workers never read pages");
+  check((calls[3].committedSources||[]).join(",")===(mode==="auto"?"S1":"")&&
+    !JSON.stringify(calls[3]).includes("example.com/docs"),"only accepted and merged source labels go to native synthesis");
+}
 async function main() {
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
     await settings(platform,lang);
+    for(const mode of ["auto","off","strict"])await deepSeek(platform,lang,mode);
     for(const temporary of [true,false])await approval(platform,lang,temporary);
     for(const mode of ["cancel","timeout","revision"])await interrupted(platform,lang,mode);
     for(const mode of ["off","unchecked","paid","trial","removed"])await research(platform,lang,mode);

@@ -107,9 +107,9 @@ async function scenario(platform,lang) {
   await app.install(a,"shared");
   await app.install(b,"shared");
   await app.install(a,"sub2api");
-  api.permissions.add("old");
+  const old=api.permissionKey({id:"before"});
   await app.install(b,"sub2api");
-  check(!api.permissions.size&&config().installations.length===5,"installations and consent invalidation");
+  check(old!==api.permissionKey({id:"before"})&&config().installations.length===5,"installations and consent invalidation");
   const search=panel.walk().find(e=>e.type==="search");
   search.value=b;search.events.input();
   check(select(panel,"catalog-entry").every(e=>e.attrs["data-source"]===b)&&select(panel,"catalog-entry").length===2,
@@ -398,7 +398,7 @@ async function localConnection(platform,lang) {
   check(!api.scope().state.localOnly&&!(await trace()).length,"cancel keeps unsent thread unrestricted");
   let sending=api.sendMessage();await decide("send",inspect);await sending;
   const local=api.scope().state;
-  check(local.localOnly&&local.messages.at(-1).text==="OK"&&!api.permissions.size,"local thread and one-time approval");
+  check(local.localOnly&&local.messages.at(-1).text==="OK"&&!requests.filter(q=>q.op==="chat").some(q=>q.publicReads),"local thread and one-time approval");
   check((await run("read",{record:"thread-current"})).localOnly,"local flag persisted on device");
   check(!find(api.turn(local.messages.at(-1),1),"speak",t),"no implicit TTS for local history");
   const transfer=ctx.VeyTransferUI.projection({thread:local,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
@@ -412,6 +412,8 @@ async function localConnection(platform,lang) {
   const optIn=api.shareVisible(local,"export");await decide("export");await optIn;
   check(requests.filter(q=>q.op==="export").length===1,"explicit local export available");
   const research=api.chooseResearch();await wait(()=>app.confirm.open);await decide("yes",dialog=>{
+    const count=dialog.querySelector("select");
+    count.value="3";count.events.change({});
     check(dialog.textContent.includes(t("workerLocal"))&&dialog.walk().filter(e=>e.kind==="select").length===1,
       "on-device analysis cannot select a preset");
   });await research;
@@ -450,7 +452,6 @@ async function analysisModes(platform,lang) {
   const {api,t,ids,requests,decide,button,confirm,panel}=app;
   const prefs=api.scope().preferences;
   prefs.confirmEvery=false;
-  api.permissions.add(api.permissionKey(api.service()));
   const setting=dialog=>dialog.walk().find(e=>e.kind==="select"&&e.attrs["aria-label"]===t("workerMode"));
   const change=(box,value)=>{box.value=value;box.events.change();};
   const editor=async(inspect,commit=true)=>{
@@ -496,7 +497,7 @@ async function analysisModes(platform,lang) {
     check(dialog.textContent.includes(t("workerFast"))&&dialog.textContent.includes(t("workerScope"))&&
       dialog.textContent.includes("thinking.type = disabled")&&dialog.textContent.includes("max_tokens = 2048")&&
       dialog.textContent.includes(t("researchPlannedCalls")+" · 3")&&dialog.textContent.includes(t("researchTerms"))&&
-      !dialog.textContent.includes(t("rememberApproval")),"one-turn mode and price disclosure");
+      dialog.textContent.includes(t("sendNotice")),"one-turn mode and price disclosure");
   };
   ids.draft.value="Compare options";
   await hold(inspect,false);

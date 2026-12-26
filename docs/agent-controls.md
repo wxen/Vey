@@ -4,9 +4,11 @@ Use **Settings → Developer** to select the amount of reasoning, progress style
 
 [Research plans](research-plans.md) explains per-analysis limits, one-turn confirmation and optional selection of library documents on Apple devices.
 
+The [conversation runtime](chat-runtime.md) covers the normal send path, permission changes, per-message web limits, diagnostics and closing behavior.
+
 ## Decide how much work to request
 
-The default chat sends one conversational turn and may use authorized tools. Research defaults to three separate analyses and a synthesis. It can also query an explicitly configured search service. The original user request controls note retrieval and remains present in the final request. Model-reported input, output and cached input from completed research calls contribute to the visible token counters. These are approximate usage figures. They exclude unreported provider activity, separate optional description or memory work and external tool charges.
+The default chat sends one conversational turn and may use authorized tools. In this development branch the main agent handles ordinary requests, including focused questions in research mode. Automatic research can schedule two or three independent analyses for separable work. An explicit count takes precedence. The main agent can request a lookup in either mode. The original user request controls note retrieval and remains present in the final request. Model-reported input, output and cached input from completed research calls contribute to the visible token counters. These are approximate usage figures. They exclude unreported provider activity, separate optional description or memory work and external tool charges.
 
 Select **Deep research → Plan** in the composer to choose one, two or three analyses. A two-angle plan normally issues three model requests. Replace an angle by typing a short, distinct question. Each analyst gets its own assignment, the question and the same selected excerpts. The synthesis receives the original question, bounded copies of the excerpts and the completed analyses. Each request consumes a separate budget. The preflight check catches oversized questions before dispatch. A large response, extra tool round or later provider limit can still cause a failure.
 
@@ -17,7 +19,7 @@ Open **Review research** on an answer to see which analyses completed and the ex
 In [two measured tasks](research-quality.md), parallel execution was faster than running the same three jobs in sequence. The complete workflow was slower and consumed more tokens than a single high-effort answer. The application therefore leaves research under user control.
 
 - Workers receive the current question, independent assignments and a bounded set of original sources. The local allocator reserves space for each accepted source before using the remaining budget for longer excerpts. Automatic search requires a matching passage. Explicitly chosen documents can provide a bounded excerpt on follow-up questions. The file deliberately attached to the current question may contribute an initial excerpt even when the user only says “summarize this.” No relevant source means the worker is told to avoid citations.
-- An empty, unfinished, refused or tool-dependent worker reply cannot serve as completed evidence. Failed jobs are identified in the merge. If every job fails, the turn reports the failure. A failed transfer does not silently replay the same research call.
+- An empty, unfinished, refused or tool-dependent worker reply cannot serve as completed evidence. Failed jobs are identified in the merge. When all automatic workers hit their output limits, the one already planned main request can use the original question and available sources without the unfinished analyses. No worker is retried. A refusal, cancellation or transport failure cannot trigger this path. An explicitly sized plan still reports a failure if every job fails. A failed transfer does not silently replay the same research call.
 - The host checks the synthesis request against the actual preparation SDK, including its chat instructions and estimated history budget. If necessary, it shortens each report on this device and retains both ends, marks the omission and retries only the local projection. The user question is preserved. If even the smallest useful form cannot fit, increase the budget or shorten the request.
 - Read the original sources before relying on the synthesis. Several analyses may repeat the same mistake or misread the same document.
 
@@ -41,13 +43,13 @@ Model preparation does a separate bounded local lookup. It scans recent eligible
 
 ## Limit tool discovery and network paths
 
-Use [web tools](web-routing.md) to control search and reading independently. Research needs separate authorization. In 1.4, enabling additional tools for synthesis leaves page reading off until it is explicitly selected.
+Use [web tools](web-routing.md) to control search and reading independently. Public searches and trusted links use the same rules in either mode. New profiles allow both during synthesis. Disabling a reader, disabling follow-up tools or requesting no web access narrows the menu. Research with extra model calls can still require a plan review.
 
 Enter comma-separated **Discovery keywords** in an MCP service. A match anywhere in the first 6,000 characters of the current request makes that server eligible. The check is local and case-insensitive. A blank field keeps the server eligible whenever tools are enabled. At most eight eligible servers are queried in preference order, with three simultaneous discoveries and an eight-second deadline for the group. The local tool selector ranks the resulting schemas and offers at most ten. Inspect a server separately with **Check connection** when it needs a longer startup time.
 
 A validated, complete modern catalog can stay in process memory while every page remains fresh according to its [MCP caching hints](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching). The earliest page expiry wins and no list lives longer than five minutes. All lists are treated as private and separated by thread, endpoint and credential revisions. The host skips this reuse for private chats, legacy sessions, missing or malformed hints, partial traversals and servers that require list-change notifications. A call failure invalidates the cached definitions for the next turn. The host never replays the failed call. Empty caches refresh only on demand.
 
-Open **Settings → Proxies** to route built-in web search and page reading separately, including through the bulk editor. DuckDuckGo receives the query when built-in search is used. The built-in reader contacts the approved site. A hosted reader receives the approved full URL. Neither request carries a model key. An explicitly configured search provider uses its own profile. If the assigned proxy is missing, the request stops. A direct retry after rejected proxy authentication requires an explicit choice for that route. Direct requests follow the device network.
+Open **Settings → Proxies** to route built-in web search and page reading separately, including through the bulk editor. DuckDuckGo receives the query when built-in search is used. The built-in reader contacts the approved site. A hosted reader receives the approved full URL. The two built-in HTTP operations carry no model key. The automatic DeepSeek API path uses the chat account and proxy only at the official DeepSeek origin. An explicitly configured search provider uses its own profile. If the assigned proxy is missing, the request stops. A direct retry after rejected proxy authentication requires an explicit choice for that route. Direct requests follow the device network.
 
 ## Offline regression checks
 
@@ -59,7 +61,7 @@ Run `tests/apple-host/run.sh`, `tests/apple-settings/run.sh` and `scripts/test-s
 
 The next message requires destination review, even if a route was previously approved. A different provider can receive earlier visible conversation text with the next message. Start a fresh chat if you do not want earlier messages included. Cancelling keeps the draft. Network failover before an answer begins and a backup credential after a quota error are independent settings.
 
-## Tool visibility in 1.4.1
+## Tool visibility in the development branch
 
 Apple uses the MCP Tools SDK's opt-in action matching policy for host-owned image, video, search and reading definitions. The client first removes disabled or unsupported capabilities. It can expose more than one relevant tool, including two independent creative deliverables. Tool availability is separate from user consent, the selected service's entitlement and the final answer. An explicit request can still be missed. The composer modes and service editor remain available. In a local-only thread external capabilities remain unavailable.
 
