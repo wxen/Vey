@@ -396,7 +396,7 @@ struct ToolBench {
                     peers[service.id] = item.peer
                 }
             } else {
-                await events(.notice(L("Tool list unavailable")))
+                await events(.notice(service.title + " · " + L("Tool list unavailable")))
             }
         }
         let chosen = try ToolDiscovery.selection(query, from: entries, previous: previous)

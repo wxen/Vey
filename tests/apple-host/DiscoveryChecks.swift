@@ -33,6 +33,25 @@ private actor CatalogFixture {
                 "ttlMs": second ? secondTTL : 240_000,
             ]
             if !second { page["nextCursor"] = "more" }
+            switch route.id {
+            case "repeat-cursor":
+                page["nextCursor"] = "more"
+            case "unfinished":
+                let index = calls.count
+                page["nextCursor"] = String(index)
+                page["tools"] = [["name": "method-\(index)", "inputSchema": ["type":"object"]]]
+            case "ambiguous":
+                page["tools"] = [["name":"same", "inputSchema":["type":"object"]]]
+            case "too-many":
+                page["tools"] = (0...256).map { ["name":"item-\($0)", "inputSchema":["type":"object"]] as Object }
+                page["nextCursor"] = nil
+            case "byte-overflow":
+                if second {
+                    page["tools"] = [["name":"huge", "description": String(repeating:"b", count:390*1024),
+                                     "inputSchema":["type":"object"]] as Object]
+                }
+            default: break
+            }
             result = page
         case "tools/call":
             if rpc.object("params").string("name") == "second" { throw NetworkFault.http(404) }
@@ -169,8 +188,37 @@ extension Checks {
             let stored = await cache.load(active)
             precondition(stored == nil)
         }
+        for label in ["repeat-cursor","unfinished","ambiguous","too-many","byte-overflow"] {
+            var invalid = service
+            invalid.id = label
+            let fixture = CatalogFixture()
+            let key = ToolCatalogCache.Key(invalid, prefs: settings, thread: scope, privateMode: false)!
+            let client = MCPPeer(try settings.route(invalid), cache: cache,
+                                 transport: { try await fixture.reply($0,$1) })
+            let rejected = try? await client.definitions(key: key)
+            let cached = await cache.load(key)
+            let forbidden = try? await client.call(name:"first", args:[:])
+            precondition(rejected == nil && cached == nil && forbidden == nil, label)
+        }
+        var pool = settings
+        pool.services = (0..<9).map { n in
+            var s = service
+            s.discoveryTerms = nil
+            s.priority = n
+            s.id = "server-" + String(n)
+            return s
+        }
+        let matched = pool.toolServers(for:"Hi")
+        precondition(matched.count == 9 && matched.last?.id == "server-8")
+        let many = Array(repeating:service,count:129)
+        do {
+            _ = try await ToolDiscovery.discover(many,prefs:pool,thread:scope,privateMode:true) { _ in
+                preconditionFailure("Oversized discovery performed I/O")
+            }
+            preconditionFailure("Unexpected partial discovery")
+        } catch VeyFault.native("configured_limit") {}
         let batch = CatalogFixture()
-        var endpoints = (0..<6).map { n in
+        var endpoints = (0..<9).map { n in
             var endpoint = service
             endpoint.id = "concurrent-\(n)"
             return endpoint
@@ -188,7 +236,7 @@ extension Checks {
         let peak = await batch.peak
         let remaining = await batch.concurrent
         precondition(peak == 3 && remaining == 0)
-        precondition(results.count == 6 && results["slow"] == nil)
+        precondition(results.count == 9 && results["slow"] == nil)
         print("MCP keyword matching, scoped cache, freshness, invalidation, bounded fanout and timeout passed")
     }
 }

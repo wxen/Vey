@@ -213,6 +213,7 @@ actor MCPPeer {
         }
         var cursor = "", visited = Set<String>(), found = [Object](), bytes = 0
         var complete = false
+        var seen = Set<String>()
         for _ in 0..<10 {
             try Task.checkCancellation()
             let sent = ContinuousClock.now
@@ -228,18 +229,21 @@ actor MCPPeer {
             for var item in incoming {
                 item["source"] = route.id
                 let size = try JSONSerialization.data(withJSONObject: item, options: .withoutEscapingSlashes).count
-                if found.count >= 256 || bytes + size + 1 > 384 * 1024 - 64 {
-                    reusable = false
-                    continue
+                // An incomplete catalog cannot authorize dispatch. Only a full,
+                // unambiguous traversal can replace the in-memory method set.
+                guard found.count < 256, bytes + size + 1 <= 384 * 1024 - 64 else {
+                    throw NetworkFault.tooLarge
                 }
+                guard seen.insert(item.string("name")).inserted else { throw VeyFault.malformed }
                 bytes += size + 1
                 found.append(item)
             }
             cursor = part.string("nextCursor")
             if cursor.isEmpty { complete = true; break }
-            guard cursor.utf8.count <= 4096, visited.insert(cursor).inserted, found.count < 256 else { break }
+            guard cursor.utf8.count <= 4096, visited.insert(cursor).inserted else { throw VeyFault.malformed }
+            guard found.count < 256 else { throw NetworkFault.tooLarge }
         }
-        if !complete { reusable = false }
+        guard complete else { throw NetworkFault.tooLarge }
         tools = found
         return tools
     }

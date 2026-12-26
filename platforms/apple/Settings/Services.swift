@@ -524,12 +524,13 @@ extension Preferences {
     func toolServers(for query: String) -> [Service] {
         guard allowsChatTool("mcp"), maxRounds > 0, !isLocalTurn else { return [] }
         let text = String(query.prefix(6000))
-        return Array(
-            ordered(.mcp).lazy.filter { server in
-                guard self.hasRoute(server) else { return false }
-                let triggers = server.triggers
-                return triggers.isEmpty || triggers.contains { text.localizedCaseInsensitiveContains($0) }
-            }.prefix(8))
+        // Cap work in the discovery group. Never omit a configured recipient
+        // just because eight earlier services matched the same user filter.
+        return ordered(.mcp).filter { server in
+            guard hasRoute(server) else { return false }
+            let triggers = server.triggers
+            return triggers.isEmpty || triggers.contains { text.localizedCaseInsensitiveContains($0) }
+        }
     }
 }
 

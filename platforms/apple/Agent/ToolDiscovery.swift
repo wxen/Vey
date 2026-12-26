@@ -151,6 +151,7 @@ struct ToolDiscovery: Sendable {
         open: @escaping @Sendable (Service) async throws -> MCPPeer
     ) async throws -> [String: ToolDiscovery] {
         guard !servers.isEmpty else { return [:] }
+        guard servers.count <= 128 else { throw VeyFault.native("configured_limit") }
         enum Step: Sendable { case listed(ToolDiscovery?), timeout }
         return try await withThrowingTaskGroup(of: Step.self) { group in
             group.addTask {
@@ -159,6 +160,9 @@ struct ToolDiscovery: Sendable {
             }
             defer { group.cancelAll() }
             var incoming = servers.makeIterator()
+            // Keep the former eight full catalogs' total payload bound, while
+            // allowing small services to share the same aggregate budget.
+            var remainingBytes = 8 * 384 * 1024
             var active = 0, results = [String: ToolDiscovery]()
             while true {
                 while active < 3, let service = incoming.next() {
@@ -183,7 +187,11 @@ struct ToolDiscovery: Sendable {
                 case .timeout: return results
                 case .listed(let result):
                     active -= 1
-                    if let result { results[result.id] = result }
+                    if let result {
+                        guard result.data.count <= remainingBytes else { throw VeyFault.native("configured_limit") }
+                        remainingBytes -= result.data.count
+                        results[result.id] = result
+                    }
                 }
             }
         }
