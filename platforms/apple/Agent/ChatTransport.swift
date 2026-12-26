@@ -60,9 +60,11 @@ struct ReportedUsage: Sendable {
     /// Public counters only. Missing readings must not imply a zero hit rate.
     func receipt(round: Int) -> String {
         let absent = L("Not reported")
-        return L("Model request") + " " + String(round) + " · " + L("Cached") + " "
-            + (cached.map(String.init) ?? absent) + " · " + L("Cache misses") + " "
-            + (miss.map(String.init) ?? absent)
+        return [L("Model request") + " " + String(round),
+                L("Input tokens") + " " + (input.map(String.init) ?? absent),
+                L("Output tokens") + " " + (output.map(String.init) ?? absent),
+                L("Cached") + " " + (cached.map(String.init) ?? absent),
+                L("Cache misses") + " " + (miss.map(String.init) ?? absent)].joined(separator: " · ")
     }
 }
 
@@ -130,6 +132,11 @@ struct Answer {
     var refused = false
     var effort = ""
     var effortReceipt: EffortReceipt?
+    var emptyFailure: VeyFault? {
+        guard calls.isEmpty, !text.contains(where: { !$0.isWhitespace }) else { return nil }
+        if refused { return .native("provider_refused") }
+        return .native(outputLimitReached ? "model_output_limit" : "no_text")
+    }
     mutating func add(_ batch: Object) {
         text += batch.string("text")
         calls += batch.objects("calls")
@@ -137,6 +144,9 @@ struct Answer {
         done = done || batch.flag("done")
         refused = refused || batch.flag("refused")
         incomplete = incomplete || batch.flag("truncated") || batch.flag("incomplete")
+        if incomplete && ["length", "max_tokens", "MAX_TOKENS"].contains(batch.string("finishReason")) {
+            outputLimitReached = true
+        }
     }
 }
 
@@ -170,7 +180,7 @@ enum ChatTransport {
         messages: [Object], tools: [Object], effort: String, stream: Bool,
         incremental: Bool = false, budget: Int = 8192, comparison: Bool = false, researchWorker: Bool = false, finishOnly: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
-        reuseConnection: Bool = false, onHeaders: (@Sendable () async -> Void)? = nil,
+        accountForEmpty: Bool = false, reuseConnection: Bool = false, onHeaders: (@Sendable () async -> Void)? = nil,
         onTiming: ((ChatTiming) -> Void)? = nil,
         onDelta: (String) async -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
@@ -252,12 +262,9 @@ enum ChatTransport {
             ])
             answer.add(reply)
             if !answer.calls.isEmpty { timing.firstToolMS = timing.now() }
-            if researchWorker, answer.incomplete, !answer.refused {
-                // Only explicit output-limit signals justify advice to change the ceiling.
-                let reason = reply.string("finishReason")
-                answer.outputLimitReached = ["length", "max_tokens", "MAX_TOKENS"].contains(reason)
-                    || (route.provider == "openai-responses"
-                        && raw.object("incomplete_details").string("reason") == "max_output_tokens")
+            if answer.incomplete, !answer.refused, route.provider == "openai-responses",
+                raw.object("incomplete_details").string("reason") == "max_output_tokens" {
+                answer.outputLimitReached = true
             }
             if answer.text.contains(where: { !$0.isWhitespace }) {
                 timing.firstTextMS = timing.now()
@@ -266,10 +273,10 @@ enum ChatTransport {
         }
         guard answer.done else { throw NetworkFault.response }
         if answer.refused { answer.calls.removeAll() }
-        // Let the lab and research account for empty terminal responses, including their usage.
-        if !comparison && !researchWorker && !answer.text.contains(where: { !$0.isWhitespace }) {
-            if answer.refused { throw VeyFault.native("provider_refused") }
-            if answer.calls.isEmpty { throw VeyFault.native("no_text") }
+        // The main agent must emit the final counters before surfacing a
+        // zero-text stop. Voice and internal callers still reject it here.
+        if !comparison && !researchWorker && !accountForEmpty, let issue = answer.emptyFailure {
+            throw issue
         }
         timing.elapsedMS = timing.now()
         timing.attempts = attempts.snapshot

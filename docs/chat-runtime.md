@@ -56,6 +56,8 @@ Apple prepares the normalized message, one-turn policy, research plan and narrow
 
 A local waiting state starts on submission. Indentation remains attached to the first printable passage. Blank chunks cannot clear progress, and a whitespace-only result is not a successful answer. Selected route, transport dispatch, first response headers, first stream event and first visible answer are different milestones. On Apple, enabling diagnostics makes these measurements available for ordinary non-private turns. In eligible Apple chat sessions the client can reuse a transport for the same account and proxy. A scope or credential change separates sessions. Private turns do not opt in. No background ping contains the chat credential.
 
+The main Apple agent accounts for a terminal response before evaluating an empty answer. An explicit output-limit event can explain an empty result. An unspecified interruption alone cannot. In temporary conversations the agent skips preparation and transport diagnostic events.
+
 The cache is controlled by the service. An identical prefix and unchanged tool ordering can help. They do not guarantee an immediate cache hit. A response can contain an explicit zero, a positive count or no reading. Do not derive a cache-hit rate from an incomplete group. A cache write and an input miss are different facts. In developer diagnostics each model response can carry its own hit and miss readings. A shorter prompt may cost less even with fewer hits.
 
 ## Verification

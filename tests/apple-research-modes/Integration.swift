@@ -58,6 +58,12 @@ actor Fixture {
             return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,
                                                                          "finish_reason":"tool_calls"] as Object]])
         }
+        if value == "capped-empty" {
+            let usage = ["prompt_tokens": 192, "completion_tokens": 8192,
+                         "prompt_cache_hit_tokens": 128, "prompt_cache_miss_tokens": 64]
+            let choice: Object = ["message":["role":"assistant","content":""], "finish_reason":"length"]
+            return try JSONSerialization.data(withJSONObject:["choices":[choice], "usage":usage] as Object)
+        }
         if value == "calculator" {
             let tool: Object = ["id":"fixture","type":"function","function":["name":"calculate","arguments":#"{"expression":"3*6"}"#]]
             return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,

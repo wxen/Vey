@@ -80,6 +80,8 @@ func describe(_ error: Error) -> String {
         return L("The selected documents do not fit. Choose fewer documents or increase the context budget.")
     case .native("research_output_limit"):
         return L("Every analysis reached its output limit. Narrow the questions in Research plan or choose a higher limit if available.")
+    case .native("model_output_limit"):
+        return L("The model reached its output limit before returning an answer. Try a shorter question or a larger output budget.")
     case .native("no_text"):
         return L("The model returned no displayable content. Try a different model or a larger output budget.")
     case .native("responses_required"):

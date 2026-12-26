@@ -106,6 +106,15 @@ private func check(_ ok: Bool, _ name: String) {
         check(output.take(String(repeating:"a",count:8192),end:false,now:1.016)?.utf8.count == 8192,
               "bounded pending bytes")
         print("Leading whitespace, first visible delta and bounded coalescing passed")
+        var stopped = Answer()
+        stopped.add(["done":true,"truncated":true,"finishReason":"length"])
+        stopped.add(["usage":["inputTokens":64]])
+        check(stopped.outputLimitReached && stopped.emptyFailure == .native("model_output_limit"), "explicit streamed cap")
+        var other = Answer()
+        other.add(["done":true,"truncated":true,"finishReason":"incomplete"])
+        check(!other.outputLimitReached && other.emptyFailure == .native("no_text"), "incomplete is not necessarily capped")
+        other.add(["refused":true])
+        check(other.emptyFailure == .native("provider_refused"), "provider refusal wins")
         let unknown = ChatTiming()
         check(!unknown.details.contains(L("First text")) && !unknown.details.contains(L("New connection")), "absent samples")
     }

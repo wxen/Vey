@@ -154,7 +154,7 @@ struct Agent {
             prefs.contextBudget = plan.input
             bench.contextPlan = plan
             if plan.switched { await events(.notice(L("Using a longer context for this reply") + " · " + plan.chosen.service.title)) }
-            if prefs.diagnostics {
+            if prefs.diagnostics && !turn.conversation.privateMode {
                 await events(.detail(L("Input budget for this turn") + " · " + String(plan.input)
                     + " · " + L("Reserved output") + " · " + String(plan.chosen.reserved)))
             }
@@ -235,7 +235,7 @@ struct Agent {
         if prep.integer("omitted_messages") > 0 {
             await events(.notice("\(prep.integer("omitted_messages")) · " + L("Older messages kept locally")))
         }
-        if prefs.diagnostics {
+        if prefs.diagnostics && !turn.conversation.privateMode {
             await events(
                 .detail(
                     "\(prep.integer("estimated_tokens")) " + L("estimated input tokens") + " · "
@@ -350,7 +350,7 @@ struct Agent {
                         messages: messages, tools: available, effort: prep.string("depth"), stream: service.stream,
                         incremental: prefs.incremental && !terminal,
                         budget: capacity.maximumOutput, finishOnly: terminal,
-                        validate: validate, reuseConnection: !turn.conversation.privateMode,
+                        validate: validate, accountForEmpty: true, reuseConnection: !turn.conversation.privateMode,
                         onHeaders: {
                             if round == 0 && prefs.diagnostics && !turn.conversation.privateMode {
                                 await events(.detail(L("Response headers")))
@@ -387,9 +387,12 @@ struct Agent {
                         await events(.detail(L("API effort") + " · " + field + value))
                     }
                     await events(.usage(u.input, u.output, u.cached))
-                    if answer.incomplete {
+                    if let issue = answer.emptyFailure { throw issue }
+                    if answer.incomplete && !answer.refused {
                         await events(.incomplete)
-                        await events(.notice(L("The model reached its output limit.")))
+                        await events(.notice(answer.outputLimitReached
+                            ? L("The model reached its output limit.")
+                            : L("The provider returned an incomplete reply.")))
                     }
                     if answer.refused { await events(.refused(service.id)) }
                     if answer.calls.isEmpty { return }

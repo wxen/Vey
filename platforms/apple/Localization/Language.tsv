@@ -336,6 +336,8 @@ Test search	测试搜索	検索をテスト
 Text size	字号	文字サイズ
 Text to speech	语音合成	音声合成
 The description model receives public outcomes and counts. Built-in search sends a query to DuckDuckGo. Both web tools have separate routes in Proxies.	说明模型只接收公开的执行状态和数量。内置搜索会将查询发给 DuckDuckGo。可在“代理”中分别设置搜索和网页读取的线路。	説明用モデルには公開できる実行状態と件数だけを送ります。内蔵検索は検索語を DuckDuckGo に送ります。検索とページ取得の経路は「プロキシ」で個別に指定できます。
+The model reached its output limit before returning an answer. Try a shorter question or a larger output budget.	模型在给出回答前已用完输出额度。可以缩短问题或提高输出上限。	回答を返す前にモデルの出力上限に達しました。質問を短くするか、出力上限を増やしてください。
+The provider returned an incomplete reply.	服务方返回的回答不完整。	サービスからの回答は途中で終了しました。
 The model reached its output limit.	模型已达到输出上限。	モデルの出力上限に達しました。
 The model returned no displayable content. Try a different model or a larger output budget.	模型没有返回可显示的内容。请更换模型或提高输出上限。	表示できる内容がありません。別のモデルを使うか出力上限を増やしてください。
 The operation could not finish. Check the service or file and try again.	操作未完成，请检查服务或文件后重试。	操作を完了できません。サービスまたはファイルを確認して再試行してください。

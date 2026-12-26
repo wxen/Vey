@@ -14,11 +14,14 @@ private actor WebLog {
     var starts = [WebProgress]()
     var milestones = [String]()
     var notices = [String]()
+    var details = [String]()
+    var tokens = [[Int?]]()
     func setResponse(_ code: Int) { responseCode = code }
     func clip() { shortened = true }
     func clear() {
         approvals = []; requests = []; cancelled = false; responseCode = 200
         shortened = false; starts = []; milestones = []; notices = []
+        details = []; tokens = []
     }
     func activity(_ event: TurnEvent) {
         switch event {
@@ -28,6 +31,8 @@ private actor WebLog {
         case .review(let review): milestones.append(review.caption(style: "guided", visible: true))
         case .delta(let text) where text.contains(where: { !$0.isWhitespace }): milestones.append("reply")
         case .notice(let text): notices.append(text)
+        case .detail(let text): details.append(text)
+        case .usage(let input,let output,let cached): tokens.append([input,output,cached])
         default: break
         }
     }
@@ -1028,6 +1033,31 @@ extension Integration {
             let value = end.objects("messages").last!.string("content")
             precondition(value.contains("not offered for this turn") && !value.contains("UNAVAILABLE_SENTINEL"))
         }
+        for temporary in [false,true] {
+            let thread=Conversation(title:"Limited",privateMode:temporary)
+            let question=Message(role:"user",text:"What changed?")
+            if !temporary { try await store.persist(thread,messages:[question]) }
+            let turn=UserTurn(conversation:thread,history:[question],research:false,image:nil,mime:nil)
+            await WebLog.shared.clear()
+            await Fixture.shared.reset(["capped-empty"])
+            implicit.diagnostics=true
+            do {
+                try await Agent(prefs:implicit,store:store,events:{await WebLog.shared.activity($0)},
+                                allow:{_ in preconditionFailure("No extra disclosure")}).run(turn)
+                preconditionFailure("A capped empty reply must not be successful")
+            } catch VeyFault.native("model_output_limit") {}
+            let tokens=await WebLog.shared.tokens
+            let details=await WebLog.shared.details.joined(separator:" ")
+            let visible=await WebLog.shared.milestones
+            let (calls,_) = await Fixture.shared.result()
+            precondition(tokens == [[192,8192,128]] && visible.isEmpty && calls.count==1)
+            if temporary { precondition(details.isEmpty) }
+            else {
+                for value in ["192","8192","128","64"] { precondition(details.contains(value)) }
+                precondition(!details.contains("What changed?") && !details.contains("synthetic-online"))
+            }
+        }
+        print("Capped empty answers retained one usage reading with no replay or private diagnostic.")
         print("Unadvertised capability declined locally. One answer-only round cannot start another tool.")
         print("Terminal DeepSeek replay retained history and evidence. Guessed pages, repeated calls and late dispatch were bounded.")
     }
