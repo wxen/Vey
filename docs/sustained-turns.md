@@ -1,13 +1,15 @@
 # Tool selection and sustained thinking
 
-These controls are in the development sources. An installed build has its own feature set.
+The 1.5.0 preview exposes these controls beside the message field. The defaults let the model choose from its available tools and finish as soon as it has an answer.
 
 ## Set the capabilities once
 
 | Client | Tool settings | Long-turn settings |
 | --- | --- | --- |
-| Mac, iPhone and iPad | Settings → Developer → Chat tools | Settings → Developer → Sustained thinking |
-| Android and Windows | Settings → Tools | Settings → Advanced |
+| Mac, iPhone and iPad | Tools → Manage tools, or Settings → Manage tools | Thinking depth → Sustained thinking, or Settings → Sustained thinking |
+| Android and Windows | Tools → Manage tools, or Settings → Tools | Reasoning effort → Sustained thinking, or Settings → Advanced |
+
+The composer shows a tool summary for a configured chat. On Apple devices the summary also checks local library eligibility, attachments and explicit restrictions in the current draft. It lists candidate MCP servers separately. Vey performs discovery when sending. The summary never contacts a provider or an MCP server. A message can still narrow access further and a service can be unavailable at dispatch time.
 
 An enabled capability still needs a working service or device implementation. A normal question receives the same eligible tools whether the user asks for an inventory, a calculation or an explanation. The model can use several in a single conversation or answer immediately. Selecting a tool does not execute it. Spending limits, recipient checks, temporary chat boundaries and approvals still apply.
 

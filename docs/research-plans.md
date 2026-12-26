@@ -1,6 +1,6 @@
 # Plan a research turn
 
-The development branch can search, read and calculate in ordinary chat. An untouched research plan uses the main agent alone for a focused request. It may add two or three independent analyses for separable questions. An explicit worker count takes priority. Use the research control near the composer when separate lines of inquiry could help. Start with ordinary chat for a short, focused question. [Six controlled examples](../tests/research-schedules/README.md) had the same total content score for three parallel analyses and a single reply. The single reply was faster on four questions.
+A configured model can search, read and calculate in ordinary chat. An untouched research plan uses the main agent alone for a focused request. It may add two or three independent analyses for separable questions. An explicit worker count takes priority. Use the research control near the composer when separate lines of inquiry could help. Start with ordinary chat for a short, focused question. [Six controlled examples](../tests/research-schedules/README.md) had the same total content score for three parallel analyses and a single reply. The single reply was faster on four questions.
 
 <p align="center">
   <img src="screenshots/iphone-en-worker-fast.png" width="31%" alt="Provider settings and the cost of three analyses">
@@ -11,6 +11,8 @@ The development branch can search, read and calculate in ordinary chat. An untou
 These captures use the iPhone simulator and fictional material. The first shows a keyless preview canceled at review. The other two use a separate loopback test service.
 
 ## Count and settings
+
+On Apple devices, **Plan → Auto** keeps a simple question on the main model. Select a number to open the individual angles and worker settings. Selecting three explicitly asks for three analyses. An explicit document selection, custom angle or worker effort keeps the plan manual. To switch the count back to Auto, clear those edits first. The count control preserves your separate choices for web, memory and knowledge.
 
 Choose one to three angles. Each gets its own copy of the question and the permitted excerpts. A final request compares the findings. Three analyses normally need four model requests. Search, tools, retries and optional helpers can add cost. A higher ceiling is the maximum the client requests. It does not predict how many tokens a service will bill or how much the model will write.
 

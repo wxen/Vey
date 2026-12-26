@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased
+## 1.5.0 local preview
+
+- Remove the logo from the chat home, add a black default accent and use white for the same accent in dark mode. Preserve custom themes and launcher icons.
+- Show configured capabilities in ordinary chat and open tool preferences without discarding the draft. Keep discovery out of the preview.
+- Expose sustained thinking beside the effort control. Let the primary model finish early, resume supported interruptions or stop at the selected budget.
+- Distinguish automatic research from a fixed worker count. Offer voice turns when a chat service is ready without a live model.
+- Show all ten service types in the macOS add menu.
 
 - Respect explicit one-turn restrictions on saved context and automatic note extraction before sending. Keep quotes, instructions, tool results and visible status separate.
 - Use the same bounded calculation function for agent work on all supported platforms. Preserve the separate offline calculator.

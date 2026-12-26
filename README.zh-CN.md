@@ -10,7 +10,15 @@ Vey 是一款以本机存储为基础的 AI 对话客户端，支持 iPhone、iP
   <img src="docs/screenshots/android-zh-appearance.png" width="30%" alt="调整语言、主题、字号和间距">
 </p>
 
-以上画面截自安卓真机。中间的演示使用离线测试模型，计算由实际的本地工具完成。[Windows 桌面版](docs/screenshots/windows-zh-home.png) · [iPad 模拟器](docs/screenshots/ipad-zh-home.jpg) · [iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.jpg) · [图片发送确认](docs/screenshots/android-zh-consent.png)
+以上画面截自安卓真机。示例对话使用模拟服务，计算由实际的本地工具完成。 [Windows 本地渲染预览](docs/screenshots/windows-zh-home.png) · [此前的 iPad 模拟器画面](docs/screenshots/ipad-zh-home.jpg) · [此前的 iPhone 图标选择](docs/screenshots/iphone-zh-appearance.jpg) · [Mac](docs/screenshots/mac-zh-home.png) · [图片发送确认](docs/screenshots/android-zh-consent.png)
+
+## 1.5.0 预览版
+
+在普通对话里直接提问，模型可以组合使用当前可用的工具。点输入框旁的「工具」可查看清单并单独关闭某项能力。需要外部服务的工具在配置好后才会出现。打开清单不会向模型或连接器发送请求。
+
+从「思考深度 → 持续思考」可为长任务设置预算。回答完成就会停止。[工具与预算说明](docs/sustained-turns.md)介绍了各端支持的能力和续接费用。
+
+首页保留文字问候，默认强调色为黑色，深色模式下自动变为白色。仍可在「外观」里自选配色。系统应用图标和可切换的图标方案保持不变。
 
 ## Android 1.4.2
 

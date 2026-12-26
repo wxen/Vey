@@ -10,7 +10,15 @@ Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. 
   <img src="docs/screenshots/android-en-appearance.png" width="30%" alt="Choose language, theme, text size and spacing">
 </p>
 
-These Android screens were captured on a physical phone. The middle conversation uses an offline test model and the real calculator. [Windows desktop](docs/screenshots/windows-en-home.png) · [iPad simulator](docs/screenshots/ipad-en-home.jpg) · [iPhone icon selection](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.jpg) · [Review an image upload](docs/screenshots/android-en-consent.png)
+These screens come from a physical Android phone. The conversation uses a simulated provider and the real calculator. [Windows layout in a local renderer](docs/screenshots/windows-en-home.png) · [Earlier iPad simulator](docs/screenshots/ipad-en-home.jpg) · [Earlier iPhone icon picker](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.png) · [Review an image upload](docs/screenshots/android-en-consent.png)
+
+## Preview · 1.5.0
+
+Start with a question. The model can combine available tools in a normal reply. Open **Tools** beside the composer to see what the current chat can use and turn individual tools off. The model still needs a compatible service. Opening this list starts no model or connector request.
+
+Open **Thinking depth** on Apple devices or **Reasoning effort** on Android and Windows. Select **Sustained thinking** to set an optional budget for a long reply. A finished answer can stop immediately. [Tool availability and limits](docs/sustained-turns.md) explains the cost of continuation and which capabilities each platform supports.
+
+The home screen uses a text heading and a black accent that adapts to white in dark mode. Choose another color in Appearance. The launcher icon and its available alternatives are unchanged.
 
 ## Android · 1.4.2
 

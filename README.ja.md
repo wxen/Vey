@@ -10,7 +10,15 @@ Vey は会話を端末に保存する AI チャットアプリです。iPhone、
   <img src="docs/screenshots/android-ja-appearance.png" width="30%" alt="言語、テーマ、文字サイズと間隔の設定">
 </p>
 
-Android の実機で撮影した画面です。中央はオフラインのテストモデルを使った例で、計算は実際のツールが行っています。[Windows デスクトップ](docs/screenshots/windows-ja-home.png) · [iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.jpg) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
+Android 実機で撮影しました。会話には模擬サービスを使用し、計算には実際の電卓ツールを使用しています。 [Windows 画面のローカルプレビュー](docs/screenshots/windows-ja-home.png) · [以前の iPad シミュレーター](docs/screenshots/ipad-ja-home.jpg) · [以前の iPhone アイコン設定](docs/screenshots/iphone-ja-appearance.jpg) · [Mac](docs/screenshots/mac-ja-home.png) · [画像送信の確認](docs/screenshots/android-ja-consent.png)
+
+## 1.5.0 プレビュー
+
+通常のチャットで質問すると、モデルは利用可能なツールを組み合わせて回答できます。入力欄の「ツール」から一覧を確認し、個別にオフにできます。外部サービスが必要な機能は設定後に表示されます。一覧を開いてもモデルやコネクタへのリクエストは発生しません。
+
+「思考の深さ」から、Apple デバイスでは「継続思考」、Android と Windows では「長時間の思考」を選んで長い回答の上限を設定できます。回答が完了すればその時点で終了します。端末ごとの機能や継続時の料金については[ツールと上限の説明](docs/sustained-turns.md)をご覧ください。
+
+ホーム画面の見出しは文字のみにしました。標準のアクセント色は黒で、ダークモードでは白に変わります。「外観」から他の色も選べます。アプリアイコンとその選択肢は変わりません。
 
 ## Android 1.4.2
 

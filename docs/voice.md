@@ -2,7 +2,7 @@
 
 ## Opening a call and reading replies
 
-Use the waveform on an empty composer or **+ → Live voice** while keeping a draft. The call page is also under **Settings → Voice and input → Voice chat**. Opening it leaves the microphone off. A local-only thread offers voice turns instead of a hosted live model. Dictation adds text to a draft and uses its own microphone control.
+With a configured voice or chat route, use the waveform on an empty composer. With a draft, open **+ → Live voice** or **+ → Voice turns**. An empty profile keeps setup under Settings. The call page is also under **Settings → Voice and input → Voice chat**. Opening it leaves the microphone off. A local-only thread offers voice turns instead of a hosted live model. Dictation adds text to a draft and uses its own microphone control.
 
 | Open with a draft | Choose before calling | Manage automatic reading |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The UI test on an existing iPhone simulator restored the original draft after bo
 
 ## Call modes
 
-Open **Voice chat** and choose a mode before starting. **Live model** is selected first. A compatible live model can listen while speaking. **Voice turns** uses a chat model, a transcription step, and optional speech output. The microphone is off while the answer is generated or read. Switching modes never sends an existing transcript to another service.
+Open **Voice chat** and choose a mode before starting. **Live model** opens first when a compatible live service is ready. If only a working chat model is available, Vey opens **Voice turns**. A compatible live model can listen while speaking. **Voice turns** uses a chat model, a transcription step, and optional speech output. The microphone is off while the answer is generated or read. Switching modes never sends an existing transcript to another service.
 
 | | Live model | Voice turns |
 | --- | --- | --- |
