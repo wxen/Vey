@@ -24,7 +24,7 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | Appearance | Native glass on 26+, older material or solid fallback, custom themes, type and wallpaper | Local adaptive glass styling, accent, type and spacing |
 | Launcher icons | iPhone and iPad use the system alternate-icon API when available. Mac retains the primary icon | Android 13+ uses guarded atomic launcher updates where supported. Windows and older Android retain the primary icon |
 
-[Web tool selection](web-routing.md) describes the 1.4 development options. Store submissions and earlier downloads keep their original features.
+[Web tool selection](web-routing.md) describes the current controls. Store submissions and earlier downloads keep their original features.
 
 ## Intentional boundaries
 

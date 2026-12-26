@@ -1,6 +1,6 @@
 # Tool selection and sustained thinking
 
-The 1.5.0 preview exposes these controls beside the message field. The defaults let the model choose from its available tools and finish as soon as it has an answer.
+Vey exposes these controls beside the message field. The defaults let the model choose from its available tools and finish as soon as it has an answer.
 
 ## Set the capabilities once
 

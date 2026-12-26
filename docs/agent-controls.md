@@ -8,7 +8,7 @@ The [conversation runtime](chat-runtime.md) covers the normal send path, permiss
 
 ## Decide how much work to request
 
-The default chat sends one conversational turn and may use authorized tools. In this development branch the main agent handles ordinary requests, including focused questions in research mode. Automatic research can schedule two or three independent analyses for separable work. An explicit count takes precedence. The main agent can request a lookup in either mode. The original user request controls note retrieval and remains present in the final request. Model-reported input, output and cached input from completed research calls contribute to the visible token counters. These are approximate usage figures. They exclude unreported provider activity, separate optional description or memory work and external tool charges.
+The default chat sends one conversational turn and may use authorized tools. The main agent handles ordinary requests, including focused questions in research mode. Automatic research can schedule two or three independent analyses for separable work. An explicit count takes precedence. The main agent can request a lookup in either mode. The original user request controls note retrieval and remains present in the final request. Model-reported input, output and cached input from completed research calls contribute to the visible token counters. These are approximate usage figures. They exclude unreported provider activity, separate optional description or memory work and external tool charges.
 
 Select **Deep research → Plan** in the composer to choose one, two or three analyses. A two-angle plan normally issues three model requests. Replace an angle by typing a short, distinct question. Each analyst gets its own assignment, the question and the same selected excerpts. The synthesis receives the original question, bounded copies of the excerpts and the completed analyses. Each request consumes a separate budget. The preflight check catches oversized questions before dispatch. A large response, extra tool round or later provider limit can still cause a failure.
 
@@ -65,7 +65,7 @@ Run `tests/apple-host/run.sh`, `tests/apple-settings/run.sh` and `scripts/test-s
 
 The next message requires destination review, even if a route was previously approved. A different provider can receive earlier visible conversation text with the next message. Start a fresh chat if you do not want earlier messages included. Cancelling keeps the draft. Network failover before an answer begins and a backup credential after a quota error are independent settings.
 
-## Tool visibility in the development branch
+## Tool visibility in ordinary chat
 
 [Chat tools and sustained thinking](sustained-turns.md) explains the per-capability controls, connected services, exact MCP method exclusions and the separate time, output and tool budgets. The phrase used to ask a question cannot activate an otherwise disabled function. Enabled tools can be combined in ordinary chat. Each action still needs the appropriate authority. Local-only chats exclude external services.
 

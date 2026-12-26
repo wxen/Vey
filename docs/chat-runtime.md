@@ -1,6 +1,6 @@
 # Conversation runtime
 
-This page describes the development branch. Existing installed releases do not change when this branch changes.
+This guide describes the Vey 1.6 client. Earlier releases can have different limits.
 
 ## Ordinary turns
 
@@ -65,6 +65,16 @@ A local waiting state starts on submission. Indentation remains attached to the 
 The main Apple agent accounts for a terminal response before evaluating an empty answer. An explicit output-limit event can explain an empty result. An unspecified interruption alone cannot. In temporary conversations the agent skips preparation and transport diagnostic events.
 
 The cache is controlled by the service. An identical prefix and unchanged tool ordering can help. They do not guarantee an immediate cache hit. A response can contain an explicit zero, a positive count or no reading. Do not derive a cache-hit rate from an incomplete group. A cache write and an input miss are different facts. In developer diagnostics each model response can carry its own hit and miss readings. A shorter prompt may cost less even with fewer hits.
+
+## Closing a web exchange
+
+The host charges the assistant proposal, result envelopes, current tool menu and earlier messages before continuing. When space is tight, a valid public page may be shortened at UTF-8 boundaries. Each shortened page retains both ends, its locator and a visible marker. Search snippets, refusals, short replies, other tools and earlier history remain intact. If the immutable data cannot fit, the turn stops. A locally fitted excerpt is not a claim that the entire page was read.
+
+A depleted web batch can still answer. A single unsuccessful proposal leaves room for a correction. Repeated unsuccessful built-in web rounds or a long read that fills the input can lead directly to synthesis on supported routes. This never adds a compulsory model call to an already completed answer. The [Apple fixtures](../tests/apple-page-budget/README.md) and [shared coordinator tests](../platforms/shared/tests/engine.cpp) exercise both JSON and streaming responses.
+
+On supported direct Responses models, Vey moves its unchanged guidance to the first developer input. It keeps the tool list stable and uses `tool_choice=none` to close a turn when the menu fits. A short prompt can still have zero cached input. No synthetic padding, artificial warm-up, storage extension or background model call is required. See the [OpenAI caching guide](https://developers.openai.com/api/docs/guides/prompt-caching) and [SDK accounting contract](https://github.com/wxen/ai-providers-sdk/blob/main/docs/responses-cache.md).
+
+A structured Responses credit error can arrive in a stream with HTTP status 200. The parser recognizes the error envelope, without interpreting a sentence in an answer as an account signal. Apple can try a configured backup key once while the attempt is safe to replay. Visible output, completed operations, an interruption after a tool or cancellation prevent automatic replay. Shared hosts report a distinct balance error and do not silently change accounts. A missing usage receipt is unknown.
 
 ## Verification
 

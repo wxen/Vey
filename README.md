@@ -2,61 +2,27 @@
 
 [English](README.en.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-Vey is a local-first AI chat client for iPhone, iPad, Mac, Windows and Android. Choose a model service, keep conversations on your device and decide which tools can act on a request. No Vey account is required.
+Vey is a local-first AI chat app for iPhone, iPad, Mac, Windows and Android. Connect your own models and tools, keep your chats on the device and start with a question. No Vey account is required.
+
+[GitHub releases](https://github.com/wxen/Vey/releases) · [Gitee releases](https://gitee.com/wxever/app/releases) · [Changes](CHANGELOG.md) · [Platform support](docs/platforms.md)
 
 <p align="center">
-  <img src="docs/screenshots/android-en-home.png" width="30%" alt="Start a conversation in Vey">
-  <img src="docs/screenshots/android-en-calculator.png" width="30%" alt="A calculator tool result in a local demonstration">
-  <img src="docs/screenshots/android-en-appearance.png" width="30%" alt="Choose language, theme, text size and spacing">
+  <img src="docs/screenshots/mac-en-home.png" width="49%" alt="New chat on a Mac with the light theme">
+  <img src="docs/screenshots/ipad-en-160.png" width="49%" alt="The chat and sidebar on a physical iPad">
 </p>
 
-These screens come from a physical Android phone. The conversation uses a simulated provider and the real calculator. [Windows layout in a local renderer](docs/screenshots/windows-en-home.png) · [Earlier iPad simulator](docs/screenshots/ipad-en-home.jpg) · [Earlier iPhone icon picker](docs/screenshots/iphone-en-appearance.jpg) · [Mac](docs/screenshots/mac-en-home.png) · [Review an image upload](docs/screenshots/android-en-consent.png)
+Mac and iPad (10th generation), captured on real devices in English. Android examples show a [local calculator conversation](docs/screenshots/android-en-chat.png) and the [tools available in that chat](docs/screenshots/android-en-tools.png). The example model is simulated.
 
-## Preview · 1.5.0
+## What changed in 1.6
 
-Start with a question. The model can combine available tools in a normal reply. Open **Tools** beside the composer to see what the current chat can use and turn individual tools off. The model still needs a compatible service. Opening this list starts no model or connector request.
+- **Ask in ordinary chat.** A compatible model can [search the web, open a source](docs/web-routing.md) and calculate in a single reply. Use **Tools** beside the composer to inspect or change eligibility. No research mode is required.
+- **Give a longer task a budget.** [Sustained thinking](docs/sustained-turns.md) has separate time, output and tool limits. The model may finish early. When space runs short, Vey can shorten a public page, keep its source and ask for a final answer.
+- **See what the service charged for.** Usage details distinguish reported cache reads, new writes and ordinary input. The actual price and cache policy depend on the service. [Model windows and routing](docs/context-windows.md) are independent of the app’s input ceiling.
+- **Return to your work.** On Apple platforms, an ordinary text draft can be restored in its own chat until the app closes. On Windows and Android, loading older messages preserves your reading position. On Android, reopening a lost renderer does not resend a request.
 
-Open **Thinking depth** on Apple devices or **Reasoning effort** on Android and Windows. Select **Sustained thinking** to set an optional budget for a long reply. A finished answer can stop immediately. [Tool availability and limits](docs/sustained-turns.md) explains the cost of continuation and which capabilities each platform supports.
+The downloadable Android APK is development-signed. The portable Windows ZIPs are unsigned and require WebView2. The Apple targets build from source with your own signing team. See [release notes and checksums](docs/release-1.6.md) before installing.
 
-The home screen uses a text heading and a black accent that adapts to white in dark mode. Choose another color in Appearance. The launcher icon and its available alternatives are unchanged.
-
-## Android · 1.4.2
-
-Before connecting a model, try the offline demo to compare the lengths of two texts or send `/total` to count the characters in the current thread. It uses local rules. The separate calculator handles arithmetic such as `18 × 24`.
-
-Open **Settings → Privacy policy** to read the complete policy offline in three languages. Use the flag under an AI reply to [report a problem](PRIVACY.md#android-ai-reports-and-deletion). The form opens only after confirmation and starts blank. You can also [build and verify a Play bundle](platforms/android/PLAY.md).
-
-## Preview · 1.4.1
-
-On Apple devices, **+ → Live voice** works while a draft is present. The speaker under a reply becomes its stop control, including while waiting for a network voice. [Voice and input](docs/voice.md) also offers optional automatic reading.
-
-The new selector can offer multiple media tools for one brief. In [nine paired text tasks](tests/media-routing/README.md), the integrated client reached both correctly addressed permission requests on seven tasks, up from one. Neither client was allowed to execute a media job. See also the [document comparison](tests/document-benefit/README.md) and [failed compression experiment](tests/document-references/README.md).
-
-[Open HTML from ordinary replies](tests/apple-canvas/README.md) or [manage Sub2API gateway keys](docs/provider-sign-in.md) in the Apple client.
-
-## In development · 1.4
-
-[Set a window for each model](docs/context-windows.md) and a separate input ceiling of up to 1,048,576 tokens. Optional routing offers a compatible larger model before history would be shortened. Review the new destination for this turn.
-
-[Choose tools and a sustained thinking budget](docs/sustained-turns.md) in the existing settings. The model can finish as soon as the answer is ready. Supported continuations may incur additional charges.
-
-[Choose search and page reading separately](docs/web-routing.md). Use Exa or Tavily to search or read a link, or use Brave Search in a temporary chat. In the development branch, ordinary chat can use permitted public sources without switching modes. If you set up only the official DeepSeek API, each message can use up to two paid searches and two paid page reads with that account. Disable either operation in web settings. The public application does not include paid credentials.
-
-[Does preserving history help?](tests/context-benefit/README.md) On 18 fictional conversations, DeepSeek Flash answered six correctly under a simulated short window and 18 with the longer route. Supplying the full history manually also scored 18. Qwen3 0.6B answered two correctly in each condition.
-
-## New in 1.3.1
-
-Review the analysis settings and request count before starting research. Apple users can choose up to eight saved documents for a plan and keep follow-up library lookups inside that selection. [Plan a turn](docs/research-plans.md) · [See what was measured](tests/research-attribution/README.md)
-
-## New in 1.3
-
-Use multiple plugin directories side by side. [Connect a model on this device](docs/local-chat.md) with a dedicated key and start a separate chat when returning to an online service. If you change or withdraw a saved note while a turn is waiting, Vey checks again before continuing. See the [retrieval tests](tests/apple-recall/localized/followup/README.md) and [in-flight changes](tests/apple-evidence/README.md).
-
-[Second decision trial](docs/decision-replication.md) · [Six-task comparison of parallel, serial and single answers](tests/research-schedules/README.md)
-
-## New in 1.2
-
-Set one to three questions for a research run and inspect the excerpts that were supplied. Open an answer's saved notes to make a correction or turn off a note. The effort slider previews native settings on supported models. See [how icon selection works](docs/icons.md), the [three-language retrieval study](docs/recall-precision.md) and the [latest blinded client trial](docs/initiative-trial.md). The test results include mistakes and limits.
+[Voice and live sessions](docs/voice.md) · [Research plans](docs/research-plans.md) · [Document references](tests/document-references/README.md) · [Canvas](tests/apple-canvas/README.md) · [Sub2API](docs/provider-sign-in.md)
 
 ## Start a conversation
 
@@ -70,14 +36,14 @@ Your conversation database stays local. Online providers receive the prompts and
 ## What you can change
 
 - Adjust effort from Auto to Max. The app maps known models to their native controls and uses prompt guidance where needed.
-- Enable selected notes, tool servers and research. Tools are matched to the question. Incremental execution is off by default.
+- Use the tools you have enabled and connected. Turn off individual capabilities or exclude named MCP methods. Incremental execution is off by default.
 - Review proxy assignments, limits and usage. Direct retry after proxy authentication failure is opt-in.
 - Choose the language, colors, text and glass treatment. Script is the default mark. Supported launchers can switch to Fold or Bloom.
 - Install a declarative connector from the [public catalog](https://github.com/wxen/vey-plugins), its [Gitee mirror](https://gitee.com/wxever/vey-plugins) or another compatible source. The Sub2API connector requires your own gateway.
 
 The Apple client also includes local document and image recognition, peer sharing, a canvas and optional voice and media services. Windows and Android share a C++ coordinator with a packaged WebView interface. See the [platform matrix](docs/platforms.md) for boundaries and OS requirements.
 
-[Agent controls](docs/agent-controls.md) explains how to search earlier notes, filter MCP discovery and choose progress updates on Apple devices. The [research comparison](docs/research-quality.md) measures latency, context size and answer quality separately.
+[Agent controls](docs/agent-controls.md) covers memory, explicit MCP filters and progress updates. [Runtime details](docs/chat-runtime.md) explain routing, cache receipts and the end of a tool loop. [Mobile integration](docs/mobile-client-review.md) tracks platform behavior and follow-up work.
 
 [Move a copy between devices](docs/transfer.md) using an encrypted file and a separate key. [Receive files and links](docs/apple-sharing.md) on Apple devices and review them in a draft. Read the [blinded client comparison](docs/paired-clients.md) for the latest measured results and limits.
 

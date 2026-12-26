@@ -1,5 +1,15 @@
 # Changes
 
+## 1.6.0
+
+- Keep configured tools available in ordinary chat and show explicit exclusions. Reject incomplete MCP catalogs and keep unrelated complete sources usable.
+- Keep earlier exchanges intact when multiple public pages fill the input. Preserve short results and source links, mark shortened passages and reserve a final answer when more lookups would strand the evidence.
+- Reuse the initial developer message and stable tool definitions on supported direct Responses models. Show available cache read, write and ordinary input figures separately. Recognize typed balance errors even inside an HTTP 200 stream.
+- Keep ordinary Apple drafts in memory by chat. Make the discard decision explicit for private content. Preserve independent navigation state through keyboard and alert callbacks.
+- Maintain the reading position through history loads and rendered text changes. Bind speech controls to the playing reply and allow optional foreground auto-reading. Restore the Android renderer without replaying a shared draft or action.
+- Bound the streaming queue and cumulative reply size. Decode large chat windows with fewer conversions. Add local [stress checks](tests/runtime-stress/README.md) and [budget regression tests](tests/apple-page-budget/README.md).
+- See [downloads, operating systems and checksums](docs/release-1.6.md).
+
 ## 1.5.0 local preview
 
 - Remove the logo from the chat home, add a black default accent and use white for the same accent in dark mode. Preserve custom themes and launcher icons.

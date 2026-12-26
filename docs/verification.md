@@ -1,4 +1,6 @@
-# Verification record · 24 December 2026 UTC
+# Verification record
+
+## Early releases · 24 December 2026 UTC
 
 | Area | Evidence | Boundary |
 | --- | --- | --- |
@@ -10,6 +12,20 @@
 | Apple | Mac build and signature, iPhone and iPad simulator launch, iPhone development installation, local calculator and branch UI, alternate icons across separate simulator boots | A rapid second icon change can be rejected by the OS. See [sync and parser tests](apple-integration.md) for scope. |
 | Windows | An x64 Windows 11 host launched the portable build. The 1.1.0 release refreshed the official catalog. All 18 portable x64 files matched the packaged payload. | ARM64 was cross-built and verified by package extraction. A portable run is not Microsoft certification. |
 | Android | Development APK verified on ARM64 hardware. A local TLS fixture exercised streaming, calculator calls, interruption, recovery and branching. | The hardware used an older Android version with a fixed icon. See [platform evidence](../platforms/shared/VERIFICATION.md). |
+
+## Vey 1.6.0
+
+| Check | Observation | Scope |
+| --- | --- | --- |
+| iPhone and iPad | Three localized home screens, fresh and restored drafts, cancel and confirm on private departure, local streaming and calculator result, message details, excluded tool on the next request | XCUITest on a physical iPhone XR and iPad (10th generation) using an isolated signing identifier. The model endpoint ran inside the test runner. |
+| Model settings | The iPhone selected the million-token window and input budget. The iPad retained an ordinary draft through tool and sustained-budget changes. | Settings verification does not imply a provider accepts a particular token count. |
+| Mac | A universal app, ZIP and mounted disk image passed signature and resource checks. A separate app identifier was used to capture the localized home screens. | Local development signing. |
+| Android | A physical ARM64 phone ran the three-language interface, tools, budget and recovery checks. | The renderer callback was simulated. The checks did not use a microphone or play audio. |
+| Windows | Native host contracts, isolated browser layouts and package readback covered x64 and ARM64. | These checks do not certify Windows installation or audio hardware. |
+| Providers | Buffered replies, event streams, a depleted key, a failed backup, a late error after output or a tool result, and an unrelated error message | [Routing fixtures](../tests/apple-research-modes/Quota.swift) and [SDK test suite](https://github.com/wxen/ai-providers-sdk/tree/main/tests). |
+| Runtime | [Large history and stream pressure](../tests/runtime-stress/README.md), [tool receipts near the context limit](../tests/apple-page-budget/README.md), [per-chat draft state](../tests/apple-navigation/README.md) | Generated inputs, loopback servers and disposable storage. |
+
+The README shows a physical Mac and a real iPad application window. The Android example uses a local test model. These examples contain no service accounts or personal conversations.
 
 ## Additional evidence
 
