@@ -13,11 +13,19 @@ The ordinary chat check starts a draft without selecting a mode. The available t
 
 After relaunch, the test checks the saved Calculator switch and budget through Settings, verifies the updated list in the composer and opens a research plan to confirm that Auto is selected. The draft check applies to the original session only. Screenshots are attached to the Xcode test report.
 
-## Loopback scenarios
+On an empty device, `testPaletteAndHome` launches in Simplified Chinese, records the normal home, checks the black default and verifies that an explicit blue choice persists across a relaunch. It then restores black and opens the dark home. Use a separate, disposable profile. This test leaves that profile in dark mode.
+
+## On-device streaming
+
+Run `VeyUITests/Smoke/testOnDeviceLocalStreaming` on its own in the Vey scheme with a fresh, disposable iPhone profile. The test runner starts an OpenAI-compatible fixture on an ephemeral port at `127.0.0.1`. It needs no Mac server, credentials or external services. The listener stops at teardown. The test leaves two local chats, an inactive endpoint and Calculator turned off in that profile.
+
+The test enters a question about seating in ordinary chat. The first POST must offer only `calculate` and `local_time`. The runner splits the calculator arguments for `18 * 24` across two server-sent events. The second POST must return `432` with the same call ID before the runner sends the answer. The test then starts a new chat, disables Calculator through the composer and asks for a boat name. Only `local_time` should remain in the tool definitions and system instructions. The runner checks exactly three POSTs and rejects credentials or an unexpected route. Neither chat should need a mode choice or a delivery confirmation. The Xcode report includes screenshots.
+
+## Simulator loopback scenarios
 
 Use a designated, existing iOS simulator with no app data. The harness never erases a simulator or a profile. Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID>` to exercise the complete service and chat path without an external API key. The test leaves its own Vey profile on this test simulator.
 
-The test enters a localhost endpoint through the normal service editor. It first cancels the disclosure sheet and checks that the editable prompt remains. Then it approves the same prompt. A loopback server checks that no key was supplied, sends a tool call split into short event-stream chunks and accepts the next request only if it contains the expected matching ID and the actual calculator output. A successful run has one initial request and one subsequent request. Neither the server nor the response fixtures are included in the application.
+The default `testZStreaming` case enters a single localhost endpoint through the normal service editor. An ordinary text prompt goes directly to the selected local model without a disclosure sheet. The loopback server checks that no key was supplied, sends a tool call split into short event-stream chunks and accepts the next request only if it contains the expected matching ID and the calculator result `42`. A successful run has one initial request and one subsequent request. Neither the server nor the response fixtures are included in the application.
 
 For the memory workflow on a separate empty test profile, use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testIncludedNotes`. The test creates a synthetic note using the editor. The local endpoint checks for its actual text in the initial user message before returning a reply. Open the note from that reply, change its title, disable it, reopen it and delete it. No new provider request should be triggered. These scenarios require a designated test profile and leave the simulator itself intact.
 

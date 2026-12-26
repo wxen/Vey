@@ -1,3 +1,4 @@
+import Network
 import XCTest
 
 final class Smoke: XCTestCase {
@@ -877,21 +878,7 @@ final class Smoke: XCTestCase {
     }
     func testZStreaming() throws {
         try connectToFixture()
-        let field = find("composer")
-        XCTAssertTrue(field.waitForExistence(timeout: 6))
-        field.tap()
-        field.typeText("Calculate 6 * 7")
-        press("send-Send")
-        XCTAssertTrue(find("approve-transfer").waitForExistence(timeout: 6))
-        shot("Review")
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue((field.value as? String ?? "").contains("Calculate"))
-        press("send-Send")
-        press("approve-transfer")
-        let reply = app.staticTexts["Local result 42"]
-        if !reply.waitForExistence(timeout: 10) { shot("Unexpected result") }
-        XCTAssertTrue(reply.exists)
+        sendLocalQuestion("Calculate 6 * 7", expecting: "Local result 42")
         shot("Completed tool loop")
     }
     func testPaletteAndHome() throws {
@@ -978,5 +965,258 @@ final class Smoke: XCTestCase {
         shot("Relaunch-" + choice)
         XCTAssertEqual(target.value as? String, "Selected", choice + " should persist after relaunch")
         press("done-panel")
+    }
+}
+
+extension Smoke {
+    private func sendLocalQuestion(_ text: String, expecting answer: String, fixture: LocalChatFixture? = nil) {
+        let field = find("composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText(text)
+        press("send-Send")
+        XCTAssertFalse(find("approve-transfer").exists, "One local model should answer ordinary text directly.")
+        let replied = app.staticTexts[answer].firstMatch.waitForExistence(timeout: 12)
+        if !replied { shot("Unexpected local chat result") }
+        XCTAssertTrue(replied, fixture?.diagnostic ?? "The localhost fixture did not complete the tool call.")
+        XCTAssertTrue(find("send-Stop").waitForNonExistence(timeout: 5))
+    }
+
+    /// Run alone on a disposable iPhone profile. The model lives in this UI test runner.
+    func testOnDeviceLocalStreaming() throws {
+        executionTimeAllowance = 120
+        try launchWithoutChatModel()
+        let fixture = try LocalChatFixture()
+        addTeardownBlock { fixture.stop() }
+        let url = try fixture.start()
+        press("connect-model")
+        addChatService(url: url, model: LocalChatFixture.model)
+        press("done-panel")
+
+        sendLocalQuestion(LocalChatFixture.question, expecting: LocalChatFixture.answer, fixture: fixture)
+        XCTAssertEqual(fixture.verifiedCount, 2, fixture.diagnostic)
+        shot("Ordinary chat after a local calculator call")
+        press("new-chat")
+        XCTAssertTrue(app.staticTexts[LocalChatFixture.answer].firstMatch.waitForNonExistence(timeout: 5))
+        press("compose-tools")
+        XCTAssertTrue(find("available-tool-calculate").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("available-tool-local_time").exists)
+        XCTAssertFalse(find("available-tool-web_search").exists)
+        shot("Local tools before disabling Calculator")
+        press("manage-chat-tools")
+        let calculator = app.switches["chat-tool-calculate"].firstMatch
+        XCTAssertTrue(calculator.waitForExistence(timeout: 6))
+        XCTAssertEqual(calculator.value as? String, "1")
+        calculator.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let disabled = expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: calculator)
+        wait(for: [disabled], timeout: 5)
+        shot("Calculator disabled for the next ordinary chat")
+        press("done-panel")
+        sendLocalQuestion(LocalChatFixture.followUp, expecting: LocalChatFixture.lastAnswer, fixture: fixture)
+        shot("Only the local clock was offered")
+        XCTAssertEqual(fixture.verifiedCount, 3, fixture.diagnostic)
+    }
+}
+
+/// A single serial queue owns the listener, the current request and the three-step transcript.
+private final class LocalChatFixture: @unchecked Sendable {
+    static let model = "local-ui-fixture"
+    static let question = "How many seats are in 18 rows of 24?"
+    static let answer = "There are 432 seats."
+    static let followUp = "Suggest a name for a small boat."
+    static let lastAnswer = "I would call it Driftwood."
+    private static let callID = "seats-1"
+    private typealias JSON = [String: Any]
+    private enum Issue: Error {
+        case listener, endpoint, transport, headers, body, model, tools, systemPrompt, messages, toolResult
+    }
+    private let queue = DispatchQueue(label: "VeyUITests.LocalChatFixture")
+    private let listener: NWListener
+    private var active: NWConnection?
+    private var count = 0
+    private var failure: Issue?
+
+    init() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        listener = try NWListener(using: parameters)
+    }
+
+    func start() throws -> String {
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .ready: ready.signal()
+            case .failed:
+                self?.failure = .listener
+                ready.signal()
+            default: break
+            }
+        }
+        listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+        listener.start(queue: queue)
+        guard ready.wait(timeout: .now() + 5) == .success, let port = listener.port, port.rawValue > 1024 else {
+            throw Issue.listener
+        }
+        return "http://127.0.0.1:\(port.rawValue)/v1"
+    }
+
+    var verifiedCount: Int? { queue.sync { failure == nil ? count : nil } }
+    var diagnostic: String {
+        queue.sync {
+            if let failure { return "Local fixture rejected \(failure) after \(count) verified POSTs." }
+            return "\(count) verified POSTs"
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            listener.cancel()
+            active?.cancel()
+            active = nil
+        }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        guard case .hostPort(.ipv4(let address), _) = connection.endpoint,
+            address.rawValue == IPv4Address.loopback.rawValue, active == nil, count < 3, failure == nil
+        else {
+            failure = failure ?? .endpoint
+            connection.cancel()
+            return
+        }
+        active = connection
+        connection.start(queue: queue)
+        receive(connection, buffered: Data())
+    }
+
+    private func receive(_ connection: NWConnection, buffered: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] bytes, _, end, error in
+            guard let self, self.active === connection else { return }
+            do {
+                guard error == nil, let bytes, !bytes.isEmpty else { throw Issue.transport }
+                var data = buffered
+                data.append(bytes)
+                guard let port = self.listener.port else { throw Issue.listener }
+                guard let request = try Self.parse(data, port: port.rawValue) else {
+                    guard !end else { throw Issue.body }
+                    self.receive(connection, buffered: data)
+                    return
+                }
+                let frames = try self.validateAndReply(request)
+                self.count += 1
+                self.active = nil
+                for frame in frames.dropLast() { connection.send(content: frame, completion: .idempotent) }
+                connection.send(
+                    content: frames.last, contentContext: .finalMessage, isComplete: true,
+                    completion: .contentProcessed { [weak self] error in
+                        if error != nil { self?.failure = .transport }
+                        connection.cancel()
+                    })
+            } catch {
+                self.failure = error as? Issue ?? .body
+                connection.cancel()
+                self.active = nil
+            }
+        }
+    }
+
+    /// Accept one bounded HTTP/1.1 JSON request per connection. Never log headers or body content.
+    private static func parse(_ data: Data, port: UInt16) throws -> JSON? {
+        guard let split = data.range(of: Data("\r\n\r\n".utf8)) else {
+            guard data.count <= 16_384 else { throw Issue.headers }
+            return nil
+        }
+        guard split.lowerBound <= 16_384 else { throw Issue.headers }
+        let lines = String(decoding: data[..<split.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        guard lines.first == "POST /v1/chat/completions HTTP/1.1" else { throw Issue.endpoint }
+        var headers = [String: String]()
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { throw Issue.headers }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            guard headers[key] == nil, !key.contains("auth"), !key.contains("token"), !key.hasSuffix("key"),
+                key != "cookie", key != "transfer-encoding"
+            else { throw Issue.headers }
+            headers[key] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        guard headers["host"] == "127.0.0.1:\(port)",
+            headers["content-type"]?.lowercased().hasPrefix("application/json") == true,
+            let length = Int(headers["content-length"] ?? ""), (1...262_144).contains(length)
+        else { throw Issue.headers }
+        let body = data[split.upperBound...]
+        guard body.count >= length else { return nil }
+        guard body.count == length, let request = try JSONSerialization.jsonObject(with: body) as? JSON
+        else { throw Issue.body }
+        return request
+    }
+
+    private func validateAndReply(_ request: JSON) throws -> [Data] {
+        guard request["model"] as? String == Self.model, request["stream"] as? Bool == true,
+            let messages = request["messages"] as? [JSON], let tools = request["tools"] as? [JSON]
+        else { throw Issue.model }
+        let enabled = count < 2
+        let expected: Set<String> = enabled ? ["calculate", "local_time"] : ["local_time"]
+        let names = tools.compactMap { tool -> String? in
+            guard tool["type"] as? String == "function" else { return nil }
+            return (tool["function"] as? JSON)?["name"] as? String
+        }
+        guard tools.count == expected.count, Set(names) == expected else { throw Issue.tools }
+        if !enabled {
+            let schemas = try JSONSerialization.data(withJSONObject: tools)
+            guard !String(decoding: schemas, as: UTF8.self).lowercased().contains("calculate") else {
+                throw Issue.tools
+            }
+        }
+        let roles = count == 1 ? ["system", "user", "assistant", "tool"] : ["system", "user"]
+        guard messages.map({ $0["role"] as? String }) == roles,
+            messages[1]["content"] as? String == (enabled ? Self.question : Self.followUp)
+        else { throw Issue.messages }
+        let remote = [
+            "web_search", "page_read", "calendar_list", "image_generate", "video_generate", "speech_synthesize",
+        ]
+        guard let system = (messages[0]["content"] as? String)?.lowercased(), system.contains("local_time"),
+            system.contains("calculate") == enabled, !remote.contains(where: system.contains)
+        else { throw Issue.systemPrompt }
+
+        if count == 0 {
+            let first: JSON = [
+                "index": 0, "id": Self.callID, "type": "function",
+                "function": ["name": "calculate", "arguments": "{\"expression\":\"18"],
+            ]
+            let rest: JSON = ["index": 0, "function": ["arguments": "*24\"}"]]
+            return try stream(
+                [["role": "assistant", "tool_calls": [first]], ["tool_calls": [rest]]],
+                finish: "tool_calls")
+        }
+        if count == 1 {
+            guard let calls = messages[2]["tool_calls"] as? [JSON], calls.count == 1,
+                calls[0]["id"] as? String == Self.callID,
+                (calls[0]["function"] as? JSON)?["name"] as? String == "calculate",
+                messages[3]["tool_call_id"] as? String == Self.callID, messages[3]["content"] as? String == "432"
+            else { throw Issue.toolResult }
+        }
+        let answer = enabled ? Self.answer : Self.lastAnswer
+        return try stream([["role": "assistant"], ["content": answer]], finish: "stop")
+    }
+
+    private func stream(_ deltas: [JSON], finish: String) throws -> [Data] {
+        let header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
+        var frames = [Data]()
+        for delta in deltas + [[:]] {
+            var choice: JSON = ["index": 0, "delta": delta, "finish_reason": NSNull()]
+            if delta.isEmpty { choice["finish_reason"] = finish }
+            let event: JSON = [
+                "id": "local-\(count)", "object": "chat.completion.chunk",
+                "model": Self.model, "choices": [choice],
+            ]
+            var frame = Data("data: ".utf8)
+            frame.append(try JSONSerialization.data(withJSONObject: event))
+            frame.append(Data("\n\n".utf8))
+            frames.append(frame)
+        }
+        frames.append(Data("data: [DONE]\n\n".utf8))
+        let length = frames.reduce(0) { $0 + $1.count }
+        frames.insert(Data((header + "Content-Length: \(length)\r\nConnection: close\r\n\r\n").utf8), at: 0)
+        return frames
     }
 }
