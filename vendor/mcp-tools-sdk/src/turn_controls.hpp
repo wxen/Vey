@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bitset>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -30,9 +31,18 @@ struct TurnControls {
             char c = raw[i];
             if (c == '\r' || c == '\t' || c == '\n') c = ' ';
             if (c == ' ' && !s.empty() && s.back() == ' ') continue;
-            if (raw.substr(i, 3) == "’") { c = '\''; i += 2; }
+            if (c == "’"[0] && raw.substr(i, 3) == "’") { c = '\''; i += 2; }
             s += c;
         }
+        // With no opening delimiter the span, title and translation passes
+        // below are all no-ops. Whitespace and apostrophes are already normalized.
+        const std::pair<Text,Text> titles[] = {
+            {"“","”"}, {"「","」"}, {"『","』"}, {"《","》"}, {"«","»"}, {"\"","\""}
+        };
+        bool marked = s.find('\x60') != Text::npos;
+        for (const auto &pair : titles) marked = marked || s.find(pair.first) != Text::npos;
+        if (!marked) return s;
+
         // Treat code spans as data for these local recall cues. An unclosed
         // delimiter does not erase a later opt-out.
         for (Text delimiter : {"\x60\x60\x60", "\x60"}) {
@@ -46,9 +56,6 @@ struct TurnControls {
         }
         // A name or quoted example is data. Strip the balanced title only,
         // preserving instructions outside it, including surrounding denials.
-        const std::pair<Text,Text> titles[] = {
-            {"“","”"}, {"「","」"}, {"『","』"}, {"《","》"}, {"«","»"}, {"\"","\""}
-        };
         for (const auto &[open,close] : titles) {
             size_t pos = 0;
             while ((pos = s.find(open,pos)) != std::string::npos) {
@@ -294,10 +301,42 @@ struct TurnControls {
         }
     }
 
-    explicit TurnControls(Text text) {
+    // A fixed-size absence filter for the many literal lookups on one
+    // normalized window. Equal byte triples always set the same bit, even
+    // across UTF-8 code points. Collisions only cause an extra exact find.
+    struct CueWindow {
+        static constexpr size_t slots = 4096;
+        static constexpr size_t threshold = 256;
+        const Text text;
+        std::bitset<slots> seen;
+
+        static size_t slot(const char *s) {
+            const auto *p = reinterpret_cast<const unsigned char *>(s);
+            return ((p[0] * 31u + p[1]) * 31u + p[2]) % slots;
+        }
+        explicit CueWindow(Text input) : text(input) {
+            if (text.size() >= threshold)
+                for (size_t i = 2; i < text.size(); ++i)
+                    seen[slot(text.data() + i - 2)] = true;
+        }
+        bool contains(Text term) const {
+            if (text.size() >= threshold)
+                for (size_t i = 2; i < term.size(); ++i)
+                    if (!seen[slot(term.data() + i - 2)]) return false;
+            return text.find(term) != Text::npos;
+        }
+        bool has(Words terms) const {
+            for (Text term : terms) if (contains(term)) return true;
+            return false;
+        }
+    };
+
+    explicit TurnControls(Text text) : TurnControls(CueWindow(text)) {}
+    explicit TurnControls(const CueWindow &window) {
+        Text text = window.text;
         // Fast path for ordinary large passages. Each SDK input span is
         // already bounded. Cap comparisons inside unpunctuated prose too.
-        if (!any(text, {"not", "memor", "remember", "save", "stor", "record", "context", "previous", "prior", "history",
+        if (!window.has({"not", "memor", "remember", "save", "stor", "record", "context", "previous", "prior", "history",
                        "entry", "journal", "diary", "log", "prefer", "profile", "archive", "only", "just ", "solely",
                        "this message", "nothing else", "this one", "记", "錄", "录", "憶", "笔", "本条", "这条", "这一条",
                        "当前", "前文", "之前", "资料", "小抄", "偏好", "话", "档", "仅", "只", "存", "備", "筆",

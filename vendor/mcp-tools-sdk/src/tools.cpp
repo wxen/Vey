@@ -613,11 +613,9 @@ struct ToolHints {
     ToolHints() = default;
     explicit ToolHints(const S &raw) {
         const auto q = vey_tools_detail::TurnControls::directives(raw);
-        auto has = [&](std::initializer_list<const char *> words) {
-            for (auto word : words)
-                if (q.find(word) != S::npos) return true;
-            return false;
-        };
+        using Controls = vey_tools_detail::TurnControls;
+        const Controls::CueWindow window(q);
+        auto has = [&](Controls::Words words) { return window.has(words); };
         inventory = has({"what tools", "which tools", "list your tools", "tools do you", "your capabilities",
                          "what can you do", "what can you help me with", "what can i ask you to do",
                          "can you browse", "can you search", "your available tools",
@@ -633,7 +631,7 @@ struct ToolHints {
                         "不要使用工具", "不用工具", "禁止调用工具", "不调用任何工具", "不要调用工具",
                         "不要调用任何工具", "别用工具", "别调用工具", "ツールを使わず", "ツールは使わない",
                         "ツールを使用しない", "ツールを使わない"});
-        const vey_tools_detail::TurnControls controls(q);
+        const Controls controls(window);
         // A previous instruction may add exclusions. It can never remove
         // a restriction detected in the user's latest message.
         current_only = controls.current_only;
