@@ -270,6 +270,53 @@ void fixedCapMessages() {
         assert(result.at("info").at("toolCount")==menu.size());
     }
 }
+void combinedCeilings() {
+    // A synthetic usage report exercises all four maxima in one exchange.
+    // Keep the actual wire and local memory small enough for a normal CI run.
+    Script m;m.service("anthropic",root,"claude-sonnet-5-6",true,1000000);
+    m.prefs["sustainedTokens"]=262144;m.prefs["sustainedRounds"]=64;
+    m.prefs["sustainedMinutes"]=120;m.update();
+    auto query=m.preview();query["budget"]=131072;
+    auto q=m.ready(query);
+    Json firstTools;
+    int count=0;
+    m.next=[&](const Request& req,const Sink& sink) {
+        const auto body=Json::parse(req.body);
+        int i=count++;
+        assert(i<=72&&req.modelRequest&&req.timeoutMillis>3600000&&req.timeoutMillis<=7200000);
+        assert(body.at("max_tokens")==std::min(65536,262144-3600*i));
+        if(!i) firstTools=body.at("tools");
+        assert(!firstTools.empty()&&firstTools==body.at("tools"));
+        const auto ticket=body.at("resumption").value("token","");
+        if(i>=1&&i<=8)assert(ticket=="opaque-fixture-step-"+std::to_string(i-1));
+        else assert(ticket.empty());
+        if(i<8)return streamMessage(sink,message("pause_turn",Json::array({content(".")}),3600,
+                                                  "opaque-fixture-step-"+std::to_string(i)));
+        if(i>8) {
+            const auto& results=body.at("messages").back().at("content");
+            assert(results.size()==2);
+            for(int offset=0;offset<2;++offset) {
+                const auto index=(i-9)*2+offset;
+                assert(results[offset].at("tool_use_id")=="math-"+std::to_string(index));
+                assert(results[offset].at("content").dump().find(std::to_string(1000+index))!=std::string::npos);
+            }
+        }
+        if(i==72)return streamMessage(sink,message("end_turn",Json::array({content("Finished.")}),2944));
+        auto ops=Json::array();
+        for(int offset=0;offset<2;++offset) {
+            const auto index=(i-8)*2+offset;
+            ops.push_back({{"type","tool_use"},{"name","calculate"},{"id","math-"+std::to_string(index)},
+                           {"input",{{"expression","1000+"+std::to_string(index)}}}});
+        }
+        return streamMessage(sink,message("tool_use",ops,3600));
+    };
+    auto result=m.call(q);
+    auto& info=result.at("info");
+    assert(count==73&&info.at("rounds")==73&&info.at("calls")==128&&m.count("tool")==128);
+    assert(info.at("usageByRound").size()==73&&info.at("usage").at("outputTokens")==262144);
+    assert(result.at("text")=="Finished.");
+    std::cout<<"Combined Messages ceiling: 8 resumptions, 64 batches, 128 tools, 73 receipts and exact exhaustion passed.\n";
+}
 void orderedResponses() {
     Script m;
     m.service("openai-responses","https://api.openai.com/v1","gpt-5.4",false,1000000);
@@ -642,4 +689,4 @@ void configured() {
     std::cout<<"Configured local and exact original MCP methods, no ranking, overflow, revocation and opt-outs passed.\n";
 }
 }
-int main(){orderedResponses();budgets();pauses();fixedCapMessages();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();googleUsage();}
+int main(){orderedResponses();budgets();pauses();fixedCapMessages();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();googleUsage();combinedCeilings();}

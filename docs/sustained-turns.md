@@ -50,3 +50,5 @@ The long-turn state exists only while the operation is active. Opening a saved c
 ## Verification
 
 [Apple fixtures](../tests/apple-research-modes/Sustained.swift) and [shared fixtures](../platforms/shared/tests/sustained.cpp) exercise synthetic model transport through the actual coordinator and C++ codecs. They cover time, output accounting, action limits, cancellation, multi-step work, pause and replay, unsupported stops, ordered Responses history and final delivery. They do not establish live beta availability or operating-system background execution.
+
+One Messages fixture uses the combined limits in a single turn. Eight server pauses precede 64 batches of two calculations, then one final answer. The model reports 3,600 tokens for each of the first 72 requests. The last request can spend only the 2,944 tokens left from 262,144. Both hosts validate the 128 calculation results in order and finish on request 73. The simulated text is small. This tests the budget and sequencing rules without measuring the cost of rendering a quarter-million tokens or waiting two hours.

@@ -58,7 +58,9 @@ actor LongFixture {
         let enabled = kind != "ordinary"
         if enabled {
             let budget = route.remainingTurnSeconds ?? 0
-            precondition(budget > 0 && budget <= 3600 && request.timeoutInterval == budget && !route.poolChat)
+            let total: Double = kind == "combinedCeilings" ? 7200 : 3600
+            precondition(budget > 0 && budget <= total && request.timeoutInterval == budget && !route.poolChat)
+            if kind == "combinedCeilings" { precondition(budget > 3600) }
         } else { precondition(route.remainingTurnSeconds == nil) }
         if route.provider == "openai-responses" {
             let input=body.objects("input")
@@ -169,6 +171,32 @@ actor LongFixture {
             }
             if let partial { response["incomplete_content"] = [["type":"incomplete_text","text":partial]] }
             return try JSONSerialization.data(withJSONObject:response)
+        }
+        if kind == "combinedCeilings" {
+            // A compact wire carries synthetic counts up to the final request.
+            precondition(turn <= 72 && cap == min(65536, 262144 - turn * 3600))
+            let token = body.object("resumption").string("token")
+            if (1...8).contains(turn) { precondition(token == "SEGMENT_KEY" + String(turn-1)) }
+            else { precondition(token.isEmpty) }
+            if turn < 8 {
+                return try output([block(".")],"pause_turn",ticket:"SEGMENT_KEY"+String(turn),n:3600)
+            }
+            if turn > 8 {
+                let results = rows.last!.objects("content")
+                precondition(results.count == 2)
+                for (offset,result) in results.enumerated() {
+                    let index = (turn-9)*2+offset
+                    precondition(result.string("tool_use_id") == "math-" + String(index))
+                    precondition(result.string("content").contains(String(1000+index)))
+                }
+            }
+            if turn == 72 { return try output([block("Finished.")],"end_turn",n:2944) }
+            let calls: [Object] = (0..<2).map { offset in
+                let index = (turn-8)*2+offset
+                return ["type":"tool_use", "name":"calculate", "id":"math-" + String(index),
+                        "input":["expression":"1000+" + String(index)]]
+            }
+            return try output(calls, "tool_use", n:3600)
         }
         if kind == "ordinary" {
             precondition(turn==0)
@@ -324,6 +352,10 @@ extension Integration {
             prefs.services=[service];prefs.selectedChat=service.id
             prefs.sustainedTokens=name=="ordinary" ? nil : (name=="spent" ? 32768 : 65536)
             prefs.sustainedMinutes=60;prefs.sustainedRounds=22;prefs.incremental=true
+            if name=="combinedCeilings" {
+                prefs.contextBudget=131072; prefs.sustainedTokens=262144
+                prefs.sustainedMinutes=120; prefs.sustainedRounds=64
+            }
             if name == "googleUsage" { prefs.depth=3; prefs.sustainedTokens=32768; prefs.sustainedRounds=2 }
             if !batches.isEmpty {
                 prefs.contextBudget = 65536
@@ -431,6 +463,10 @@ extension Integration {
             try await launch("googleUsage",provider:"google",stream:streamed)
             await f.check(3,text:"43.",actual:[24,16384,3],caps:[16384,16384,16360],calculations:2)
         }
+        try await launch("combinedCeilings")
+        await f.check(73,text:"........\n\nFinished.",steps:8,actual:Array(repeating:3600,count:72)+[2944],
+                      caps:(0...72).map { min(65536,262144-$0*3600) },calculations:128)
+        print("Combined Messages ceiling: 8 resumptions, 64 batches, 128 tools and 73 receipts passed.")
         do {
             try await Agent.before(.now.advanced(by:.milliseconds(60))) {
                 try await Task.sleep(for:.seconds(15))
