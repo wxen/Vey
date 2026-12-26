@@ -10,19 +10,20 @@
     "url": "https://github.com/wxen/agents-sdk"
   },
   "ai-providers-sdk": {
-    "commit": "332625268b8db70e9aeedaa09545670b147815c7",
+    "commit": "a12453281c3ac22737991f06d73fc8153f64c56c",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/ai_providers.h": "4322e0161b756d3a3e491b09aa61743a51a2311676ccba6daef6c73888d2ea96",
-      "src/ai_providers.cpp": "7a4df737ff299c2a4d8f91605fafd41fd1993a4b6dff9e7f2529e09fe826d6dd",
-      "src/common.hpp": "5f7c32f240ffe96f116b588b3f828d81a6d0dd7dec2284cb0b9545e8d7ae1054",
-      "src/decoder.hpp": "6475172b502df46262a0a904d5a18fe30e976af54ed39fc0c1458fb057b54c92",
+      "src/ai_providers.cpp": "cdae2443aea439fea8ddb2e28fd1f805b37d02217ad8fb95060defb1f547bd51",
+      "src/common.hpp": "2822d3bd17634f63225e848fef185c5b39d057349b90ac1cacd09aa12fba4357",
+      "src/decoder.hpp": "4354fe36022f198f3f6a64022ae546119ad033f3d89582655fa6b04978fae483",
       "src/message_response.hpp": "f43666aa32ce705c0a5237bec884ec4c2396f21d86ba863d126dbbd08655b479",
       "src/messages.hpp": "60bb9bedd3d06f948f3bf674805269fdbc60a1c75b1aacf33d43c473b262d583",
-      "src/request.hpp": "85e5ab23a5f6ff6040e56d09cc493757ed527e6488f901fb3dd865a27a17201e",
+      "src/request.hpp": "9231d64729a652ebe84d073be05fb766645ed7a6e9fb268ea30092d1d8b5156c",
+      "src/responses.hpp": "962b3b8d5c8a5b79b2cbcfb10385c377ef212934d88e2afd8e3268d0960b82b9",
       "src/routing.hpp": "e84ac56547fb76e1a552e39b8053d8383134cfd7026fc6cc380f4eac47810693",
       "src/services.hpp": "3d1f4821a486446a5bbe2535a88f65aa6c1b81819f446bb14f7991c91693636a",
-      "src/stream.hpp": "1fa5777a18b43f98e02336e1b8644245ed54fca649bba146c158b6f3cda00915",
+      "src/stream.hpp": "59d882a7b3ef053b5850976a074b9dedc2e64308fd0010363666a9a4622f82a5",
       "src/web.hpp": "f8c0840c1aade7d40cf5307dec474db68eaea9152dcd1970b7aab4d62935aeb3",
       "src/web_url.hpp": "4f182b63ed6ba8b8e2b0d0bcab1123ec8d13787af33d6b0cb6f9098d289f3f19"
     },

@@ -53,6 +53,35 @@ actor LongFixture {
             let budget = route.remainingTurnSeconds ?? 0
             precondition(budget > 0 && budget <= 3600 && request.timeoutInterval == budget && !route.poolChat)
         } else { precondition(route.remainingTurnSeconds == nil) }
+        if route.provider == "openai-responses" {
+            let input=body.objects("input")
+            precondition(kind=="ordered" && turn<2 && body["store"] as? Bool == false)
+            precondition(input.first?.string("role")=="user" && !body.keys.contains("previous_response_id"))
+            controls.append(body.integer("max_output_tokens"))
+            func message(_ s:String, _ phase:String) -> Object {
+                ["type":"message","role":"assistant","phase":phase,"status":"completed",
+                 "content":[["type":"output_text","text":s]]]
+            }
+            var items=[Object]()
+            if turn==0 {
+                precondition(!body.objects("tools").isEmpty)
+                schema=body.string("instructions")
+                items=[message("Checking. ","commentary"),
+                       ["type":"reasoning","id":"case1","encrypted_content":"INTERNAL_BLOCK","summary":[]],
+                       ["type":"function_call","name":"calculate","call_id":"test-one","status":"completed",
+                        "arguments":try Native.json(["expression":"6*7"])],
+                       message("One total.","commentary")]
+            } else {
+                precondition(!schema.isEmpty && schema==body.string("instructions") && body.objects("tools").isEmpty)
+                precondition(input.count==6 && input[1].string("content")=="Checking. " &&
+                             input[2].string("encrypted_content")=="INTERNAL_BLOCK" &&
+                             input[3].string("call_id")=="test-one" && input[4].string("phase")=="commentary" &&
+                             input[5].string("type")=="function_call_output" && input[5].string("output").contains("42"))
+                items=[message("42.","final_answer")]
+            }
+            let result:Object=["status":"completed","output":items,"usage":["input_tokens":18,"output_tokens":40]]
+            return try JSONSerialization.data(withJSONObject:result)
+        }
         precondition(rows.contains(where: { $0.string("role") == "user" }))
         if route.provider == "deepseek" {
             precondition(!body.keys.contains("resumption") && request.url?.host == "api.deepseek.com")
@@ -202,6 +231,7 @@ extension Integration {
             prefs.services=[service];prefs.selectedChat=service.id
             prefs.sustainedTokens=name=="ordinary" ? nil : (name=="spent" ? 32768 : 65536)
             prefs.sustainedMinutes=60;prefs.sustainedRounds=22;prefs.incremental=true
+            if name=="ordered" { prefs.sustainedRounds=1 }
             if name=="oversize" { prefs.contextBudget=4096 }
             if name=="low" { prefs.depth=1 }
             if name=="sse" { prefs.enabledTools=false }
@@ -215,6 +245,8 @@ extension Integration {
         }
         try await launch("resume")
         await f.check(4,text:"Part two.\n\nAnswer: 42.",steps:2,actual:[100,200,50,20],caps:[65536,65436,65236,65186])
+        try await launch("ordered",provider:"openai-responses")
+        await f.check(2,text:"Checking. One total.\n\n42.",actual:[40,40],caps:[65536,65496])
         try await launch("sse")
         await f.check(2,text:"海辺。",steps:1,actual:[300,51],caps:[65536,65236])
         try await launch("standardPause")

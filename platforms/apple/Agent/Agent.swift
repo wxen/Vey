@@ -398,8 +398,12 @@ struct Agent: Sendable {
                     guard inputCount + cost <= remaining else { throw VeyFault.native("context_followup") }
                     let selection = bench
                     let validate = evidence.validation(in: store, thread: bench.scope)
+                    // A stateless Responses tool exchange is bound to its
+                    // original instructions. Its final tool-free request
+                    // removes all executable schemas, never the prior input.
+                    let retainPrefix = route.provider == "openai-responses" && round > 0 && !bench.selected.isEmpty
                     let system = try activeSystem(prep, original: preparedBench, active: bench,
-                                                  offered: !available.isEmpty && !terminal)
+                                                  offered: retainPrefix || (!available.isEmpty && !terminal))
                     var continuation = false
                     var carry = ""
                     var answer: Answer
@@ -521,7 +525,7 @@ struct Agent: Sendable {
                     let pending = next.objects("pending")
                     try sustained?.reserve(calls: pending.count)
                     try sustained?.requireFollowUp()
-                    let wireCharge = max(answer.assistantWireBytes, extraCharge)
+                    let wireCharge = sustained == nil ? 0 : max(answer.assistantWireBytes, extraCharge)
                     if sustained != nil && inputCount + max(assistantCharge, wireCharge) + cost > remaining {
                         throw VeyFault.native("context_followup")
                     }

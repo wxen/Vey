@@ -199,6 +199,43 @@ void pauses() {
     }
     std::cout<<"Buffered and chunked Messages pauses, text and per-exchange usage passed.\n";
 }
+void orderedResponses() {
+    Script m;
+    m.service("openai-responses","https://api.openai.com/v1","gpt-5.4",false,1000000);
+    m.prefs["sustainedRounds"]=1;
+    m.update();
+    auto q=m.ready();
+    int step=0;
+    Json prefix;
+    m.next=[&](const Request& req,const Sink& sink){
+        const auto body=Json::parse(req.body);
+        assert(req.modelRequest && !body.at("store").get<bool>() && !body.contains("previous_response_id"));
+        auto msg=[](const std::string& value,const std::string& phase) {
+            return Json{{"type","message"},{"role","assistant"},{"phase",phase},{"content",
+                Json::array({{{"type","output_text"},{"text",value}}})}};
+        };
+        Json items=Json::array();
+        if(!step++) {
+            prefix=body.at("instructions");
+            assert(body.at("max_output_tokens")==32768&&body.contains("tools"));
+            items.push_back(msg("Checking. ","commentary"));
+            items.push_back({{"id","item1"},{"type","reasoning"},{"encrypted_content","opaque-fixture"}});
+            items.push_back({{"type","function_call"},{"name","calculate"},{"call_id","total"},
+                {"arguments",Json{{"expression","6*7"}}.dump()},{"status","completed"}});
+            items.push_back(msg("One total.","commentary"));
+        } else {
+            assert(step==2&&prefix==body.at("instructions")&&body.at("max_output_tokens")==32728&&!body.contains("tools"));
+            const auto& in=body.at("input");
+            assert(in.size()==6&&in[1].at("content")=="Checking. "&&in[2].at("encrypted_content")=="opaque-fixture"&&
+                in[3].at("call_id")=="total"&&in[4].at("phase")=="commentary"&&
+                in[5].at("type")=="function_call_output"&&in[5].dump().find("42")!=std::string::npos);
+            items.push_back(msg("42.","final_answer"));
+        }
+        return deliver(sink,{{"status","completed"},{"output",items},{"usage",{{"input_tokens",38},{"output_tokens",40}}}});
+    };
+    assert(m.call(q).at("text")=="42."&&step==2&&m.delta()=="Checking. One total.42.");
+    std::cout<<"Ordered Responses history, shrinking allowance and final delivery passed.\n";
+}
 void resumedTools() {
     for(bool streaming:{false,true}) {
         Script m;m.service("anthropic",root,"claude-sonnet-5-6",streaming);
@@ -493,4 +530,4 @@ void configured() {
     std::cout<<"Configured local and exact original MCP methods, no ranking, overflow, revocation and opt-outs passed.\n";
 }
 }
-int main(){budgets();pauses();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();}
+int main(){orderedResponses();budgets();pauses();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();}

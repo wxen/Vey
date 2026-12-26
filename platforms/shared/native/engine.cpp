@@ -2879,8 +2879,8 @@ struct Task {
                     continuationBytes=bytes.get<size_t>();
                     paused=true;
                 }
-                if(extended&&mode=="anthropic"&&fragment.value("done",false)&&
-                   reason=="tool_use"&&fragment.contains("assistantWireBytes")) {
+                if(extended&&fragment.value("done",false)&&fragment.contains("assistantWireBytes")&&
+                   ((mode=="anthropic"&&reason=="tool_use")||(mode=="openai-responses"&&reason=="completed"))) {
                     const auto& bytes=fragment.at("assistantWireBytes");
                     check(bytes.is_number_integer()&&bytes>=0&&bytes<=8*1024*1024,"context");
                     continuationBytes=bytes.get<size_t>();
