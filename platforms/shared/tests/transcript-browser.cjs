@@ -3,7 +3,7 @@
 // origin. A deterministic in-memory host controls exactly when a stream ends.
 "use strict";
 const assert=require("node:assert/strict");
-module.exports=({page,locale,mode,emit,layout,shot})=>{
+module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
   const model={id:"model",provider:"deepseek",name:"Flash",baseURL:"https://api.deepseek.com",
     model:"deepseek-flash",hasKey:true,routeVersion:7};
   const history=Array.from({length:144},(_,i)=>({role:i%2?"assistant":"user",
@@ -11,7 +11,7 @@ module.exports=({page,locale,mode,emit,layout,shot})=>{
   const records={prefs:{model:"model",modelVersion:7},
     index:{items:[{id:"book",title:"Book",updated:1}],last:"book"},
     "thread-book":{id:"book",title:"Book",historyRoute:{id:"model",version:7},messages:history}};
-  const calls=[];
+  const calls=[],reads=[],stops=[];
   let current=null;
   async function receive(q) {
     calls.push(q.op);
@@ -24,6 +24,9 @@ module.exports=({page,locale,mode,emit,layout,shot})=>{
       case "context.preview":return answer({id:model.id,source:model.id,switched:false,estimated:2000,
         input_budget:16384,offset:0,toolScope:{tools:q.tools,mcpId:"",searchId:q.searchId,readId:q.readId}});
       case "web.begin":return answer(7);
+      // These silent receipts only exercise the DOM and request lifecycle.
+      case "speak":reads.push({id:q.id,automatic:q.automatic});return;
+      case "stopSpeaking":stops.push(q.target);return answer(true);
       case "web.end":case "bars":case "cancel":return answer(true);
       case "chat":
         current=q;
@@ -159,6 +162,43 @@ module.exports=({page,locale,mode,emit,layout,shot})=>{
     await tick({event:"delta",value:output});
     await tick({ok:true,value:{text:"## Result\n"+output}});
     assert((await offset()).tail<=2,"followed turn remains at the end");
+    assert.equal(reads.length,0,"no implicit playback by default");
+    const readerButton=page.locator("#messages .assistant .read-aloud").last();
+    const inactive=await readerButton.getAttribute("aria-label");
+    await readerButton.click();
+    await afterPaint();
+    assert.equal(reads.length,1);
+    assert(!reads[0].automatic);
+    assert.notEqual(await readerButton.getAttribute("aria-label"),inactive);
+    await readerButton.click();
+    await afterPaint();
+    assert.deepEqual(stops,[reads[0].id]);
+    assert.equal(await readerButton.getAttribute("aria-label"),inactive);
+    await showSettings();
+    const automatic=panel.locator(".read-aloud-setting input");
+    assert(!await automatic.isChecked());
+    await automatic.check();
+    await afterPaint();
+    await layout();
+    await shot("read-setting");
+    await close();
+    await begin("A short answer");
+    await tick({ok:true,value:{text:"The boat is ready."}});
+    for(let i=0;i<20&&reads.length<2;i++)await afterPaint();
+    assert.equal(reads.length,2);
+    assert(reads[1].automatic);
+    await emit(JSON.stringify({id:reads[0].id,ok:false,error:"speech_failed"}));
+    await afterPaint();
+    assert.notEqual(await readerButton.getAttribute("aria-label"),inactive);
+    await layout();
+    await shot("read-active");
+    await emit(JSON.stringify({id:reads[1].id,ok:true,value:true}));
+    await afterPaint();
+    assert.equal(await readerButton.getAttribute("aria-label"),inactive);
+    await showSettings();
+    await automatic.uncheck();
+    await afterPaint();
+    await close();
     await summary.click();
     await panel.locator(".manage-tools").click();
     await reader.selectOption("");
@@ -168,7 +208,8 @@ module.exports=({page,locale,mode,emit,layout,shot})=>{
     assert.equal(await panel.locator("[data-tool=page_read]").count(),0);
     assert.equal(await panel.locator("[data-tool=web_search]").count(),1);
     assert.equal(records.prefs.readVersion,0);
-    assert.equal(calls.filter(x=>x==="chat").length,5);
+    assert.equal(calls.filter(x=>x==="chat").length,6);
+    assert.equal(reads.length,2,"reopening never replays a reply");
   }
   return {check,receive};
 };

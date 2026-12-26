@@ -39,6 +39,10 @@ foreach(check IN ITEMS engine catalog memory-revocation sustained)
     add_test(NAME "client-${check}" COMMAND "${check}")
     set_tests_properties("client-${check}" PROPERTIES TIMEOUT 120)
 endforeach()
+if(EXISTS "${ROOT}/platforms/windows/tests/speech-policy.cpp")
+    add_executable(speech-policy "${ROOT}/platforms/windows/tests/speech-policy.cpp")
+    add_test(NAME client-speech-policy COMMAND speech-policy)
+endif()
 if(WIN32)
     # Reuse the actual platform implementation. The only substitution here is
     # a test-owned directory in place of the application's data directory.
@@ -69,7 +73,7 @@ endif()
 # The JS drivers exercise the actual app renderer and native executable,
 # with synthetic storage and transport. No browser or account is required.
 find_program(NODE node REQUIRED)
-foreach(suite IN ITEMS catalog revocation controls context context-window web history orchestration grants progress turn-controls)
+foreach(suite IN ITEMS catalog revocation controls context context-window web history orchestration grants progress turn-controls read-aloud)
     set(params "")
     if(suite STREQUAL "context-window" OR suite STREQUAL "history")
         set(params "--large")

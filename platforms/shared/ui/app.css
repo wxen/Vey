@@ -188,6 +188,10 @@ th { background:var(--tint); }
 .turn-actions .ico { color:var(--dim); width:33px; height:33px; }
 .turn-actions.with-report { flex-wrap:wrap; max-width:calc(100% + 10px); }
 .turn-actions .ico svg {width:16px;height:16px;}
+.turn-actions .read-aloud.current { color:var(--accent); background:var(--accent-wash); }
+.read-aloud-setting { margin-inline:12px; }
+.read-aloud-setting > div { min-width:0; }
+.read-aloud-setting span { color:var(--ink); font-weight:500; }
 .stats { font-size:12px; display:flex; flex-wrap:wrap; gap:8px; color:var(--dim); padding:9px 0 0; }
 .failure { display:flex; flex-wrap:wrap; align-items:center; color:var(--danger); gap:10px; padding:10px 0; font-size:14px; }
 #partial { margin-top:var(--gap); }
@@ -392,6 +396,7 @@ dialog header .ico+h2 { padding-left:0; }
   #actions :is(.ico,.control) { min-height:44px; min-width:min(44px,12.5vw); }
   #modes .source-summary { min-height:40px; }
   #latest { width:44px; height:44px; }
+  .turn-actions .read-aloud { width:44px; height:44px; }
 }
 @media(max-width:380px) {
   .turn-actions {gap:0;}

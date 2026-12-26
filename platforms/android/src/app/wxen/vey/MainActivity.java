@@ -17,8 +17,6 @@ import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.Voice;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -90,7 +88,8 @@ public final class MainActivity extends Activity {
     private String listenId;
     private String language;
     private SpeechRecognizer speech;
-    private TextToSpeech speaker;
+    private OfflineReader reader;
+    private boolean resumed;
     private boolean ready;
     private final RendererRecovery renderer = new RendererRecovery();
     private String uiLanguage = Locale.getDefault().getLanguage();
@@ -105,6 +104,8 @@ public final class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1,-1));
         launcher = new Launcher(this);
         bridge = new Bridge(getApplicationContext(), this::deliver);
+        reader = new OfflineReader(getApplicationContext(),main,
+                (id,error) -> result(id,error == null ? Boolean.TRUE : null,error));
         restoreBars((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -356,6 +357,7 @@ public final class MainActivity extends Activity {
                 case "listen":
                     if (listenId != null) {result(id,null,"busy"); return;}
                     if (!dictationAvailable()) {result(id,null,"dictation"); return;}
+                    reader.cancel();
                     listenId = id;
                     language = request.optString("locale",Locale.getDefault().toLanguageTag());
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -368,10 +370,15 @@ public final class MainActivity extends Activity {
                     result(id,true,null);
                     return;
                 case "speak":
-                    speak(id,request.getString("text"),request.optString("locale","en"));
+                    if (!resumed || !ready || report != null || listenId != null
+                            || (request.optBoolean("automatic") && request.optBoolean("temporary"))) {
+                        result(id,null,"cancelled");
+                        return;
+                    }
+                    reader.speak(id,request.getString("text"),request.optString("locale","en"));
                     return;
                 case "stopSpeaking":
-                    stopSpeaker();
+                    reader.stop(request.getString("target"));
                     result(id,true,null);
                     return;
                 default:
@@ -508,40 +515,6 @@ public final class MainActivity extends Activity {
         result(id,text,error);
     }
 
-    private void stopSpeaker() {
-        if (speaker != null) {
-            speaker.stop();
-            speaker.shutdown();
-            speaker = null;
-        }
-    }
-
-    private void speak(String id, String text, String locale) {
-        stopSpeaker();
-        speaker = new TextToSpeech(this, status -> main.post(() -> {
-            if (status != TextToSpeech.SUCCESS || speaker == null) {result(id,null,"speech");return;}
-            try {
-                Locale wanted = Locale.forLanguageTag(locale);
-                Voice chosen = null;
-                for (Voice voice : speaker.getVoices()) {
-                    if (voice.isNetworkConnectionRequired() || !voice.getLocale().getLanguage().equals(wanted.getLanguage()) ||
-                            voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
-                    if (chosen == null || voice.getQuality() > chosen.getQuality()) chosen = voice;
-                }
-                if (chosen == null || speaker.setVoice(chosen) == TextToSpeech.ERROR) {result(id,null,"speech");return;}
-                int limit = TextToSpeech.getMaxSpeechInputLength()-2;
-                for (int pos=0; pos<text.length();) {
-                    int end = Math.min(pos+limit,text.length());
-                    if (Character.isHighSurrogate(text.charAt(end-1))) end--;
-                    if (end == pos || speaker.speak(text.substring(pos,end),TextToSpeech.QUEUE_ADD,
-                            null,id+"-"+pos) == TextToSpeech.ERROR) {result(id,null,"speech");return;}
-                    pos = end;
-                }
-                result(id,true,null);
-            } catch (Exception e) {result(id,null,"speech");}
-        }));
-    }
-
     private void readPrivacyPolicy(String id, String locale) {
         String name = "zh".equals(locale) ? "PRIVACY.zh-CN.md" : "ja".equals(locale) ? "PRIVACY.ja.md" : "PRIVACY.md";
         files.execute(() -> {
@@ -556,6 +529,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openReport(String id, String locale) {
+        reader.cancel();
         report = new ReportView(this,locale,() -> closeReport(false),() -> main.post(() -> {
             if (id.equals(reportId)) closeReport(true);
         }));
@@ -586,10 +560,17 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {back();}
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         if (ready && launcher != null) {
             String selected=launcher.current();
             event("launcher",selected==null?"":selected);
         }
+    }
+    @Override protected void onPause() {
+        resumed = false;
+        if (reader != null) reader.cancel();
+        if (ready) event("speech.hide","");
+        super.onPause();
     }
     @Override protected void onStop() {
         super.onStop();
@@ -616,7 +597,7 @@ public final class MainActivity extends Activity {
         // Let an already approved file export finish. No result can be sent
         // to the new page, which has a new Activity and a separate port.
         files.shutdown();
-        stopSpeaker();
+        if (reader != null) reader.cancel();
         if (speech != null) {speech.destroy();speech = null;}
     }
 

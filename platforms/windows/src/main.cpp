@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "platform.h"
 #include "photo.h"
+#include "speech-policy.h"
 #include <WebView2.h>
 #include <curl/curl.h>
 #include <dwmapi.h>
@@ -117,6 +118,7 @@ class Window {
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> view;
     ComPtr<ISpVoice> speaker;
+    speech::Playback reading;
     std::atomic<int> stopMic{0};
     std::thread recognizer;
     WindowsHost host;
@@ -145,7 +147,7 @@ public:
         for (auto& worker : workers) worker.join();
         stopMic=2;
         if (recognizer.joinable()) recognizer.join();
-        speaker.Reset();
+        endSpeech("cancelled",false);
         if (controller) controller->Close();
         view.Reset();
         controller.Reset();
@@ -194,7 +196,66 @@ public:
             {Guard lock(mutex);active.erase(item.id);}
         }
     }
+    void endSpeech(const char* error,bool notify=true) {
+        if (reading.timer()) KillTimer(window,reading.timer());
+        auto id=reading.retire();
+        ComPtr<ISpVoice> old;
+        old.Swap(speaker);
+        if (old && error) old->Speak(nullptr,SPF_PURGEBEFORESPEAK,nullptr);
+        if (!notify || id.empty()) return;
+        if (error) status(id,nullptr,error);
+        else status(id,true);
+    }
+    static bool recognizedVoice(ISpVoice* voice) {
+        ComPtr<ISpObjectToken> token;
+        OwnedText name,data;
+        BOOL microsoft=FALSE;
+        wchar_t systemRoot[MAX_PATH]{};
+        const auto len=GetWindowsDirectoryW(systemRoot,MAX_PATH);
+        return len>0 && len<MAX_PATH && SUCCEEDED(voice->GetVoice(token.GetAddressOf())) && token &&
+               SUCCEEDED(token->GetId(&name.value)) && name.value &&
+               SUCCEEDED(token->MatchesAttributes(L"Vendor=Microsoft",&microsoft)) && microsoft &&
+               SUCCEEDED(token->GetStringValue(L"VoicePath",&data.value)) && data.value &&
+               speech::desktopPack(name.value,true,data.value,systemRoot);
+    }
+    void startSpeech(const std::string& id,const Json& input) {
+        endSpeech("cancelled");
+        if (!trusted() || IsIconic(window) || GetForegroundWindow()!=window || recognizer.joinable()) {
+            status(id,nullptr,"cancelled");return;
+        }
+        ComPtr<ISpVoice> voice;
+        checked(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_ISpVoice,
+            reinterpret_cast<void**>(voice.GetAddressOf())));
+        const bool automatic=input.value("automatic",false),temporary=input.value("temporary",false);
+        if ((automatic || temporary) && !speech::permitted(automatic,temporary,recognizedVoice(voice.Get()))) {
+            status(id,nullptr,"speech_unverified");return;
+        }
+        auto text=wide(input.value("text",""));
+        if (text.empty() || text.find(L'\0')!=std::wstring::npos) {
+            status(id,nullptr,"speech_failed");return;
+        }
+        // Poll completion on the owning STA only while speaking. A unique
+        // timer ID prevents an already posted tick ending a newer utterance.
+        const UINT_PTR token=reading.start(id);
+        if (!SetTimer(window,token,180,nullptr)) {
+            endSpeech("speech_failed");return;
+        }
+        speaker=voice;
+        if (FAILED(voice->Speak(text.c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr)) &&
+            reading.owns(token)) endSpeech("speech_failed");
+    }
+    void pollSpeech(UINT_PTR timer) {
+        if (!speaker || !reading.owns(timer)) return;
+        ComPtr<ISpVoice> current=speaker;
+        const HRESULT result=current->WaitUntilDone(0);
+        if (result==S_FALSE || !reading.owns(timer)) return;
+        SPVOICESTATUS progress{};
+        const bool failed=result!=S_OK || FAILED(current->GetStatus(&progress,nullptr)) ||
+                          FAILED(progress.hrLastResult);
+        if (reading.owns(timer)) endSpeech(failed?"speech_failed":nullptr);
+    }
     void dictate(const std::string& id) {
+        endSpeech("cancelled");
         if (recognizer.joinable()) {status(id,nullptr,"busy");return;}
         stopMic=0;
         recognizer=std::thread([this,id]{
@@ -255,12 +316,10 @@ public:
             } else if (op=="finishListening") {
                 stopMic=input.value("cancel",false)?2:1;
             } else if (op=="speak") {
-                if (!speaker) checked(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_ISpVoice,
-                                            reinterpret_cast<void**>(speaker.GetAddressOf())));
-                auto text=wide(input.value("text",""));
-                checked(speaker->Speak(text.c_str(),SPF_ASYNC|SPF_PURGEBEFORESPEAK|SPF_IS_NOT_XML,nullptr));
+                startSpeech(id,input);
+                return;
             } else if (op=="stopSpeaking") {
-                if (speaker) speaker->Speak(nullptr,SPF_PURGEBEFORESPEAK,nullptr);
+                if (reading.matches(input.value("target",""))) endSpeech("cancelled");
             } else {
                 // Paths always originate in the native picker, never in web messages.
                 auto picked=op=="image"?selectPhoto(window):fs::path{};
@@ -313,12 +372,19 @@ public:
                                                             COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY));
         EventRegistrationToken token{};
         auto navigate=handler<ICoreWebView2NavigationStartingEventHandler,ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs*>(
-            IID_ICoreWebView2NavigationStartingEventHandler,[](auto*,auto* args){
+            IID_ICoreWebView2NavigationStartingEventHandler,[this](auto*,auto* args){
+                endSpeech("cancelled");
                 OwnedText url;
                 bool trusted=SUCCEEDED(args->get_Uri(&url.value)) && url.value && wcscmp(url.value,startPage)==0;
                 return args->put_Cancel(!trusted);
             });
         checked(view->add_NavigationStarting(navigate.Get(),&token));
+        auto failed=handler<ICoreWebView2ProcessFailedEventHandler,ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs*>(
+            IID_ICoreWebView2ProcessFailedEventHandler,[this](auto*,auto*){
+                endSpeech("cancelled");
+                return S_OK;
+            });
+        checked(view->add_ProcessFailed(failed.Get(),&token));
         auto popup=handler<ICoreWebView2NewWindowRequestedEventHandler,ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs*>(
             IID_ICoreWebView2NewWindowRequestedEventHandler,[](auto*,auto* args){return args->put_Handled(TRUE);});
         checked(view->add_NewWindowRequested(popup.Get(),&token));
@@ -390,9 +456,21 @@ public:
                     info->ptMinTrackSize={420,450};
                     return 0;
                 }
+                case WM_TIMER:
+                    if (!self->reading.owns(wp)) break;
+                    self->pollSpeech(wp);
+                    return 0;
+                case WM_ACTIVATEAPP:
+                    if (!wp && self->view) {
+                        self->endSpeech("cancelled");
+                        self->post(R"({"event":"speech.hide"})");
+                    }
+                    break;
                 case WM_SIZE:
-                    if (wp==SIZE_MINIMIZED && self->view)
+                    if (wp==SIZE_MINIMIZED && self->view) {
+                        self->endSpeech("cancelled");
                         self->post(R"({"event":"transfer.hide"})");
+                    }
                     self->resize();
                     return 0;
                 case WM_SETFOCUS:
@@ -409,6 +487,7 @@ public:
                     if (self->recognizer.joinable()) self->recognizer.join();
                     return 0;
                 case WM_DESTROY:
+                    self->endSpeech("cancelled",false);
                     PostQuitMessage(0);
                     return 0;
             }

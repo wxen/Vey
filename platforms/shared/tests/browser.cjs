@@ -281,7 +281,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       assert.equal(sent,previous+1);
       await button("Cancel",page.locator("#confirm")).click();
     }
-    transcript=require("./transcript-browser.cjs")({page,locale,mode,emit,layout,shot});
+    transcript=require("./transcript-browser.cjs")({page,locale,mode,emit,layout,shot,showSettings,close});
     await transcript.check();
     assert.deepEqual(diagnostics,[]);
     console.log("OK",group,locale,w,h,theme);

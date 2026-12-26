@@ -26,6 +26,18 @@ Each saved conversation keeps a local service ID and non-secret route generation
 
 Temporary chats, attachments and sensitive context, saved notes in use, sensitive custom instructions, research budgets, unknown MCP operations, unselected destinations and longer-context switches still require review. Estimated inputs above 256,000 tokens and requests whose preview identifies omitted history also require confirmation. Cancelling leaves the draft and staged attachment in place. The provider handles submitted data under its own privacy and retention policy.
 
+## Read replies aloud
+
+Tap the speaker under an assistant reply. The same button stops playback while the voice is starting or speaking. Starting another reply replaces the first. The stop action near the composer also works when the reading message is off screen. A background transition, a new chat, dictation, revocation or a new send cancels playback.
+
+**Settings → Read new replies aloud** starts off. It applies only to new completed replies in a visible ordinary chat. It skips failed or interrupted turns, temporary conversations, local-only conversations and the offline demo. Temporary chats allow a manual tap with a recognized offline voice. Playback never opens the microphone. The choice stays on the device and is outside the portable appearance settings.
+
+- Android selects an installed voice for the interface language that advertises offline support. The client checks the selected voice before each chunk and waits for [utterance completion](https://developer.android.com/reference/android/speech/tts/UtteranceProgressListener). It ignores [voices that need additional data](https://developer.android.com/reference/android/speech/tts/TextToSpeech.Engine#KEY_FEATURE_NOT_INSTALLED).
+- Windows keeps the selected [SAPI voice](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms719820%28v%3Dvs.85%29) for manual reading in ordinary chats. Use a trusted offline engine. Automatic and temporary playback require a recognized Microsoft desktop token and system voice data location. Other voices can remain available for manual reading in ordinary chats. No alternative voice or cloud service is selected. Registration metadata cannot guarantee how a third-party speech engine processes text.
+- The platform adapter completes each speech request on a terminal event. Android uses an utterance identifier for each bounded chunk. Windows polls the [completion state](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms719834%28v%3Dvs.85%29) without waiting on the UI thread, only while a reading is active. Obsolete completion events cannot stop the next reading.
+
+The [shared lifecycle checks](tests/read-aloud.cjs), [Android voice test](../android/tests/reader.py) and [Windows voice policy checks](../windows/tests/speech-policy.cpp) run without audio. The isolated browser suite also exercises the same button, persistence and stale responses. Listening quality and OS-specific interruptions need a separate device check.
+
 ## Web search and page reading
 
 **Settings → Tools** controls **Web search** and **Read a web page** independently. With no dedicated web service saved, a selected official DeepSeek model with its own key offers **Auto · DeepSeek**. Both settings can be switched off independently here or with the chat chips. **Add a connector** lets you configure a dedicated web service instead. Saving even an unselected web connector disables the implicit route. Select that service for each desired operation. Changing a selected connector’s endpoint, provider or keyless mode clears its selections.

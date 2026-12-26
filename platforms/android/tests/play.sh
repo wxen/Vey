@@ -23,3 +23,4 @@ javac -encoding UTF-8 --release 8 -Xlint:all -Werror -d "$work" \
 java -cp "$work" app.wxen.vey.ReportRoutesTest
 java -cp "$work" app.wxen.vey.ContentCheckTest
 java -cp "$work" app.wxen.vey.RendererRecoveryTest
+python3 -IB reader.py
