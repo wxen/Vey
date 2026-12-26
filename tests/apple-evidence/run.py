@@ -46,14 +46,20 @@ def isolate(source, work):
     begin=source_text.index("        var params: Object = [",source_text.index("    static func receive("))
     end=source_text.index("        var answer = Answer()",begin)
     body=source_text[begin:end]
-    require("let request = try Native.request(packet, for: route)" in body and
-            not any(token in body for token in ("await ","Wire.","Vault.","Connectors.")),
+    # Older snapshots returned an immutable request. The sustained path
+    # additionally sets its remaining timeout. Both must stop before I/O.
+    legacy="let request = try Native.request(packet, for: route)"
+    current=("var request = try Native.request(packet, for: route)\n"
+             "        if let seconds = sustainedSeconds { request.timeoutInterval = seconds }")
+    require(body.rstrip().endswith((legacy,current)) and body.count("Native.request(")==1 and
+            not any(token in body for token in ("await ","Wire.","Vault.","Connectors.","URLSession")),
             "unexpected request builder")
     (work/"Offline.swift").write_text("""import Foundation
 extension ChatTransport {
     static func preflight(_ exchange: Exchange, route: ServiceRoute, service: Service,
         system: String, messages: [Object], tools: [Object], effort: String, stream: Bool,
-        budget: Int, comparison: Bool = false, finishOnly: Bool = false) throws -> URLRequest {
+        budget: Int, comparison: Bool = false, finishOnly: Bool = false,
+        sustainedSeconds: Double? = nil, resume: Bool = false) throws -> URLRequest {
 """+body+"""        return request
     }
 }

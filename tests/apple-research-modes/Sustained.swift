@@ -12,9 +12,11 @@ actor LongFixture {
     private var progress = 0
     private var notices = [String]()
     private var schema = ""
+    private var changeBeforeResume: (@Sendable () async throws -> Void)?
 
-    func reset(_ kind: String) {
+    func reset(_ kind: String, change: (@Sendable () async throws -> Void)? = nil) {
         self.kind = kind
+        changeBeforeResume = change
         sent = 0; controls = []; text = ""; output = []; progress = 0
         notices = []; schema = ""
     }
@@ -151,6 +153,22 @@ actor LongFixture {
             precondition(turn==0)
             return try output([block(String(repeating:"m",count:15000))],"max_tokens",ticket:"SEGMENT_KEY")
         }
+        if ["retainNote", "deleteNote", "correctNote"].contains(kind) {
+            let content = try Native.json(rows)
+            precondition(content.contains("TURN-NOTE-ORIGINAL") && route.beforeResume != nil)
+            if turn == 0 {
+                // Commit after the first handoff but before the provider offers
+                // to resume the same message. No stale second handoff is valid.
+                let update = changeBeforeResume
+                changeBeforeResume = nil
+                precondition(update != nil)
+                try await update?()
+                return try output([block("First. ")],"max_tokens",ticket:"SEGMENT_KEY4")
+            }
+            precondition(turn == 1 && kind == "retainNote")
+            precondition(body.object("resumption").string("token") == "SEGMENT_KEY4")
+            return try output([block("Complete.")],"end_turn")
+        }
         precondition(kind=="resume" && turn<4)
         let token=body.object("resumption").string("token")
         if turn==0 {
@@ -235,12 +253,28 @@ extension Integration {
             if name=="oversize" { prefs.contextBudget=4096 }
             if name=="low" { prefs.depth=1 }
             if name=="sse" { prefs.enabledTools=false }
+            let withNote = ["retainNote", "deleteNote", "correctNote"].contains(name)
+            if withNote { prefs.useMemory = true }
             let thread=Conversation(title:"Length")
             let item=UserTurn(conversation:thread,history:[Message(role:"user",text:"Please check the total.")],
                               research:false,image:nil,mime:nil,staged:true)
             let agent=Agent(prefs:prefs,store:db,events:{event in await f.record(event)},
                             allow:{_ in preconditionFailure("Unexpected operation")})
-            await f.reset(name)
+            if withNote {
+                let note = Recall(id:name, text:"TURN-NOTE-ORIGINAL", pinned:true, scope:thread.id)
+                try await db.save(note, document:false)
+                await f.reset(name, change:{
+                    if name == "deleteNote" {
+                        let deleted = try await db.changeReferencedNote(note, in:thread.id, to:nil)
+                        precondition(deleted)
+                    } else if name == "correctNote" {
+                        var edited = note
+                        edited.text = "TURN-NOTE-REPLACEMENT"
+                        // Preserve the timestamp to catch timestamp-only validation.
+                        try await db.save(edited, document:false)
+                    }
+                })
+            } else { await f.reset(name) }
             try await agent.run(item,commit:{})
         }
         try await launch("resume")
@@ -251,6 +285,13 @@ extension Integration {
         await f.check(2,text:"海辺。",steps:1,actual:[300,51],caps:[65536,65236])
         try await launch("standardPause")
         await f.check(2,text:"First. Last.",steps:1,actual:[100,100])
+        try await launch("retainNote")
+        await f.check(2,text:"First. Complete.",steps:1,actual:[100,100])
+        for name in ["deleteNote", "correctNote"] {
+            do { try await launch(name); preconditionFailure("Resumed with stale evidence") }
+            catch let fail as VeyFault { precondition(fail == .native("memory_changed"),name) }
+            await f.check(1,text:"First. ",steps:1,actual:[100])
+        }
         for (name,code,count) in [("ordinary","unavailable_continuation",1),("noToken","unavailable_continuation",1),
                                   ("resumeStop","sustained_resume_limit",9),("oversize","context_followup",1)] {
             do { try await launch(name);preconditionFailure("Expected stop") }
