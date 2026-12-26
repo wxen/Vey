@@ -182,6 +182,33 @@ actor PublicReadTrail {
     }
 }
 
+/// This tool reads the clock only when called. It never opens EventKit or
+/// returns the device location, time zone identifier, settings or appointments.
+enum DeviceClock {
+    private static let trigger = try? NSRegularExpression(
+        pattern: #"(?i)\b(?:what(?:'s|’s| is) (?:the )?(?:current |local )?(?:time|date)|what (?:time|date|day) is it|what day (?:is today|is tomorrow|was yesterday)|which day of the week is it|current (?:local )?(?:date|time)|today['’]s date|time (?:now|right now)|date today|local_time)\b|(?:今天|明天|昨天|后天|现在)(?:的日期|是?几月|是?几号|是?几日|是?星期|是?礼拜|是?周几|是?哪天|是?哪年|是?哪一年|是?几点|什么时间)|几点了|几月几号了|星期几了|当前(?:时间|日期)|今(?:は|って)?何時|(?:今日|明日|昨日)(?:の|は|って)?(?:日付|何月|何日|何曜日)|現在時刻|今の時刻"#)
+    static func requested(_ text: String) -> Bool {
+        guard let trigger else { return false }
+        let beginning = text.prefixString(2048)
+        return trigger.firstMatch(in: beginning,range: NSRange(beginning.startIndex...,in:beginning)) != nil
+    }
+    static var definition: Object {
+        ["name": "local_time",
+         "description": "Read this device's current local date, weekday and time. No calendar events or location.",
+         "inputSchema": ["type":"object", "properties":Object(), "additionalProperties":false] as Object]
+    }
+    static func read(at now: Date = .now, zone: TimeZone = .current) throws -> String {
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = zone
+        let c = calendar.dateComponents([.year,.month,.day,.hour,.minute,.second,.weekday], from:now)
+        let names = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
+        guard let year=c.year, let month=c.month, let day=c.day, let hour=c.hour, let minute=c.minute,
+              let second=c.second, let weekday=c.weekday, (1...7).contains(weekday) else { throw VeyFault.unavailable }
+        return try Native.json(["date": String(format:"%04d-%02d-%02d",year,month,day),
+                                "weekday": names[weekday-1], "time": String(format:"%02d:%02d:%02d",hour,minute,second)])
+    }
+}
+
 struct ToolBench {
     let prefs: Preferences
     let store: LocalStore
@@ -273,7 +300,7 @@ struct ToolBench {
     var selected = [Object]()
     var bindings = Object()
     var evidence = RequestEvidence()
-    static let earlyNames: Set<String> = ["calculate", "document_find", "memory_search"]
+    static let earlyNames: Set<String> = ["calculate", "document_find", "memory_search", "local_time"]
 
     /// Reserve canonical names even when a selected route is disabled or unavailable.
     /// Other user-approved MCP tools keep their own names and per-operation permissions.
@@ -330,10 +357,14 @@ struct ToolBench {
             entries[i]["pinned"] = true
             chosen = try ToolDiscovery.selection(query, from: entries)
         }
+        // Keep the ordinary prefix independent of the current time. The
+        // schema itself is needed only for clock requests or an inventory.
+        let clock = hints.flag("inventory") || DeviceClock.requested(query)
+        if clock { entries.append(DeviceClock.definition) }
         let online = !prefs.isLocalTurn && ToolDiscovery.permitsNetwork(hints)
         let web = online && ToolDiscovery.permitsWeb(hints)
         availableTools = entries.map { $0.string("name") }.filter { name in
-            if hints.flag("current_only") { return name == "calculate" }
+            if hints.flag("current_only") { return name == "calculate" || name == "local_time" }
             if hints.flag("no_memory") && name == "memory_search" { return false }
             if !online { return Self.earlyNames.contains(name) || name == "calendar_list" }
             return web || (name != "web_search" && name != "page_read")
@@ -353,7 +384,7 @@ struct ToolBench {
                 await events(.notice(L("Tool list unavailable")))
             }
         }
-        if !peers.isEmpty { chosen = try ToolDiscovery.selection(query, from: entries) }
+        if clock || !peers.isEmpty { chosen = try ToolDiscovery.selection(query, from: entries) }
         selected = chosen.objects("tools")
         bindings = chosen.object("bindings")
         if supplied.isEmpty, !query.contains("://"), !research, !hasNotes, !hasFiles,
@@ -544,6 +575,7 @@ struct ToolBench {
         -> (String, ToolOutcome)
     {
         switch name {
+        case "local_time": return (try DeviceClock.read(), .completed)
         case "calculate":
             return (try Native.tools(["op": "local", "name": name, "arguments": args]).string("text"), .completed)
         case "memory_search":

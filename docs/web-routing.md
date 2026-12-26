@@ -27,6 +27,8 @@ When the current model is explicitly configured with the DeepSeek adapter, a sav
 
 One message has a shared DeepSeek ceiling of **two searches and two page reads**. These are upper bounds. Workers, synthesis, failed dispatch attempts and application retries share them. Opening a new chat does not reset an in-flight turn. A new user message has its own allowance. At the [Search](https://api-docs.deepseek.com/guides/search/) and [Fetch](https://api-docs.deepseek.com/guides/fetch/) rates checked on 26 December 2026, four successful requests cost USD 0.003 altogether. Model input for the resulting text and all generated tokens are billed separately. This is a request-count limit, not a spending guarantee. Check the provider for current rates.
 
+These calls use the standalone [Search](https://api-docs.deepseek.com/guides/search/) and [Fetch](https://api-docs.deepseek.com/guides/fetch/) APIs. DeepSeek also documents [server-run web tools](https://api-docs.deepseek.com/guides/web_tools/) with different token accounting. The server controls those steps. Vey uses the standalone endpoints so it can reserve a slot before each action across all workers, check the receiver, and verify delivery of a page body.
+
 A public search result can carry a short reference on the automatic DeepSeek path. The client resolves it only against results already supplied to this model for this message. It still sends the full checked HTTPS address to Fetch. Typed URLs, distinct providers and separately confirmed sources keep their exact-address flow. A link on a results list is distinct from a successfully read page. See [source checks](chat-runtime.md#from-a-search-result-to-a-source).
 
 ## Apple devices

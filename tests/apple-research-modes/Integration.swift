@@ -275,7 +275,8 @@ extension Integration {
         prefs.services = [model]
         prefs.selectedChat = model.id
         let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
-        for query in ["你有哪些工具？", "What tools can you use?", "使えるツールを教えて"] {
+        for query in ["你有哪些工具？", "你在这里能做些什么？", "What tools can you use?", "What can I ask you to do?",
+                      "使えるツールを教えて", "ここでは何を頼めますか？"] {
             for research in [false, true] {
                 let turn = UserTurn(conversation: thread, history: [Message(role: "user", text: query)],
                                     research: research, image: nil, mime: nil)
@@ -285,7 +286,7 @@ extension Integration {
                 precondition(calls.count == 1)
                 let packet = try Native.object(calls[0])
                 let names = Set(packet.objects("tools").map { $0.object("function").string("name") })
-                precondition(names.isSuperset(of: ["calculate", "web_search", "page_read"]))
+                precondition(names.isSuperset(of: ["calculate", "web_search", "page_read","calendar_list","local_time"]))
                 precondition(names.isDisjoint(with: ["memory_search", "document_find", "image_generate"]))
             }
         }
@@ -348,6 +349,31 @@ extension Integration {
             let host = Agent(prefs: options, store: store, events: { _ in }, allow: { _ in false })
             return try await host.prepare(turn, routes: [options.services[0]]).2
         }
+        for query in ["现在几点了？今天星期几？别联网。","What time is it? Offline only.", "今日は何曜日？オフラインで。"] {
+            let clock = try await prepare(query, prefs)
+            precondition(clock.availableTools.contains("local_time"))
+            precondition(clock.canBegin(["name":"local_time"]))
+            let result = try await clock.run(["id":uuid(),"name":"local_time","arguments":Object()])
+            let data = try Native.object(Data(result.content.utf8))
+            precondition(result.outcome == .completed && Set(data.keys) == ["date","weekday","time"])
+            precondition(result.web == nil && !result.content.contains(TimeZone.current.identifier))
+            let bad = try await clock.run(["id":uuid(),"name":"local_time","arguments":["zone":"Asia/Tokyo"]])
+            precondition(bad.outcome == .unavailable)
+        }
+        for text in ["What time can I visit the library?", "今天的新闻", "受付は何曜日？"] {
+            let unrelated = try await prepare(text, prefs)
+            precondition(!unrelated.selected.contains { $0.string("name") == "local_time" })
+        }
+        let noClock = try await prepare("What time is it? Do not use tools.", prefs)
+        precondition(!noClock.canBegin(["name":"local_time"]) && noClock.selected.isEmpty)
+        let midnight = Date(timeIntervalSince1970:1_704_067_200)
+        for (offset,day,weekday,time) in [(0,"2024-01-01","Monday","00:00:00"),(-3600,"2023-12-31","Sunday","23:00:00"),
+                                          (20700,"2024-01-01","Monday","05:45:00")] {
+            let raw=try DeviceClock.read(at:midnight,zone:TimeZone(secondsFromGMT:offset)!)
+            let value=try Native.object(Data(raw.utf8))
+            precondition(value.string("date")==day && value.string("weekday")==weekday && value.string("time")==time)
+        }
+        print("Direct clock requests used no calendar, location or web. No-tool opt-out and date boundaries passed.")
         let mixed = try await prepare("Search the web, read https://example.com and calculate 18 * 24.", prefs)
         let offered = Set(mixed.selected.map { $0.string("name") })
         precondition(offered.isSuperset(of: ["calculate", "web_search", "page_read"]))

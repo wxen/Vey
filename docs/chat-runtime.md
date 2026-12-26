@@ -26,6 +26,8 @@ The host passes a stable wording choice into both preparation and context estima
 
 All supported platforms present the same local arithmetic expression to a model. The host validates the expression and runs a bounded calculator. It supports decimal and exponent notation, parentheses, percentages, powers, absolute value, square root, floor, ceiling, nearest-integer rounding and bounded minimum or maximum. A calculation failure does not become a number. Existing offline calculator controls remain separate.
 
+Apple can attach the local clock when the user asks for the current date or time or asks what the host can do. A call reads the device clock and returns the Gregorian date, weekday and local time to the chosen model. It supplies no location, calendar entries or time zone identifier. Calendar events still require their own operation. Unrelated turns do not carry a clock reading or an extra clock schema.
+
 ## A web request
 
 1. Resolve one service for the requested operation. Never turn an unavailable choice into permission to contact another provider. The official DeepSeek automatic route shares the selected chat key and network policy. A model name alone cannot activate it.

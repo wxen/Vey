@@ -619,10 +619,12 @@ struct ToolHints {
             return false;
         };
         inventory = has({"what tools", "which tools", "list your tools", "tools do you", "your capabilities",
-                         "what can you do", "can you browse", "can you search", "your available tools",
-                         "哪些工具", "什么工具", "有工具", "可用工具", "能做什么", "能干什么", "能用什么", "能联网",
+                         "what can you do", "what can you help me with", "what can i ask you to do",
+                         "can you browse", "can you search", "your available tools",
+                         "哪些工具", "什么工具", "有工具", "可用工具", "能做什么", "能做些什么", "能帮我做什么", "能帮我做些什么", "能干什么",
+                         "能用什么", "你能做哪些", "你会些什么", "能联网",
                          "可以联网", "有什么能力", "哪些能力", "能搜", "使えるツール", "使えますか", "何ができ",
-                         "どんなツール", "利用できるツール", "検索でき"});
+                         "どんなツール", "利用できるツール", "何を頼め", "どんなことができ", "検索でき"});
         no_tools = has({"without using tools", "without tools", "no tool calls", "do not call tools",
                         "do not use tools", "don't use tools", "don't call tools", "no tools please",
                         "do not use any tools", "don't use any tools", "do not call any tools", "no tools,",
