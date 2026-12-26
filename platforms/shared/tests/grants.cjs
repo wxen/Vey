@@ -377,6 +377,46 @@ async function replay(platform) {
     assert.equal(await host.turn("Describe the seasons.",false),1,"newly pinned material is protected");
   }finally{await host.close();}
 }
+async function compactHistoryRoutes(platform) {
+  let host=await launch(platform);
+  try {
+    await host.choose();
+    assert.equal(await host.turn("Our spring trip."),0);
+    const state=host.app.api.scope().state;
+    const route=JSON.stringify(state.historyRoute);
+    assert(route);
+    for(let i=0;i<40;i++) {
+      state.messages.push({role:"user",text:"Section "+i+" "+("red maple ".repeat(215))},
+        {role:"assistant",text:"Note "+i+" "+("green willow ".repeat(160))});
+    }
+    for(let i=0;i<3;i++) {
+      assert.equal(await host.turn("How many sections?"),0,"same destination during compaction");
+      const q=host.app.requests.filter(x=>x.op==="chat").at(-1);
+      assert(q.historyOffset>0 && q.approvedContext.needs_compaction);
+      assert(!JSON.stringify(q).includes("historyRoute"));
+      assert.equal(JSON.stringify(host.app.api.scope().state.historyRoute),route);
+    }
+    const data=await host.snapshot();
+    await host.close();host=await launch(platform,data,false);
+    assert.equal(await host.turn("Use the same outline."),0,"receipt survives restart");
+    const active=host.app.api.scope();
+    active.preferences.confirmEvery=true;
+    assert.equal(await host.turn("Check the outline.",false),1,"strict mode wins");
+    active.preferences.confirmEvery=false;
+    const early=active.state.messages[0];
+    early.hasAttachment=true;
+    assert.equal(await host.turn("Check attachments.",false),1,"check the whole replay");
+    delete early.hasAttachment;
+    active.state.historyRoute.version+=1;
+    assert.equal(await host.turn("A different route.",false),1,"changed account still asks");
+    delete active.state.historyRoute;
+    assert.equal(await host.turn("Legacy transcript.",false),1,"no implicit grant for unbound history");
+    assert.equal(await host.turn("Legacy transcript.",true),1);
+    assert(!active.state.historyRoute,"a shortened one-off grant does not cover excluded records");
+  } finally {await host.close();}
+  console.log(platform+" compacted ordinary history, changed recipient and omitted sensitive evidence passed.");
+}
+
 async function historyRoutes(platform) {
   const title="Original conversation.";
   const second={...config,id:"second",name:"Second model",baseURL:"https://second.invalid/v1"};
@@ -594,7 +634,7 @@ async function capabilitySettings(platform,lang) {
 (async()=>{
   for(const platform of ["android","windows"]) {
     for(const policy of [null,false,true])await series(platform,policy);
-    if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);}
+    if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);await compactHistoryRoutes(platform);}
     if(!old)for(let lang=0;lang<3;lang++) {
       await composerSettings(platform,lang);
       await capabilitySettings(platform,lang);

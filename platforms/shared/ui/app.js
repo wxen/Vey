@@ -2320,12 +2320,18 @@ function sensitiveText(text) {
      /\b(?:refresh|access|auth|id)[ _-]?token\b["']?\s*[:=]\s*\S/i.test(text))return true;
   return /(?:\b(?:password|passcode|credential|bearer|secret|private key|api[ _-]?key|authorization|access token|one[- ]time code|credit card|bank account)\b|密码|口令|私钥|密钥|验证码|银行卡|パスワード|秘密鍵|認証コード|カード番号|https?:\/\/[^\s]{0,1024}[?#@]|[\p{L}\p{N}.+_-]@[\p{L}\p{N}._-]{1,253}\.[\p{L}]{2,}|(?:\d[ -]?){12,}|(?:sk-|pk-|ghp_|AKIA)[\w-]{12,})/iu.test(text);
 }
+function sameHistoryDestination(model) {
+  const version=routeVersion(model);
+  return version>=0 && state.historyRoute?.id===model.id && state.historyRoute?.version===version;
+}
 function ordinaryText(model,context,replay) {
   if(preferences.confirmEvery!==false||!currentDestination("model",model)||!context.toolScope||
     state.temporary||state.localOnly||state.offlineDemo||model.localOnly||model.fallback||selectedImage||selectedFile||
     context.toolScope.mcpId||(!context.toolScope.currentOnly&&sensitiveText(preferences.instructions))||
-    context.switched||context.needs_compaction||
-    context.offset||context.estimated>256000)return false;
+    context.switched||context.estimated>256000)return false;
+  // Local truncation cannot change a previously reviewed recipient. The
+  // checks below still cover the full eligible history, including older rows.
+  if((context.needs_compaction||context.offset)&&!sameHistoryDestination(model))return false;
   for(const name of ["search","read"]) {
     const id=context.toolScope[name+"Id"];
     const item=id&&config.services.find(item=>item.id===id);
@@ -3499,7 +3505,7 @@ async function sendMessage() {
     // An explicit global selection in another conversation cannot authorize
     // the replay of this thread. Legacy and imported histories have no route.
     const changedRecipient=!model.localOnly&&!state.temporary&&(replay.length>1||!!state.branch)&&
-      (state.historyRoute?.id!==model.id||state.historyRoute?.version!==routeVersion(model));
+      !sameHistoryDestination(model);
     // A branch may be resending an old question as its active draft.
     const reviewHistory=changedRecipient&&(!currentOnly||!!state.branch);
     // A send that deliberately omits old history cannot approve its future
@@ -3535,9 +3541,12 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   if(!!state.offlineDemo!==demo)throw {error:"consent"};
   const authorized=demo?null:permissionKey(model);
   const version=routeVersion(model);
+  // Only a matching pre-existing route can cover rows omitted from this
+  // send. Neither stale receipts nor a one-off approval may grant that scope.
+  const preserveRoute=bindHistory&&sameHistoryDestination(model);
+  const entireWindow=!request.historyOffset&&!request.approvedContext?.needs_compaction;
   const historyRoute=bindHistory&&!demo&&!state.temporary&&!model.localOnly&&!model.fallback&&version>=0&&
-    request.sourceService===model.id&&!request.historyOffset&&!request.approvedContext?.needs_compaction?
-    {id:model.id,version}:null;
+    request.sourceService===model.id&&(preserveRoute||entireWindow)?{id:model.id,version}:null;
   const photo=selectedImage;
   selectedImage=null;
   const task={authorized,destination:model,publicReads:!!request.publicReads,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
@@ -3611,7 +3620,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.webPartial)reply.webPartial=true;
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
-    if(!historyRoute||task.direct||result.info?.omitted>0)delete state.historyRoute;
+    if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete state.historyRoute;
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";
     const blocked=platform.platform==="android"&&["restricted_request","restricted_reply","model_refused"].includes(e?.error);
