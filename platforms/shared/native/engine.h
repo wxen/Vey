@@ -22,6 +22,9 @@ struct Request {
     std::string proxy;
     bool localChat=false;
     bool modelRequest=false;
+    // Zero preserves host defaults. A positive value is native-only and
+    // bounded by the remaining wall time of an approved sustained answer.
+    int timeoutMillis=0;
 };
 
 inline constexpr size_t modelErrorLimit=8192;

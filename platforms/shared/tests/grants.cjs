@@ -13,7 +13,7 @@ const old=process.argv.includes("--baseline");
 const tick=()=>new Promise(r=>setTimeout(r,1));
 const config={id:"fixture",provider:"openai",name:"Selected",model:"sample",
   baseURL:"https://selected.invalid/v1",stream:false,apiKey:""};
-async function launch(platform,records={},first=true) {
+async function launch(platform,records={},first=true,lang=0) {
   const child=spawn(driver,[],{stdio:["pipe","pipe","inherit"]});
   const stopped=new Promise(resolve=>child.on("exit",resolve));
   const pending=[];
@@ -34,11 +34,11 @@ async function launch(platform,records={},first=true) {
     await run("fixture.platform",{platform});
     await run("fixture.seed",{records});
     if(first)await run("service.save",{value:first===true?config:first});
-    const app=setup(platform,0);
+    const app=setup(platform,lang);
     const {api,bridge,ids,confirm,panel,t,button}=app;
     for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","effort.preview","web.begin","web.end"])
       bridge[op]=async(q,reply)=>{const answer=await send(q);reply(answer.value,answer.error);};
-    bridge.ready=(_,reply)=>reply({platform,locale:"en-US"});
+    bridge.ready=(_,reply)=>reply({platform,locale:["en-US","zh-CN","ja-JP"][lang]});
     await api.reopen();
     async function choose(name=config.name) {
       api.selectModel();
@@ -425,10 +425,79 @@ async function historyRoutes(platform) {
   }
   console.log(platform+" closed-chat route changes, declines, failed handoff, branch and restart passed.");
 }
+async function capabilitySettings(platform,lang) {
+  let host=await launch(platform,{"data-prefs":{tools:false}},true,lang);
+  try {
+    const {api,panel,t,requests,button,confirm}=host.app;
+    await host.choose();
+    const input=key=>panel.walk().find(e=>e.attrs["aria-label"]===t(key));
+    const toggle=key=>panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(t(key))).querySelector("input");
+    const change=async(box,value)=>{box[typeof value==="boolean"?"checked":"value"]=value;await box.events.change({});};
+    const submit=()=>panel.querySelector("form").events.submit({preventDefault(){}});
+    const switches=()=>api.scope().preferences;
+    const receipt=()=>api.permissionKey(api.service());
+    const first=receipt();
+    api.tools();
+    assert(!toggle("chatCalculate").checked&&!toggle("chatClock").checked&&toggle("chatMcp").checked);
+    await change(toggle("chatCalculate"),true);
+    assert.notEqual(receipt(),first);
+    await change(toggle("chatMcp"),false);
+    assert(input("mcp").disabled);
+    assert.deepEqual((await host.run("read",{record:"prefs"})).disabledChatTools,["local_time","mcp"]);
+    api.serviceEditor({provider:"mcp"},api.closePanel);
+    assert(!input("excludedMethods").parentNode.hidden);
+    input("url").value="https://methods.invalid/bridge";
+    input("name").value="Methods";
+    input("excludedMethods").value="CODE\nimage.render\nterminal";
+    await submit();
+    assert.equal(api.scope().config.services.find(s=>s.provider==="mcp").excludedMethods,"CODE\nimage.render\nterminal");
+    const before=receipt();
+    api.advanced(api.closePanel);
+    assert.equal(input("sustainedTokens").value,"0");
+    assert(input("sustainedMinutes").disabled&&input("sustainedRounds").disabled);
+    assert.deepEqual(input("sustainedTokens").children.map(e=>e.value),["0","32768","65536","131072","262144"]);
+    assert.deepEqual(input("sustainedMinutes").children.map(e=>e.value),["15","30","60","120"]);
+    assert(panel.textContent.includes(t("sustainedNote"))&&t("sustainedNote")!=="sustainedNote");
+    await change(input("sustainedTokens"),"65536");
+    assert(!input("sustainedMinutes").disabled&&!input("sustainedRounds").disabled);
+    input("sustainedMinutes").value="30";input("sustainedRounds").value="65";
+    await submit();assert.equal(switches().sustainedTokens,0);
+    input("sustainedRounds").value="9";await submit();
+    assert.notEqual(receipt(),before);
+    assert.equal(await host.turn("Hello."),0);
+    let calls=requests.filter(q=>q.op==="chat");
+    assert.equal(calls.length,1);
+    const direct=calls[0];
+    assert(direct.sustainedTokens===65536&&direct.sustainedMinutes===30&&direct.sustainedRounds===9);
+    assert.equal(direct.approvedContext.toolScope.sustained.total,65536);
+    const trace=await host.run("fixture.trace");
+    assert.deepEqual(trace.at(-1).toolNames,["calculate"]);
+    assert(trace.at(-1).timeoutMillis>300000&&trace.at(-1).timeoutMillis<=1800000);
+    const opening=api.chooseResearch();
+    for(let i=0;i<2000&&!confirm.open;i++)await tick();
+    await button("yes",confirm).click();await opening;
+    assert.equal(await host.turn("Three independent reviews of this design."),1);
+    calls=requests.filter(q=>q.op==="chat").slice(1);
+    assert.equal(calls.length,4);
+    assert(calls.slice(0,3).every(q=>q.researchWorker&&!q.sustainedTokens&&!q.sustainedMinutes&&!q.sustainedRounds));
+    assert(calls[3].approvedMainTools.sustained.total===65536&&calls[3].sustainedRounds===9);
+    const research=(await host.run("fixture.trace")).slice(-4);
+    assert(research.slice(0,3).every(v=>!("timeoutMillis" in v))&&research[3].timeoutMillis>300000);
+    const data=await host.snapshot();
+    await host.close();host=await launch(platform,data,false,lang);
+    const settings=host.app.api.scope().preferences;
+    assert(settings.sustainedTokens===65536&&settings.sustainedMinutes===30&&settings.sustainedRounds===9);
+    assert.equal(settings.disabledChatTools.join(","),"local_time,mcp");
+    assert.equal(await host.turn("Time and calculator, please."),0);
+    assert.deepEqual((await host.run("fixture.trace")).at(-1).toolNames,["calculate"]);
+    console.log(platform+" "+["en","zh","ja"][lang]+" configured switches, sustained activation, isolated workers and restart passed.");
+  } finally {await host.close();}
+}
 (async()=>{
   for(const platform of ["android","windows"]) {
     for(const policy of [null,false,true])await series(platform,policy);
     if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);}
+    if(!old)for(let lang=0;lang<3;lang++)await capabilitySettings(platform,lang);
   }
   console.log("Native round-trip prompt checks passed.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

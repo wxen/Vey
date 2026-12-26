@@ -169,6 +169,7 @@ Json sdk(char* response, void (*release)(char*), const char* fallback) {
         auto code = error.is_object() ? error.value("code", "") :
                     (error.is_string() ? error.get<std::string>() : "");
         if (code == "context_overflow") fail("context");
+        if (code == "configured_limit") fail("configured_limit");
         if (code == "size" && std::string_view(fallback)=="agent") fail("context_bytes");
         fail(fallback);
     }
@@ -201,6 +202,7 @@ std::mutex activeMutex, storageMutex, quotaMutex;
 // Each app process owns a single protected profile. Queued native work
 // cannot outlive that process. No version or receipt is stored in exports.
 std::atomic<int64_t> memoryRevision{0};
+std::atomic<int64_t> capabilityRevision{0};
 std::map<std::string, std::shared_ptr<Work>> active;
 std::map<std::string, Quota> quotas;
 
@@ -243,6 +245,51 @@ Json readConfig(Host& host) {
     auto config = decode(raw, "vault");
     check(config.at("services").is_array() && config.at("proxies").is_array(), "vault");
     return config;
+}
+// Only fields which can change this turn's capabilities or cost. Local
+// preferences (for example appearance) must not cancel an ongoing turn.
+Json controls(const Json& prefs) {
+    Json values{{"model",""},{"modelVersion",0},{"tools",true},{"disabledChatTools",Json::array()},
+        {"mcpId",""},{"searchId",""},{"readId",""},{"confirmEvery",false},{"sustainedTokens",0},
+        {"sustainedMinutes",60},{"sustainedRounds",32},{"depth","auto"},{"budget",16384},
+        {"routeLonger",false},{"incremental",false}};
+    if(prefs.is_object())for(auto key:{"model","modelVersion","tools","disabledChatTools","mcpId",
+            "searchId","searchVersion","readId","readVersion","confirmEvery","sustainedTokens",
+            "sustainedMinutes","sustainedRounds","depth","budget","routeLonger","incremental"})
+        if(prefs.contains(key))values[key]=prefs.at(key);
+    // Saving an unrelated field can materialize the legacy joint switch.
+    // Preserve the distinction between explicit web Off and an unset route.
+    if(values.at("tools")==false&&values.at("disabledChatTools").empty())
+        values["disabledChatTools"]=Json::array({"calculate","local_time"});
+    return values;
+}
+Json sustainedOptions(const Json& input) {
+    if(!input.contains("sustainedTokens")||input.at("sustainedTokens")==0)return {};
+    const auto choice=[&](const char* field,int fallback,int max) {
+        if(!input.contains(field))return fallback;
+        const auto& n=input.at(field);
+        check(n.is_number_integer()&&n>0&&n<=max,"invalid_output_limit");
+        return n.get<int>();
+    };
+    const auto total=choice("sustainedTokens",0,262144);
+    const auto minutes=choice("sustainedMinutes",60,120);
+    const auto rounds=choice("sustainedRounds",32,64);
+    check((total==32768||total==65536||total==131072||total==262144)&&
+          (minutes==15||minutes==30||minutes==60||minutes==120),"invalid_output_limit");
+    return {{"total",total},{"minutes",minutes},{"rounds",rounds}};
+}
+std::set<std::string> excludedMethods(const std::string& raw) {
+    check(raw.size()<=131072,"tool");
+    std::set<std::string> names;
+    for(size_t start=0;start<raw.size();) {
+        auto end=raw.find_first_of("\r\n",start);
+        auto name=raw.substr(start,end-start);
+        check(name.size()<=512&&printable(name),"tool");
+        if(!name.empty())names.insert(std::move(name));
+        if(end==raw.npos)break;
+        start=end+1;
+    }
+    return names;
 }
 // Only Exa search has a pre-existing custom endpoint contract. Other web
 // routes are constrained to the public origins supported by the codec.
@@ -551,6 +598,11 @@ Json update(Host& host, const Json& input, const std::string& op) {
             check(names.count(providerName) > 0);
             if(exists)check((old.value("provider","")=="registry")==(providerName=="registry"),"catalog_changed");
             item["provider"] = providerName;
+            if(providerName=="mcp") {
+                const auto raw=data.value("excludedMethods",old.value("excludedMethods",""));
+                excludedMethods(raw);
+                if(!raw.empty())item["excludedMethods"]=raw;
+            }
             auto raw=field(data,"baseURL",1024);
             const bool model=modelProvider(providerName);
             const bool loop=model&&local::reserved(raw);
@@ -645,7 +697,7 @@ Json update(Host& host, const Json& input, const std::string& op) {
         // Bind explicit selections to a non-secret route generation. A
         // display-name edit or unrelated catalog update cannot change it.
         bool changed=!exists;
-        for(auto name:{"provider","baseURL","model","apiKey","keyless","proxyId","fallback","url","binding","legacy"})
+        for(auto name:{"provider","baseURL","model","apiKey","keyless","proxyId","fallback","url","binding","legacy","excludedMethods"})
             if(old.value(name,Json())!=item.value(name,Json()))changed=true;
         item["routeVersion"]=changed?config.value("revision",int64_t(0))+1:old.value("routeVersion",int64_t(0));
         if (exists) *it = item;
@@ -756,6 +808,12 @@ struct Task {
     bool research=false,reviewer=false;
     int64_t authorizedMemory=-1;
     int64_t webRevision=-1;
+    int64_t selectedRevision=-1;
+    Json sustained,settingsReceipt;
+    Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
+    int modelRequests=0,toolBatches=0,resumes=0,completedCalls=0;
+    int64_t spent=0;
+    bool modelDirect=false;
     uint64_t webTurn=0;
     double noteDeadline=0;
     std::string typedQuestion,publicQuestion,customInstructions;
@@ -774,13 +832,14 @@ struct Task {
 
     void live() const {
         if(work->cancelled)fail("cancelled");
-        if(authorizedMemory<0)return;
-        check(memoryRevision.load()==authorizedMemory,"memory_revoked");
+        if(authorizedMemory>=0)check(memoryRevision.load()==authorizedMemory,"memory_revoked");
         if(noteDeadline>0) {
             auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
             check(static_cast<double>(now)<noteDeadline,"memory_revoked");
         }
+        if(!sustained.is_null()&&Clock::now()>=deadline)fail("sustained_limit");
+        if(selectedRevision>=0)check(capabilityRevision.load()==selectedRevision,"consent");
     }
     void trackNotes(const Json& input,const Json& selected) {
         if(selected.empty())return;
@@ -817,7 +876,7 @@ struct Task {
         if(!web.is_null())prompt["web"]=std::move(web);
         progress("permission",std::move(prompt));
         std::unique_lock<std::mutex> lock(w.mutex);
-        w.signal.wait_for(lock, 120s, [&]{return w.cancelled || w.decision != 0;});
+        w.signal.wait_until(lock,std::min(Clock::now()+120s,deadline),[&]{return w.cancelled || w.decision != 0;});
         w.challenge.clear();
         live();
         return w.decision > 0;
@@ -877,12 +936,14 @@ struct Task {
                   key != "content-length" && key.rfind("proxy-",0) != 0, "network");
         }
         req.proxy = route.proxy.value("url","");
+        if(req.modelRequest&&modelDirect)req.proxy.clear();
         Permit permit(route.proxy);
         size_t received = 0;
         std::exception_ptr failure;
         auto sink = [&](std::string_view bytes) {
             if (work->cancelled || failure) return false;
             try {
+                if(!sustained.is_null())live();
                 received += bytes.size();
                 check(received <= limit, "large");
                 return receive(bytes);
@@ -898,6 +959,10 @@ struct Task {
             if(webRevision>=0) {
                 const auto cfg=readConfig(host);
                 check(cfg.value("revision",int64_t(0))==webRevision,"consent");
+                if(!sustained.is_null()) {
+                    const auto prefs=host.read("data-prefs");
+                    check(!prefs.empty()&&controls(decode(prefs,"vault"))==settingsReceipt,"consent");
+                }
                 if(route.web!=DeepSeekWeb::none)checkTurn(route,cfg,debit);
             }
         };
@@ -909,17 +974,29 @@ struct Task {
             if(research&&(req.modelRequest||reserve||webRoots.count(route.service.value("provider",""))))
                 progress("requestAttempt",req.modelRequest?"model":"search");
             authorize(!reserve);
+            if(!sustained.is_null()) {
+                live();
+                auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-Clock::now()).count();
+                check(req.modelRequest?left>0:left>=1000,"sustained_limit");
+                req.timeoutMillis=static_cast<int>(std::min<int64_t>(left,req.modelRequest?7200000:300000));
+                if(req.modelRequest)++modelRequests;
+            }
             return host.request(req,sink,work->cancelled);
         };
         auto reply = dispatch();
-        bool direct = route.web==DeepSeekWeb::none && !req.proxy.empty() && !work->cancelled && !failure && !received &&
+        // A first CONNECT rejection precedes origin traffic. Once the
+        // conversation starts, keep its route fixed through tool turns and pauses.
+        bool direct = (sustained.is_null()||(req.modelRequest&&modelRequests==1))&&
+                      route.web==DeepSeekWeb::none && !req.proxy.empty() && !work->cancelled && !failure && !received &&
                       reply.proxyStatus == 407 && !reply.status && route.service.value("fallback",false);
         account(host,route.proxy,req.body.size() + received,direct);
         live();
         if (direct) {
-            progress("fallback",route.service.at("name"));
+            if(sustained.is_null())progress("fallback",route.service.at("name"));
             req.proxy.clear();
+            if(!sustained.is_null())modelDirect=true;
             reply = dispatch();
+            if(!sustained.is_null())progress("fallback",route.service.at("name"));
         }
         live();
         if (failure) std::rethrow_exception(failure);
@@ -1137,7 +1214,7 @@ struct Task {
         return result;
     }
 
-    Json discover(Peer& peer) {
+    Json discover(Peer& peer,bool configured=false) {
         progress("step","tools");
         if (peer.route.service.value("legacy",false)) {
             peer.version = "2025-11-25";
@@ -1157,11 +1234,17 @@ struct Task {
             for (const auto& t : data.at("tools")) {
                 catalog.push_back({{"source","remote"},{"name",t.at("name")},
                     {"description",t.value("description","")},{"inputSchema",t.at("inputSchema")}});
-                if (catalog.size() >= 256) return catalog;
+                if (catalog.size() >= 256) {
+                    if(configured)check(&t==&data.at("tools").back()&&
+                        (!data.contains("nextCursor")||data.at("nextCursor").is_null()||
+                         data.at("nextCursor")==""),"configured_limit");
+                    return catalog;
+                }
             }
             if (!data.contains("nextCursor") || data.at("nextCursor").is_null()) break;
             cursor = data.value("nextCursor","");
             if (cursor.empty()) break;
+            if(configured&&page==7)fail("configured_limit");
             check(cursor.size() <= 1024 && seen.insert(cursor).second, "tool");
         }
         return catalog;
@@ -1387,10 +1470,71 @@ struct Task {
         const int cap=deep&&service.value("provider","")!="anthropic"?16384:8192;
         input["maxTokens"]=std::min(cap,window/4);
     }
+    static bool officialAPI(const Json& service) {
+        const auto type=service.value("provider",""),base=chatBase(service);
+        if(type=="deepseek")return base==deepSeekRoot||base==deepSeekRoot+"/v1";
+        if(type=="anthropic")return base=="https://api.anthropic.com"||base=="https://api.anthropic.com/v1";
+        if(type=="google")return base=="https://generativelanguage.googleapis.com/v1beta";
+        return (type=="openai"||type=="openai-responses")&&base=="https://api.openai.com/v1";
+    }
+    // The ordinary service editor does not set a custom output limit. Honor
+    // any fixed cap in an imported profile rather than silently ignoring it.
+    static int customOutput(const Json& service) {
+        int cap=0;
+        auto read=[&](const Json& value,const char* key) {
+            if(!value.contains(key))return;
+            const auto& n=value.at(key);
+            check(n.is_number_integer()&&n>0&&n<=16777216&&(!cap||n==cap),"invalid_output_limit");
+            cap=n.get<int>();
+        };
+        auto scan=[&](const Json& fields) {
+            for(auto key:{"maxTokens","maxOutputTokens","max_tokens","max_output_tokens","max_completion_tokens"})
+                read(fields,key);
+            if(fields.contains("generationConfig"))read(fields.at("generationConfig"),"maxOutputTokens");
+        };
+        scan(service);
+        for(auto key:{"params","extra"})if(service.contains(key)&&!service.at(key).empty()) {
+            check(service.at(key).is_object(),"invalid_output_limit");
+            scan(service.at(key));
+        }
+        return cap;
+    }
+    Json budgetFor(const Json& service,const std::string& effort) const {
+        if(sustained.is_null())return {};
+        check(!localModel(service),"local_route");
+        Json normal{{"effort",effort=="auto"?"high":effort}};
+        applyLimits(normal,service);
+        auto query=sustained;
+        query.update({{"op","turn_budget"},{"provider",service.at("provider")},{"model",service.at("model")},
+            {"effort",effort},{"standard",officialAPI(service)},{"window",contextWindow(service)},
+            {"normal_output",normal.value("maxTokens",8192)},{"custom_output",customOutput(service)}});
+        return query;
+    }
+    Json allowance(const Json& query,bool resuming=false,size_t pending=0) const {
+        if(query.is_null())return {};
+        live();
+        auto step=query;
+        step.update({{"spent",spent},{"requests",modelRequests},{"batches",toolBatches+(pending?1:0)},
+            {"calls",completedCalls+pending},
+            {"resumes",resumes},{"resuming",resuming},
+            {"elapsed_ms",std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-started).count()}});
+        auto decision=agent(step);
+        check(decision.at("action")=="request"&&decision.at("max_tokens")>0,"sustained_limit");
+        return decision;
+    }
+    static void applyAllowance(Json& packet,const Json& grant) {
+        if(grant.is_null())return;
+        packet["maxTokens"]=grant.at("max_tokens");
+        packet["effort"]=grant.at("effort");
+        // This is a local codec control. The SDK alone enables the beta on
+        // an eligible official origin. A normal Messages pause needs complete
+        // blocks in the very same context and never sends a beta token.
+        if(packet.at("provider")=="anthropic")packet["resumable"]=true;
+    }
     // Encode a minimal local example without a key, conversation, note, file
     // or network operation. The final request must still pass the same check.
     static Json previewRequest(const Json& service,const std::string& depth,bool tools,
-                               const std::string& workerMode={},const Json& schemas=Json()) {
+                               const std::string& workerMode={},const Json& schemas=Json(),const Json& grant=Json()) {
         const auto mode=service.value("provider","");
         check(modelProvider(mode),"provider");
         Json input{{"op","request"},{"provider",mode},{"baseURL",chatBase(service)},
@@ -1398,6 +1542,7 @@ struct Task {
             {"messages",Json::array({{{"role","user"},{"content","Preview"}}})}};
         if(localModel(service))input["allowLocalHTTP"]=true;
         if(!workerMode.empty())input["stream"]=service.value("stream",true);
+        applyAllowance(input,grant);
         applyLimits(input,service,workerMode);
         if(!schemas.empty())input["tools"]=schemas;
         else if(tools)input["tools"]=Json::array({{{"name","preview"},{"description","Preview tool support."},
@@ -1479,7 +1624,8 @@ struct Task {
         if(input.value("researchWorker",false))return workerOptions(route.service,input.value("depth","auto"));
         auto preview=Json::object();
         for(const auto level:{"auto","low","medium","high","max"}) {
-            const auto request=previewRequest(route.service,level,input.value("tools",false));
+            const auto request=previewRequest(route.service,level,input.value("tools",false),{},Json(),
+                allowance(budgetFor(route.service,level)));
             auto info=effortMetadata(request,level);
             const auto issue=compatibilityIssue(request);
             if(!issue.empty())info["compatibilityIssue"]=issue;
@@ -1568,9 +1714,11 @@ struct Task {
         check(query.is_string()&&query.get_ref<const std::string&>().size()<=4*1024*1024,"context_message");
         return query;
     }
-    static Json selectTools(const Json& catalog,const Json& input,const Json& messages,bool inventory=false) {
+    static Json selectTools(const Json& catalog,const Json& input,const Json& messages) {
         Json filter={{"op","select"},{"query",toolQuery(input,messages.back().at("content"))},
-            {"tools",catalog},{"dynamic",true},{"builtin_intents",true},{"fill",inventory},{"limit",8}};
+            {"tools",catalog},{"dynamic",true},{"configured",true},{"limit",128}};
+        if(input.contains("disabledChatTools"))for(const auto& name:input.at("disabledChatTools"))
+            filter["disabled_tools"].push_back({{"source",""},{"name",name}});
         if(input.value("priorPlain",false)&&messages.size()>=3) {
             const auto& prior=messages.at(messages.size()-3);
             const auto& reply=messages.at(messages.size()-2);
@@ -1580,6 +1728,46 @@ struct Task {
                 filter["prior_user"]=prior.at("content");
         }
         return tool(filter);
+    }
+    void bindCapabilities(Json& input) {
+        Lock guard(storageMutex);
+        const auto raw=host.read("data-prefs");
+        const auto prefs=raw.empty()?Json::object():decode(raw,"vault");
+        check(prefs.is_object(),"vault");
+        sustained=sustainedOptions(input);
+        if(!sustained.is_null()) {
+            check(!input.value("researchWorker",false)&&sustained==sustainedOptions(prefs),"consent");
+            settingsReceipt=controls(prefs);
+            deadline=started+std::chrono::minutes(sustained.at("minutes").get<int>());
+            const auto source=input.value("sourceService",input.value("serviceId",""));
+            const auto config=readConfig(host);
+            const auto service=get(config.at("services"),source);
+            const auto proxy=service.value("proxyId","");
+            const Route route{service,proxy.empty()?Json::object():get(config.at("proxies"),proxy)};
+            check(!localModel(service)&&prefs.value("model","")==source&&
+                  prefs.value("modelVersion",int64_t(0))==routeVersion(route),"consent");
+        }
+        std::set<std::string> disabled;
+        auto apply=[&](const Json& source) {
+            if(!source.contains("disabledChatTools"))return;
+            const auto& names=source.at("disabledChatTools");
+            check(names.is_array()&&names.size()<=128,"consent");
+            for(const auto& item:names) {
+                check(item.is_string(),"consent");
+                auto name=item.get<std::string>();
+                if(name=="calculate"||name=="local_time"||name=="mcp")disabled.insert(name);
+            }
+        };
+        apply(prefs);
+        apply(input);
+        if(!prefs.value("tools",true)) {disabled.insert("calculate");disabled.insert("local_time");}
+        if(disabled.count("mcp"))input["mcpId"]="";
+        if(disabled.count("calculate")&&disabled.count("local_time"))input["tools"]=false;
+        if(input.contains("disabledChatTools")||!disabled.empty())input["disabledChatTools"]=disabled;
+        selectedRevision=capabilityRevision.load();
+        if(input.contains("capabilityRevision"))
+            check(input.at("capabilityRevision")==selectedRevision,"consent");
+        input["capabilityRevision"]=selectedRevision;
     }
     // Apply the SDK's restrictions to this decoded command only. Preview
     // and dispatch each recompute them from typed text before any planning,
@@ -1619,6 +1807,10 @@ struct Task {
         // An automatic research plan can choose zero workers. Bind that
         // decision to the preflight even when normal chat builds the answer.
         if(input.value("researchPlan",false))scope["researchPlan"]=true;
+        if(input.contains("disabledChatTools"))scope["disabledChatTools"]=input.at("disabledChatTools");
+        if(input.contains("capabilityRevision"))scope["capabilityRevision"]=input.at("capabilityRevision");
+        if(input.contains("sustainedTokens")&&input.at("sustainedTokens")!=0)
+            scope["sustained"]=sustainedOptions(input);
         return scope;
     }
     static int schemaCost(const Json& schemas) {
@@ -1693,8 +1885,10 @@ struct Task {
         const bool remote=!scope.at("mcpId").get_ref<const std::string&>().empty();
         const auto& schemas=selection.at("tools");
         const bool tools=remote||!schemas.empty();
-        const auto depth=agent({{"op","depth"},{"query",messages.back().at("content")},
-            {"depth",input.value("depth","auto")},{"research",planning}}).value("depth","");
+        const auto primaryGrant=allowance(budgetFor(primary,input.value("depth","auto")));
+        const auto depth=primaryGrant.is_null()?agent({{"op","depth"},{"query",messages.back().at("content")},
+            {"depth",input.value("depth","auto")},{"research",planning}}).value("depth",""):
+            primaryGrant.value("effort","");
         const auto window=contextWindow(primary);
         const bool longer=input.value("routeLonger",false)&&window&&!planning;
         Json routes=Json::array();
@@ -1720,11 +1914,13 @@ struct Task {
             }
             if(image)check(service.value("images",false)&&(type=="openai"||type=="openai-responses"||
                 type=="google"||type=="anthropic"),"unsupported_image");
-            const auto wire=previewRequest(service,depth,tools,worker,schemas);
+            const auto grant=first?primaryGrant:allowance(budgetFor(service,input.value("depth","auto")));
+            const auto wire=previewRequest(service,depth,tools,worker,schemas,grant);
             checkCompatibility(wire);
             const auto settings=workerSettings(wire,depth);
             const auto total=contextWindow(service);
-            const int reserve=total?settings.value("outputLimit",0):0;
+            const int reserve=(total||!grant.is_null())?settings.value("outputLimit",0):0;
+            if(!grant.is_null())check(reserve==grant.at("max_tokens"),"invalid_output_limit");
             check(!total||reserve>0,"invalid_output_limit");
             routes.push_back({{"id",id(service)},{"window",total},{"reserve",reserve},{"eligible",true}});
         };
@@ -1736,6 +1932,7 @@ struct Task {
             catch(const Json::exception&) {}
         }
         auto query=plannerInput(input,messages,tools,schemas,primary);
+        if(!primaryGrant.is_null())query["depth"]=depth;
         query["op"]="context_route";
         query["routes"]=std::move(routes);
         query["route_longer"]=longer;
@@ -1750,6 +1947,18 @@ struct Task {
             auto reduced=input;
             for(const auto key:{"searchId","readId"})if(scope.at(key)==source)reduced[key]="";
             return contextDecision(reduced,messages,selectTools(initialCatalog(reduced),reduced,messages),source,revision);
+        }
+        if(!primaryGrant.is_null()&&id(chosen)!=source) {
+            // Apply the chosen service's own effort and prompt profile to
+            // the estimate displayed for this explicitly reviewed switch.
+            const auto grant=allowance(budgetFor(selected,input.value("depth","auto")));
+            auto target=plannerInput(input,messages,tools,schemas,selected);
+            target.update({{"op","context_route"},{"depth",grant.at("effort")},{"routes",Json::array({chosen})},
+                           {"route_longer",false},{"overhead",query.at("overhead")}});
+            auto revised=agent(target);
+            for(auto field:{"depth","estimated","needs_compaction"})result[field]=revised.at(field);
+            query["depth"]=grant.at("effort");
+            query["instruction_profile"]=target.at("instruction_profile");
         }
         result["toolScope"]=scope;
         result["source"]=source;
@@ -1769,7 +1978,8 @@ struct Task {
             if(scope.value("noMemory",false))result["usesNotes"]=false;
             else {
                 Versions versions;
-                auto draft=plannerInput(input,messages,tools,schemas,primary);
+                auto draft=plannerInput(input,messages,tools,schemas,selected);
+                if(!primaryGrant.is_null())draft["depth"]=result.at("depth");
                 draft["budget"]=room;
                 draft["memories"]=eligibleNotes(input,versions);
                 result["usesNotes"]=!agent(draft).at("used_memories").empty();
@@ -2321,9 +2531,13 @@ struct Task {
         auto selected=prepareTurn(input,catalog);
         Json messages=visibleMessages(input);
         const bool automatic=input.value("routeLonger",false);
+        const auto runBudget=budgetFor(s,input.value("depth","auto"));
+        const bool extended=!runBudget.is_null();
+        if(extended)check(!worker&&!loop&&
+            (research?input.contains("approvedMainTools"):input.contains("approvedContext")),"consent");
         check((source==target&&!automatic)||(!research&&automatic&&input.contains("approvedContext")),"consent");
         Json decision;
-        if(contextWindow(s)||input.contains("approvedContext")||automatic) {
+        if(contextWindow(s)||input.contains("approvedContext")||automatic||extended) {
             decision=contextDecision(input,messages,selected,source,revision);
             check(decision.at("id")==target,"consent");
             if(input.contains("approvedContext"))check(input.at("approvedContext")==decision,"consent");
@@ -2419,21 +2633,21 @@ struct Task {
         }
         if (!mcp.empty()) {
             // Check mandatory connector support before discovery can leave the device.
-            checkCompatibility(previewRequest(s,input.value("depth","auto"),true));
+            checkCompatibility(previewRequest(s,input.value("depth","auto"),true,{},Json(),allowance(runBudget)));
             peer.route = resolve(host,mcp,revision);
             webRevision=revision;
-            auto more = discover(peer);
-            const auto builtins=catalog.size();
+            auto more = discover(peer,true);
+            // Only the selected service's original method names are compared.
+            // Normalized model-facing aliases carry no permissions.
+            const auto excluded=excludedMethods(peer.route.service.value("excludedMethods",""));
             for(auto& entry:more) {
                 // A disabled or unavailable built-in is never delegated to an
                 // MCP server just because it published the same tool name.
-                if(entry.at("name")=="web_search"||entry.at("name")=="page_read")continue;
+                if(entry.at("name")=="web_search"||entry.at("name")=="page_read"||
+                    excluded.count(entry.at("name").get<std::string>()))continue;
                 catalog.push_back(std::move(entry));
             }
-            // Keep a single explicitly bound method usable. Rank larger
-            // catalogs instead of filling every vacancy with unrelated tools.
-            if(catalog.size()==builtins+1)catalog.back()["pinned"]=true;
-            selected=selectTools(catalog,input,messages,selected.at("hints").value("inventory",false));
+            selected=selectTools(catalog,input,messages);
         }
         auto schemas=selected.at("tools");
         deepSeekSearch=search.web==DeepSeekWeb::search&&selected.at("bindings").contains("web_search");
@@ -2442,6 +2656,7 @@ struct Task {
         const bool isolated=temporary||worker;
         Versions versions;
         auto requested=plannerInput(input,messages,!schemas.empty(),schemas,s);
+        if(extended)requested["depth"]=decision.at("depth");
         const int totalWindow=contextWindow(s);
         const int schemaCharge=std::max(schemaCost(schemas),schemaCost(otherMenu));
         const int inputLimit=totalWindow?decision.at("input_budget").get<int>():inputBudget(input);
@@ -2502,41 +2717,65 @@ struct Task {
         // the appended messages so image bytes and the original transcript
         // are never counted twice.
         size_t charged=info.at("estimated").get<size_t>();
+        size_t continuationBytes=0;
         const auto appendContinuation=[&](Json message) {
-            charged+=jsonCost(message);
+            // The SDK reports a cumulative size for this one assistant
+            // segment. Do not sum repeated snapshots across pauses.
+            charged+=std::max(jsonCost(message),continuationBytes);
+            continuationBytes=0;
             check(charged<=static_cast<size_t>(inputLimit),"context");
             messages.push_back(std::move(message));
         };
         const auto modelBase=chatBase(s);
         const bool officialDeepSeek=mode=="deepseek"&&(modelBase==deepSeekRoot||modelBase==deepSeekRoot+"/v1");
-        bool closeUnavailable=false;
-        for (int round=0; round<6; ++round) {
+        const bool messageRun=extended&&mode=="anthropic";
+        bool closeUnavailable=false,resuming=false,beta=false;
+        std::string pausedText;
+        const auto initial=allowance(runBudget);
+        const int maxRequests=extended?initial.at("request_limit").get<int>():6;
+        const int maxCalls=extended?initial.at("call_limit").get<int>():16;
+        const int maxBatches=extended?initial.at("round_limit").get<int>():6;
+        for (int round=0; round<maxRequests; ++round) {
             live();
+            const auto grant=allowance(runBudget,resuming);
             // A second call in the same assistant batch cannot guess the
             // reference of a result the model has not yet received.
             publishedRefs=pageRefs.size();
             bool stream = s.value("stream",true);
             // A last request can produce an answer but can never start an operation
             // whose result has no remaining model round.
-            const bool terminal = round == 5 || closeUnavailable;
-            bool incremental = input.value("incremental",false) && !terminal;
+            const bool terminal = (extended?!grant.value("allow_tools",false):round==5)||closeUnavailable;
+            bool incremental = input.value("incremental",false) && !terminal && !extended;
             Json parameters{{"op","request"},{"provider",mode},{"scope",scope},
                 {"baseURL",modelBase},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
                 {"messages",messages},{"system",plan.at("system")},{"tools",schemas},
                 {"effort",plan.at("depth")},{"stream",stream},{"allowLocalHTTP",loop}};
             // Request a final usage frame rather than interpreting its absence as zero.
             // Compatible gateways choose their own streaming options.
-            if(stream&&officialDeepSeek)parameters["includeUsage"]=true;
+            if(stream&&(officialDeepSeek||(extended&&mode=="openai"&&officialAPI(s))))parameters["includeUsage"]=true;
+            applyAllowance(parameters,grant);
+            if(resuming) {
+                check(messageRun&&continuationBytes<=static_cast<size_t>(inputLimit)-charged,"context");
+                parameters["resume"]=true;
+            }
             // The SDK validates the resolved transcript against the original
             // schemas and projects evidence into a final, non-tool request.
             if (terminal&&officialDeepSeek&&!schemas.empty()) parameters["answerFromResults"] = true;
-            else if (terminal) parameters["tools"] = Json::array();
+            else if (terminal&&!messageRun) parameters["tools"] = Json::array();
             applyLimits(parameters,s,worker?workerMode:"");
             const auto requestedEffort=parameters.value("effort","");
             auto request = codec(parameters);
+            const bool supported=extended&&mode=="anthropic"&&officialAPI(s)&&
+                parameters.value("resumable",false)&&request.value("resumptionSupported",false);
+            if(round==0)beta=supported;
+            else check(supported==beta,"consent");
             parameters.clear(); // Release the extra message and image copies before transport.
             checkCompatibility(request);
-            if(totalWindow)check(workerSettings(request,requestedEffort).at("outputLimit")==decision.at("reserve"),"consent");
+            if(extended) {
+                const auto actual=workerSettings(request,requestedEffort).at("outputLimit");
+                check(actual==grant.at("max_tokens")&&actual<=decision.at("reserve")&&
+                      requestedEffort==decision.at("depth"),"consent");
+            } else if(totalWindow)check(workerSettings(request,requestedEffort).at("outputLimit")==decision.at("reserve"),"consent");
             // Tool continuations must use the same reviewed settings, too.
             if(reviewed)check(workerSettings(request,requestedEffort)==
                 input.at("approvedWorker").at("settings"),"consent");
@@ -2549,8 +2788,12 @@ struct Task {
             req.modelRequest=true;
             request.clear(); // Do not retain a full second wire body during streaming.
             bool done = false,refused=false,incomplete=false,outputLimit=false;
-            std::string text, pending;
-            bool visible=false;
+            bool paused=false;
+            std::string text=std::move(pausedText),pending;
+            pausedText.clear();
+            bool visible=visibleContent(text);
+            if(resuming)++resumes;
+            resuming=false;
             auto last = Clock::now();
             auto flush = [&](){
                 if(pending.empty())return;
@@ -2575,7 +2818,7 @@ struct Task {
                     // Never resolve an unoffered name or promote it to an
                     // operation. Return a fixed result after batch validation.
                     if(early)return;
-                    check(issued.insert(key).second&&issued.size()<=16,"loop");
+                    check(issued.insert(key).second&&issued.size()<=static_cast<size_t>(maxCalls),"loop");
                     results[key]={{"error","tool_unavailable"},{"message",
                         "This function is not offered for this turn. Do not repeat it."}};
                     return;
@@ -2587,8 +2830,10 @@ struct Task {
                 const auto& args = valid.at("arguments");
                 auto remote = binding.value("source","") == "remote";
                 if (early && (remote || name=="web_search" || name=="page_read")) return;
-                check(issued.insert(key).second && ++callsMade <= 16, "loop");
+                check(issued.insert(key).second && ++callsMade <= maxCalls, "loop");
                 progress("tool",remote?"remote":name);
+                live();
+                if(extended)check(Clock::now()+1s<=deadline,"sustained_limit");
                 if (remote) {
                     if (!permit(peer.route.service.at("name"),name,args)) {
                         results[key] = {{"error","user_declined"}};
@@ -2624,8 +2869,22 @@ struct Task {
             auto consume = [&](const Json& fragment) {
                 auto chunk = fragment.value("text","");
                 text += chunk;
+                if(extended)check(text.size()<=8*1024*1024,"large");
                 refused|=fragment.value("refused",false);
                 const auto reason=fragment.value("finishReason","");
+                if(messageRun&&fragment.value("done",false)&&fragment.value("resumable",false)) {
+                    const auto& bytes=fragment.at("continuationBytes");
+                    check(bytes.is_number_integer()&&bytes>=0&&bytes<=8*1024*1024&&
+                          (reason=="pause_turn"||(beta&&(reason=="max_tokens"||reason=="server_timeout"))),"truncated");
+                    continuationBytes=bytes.get<size_t>();
+                    paused=true;
+                }
+                if(extended&&mode=="anthropic"&&fragment.value("done",false)&&
+                   reason=="tool_use"&&fragment.contains("assistantWireBytes")) {
+                    const auto& bytes=fragment.at("assistantWireBytes");
+                    check(bytes.is_number_integer()&&bytes>=0&&bytes<=8*1024*1024,"context");
+                    continuationBytes=bytes.get<size_t>();
+                }
                 outputLimit|=reason=="length"||reason=="max_tokens"||reason=="MAX_TOKENS";
                 incomplete|=fragment.value("truncated",false)||outputLimit||reason=="incomplete";
                 if(!done&&fragment.value("done",false)&&!refused)screen(text,"restricted_reply");
@@ -2639,7 +2898,7 @@ struct Task {
                 if (fragment.contains("usage") && fragment["usage"].is_object())
                     roundUsage.update(fragment["usage"]);
                 if (fragment.contains("calls")) for (const auto& call : fragment.at("calls")) {
-                    check(calls.size() < 16,"loop");
+                    check(calls.size() < static_cast<size_t>(maxCalls),"loop");
                     for (const auto& previous : calls) check(previous.at("id") != call.at("id"),"loop");
                     screenValues(call.at("arguments"),"restricted_reply");
                     calls.push_back(call);
@@ -2731,11 +2990,31 @@ struct Task {
                 else { *i=prior+part; ++i; }
             }
             if(!temporary)usageByRound.push_back(reported);
+            // A completed answer needs no further spending authority. A
+            // proposed continuation or tool batch requires real usage.
+            bool metered=false;
+            if(extended&&reported.contains("outputTokens")) {
+                const int64_t amount=reported.at("outputTokens").get<int64_t>();
+                metered=amount>0&&amount<=grant.at("max_tokens").get<int64_t>()&&
+                    reported.value("reasoningTokens",int64_t(0))<=amount;
+                if(metered)spent+=amount;
+            }
             if(research && !reported.empty())progress("modelUsage",std::move(reported));
             live();
             // Visible text has been flushed. An incomplete reply is a
             // terminal failure for chat, synthesis and workers alike.
             check(!refused,worker?"worker_refused":"model_refused");
+            if(paused) {
+                check(calls.empty(),"truncated");
+                check(metered,"sustained_usage");
+                check(continuationBytes<=static_cast<size_t>(inputLimit)-charged,"context");
+                allowance(runBudget,true);
+                // The same SDK context owns the token and opaque blocks.
+                // Leave the normalized transcript untouched until tool_use.
+                pausedText=std::move(text);
+                resuming=true;
+                continue;
+            }
             check(!incomplete,outputLimit?(worker?"worker_length":"output_limit"):"truncated");
             if (calls.empty()) {
                 check(visible,"empty");
@@ -2768,18 +3047,28 @@ struct Task {
             }
             // Validate the entire assistant call before seeking permission
             // or running a tool, then charge each result before the next.
-            check(!terminal,"loop");
+            check(!terminal,extended?"sustained_limit":"loop");
+            if(extended)check(metered,"sustained_usage");
+            // Reserve a valid follow-up for the entire batch. That request
+            // can be answer-only, including after the final permitted call.
+            const auto canFinish=[&] {
+                if(extended)check(allowance(runBudget,false,calls.size()).at("remaining_ms")>=1000,"sustained_limit");
+            };
+            canFinish();
             appendContinuation(assistantMessage());
-            auto next = agent({{"op","advance"},{"messages",messages},{"round_limit",6},{"call_limit",16}});
+            auto next = agent({{"op","advance"},{"messages",messages},{"round_limit",maxBatches},{"call_limit",maxCalls}});
             check(next.value("action","") == "tools", "loop");
             for (const auto& call : calls) {
                 live();
+                canFinish();
                 execute(call,false);
                 const auto& result=results.at(call.at("id").get<std::string>());
                 screenValues(result);
                 appendContinuation({{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
                     {"content",result.dump()}});
             }
+            ++toolBatches;
+            completedCalls=static_cast<int>(issued.size());
             // An entirely unbound batch has no actionable branch. A single
             // answer-only request can use the original evidence and denial.
             closeUnavailable=officialDeepSeek&&!worker&&!schemas.empty()&&
@@ -2909,11 +3198,18 @@ struct Task {
                 check(input.at("memoryRevision").is_number_integer()&&input.at("memoryRevision")==before,"memory_revoked");
             const bool revoke=notes||(prefs&&(op=="erase"||!input.at("value").is_object()||
                 !input.at("value").contains("notes")||input.at("value").at("notes")!=true));
+            bool changed=false;
+            if(prefs) {
+                const auto prior=host.read(name);
+                changed=controls(prior.empty()?Json::object():decode(prior,"vault"))!=
+                    controls(op=="write"?input.at("value"):Json::object());
+            }
             if(op=="write") {
                 auto raw=input.at("value").dump();
                 check(raw.size()<=10*1024*1024,"large");
                 host.write(name,raw);
             } else host.erase(name);
+            if(changed)++capabilityRevision;
             if(revoke)++memoryRevision;
             return receipt(true);
         }
@@ -2934,7 +3230,11 @@ struct Task {
             webTurns.erase(input.at("webTurn").get<uint64_t>());
             return true;
         }
-        if (op=="effort.preview") return previewEffort(input);
+        if (op=="effort.preview") {
+            if(input.contains("sustainedTokens")&&!input.value("researchWorker",false))bindCapabilities(input);
+            return previewEffort(input);
+        }
+        if (op=="context.preview"||op=="chat")bindCapabilities(input);
         if (op=="context.preview") {
             const auto selected=prepareTurn(input,initialCatalog(input));
             return contextDecision(input,visibleMessages(input),selected,id(input,"serviceId"),

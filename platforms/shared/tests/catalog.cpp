@@ -131,6 +131,14 @@ struct Fixture final:Host {
         } else assert(!request.headers.contains("Authorization")&&!request.headers.contains("x-api-key")&&
                !request.headers.contains("x-goog-api-key"));
         trace.push_back({{"method",request.method},{"url",url},{"local",request.localChat}});
+        if(request.modelRequest&&request.timeoutMillis>0) {
+            auto& row=trace.back();
+            row["timeoutMillis"]=request.timeoutMillis;
+            row["toolNames"]=Json::array();
+            const auto body=Json::parse(request.body);
+            for(const auto& item:body.value("tools",Json::array()))
+                row["toolNames"].push_back(item.at("function").at("name"));
+        }
         if(request.modelRequest&&url=="https://api.deepseek.com/v1/chat/completions") {
             const auto body=Json::parse(request.body);
             for(const auto& item:body.value("tools",Json::array()))

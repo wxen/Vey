@@ -78,8 +78,10 @@ const defaults = {
   language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
-  confirmEvery:false,registryProxy:"",routeLonger:false
+  confirmEvery:false,registryProxy:"",routeLonger:false,disabledChatTools:[],
+  sustainedTokens:0,sustainedMinutes:60,sustainedRounds:32
 };
+const sustainedTotals=[0,32768,65536,131072,262144],sustainedTimes=[15,30,60,120];
 let preferences={...defaults}, config={services:[],proxies:[]}, notes=[], index={items:[],last:""};
 let selectedImage=null, picking=false, confirming=false;
 let state, platform={}, selectedFile="", research=false, running=null, listening=null, speaking=null;
@@ -93,6 +95,7 @@ const compatibilityErrors={
   unsupported_forced_tool:"effortForced",invalid_output_limit:"effortInvalidLimit",incompatible_settings:"effortIncompatible"
 };
 const errorMap = {
+  configured_limit:"configuredLimit",sustained_limit:"sustainedLimit",sustained_usage:"sustainedUsage",
   ...compatibilityErrors,
   restricted_request:"restrictedRequest",restricted_reply:"restrictedReply",
   context_bytes:"contextBytes",context_message:"contextMessage",context_record:"contextRecord",
@@ -261,6 +264,15 @@ function normalize() {
   if(!Number.isInteger(preferences.budget)||preferences.budget<1024||preferences.budget>1048576)
     preferences.budget=defaults.budget;
   preferences.routeLonger=preferences.routeLonger===true;
+  const disabled=new Set(Array.isArray(preferences.disabledChatTools)?
+    preferences.disabledChatTools.filter(name=>typeof name==="string"):[]);
+  if(preferences.tools===false){disabled.add("calculate");disabled.add("local_time");}
+  preferences.disabledChatTools=[...disabled].sort();
+  preferences.tools=!disabled.has("calculate")||!disabled.has("local_time");
+  if(!sustainedTotals.includes(preferences.sustainedTokens))preferences.sustainedTokens=0;
+  if(!sustainedTimes.includes(preferences.sustainedMinutes))preferences.sustainedMinutes=defaults.sustainedMinutes;
+  if(!Number.isInteger(preferences.sustainedRounds)||preferences.sustainedRounds<1||preferences.sustainedRounds>64)
+    preferences.sustainedRounds=defaults.sustainedRounds;
   if (!validConnector(preferences.mcpId,"mcp")) preferences.mcpId="";
   for(const name of ["search","read"])
     if(preferences[name+"Id"]&&!webChoice(name+"Id"))selectDestination(name);
@@ -661,6 +673,9 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   route.addEventListener("change",()=>{fallbackField.hidden=!route.value;});
   const legacyField=toggle("legacy",legacy,v=>legacy=v);
   legacyField.hidden=type!=="mcp";
+  const excluded=dom("textarea",{rows:3,maxLength:32768,spellcheck:false,value:previous.excludedMethods||""});
+  const exclusions=field(t("excludedMethods"),excluded,t("excludedMethodsNote"));
+  exclusions.hidden=type!=="mcp";
   let images=!!previous.images;
   const photoFlag=toggle("allowImages",images,v=>images=v,"allowImagesNote");
   photoFlag.id="modelImages";
@@ -676,6 +691,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     key.value="";
     trialBox.checked=false;
     legacyField.hidden=next!=="mcp";
+    exclusions.hidden=next!=="mcp";
     photoFlag.hidden=connector||!visionProvider(next);
     images=false;
     photoFlag.querySelector("input").checked=false;
@@ -721,13 +737,14 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   const fields=[formatNote,localNote,field(t("format"),choices),field(t("name"),name),field(t("url"),url),
     field(t("api"),key),clear,connector?trial:null,connector?webNote:null,connector?braveNote:null,
     connector?null:field(t("modelId"),model),...(context?.rows||[]),field(t("proxy"),route),fallbackField,
-    connector?legacyField:toggle("stream",stream,v=>stream=v),photoFlag];
+    connector?legacyField:toggle("stream",stream,v=>stream=v),connector?exclusions:null,photoFlag];
   const editor=form(fields,async()=>{
     syncRoute();
     const provider=choices.value,id=previous.id||uuid();
     const value={id,provider,name:name.value.trim()||name.placeholder,baseURL:url.value.trim(),
       apiKey:key.value.trim(),clearKey,keyless:provider==="tavily"?trialBox.checked:undefined,
       model:connector?"":model.value.trim(),...context?.value(),proxyId:route.value,
+      excludedMethods:provider==="mcp"?excluded.value:undefined,
       stream,legacy,fallback,images:visionProvider(provider)&&images,binding:plugin?bindingFor(plugin):undefined};
     validation(value.name&&value.baseURL&&(connector||value.model));
     config=await rpc("service.save",{value});
@@ -933,10 +950,15 @@ function depth(up=null) {
     action(t("done"),commit,"primary stretch")],up);
   const chosen=service(),revision=panelRevision;
   if(chosen)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
-    tools:preferences.tools||(!chosen.localOnly&&!!(activeSearch()||webChoice("readId")||preferences.mcpId))}).then(data=>{
+    ...sustainedOptions(chosen),
+    tools:preferences.tools||(!chosen.localOnly&&!!(activeSearch()||webChoice("readId")||activeMcp()))}).then(data=>{
     if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
   }).catch(()=>{});
 }
+const activeMcp=()=>preferences.disabledChatTools.includes("mcp")?"":preferences.mcpId;
+const sustainedFor=model=>!!(model&&!model.localOnly&&preferences.sustainedTokens&&currentDestination("model",model));
+const sustainedOptions=model=>sustainedFor(model)?{sustainedTokens:preferences.sustainedTokens,
+  sustainedMinutes:preferences.sustainedMinutes,sustainedRounds:preferences.sustainedRounds}:{};
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
@@ -947,7 +969,7 @@ function tools(up=settings) {
       .map(s=>[s.id,mcp?s.name:webLabel(s)])];
     if(!mcp&&automatic)entries.push(["+deepseek",t("auto")+" · DeepSeek"]);
     const value=!mcp&&automatic&&webChoice(pref)===automatic?"+deepseek":preferences[pref];
-    return field(t(name),select(entries,value,async value=>{
+    const control=select(entries,value,async value=>{
       if(mcp)preferences[pref]=value;
       else {
         selectDestination(role,config.services.find(s=>s.id===value));
@@ -955,11 +977,24 @@ function tools(up=settings) {
       }
       renderControls();
       await savePrefs();
-    }));
+    });
+    if(mcp)control.disabled=preferences.disabledChatTools.includes("mcp");
+    return field(t(name),control);
   };
+  const capability=(label,name)=>toggle(label,!preferences.disabledChatTools.includes(name),async enabled=>{
+    const disabled=new Set(preferences.disabledChatTools);
+    if(enabled)disabled.delete(name);else disabled.add(name);
+    invalidateApprovals();
+    preferences.disabledChatTools=[...disabled].sort();
+    preferences.tools=!disabled.has("calculate")||!disabled.has("local_time");
+    await savePrefs();
+    renderControls();
+    if(name==="mcp")here();
+  });
   page(t("tools"),[
-    switchPref("localTools","localToolsNote","tools"),switchPref("incremental","incrementalNote"),
-    heading("connectors"),selector("mcp","mcpId"),selector("webSearch","searchId"),
+    capability("chatCalculate","calculate"),capability("chatClock","local_time"),
+    switchPref("incremental","incrementalNote"),
+    heading("connectors"),capability("chatMcp","mcp"),selector("mcp","mcpId"),selector("webSearch","searchId"),
     config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
     selector("pageRead","readId"),automatic?muted("deepSeekWeb"):null,muted("webOptions"),
     action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plus")
@@ -990,12 +1025,24 @@ function behavior(up) {
 }
 function advanced(up) {
   const budget=input(preferences.budget,"",{type:"number",min:1024,max:1048576,step:1,required:true,inputMode:"numeric"});
+  const totals=select(sustainedTotals.map(n=>[String(n),n?tokenCount(n):t("offline")]),String(preferences.sustainedTokens));
+  const minutes=select(sustainedTimes.map(n=>[String(n),String(n)]),String(preferences.sustainedMinutes));
+  const rounds=input(preferences.sustainedRounds,"",{type:"number",min:1,max:64,step:1,required:true,inputMode:"numeric"});
+  const sync=()=>{minutes.disabled=rounds.disabled=totals.value==="0";};
+  totals.addEventListener("change",sync);sync();
   let routeLonger=preferences.routeLonger;
   page(t("developer"),[form([field(t("inputBudget"),budget,t("inputBudgetHint")),
-    toggle("routeLonger",routeLonger,v=>routeLonger=v,"routeLongerHint"),switchPref("metrics")],async()=>{
+    toggle("routeLonger",routeLonger,v=>routeLonger=v,"routeLongerHint"),switchPref("metrics"),
+    field(t("sustainedTokens"),totals,t("sustainedNote")),field(t("sustainedMinutes"),minutes),
+    field(t("sustainedRounds"),rounds)],async()=>{
     const value=Number(budget.value);
     validation(Number.isInteger(value)&&value>=1024&&value<=1048576);
-    if(value!==preferences.budget||routeLonger!==preferences.routeLonger)invalidateApprovals();
+    const tokens=Number(totals.value),duration=Number(minutes.value);
+    const count=tokens===0?preferences.sustainedRounds:Number(rounds.value);
+    validation(sustainedTotals.includes(tokens)&&sustainedTimes.includes(duration)&&Number.isInteger(count)&&count>=1&&count<=64);
+    if(value!==preferences.budget||routeLonger!==preferences.routeLonger||tokens!==preferences.sustainedTokens||
+       duration!==preferences.sustainedMinutes||count!==preferences.sustainedRounds)invalidateApprovals();
+    Object.assign(preferences,{sustainedTokens:tokens,sustainedMinutes:duration,sustainedRounds:count});
     preferences.budget=value;
     preferences.routeLonger=routeLonger;
     await savePrefs();
@@ -1206,7 +1253,7 @@ function publicInfo(raw,ms,direct) {
     if(Number.isSafeInteger(raw?.[name])&&raw[name]>=0)info[name]=raw[name];
   const effort=publicEffort(raw?.effort);
   if(effort)info.effort=effort;
-  if(Array.isArray(raw?.usageByRound)&&raw.usageByRound.length===info.rounds&&info.rounds>=2&&info.rounds<=6)
+  if(Array.isArray(raw?.usageByRound)&&raw.usageByRound.length===info.rounds&&info.rounds>=2&&info.rounds<=73)
     info.usageByRound=raw.usageByRound.map(publicUsage);
   if(raw?.image===true)info.image=true;
   if(raw?.switched===true)info.switched=true;
@@ -1850,7 +1897,7 @@ function renderControls() {
       chip(t("research"),"research",()=>{clearResearch();renderControls();}));
   }
   if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t(demo?"offlineDemo":"local")));
-  if(!localChat()&&!research&&!running?.review&&preferences.mcpId)modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
+  if(!localChat()&&!research&&!running?.review&&activeMcp())modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
       async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
   if(!localChat()&&!research&&!running?.review) {
     if(activeSearch())modes.push(chip(t("webSearch"),"network",
@@ -2100,7 +2147,8 @@ function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
     preferences.notes&&!state.temporary,preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
     preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description,
-    preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion]);
+    preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion,
+    preferences.disabledChatTools,preferences.sustainedTokens,preferences.sustainedMinutes,preferences.sustainedRounds]);
 }
 function recipient(model) {
   return new URL(model.baseURL).host;
@@ -2138,7 +2186,7 @@ function disclosure(model,plan=null,context=null,ordinary=false) {
   const scopeForTurn=context?.toolScope,online=!model.localOnly;
   const search=online&&(!scopeForTurn||scopeForTurn.searchId)&&activeSearch();
   const reader=online&&(!scopeForTurn||scopeForTurn.readId)&&webChoice("readId");
-  const mcp=online&&(scopeForTurn?.mcpId??preferences.mcpId);
+  const mcp=online&&(scopeForTurn?.mcpId??activeMcp());
   const routes=online?[model,...config.services.filter(s=>s!==model&&(s.id===mcp||s===search||s===reader))]:[model];
   const details=routes.map(s=>dom("div",{class:"recipient"},
     dom("strong",{dir:"ltr"},s.localOnly||(s===model&&context?.switched)?s.baseURL:recipient(s)),
@@ -2161,6 +2209,7 @@ function disclosure(model,plan=null,context=null,ordinary=false) {
     selectedImage?photoPreview(selectedImage):null,selectedImage?muted("imageNotice"):null,
     ...(research?researchDisclosure(plan,scopeForTurn,ordinary):[]),mcp?muted("connectorConsent"):null,
     search===model||reader===model?muted("deepSeekWeb"):null,
+    (scopeForTurn?.sustained||(!context&&sustainedFor(model)))?muted("sustainedNote"):null,
     search||reader?muted("webPrivacy"):null];
 }
 async function confirmationPolicy(active) {
@@ -3003,6 +3052,7 @@ async function runResearch(task,request,plan) {
     while(!task.cancelled&&cursor<jobs.length) {
       const i=cursor++,job=jobs[i],stage=run.workers[i];
       const worker={...request,memories:[],researchWorker:true,mcpId:"",readId:"",approvedMainTools:undefined,
+        sustainedTokens:undefined,sustainedMinutes:undefined,sustainedRounds:undefined,
         searchId,approvedResearchSearch:searchId,
         workerMode:plan.worker.mode,approvedWorker:plan.worker,
         reviewPosition:i+1,reviewCount:jobs.length,instructions:job.system,messages:job.messages,
@@ -3146,7 +3196,9 @@ async function sendMessage() {
       !lexicon.attachment.some(label=>prior.text.startsWith(label+"\n\n")||prior.text.includes("\n\n"+label+"\n\n")));
     const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,priorPlain,
       instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
-      imageToken:image?.token||"",mcpId:online?preferences.mcpId:"",
+      imageToken:image?.token||"",mcpId:online?activeMcp():"",
+      disabledChatTools:preferences.disabledChatTools,
+      ...sustainedOptions(primary),
       searchId:online?activeSearch()?.id||"":"",readId:online?webChoice("readId")?.id||"":"",
       temporary:!!state.temporary,research:parallel,researchPlan:!!plan,routeLonger:!mode&&preferences.routeLonger===true,
       messages:history.messages,historyOffset:history.historyOffset};
@@ -3184,6 +3236,7 @@ async function sendMessage() {
     }
     history.recoverHistory=!noMemory&&!state.temporary&&preferences.olderEvidence;
     if(access) {
+      if(Number.isSafeInteger(access.capabilityRevision))preview.capabilityRevision=access.capabilityRevision;
       if(typeof access.tools!=="boolean"||(access.tools&&!preview.tools))throw {error:"consent"};
       for(const key of ["mcpId","searchId","readId"]) {
         if(access[key]!==""&&access[key]!==preview[key])throw {error:"consent"};
@@ -3313,7 +3366,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     const failure=known(errorMap,e?.error)?e.error:"internal";
     reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
-    if(["output_limit","truncated"].includes(reply.failure.error))reply.incomplete=true;
+    if(["output_limit","truncated","sustained_limit","sustained_usage"].includes(reply.failure.error))reply.incomplete=true;
   } finally {
     if(request.webTurn)void rpc("web.end",{webTurn:request.webTurn}).catch(report);
     if (task.frame)cancelAnimationFrame(task.frame);

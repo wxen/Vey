@@ -96,6 +96,7 @@ public:
         Frame frame(env);
         Json req{{"id",r.id},{"method",r.method},{"url",r.url},{"headers",r.headers},
                  {"body",r.body},{"proxy",r.proxy},{"localChat",r.localChat},{"modelRequest",r.modelRequest}};
+        if(r.timeoutMillis>0)req["timeoutMillis"]=r.timeoutMillis;
         Slice stream{receive,cancelled};
         auto reply = env->CallObjectMethod(bridge,method("exchange","([BJ)[B"),
                                            makeBytes(env,req.dump()),reinterpret_cast<jlong>(&stream));

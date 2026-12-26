@@ -120,10 +120,15 @@ Response sendHTTP(const Request& req,const Sink& sink,const std::atomic_bool& ca
         set(CURLOPT_PROXY_SSL_VERIFYPEER,1L);
         set(CURLOPT_PROXY_SSL_VERIFYHOST,2L);
     }
-    set(CURLOPT_TIMEOUT,300L);
+    const bool sustained=req.timeoutMillis>0&&req.modelRequest&&!req.localChat;
+    if(req.timeoutMillis<0||req.timeoutMillis>(sustained?7200000:300000))return {0,0,"timeout",{}};
+    if(req.timeoutMillis>0)set(CURLOPT_TIMEOUT_MS,static_cast<long>(req.timeoutMillis));
+    else set(CURLOPT_TIMEOUT,300L);
     set(CURLOPT_CONNECTTIMEOUT,20L);
-    set(CURLOPT_LOW_SPEED_LIMIT,1L);
-    set(CURLOPT_LOW_SPEED_TIME,90L);
+    if(!sustained) {
+        set(CURLOPT_LOW_SPEED_LIMIT,1L);
+        set(CURLOPT_LOW_SPEED_TIME,90L);
+    }
     set(CURLOPT_NOPROGRESS,0L);
     set(CURLOPT_XFERINFOFUNCTION,&Transfer::progress);
     set(CURLOPT_XFERINFODATA,&tx);

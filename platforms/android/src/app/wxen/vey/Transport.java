@@ -26,6 +26,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -238,15 +239,22 @@ final class Transport implements AutoCloseable {
                     !"POST".equals(spec.getString("method")))throw new IOException();
         }
         URI target = proxy == null ? origin : proxy;
+        final int remaining = spec.optInt("timeoutMillis", 0);
+        final boolean sustained = remaining > 0 && spec.optBoolean("modelRequest", false) && !localChat;
+        if (remaining < 0 || remaining > (sustained ? 7200000 : 300000)) throw new IOException();
+        final AtomicBoolean expired = new AtomicBoolean();
         Socket raw = new Socket(Proxy.NO_PROXY);
         sockets.put(id, raw);
-        ScheduledFuture<?> timeout = limits.schedule(() -> close(raw), 5, TimeUnit.MINUTES);
-        try (Socket ignored = raw) {
+        ScheduledFuture<?> timeout = limits.schedule(() -> {
+            expired.set(true);
+            close(raw);
+        }, remaining > 0 ? remaining : 300000, TimeUnit.MILLISECONDS);
+        try (Socket connection = raw) {
             if (stream.cancelled()) throw new IOException();
             InetSocketAddress address=localChat
                     ? new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),port(origin))
                     : new InetSocketAddress(target.getHost(), port(target));
-            raw.connect(address,15000);
+            connection.connect(address,15000);
             raw.setSoTimeout(TIMEOUT);
             raw.setTcpNoDelay(true);
             try (SSLSocket outer = tls(raw, target)) {
@@ -257,6 +265,13 @@ final class Transport implements AutoCloseable {
                 }
                 try (SSLSocket inner = proxy == null ? outer : tls(new Tunnel(outer),origin)) {
                     if (stream.cancelled()) throw new IOException();
+                    // Keep connection and handshake limits unchanged. A model
+                    // may be silent during thinking, even inside a CONNECT tunnel.
+                    if (sustained) {
+                        raw.setSoTimeout(remaining);
+                        outer.setSoTimeout(remaining);
+                        inner.setSoTimeout(remaining);
+                    }
                     send(inner,origin,spec);
                     InputStream input = new BufferedInputStream(inner.getInputStream(), 16384);
                     Map<String,String> fields = new HashMap<>();
@@ -296,6 +311,7 @@ final class Transport implements AutoCloseable {
             timeout.cancel(false);
             sockets.remove(id,raw);
         }
+        if (remaining > 0 && expired.get()) result.put("error","timeout");
         return result.toString().getBytes(StandardCharsets.UTF_8);
     }
 }

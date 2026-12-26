@@ -18,6 +18,7 @@ public:
     Bytes read(const std::string& name) override {
         if(name=="data-prefs"&&webPackets.is_array())
             return R"({"model":"local","readId":"reader","searchId":"reader"})";
+        if(name=="data-prefs")return {};
         assert(name=="services");
         if(!profile.empty())return profile;
         return R"({"revision":3,"services":[{"id":"local","name":"Offline test","apiKey":"","provider":"openai","model":"chat-demo","baseURL":"https://demo.invalid/v1","stream":false,"proxyId":""},
