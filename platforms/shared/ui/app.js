@@ -31,6 +31,9 @@ const paths = {
   palette:"M21 11a9 9 0 1 0-10 10q3 0 3-2l-1-2q0-2 2-2h3a3 3 0 0 0 3-4M7 11h.01M10 7h.01M15 8h.01",
   settings:"M10 3h4l.7 2.2 2 .9 2.2-1 2 3.5-1.7 1.8v3.1l1.7 1.9-2 3.5-2.2-1-2 .9L14 21h-4l-.7-2.2-2-.9-2.2 1-2-3.5 1.7-1.9v-3.1L3.1 8.6l2-3.5 2.2 1 2-.9zM15.3 12a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 0 1 6.6 0",
   depth:"M12 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9M19 2v5M16.5 4.5h5",
+  time:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",
+  timer:"M9 2h6M12 2v3M18 7l2-2M20 13a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 13l3-3",
+  toolbox:"M4 4h6v6H4zM14 14h6v6h-6zM10 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M17 3.5l3.5 3.5-3.5 3.5L13.5 7z",
   attach:"M19.5 11.5 11 20a5.6 5.6 0 0 1-8-8l9.2-9.2a4 4 0 0 1 5.8 5.6l-8.9 8.9a2.2 2.2 0 0 1-3-3.2L14 6.2",
   mic:"M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4",
   stop:"M7.5 6h9A1.5 1.5 0 0 1 18 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 16.5v-9A1.5 1.5 0 0 1 7.5 6z",
@@ -449,8 +452,13 @@ const formats={
   tavily:["Tavily","https://api.tavily.com",""],
   brave:["Brave Search","https://api.search.brave.com",""]
 };
+function usableRoute(s) {
+  if(!s||s.enabled===false||s.disabled||routeVersion(s)<0)return false;
+  const proxy=s.proxyId&&config.proxies.find(p=>p.id===s.proxyId);
+  return !proxy||!(proxy.enabled===false||proxy.disabled);
+}
 function eligibleWeb(s,pref) {
-  if(!webProviders.includes(s.provider))return false;
+  if(!webProviders.includes(s.provider)||!usableRoute(s))return false;
   if(s.baseURL!==formats[s.provider][1])return s.provider==="exa"&&pref==="searchId"&&!s.keyless;
   if(s.provider==="brave"&&pref==="readId")return false;
   return s.keyless===true?s.provider==="tavily"&&!s.hasKey:s.hasKey===true;
@@ -459,7 +467,7 @@ function eligibleWeb(s,pref) {
 // connector, even when inactive, keeps the existing independent controls.
 function deepSeekWeb() {
   const model=service();
-  if(model?.provider!=="deepseek"||model.localOnly||model.enabled===false||model.disabled||
+  if(model?.provider!=="deepseek"||model.localOnly||!usableRoute(model)||
      model.hasKey!==true||model.keyless||!currentDestination("model",model)||
      config.services.some(s=>webProviders.includes(s.provider)))return null;
   return ["","/v1","/chat/completions","/v1/chat/completions"].some(
@@ -473,6 +481,20 @@ function webChoice(pref) {
 function activeSearch() {
   const selected=webChoice("searchId");
   return selected?.provider==="brave"&&!state.temporary?null:selected;
+}
+// The summary and local preflight use the same choices. An MCP selection
+// identifies a recipient only. Its methods require a separate discovery.
+function chatCapabilities() {
+  const model=service();
+  const ready=usableRoute(model)&&!state.offlineDemo&&(!state.localOnly||!!model.localOnly);
+  const online=ready&&!model.localOnly;
+  const enabled=name=>!preferences.disabledChatTools.includes(name);
+  const calculate=ready&&preferences.tools&&enabled("calculate");
+  const clock=ready&&preferences.tools&&enabled("local_time");
+  const search=online&&activeSearch(),reader=online&&webChoice("readId");
+  const mcp=online&&enabled("mcp")&&config.services.find(s=>
+    s.id===preferences.mcpId&&s.provider==="mcp"&&usableRoute(s));
+  return {ready,calculate,clock,search,reader,mcp,any:!!(calculate||clock||search||reader||mcp)};
 }
 const displayWeb=text=>text.replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
   c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
@@ -922,8 +944,8 @@ function effortCard(record,planned,preview=false) {
     muted(preview?"effortPreviewNote":"effortNotice"));
 }
 
-function depth(up=null) {
-  const scale=input(depthSteps.indexOf(preferences.depth),"",{type:"range",min:0,max:4,step:1,
+function depth(up=null,selection=preferences.depth) {
+  const scale=input(depthSteps.indexOf(selection),"",{type:"range",min:0,max:4,step:1,
       "aria-label":t("depth")});
   const cells=dom("div",{class:"ticks"});
   const preview=dom("div",{class:"effort-preview","aria-live":"polite",hidden:true});
@@ -945,19 +967,46 @@ function depth(up=null) {
   depthSteps.forEach((step,n)=>cells.append(action(t(step),()=>{scale.value=n;show();return commit();},"")));
   scale.addEventListener("input",show);
   show();
-  page(t("depth"),[dom("div",{class:"depth-scale"},scale,cells),muted("depthNote"),preview,
+  const chosen=service(),options=chatCapabilities();
+  const budget=canSustain(chosen)?item("timer",t("sustained"),
+    ()=>sustainedSettings(()=>depth(up,depthSteps[Number(scale.value)])),
+    sustainedFor(chosen)?sustainedSummary():t("offline"),false,"sustained-control"):null;
+  page(t("depth"),[dom("div",{class:"depth-scale"},scale,cells),budget,muted("depthNote"),preview,
     action(t("done"),commit,"primary stretch")],up);
-  const chosen=service(),revision=panelRevision;
-  if(chosen)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
-    ...sustainedOptions(chosen),
-    tools:preferences.tools||(!chosen.localOnly&&!!(activeSearch()||webChoice("readId")||activeMcp()))}).then(data=>{
+  const revision=panelRevision;
+  if(options.ready)void rpc("effort.preview",{serviceId:chosen.id,revision:config.revision||0,
+    ...sustainedOptions(chosen),tools:options.any}).then(data=>{
     if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
   }).catch(()=>{});
 }
-const activeMcp=()=>preferences.disabledChatTools.includes("mcp")?"":preferences.mcpId;
-const sustainedFor=model=>!!(model&&!model.localOnly&&preferences.sustainedTokens&&currentDestination("model",model));
+const canSustain=model=>!localChat()&&usableRoute(model)&&!model.localOnly&&currentDestination("model",model);
+const sustainedFor=model=>!!preferences.sustainedTokens&&canSustain(model);
 const sustainedOptions=model=>sustainedFor(model)?{sustainedTokens:preferences.sustainedTokens,
   sustainedMinutes:preferences.sustainedMinutes,sustainedRounds:preferences.sustainedRounds}:{};
+function sustainedSummary() {
+  return sustainedTotal()+" · "+t("sustainedSummary").replace("{minutes}",preferences.sustainedMinutes)
+    .replace("{rounds}",preferences.sustainedRounds);
+}
+const sustainedTotal=()=>tokenCount(preferences.sustainedTokens)+" "+t("tokenUnit");
+function chatTools(up=null) {
+  const {calculate,clock,search,reader,mcp,any}=chatCapabilities();
+  if(!any) {if(up)up();else closePanel();return;}
+  const rows=[];
+  const destination=s=>dom("p",{dir:"auto"},displayWeb(s.name)+" · "+recipient(s));
+  const row=(name,sym,key,source)=>dom("li",{"data-tool":name},
+    icon(sym),dom("div",{},t(key),source?destination(source):null));
+  if(calculate)rows.push(row("calculate","calculator","chatCalculate"));
+  if(clock)rows.push(row("local_time","time","chatClock"));
+  if(search)rows.push(row("web_search","search","webSearch",search));
+  if(reader)rows.push(row("page_read","network","pageRead",reader));
+  page(t("chatTools"),[
+    rows.length?muted("chatToolsNote"):null,
+    rows.length?dom("ul",{class:"chat-tool-list"},...rows):null,
+    mcp?dom("section",{class:"chat-connector"},dom("h3",{},icon("plug",17),t("selectedMcp")),
+      destination(mcp),muted("connectorConsent")):null,
+    action(t("manageTools"),()=>tools(()=>chatTools(up)),"secondary stretch manage-tools","sliders")
+  ],up,"chat-tools-overview");
+}
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
@@ -969,7 +1018,7 @@ function tools(up=settings) {
     if(!mcp&&automatic)entries.push(["+deepseek",t("auto")+" · DeepSeek"]);
     const value=!mcp&&automatic&&webChoice(pref)===automatic?"+deepseek":preferences[pref];
     const control=select(entries,value,async value=>{
-      if(mcp)preferences[pref]=value;
+      if(mcp) {preferences[pref]=value;invalidateApprovals();}
       else {
         selectDestination(role,config.services.find(s=>s.id===value));
         if(value==="+deepseek")delete preferences[role+"Version"];
@@ -980,20 +1029,21 @@ function tools(up=settings) {
     if(mcp)control.disabled=preferences.disabledChatTools.includes("mcp");
     return field(t(name),control);
   };
+  const server=selector("mcp","mcpId");
   const capability=(label,name)=>toggle(label,!preferences.disabledChatTools.includes(name),async enabled=>{
     const disabled=new Set(preferences.disabledChatTools);
     if(enabled)disabled.delete(name);else disabled.add(name);
     invalidateApprovals();
     preferences.disabledChatTools=[...disabled].sort();
     preferences.tools=!disabled.has("calculate")||!disabled.has("local_time");
-    await savePrefs();
+    if(name==="mcp")server.querySelector("select").disabled=!enabled;
     renderControls();
-    if(name==="mcp")here();
+    await savePrefs();
   });
   page(t("tools"),[
     capability("chatCalculate","calculate"),capability("chatClock","local_time"),
     switchPref("incremental","incrementalNote"),
-    heading("connectors"),capability("chatMcp","mcp"),selector("mcp","mcpId"),selector("webSearch","searchId"),
+    heading("connectors"),capability("chatMcp","mcp"),server,selector("webSearch","searchId"),
     config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
     selector("pageRead","readId"),automatic?muted("deepSeekWeb"):null,muted("webOptions"),
     action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plus")
@@ -1022,31 +1072,50 @@ function behavior(up) {
     up();
   })],up);
 }
-function advanced(up) {
-  const budget=input(preferences.budget,"",{type:"number",min:1024,max:1048576,step:1,required:true,inputMode:"numeric"});
+function sustainedFields() {
   const totals=select(sustainedTotals.map(n=>[String(n),n?tokenCount(n):t("offline")]),String(preferences.sustainedTokens));
   const minutes=select(sustainedTimes.map(n=>[String(n),String(n)]),String(preferences.sustainedMinutes));
   const rounds=input(preferences.sustainedRounds,"",{type:"number",min:1,max:64,step:1,required:true,inputMode:"numeric"});
   const sync=()=>{minutes.disabled=rounds.disabled=totals.value==="0";};
   totals.addEventListener("change",sync);sync();
-  let routeLonger=preferences.routeLonger;
-  page(t("developer"),[form([field(t("inputBudget"),budget,t("inputBudgetHint")),
-    toggle("routeLonger",routeLonger,v=>routeLonger=v,"routeLongerHint"),switchPref("metrics"),
-    field(t("sustainedTokens"),totals,t("sustainedNote")),field(t("sustainedMinutes"),minutes),
-    field(t("sustainedRounds"),rounds)],async()=>{
-    const value=Number(budget.value);
-    validation(Number.isInteger(value)&&value>=1024&&value<=1048576);
+  const rows=[field(t("sustainedTokens"),totals,t("sustainedNote")),
+    field(t("sustainedMinutes"),minutes),field(t("sustainedRounds"),rounds)];
+  const value=()=>{
     const tokens=Number(totals.value),duration=Number(minutes.value);
     const count=tokens===0?preferences.sustainedRounds:Number(rounds.value);
     validation(sustainedTotals.includes(tokens)&&sustainedTimes.includes(duration)&&Number.isInteger(count)&&count>=1&&count<=64);
-    if(value!==preferences.budget||routeLonger!==preferences.routeLonger||tokens!==preferences.sustainedTokens||
-       duration!==preferences.sustainedMinutes||count!==preferences.sustainedRounds)invalidateApprovals();
-    Object.assign(preferences,{sustainedTokens:tokens,sustainedMinutes:duration,sustainedRounds:count});
-    preferences.budget=value;
-    preferences.routeLonger=routeLonger;
-    await savePrefs();
+    return {sustainedTokens:tokens,sustainedMinutes:duration,sustainedRounds:count};
+  };
+  return {rows,value};
+}
+async function saveLimits(changes,up) {
+  const revision=panelRevision;
+  if(Object.keys(changes).some(key=>changes[key]!==preferences[key])) {
+    invalidateApprovals();
+    // A failed write must not activate a paid continuation in the composer.
+    await writeRecord("prefs",{...preferences,...changes});
+    Object.assign(preferences,changes);
+    renderControls();
+  }
+  if(panel.open&&revision===panelRevision)up();
+}
+function sustainedSettings(up) {
+  const limits=sustainedFields(),chosen=service();
+  page(t("sustained"),[form(limits.rows,()=>{
+    if(service()!==chosen||!canSustain(chosen))throw {error:"consent"};
+    return saveLimits(limits.value(),up);
+  })],up,"sustained-settings");
+}
+function advanced(up) {
+  const budget=input(preferences.budget,"",{type:"number",min:1024,max:1048576,step:1,required:true,inputMode:"numeric"});
+  const limits=sustainedFields();
+  let routeLonger=preferences.routeLonger;
+  page(t("developer"),[form([field(t("inputBudget"),budget,t("inputBudgetHint")),
+    toggle("routeLonger",routeLonger,v=>routeLonger=v,"routeLongerHint"),switchPref("metrics"),...limits.rows],async()=>{
+    const value=Number(budget.value);
+    validation(Number.isInteger(value)&&value>=1024&&value<=1048576);
+    await saveLimits({budget:value,routeLonger,...limits.value()},up);
     renderMessages();
-    up();
   })],up);
 }
 function appearance(up) {
@@ -1863,6 +1932,7 @@ function renderControls() {
   const blank=!state.messages.length;
   const demo=!!state.offlineDemo;
   const active=demo?null:running?.destination||service();
+  const options=chatCapabilities();
   const selected=index.items.find(x=>x.id===state.id)||state;
   document.querySelector("main").classList.toggle("blank",blank);
   const menu=ico(media.matches?"menu":"panel",t("sidebar"),()=>sidebar(true),"expand");
@@ -1896,13 +1966,17 @@ function renderControls() {
       chip(t("research"),"research",()=>{clearResearch();renderControls();}));
   }
   if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t(demo?"offlineDemo":"local")));
-  if(!localChat()&&!research&&!running?.review&&activeMcp())modes.push(chip(config.services.find(s=>s.id===preferences.mcpId)?.name||"MCP","plug",
-      async()=>{preferences.mcpId="";await savePrefs();renderControls();}));
-  if(!localChat()&&!research&&!running?.review) {
-    if(activeSearch())modes.push(chip(t("webSearch"),"network",
-      async()=>{selectDestination("search");await savePrefs();renderControls();}));
-    if(webChoice("readId"))modes.push(chip(t("pageRead"),"network",
-      async()=>{selectDestination("read");await savePrefs();renderControls();}));
+  if(!research&&!running?.review&&(options.mcp||options.search||options.reader)) {
+    const shortcut=(name,sym,source,off)=>{
+      const button=chip(name,sym,async()=>{off();renderControls();await savePrefs();});
+      button.title=t("turnOffTool").replace("{tool}",name)+" · "+displayWeb(source.name);
+      button.setAttribute("aria-label",button.title);
+      return button;
+    };
+    modes.push(dom("div",{class:"tool-shortcuts"},
+      options.mcp?shortcut("MCP","plug",options.mcp,()=>{preferences.mcpId="";invalidateApprovals();}):null,
+      options.search?shortcut(t("webSearch"),"search",options.search,()=>selectDestination("search")):null,
+      options.reader?shortcut(t("pageRead"),"network",options.reader,()=>selectDestination("read")):null));
   }
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
@@ -1916,9 +1990,20 @@ function renderControls() {
   draft.placeholder=demo?t("demoInput"):listening?t("listening"):t("message");
   draft.setAttribute("aria-label",t(demo?"demoInput":"message"));
   draft.readOnly=!!listening;
-  const depthButton=action(t(preferences.depth),()=>depth(),"control depth"+(preferences.depth==="auto"?"":" current"),"depth");
-  depthButton.title=t("depth");
-  depthButton.setAttribute("aria-label",t("depth"));
+  const sustained=sustainedFor(service());
+  const depthButton=action(t(preferences.depth),()=>depth(),"control depth"+
+    (preferences.depth!=="auto"||sustained?" current":"")+(sustained?" sustained-active":""),
+    sustained?"timer":"depth");
+  if(sustained)depthButton.append(dom("span",{class:"token-limit"},sustainedTotal()));
+  depthButton.title=[t("depth"),t(preferences.depth),...(sustained?[t("sustained"),sustainedSummary()]:[])].join(" · ");
+  depthButton.setAttribute("aria-label",depthButton.title);
+  depthButton.setAttribute("aria-haspopup","dialog");
+  const toolButton=options.any?action(t("tools"),()=>chatTools(),"control chat-tools","toolbox"):null;
+  if(toolButton) {
+    toolButton.title=t("chatTools");
+    toolButton.setAttribute("aria-label",t("chatTools"));
+    toolButton.setAttribute("aria-haspopup","dialog");
+  }
   const modelButton=action(active?active.name:t("setup"),selectModel,"control model"+(!active?" setup":""));
   modelButton.title=active?active.model:t("setup");
   modelButton.append(icon("down",14));
@@ -1926,8 +2011,7 @@ function renderControls() {
   send.id="send";
   const mic=ico(listening?"stop":"mic",t(listening?"stop":"dictate"),()=>listening?stopListening(false):startListening(),
     listening?"current":"");
-  mic.disabled=!!running||localChat();
-  if(localChat())mic.title=t("localBoundary");
+  mic.disabled=!!running;
   const extra=$("footnote");
   if(demo) {
     replace($("actions"),ico("plus",t("more"),addMenu,"outline"),ico("attach",t("attach"),attach),
@@ -1936,12 +2020,13 @@ function renderControls() {
     autoSize();
     return;
   }
-  replace($("actions"),ico("plus",t("more"),addMenu,"outline"),depthButton,spacer(),modelButton,mic,send);
+  replace($("actions"),ico("plus",t("more"),addMenu,"outline"),depthButton,toolButton,spacer(),modelButton,
+    platform.dictation&&!localChat()?mic:null,send);
   if(blank && !active) replace(extra,action(t("services"),()=>services(null),"","settings"),"·",
     action(t("appearance"),()=>appearance(null),"","palette"));
   else if(blank)replace(extra,
-    action(t("attach"),attach,"control","attach"),action(t("research"),chooseResearch,"control","research"),
-    action(t("tools"),()=>tools(null),"control","plug"));
+    action(t("attach"),attach,"control","attach"),options.ready&&!selectedImage&&!research?
+      action(t("research"),chooseResearch,"control","research"):null);
   else replace(extra);
   if(state.localOnly&&!active?.localOnly)extra.append(muted("localConversation"));
   if(active)extra.append(dom("button",{type:"button",class:"destination",title:t("sendPrivacy"),
@@ -2182,10 +2267,10 @@ function contextReview(model,context) {
 }
 function disclosure(model,plan=null,context=null,ordinary=false) {
   // Only the main reply can inherit the ordinary connector choices.
-  const scopeForTurn=context?.toolScope,online=!model.localOnly;
-  const search=online&&(!scopeForTurn||scopeForTurn.searchId)&&activeSearch();
-  const reader=online&&(!scopeForTurn||scopeForTurn.readId)&&webChoice("readId");
-  const mcp=online&&(scopeForTurn?.mcpId??activeMcp());
+  const scopeForTurn=context?.toolScope,online=!model.localOnly,options=chatCapabilities();
+  const search=online&&(!scopeForTurn||scopeForTurn.searchId)&&options.search;
+  const reader=online&&(!scopeForTurn||scopeForTurn.readId)&&options.reader;
+  const mcp=online&&(scopeForTurn?.mcpId??options.mcp?.id);
   const routes=online?[model,...config.services.filter(s=>s!==model&&(s.id===mcp||s===search||s===reader))]:[model];
   const details=routes.map(s=>dom("div",{class:"recipient"},
     dom("strong",{dir:"ltr"},s.localOnly||(s===model&&context?.switched)?s.baseURL:recipient(s)),
@@ -2200,7 +2285,7 @@ function disclosure(model,plan=null,context=null,ordinary=false) {
   if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
   if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
-  if((scopeForTurn?.tools??preferences.tools)||routes.length>1||search||reader)scope.push(t("toolData"));
+  if((scopeForTurn?.tools??(options.calculate||options.clock))||routes.length>1||search||reader)scope.push(t("toolData"));
   return [muted(model.localOnly?"localRisk":"sendNotice"),...details,...contextReview(model,context),
     model.localOnly?muted("localBoundary"):null,
     model.localOnly&&model.baseURL.startsWith("http://")?muted("localPlain"):null,
@@ -2635,8 +2720,12 @@ function addMenu() {
       item("new",t("endDemo"),endDemo))]);
     return;
   }
-  const list=[localChat()?null:item("image",t("attachImage"),attachImage),item("attach",t("attach"),attach),item("research",t("research"),chooseResearch,"",research),
-    item("plug",t("tools"),()=>tools(addMenu)),item("memory",t("memory"),()=>memories(addMenu)),
+  const model=service(),options=chatCapabilities();
+  const image=options.ready&&!localChat()&&!research&&!running&&!picking&&model.images&&visionProvider(model.provider);
+  const list=[image?item("image",t("attachImage"),attachImage):null,item("attach",t("attach"),attach),
+    options.ready&&!selectedImage&&!running?item("research",t("research"),chooseResearch,"",research):null,
+    options.any?item("toolbox",t("chatTools"),()=>chatTools(addMenu)):null,
+    item("memory",t("memory"),()=>memories(addMenu)),
     platform.platform==="android"?item("shield",t("startDemo"),startDemo):null,
     item("temporary",t(state.temporary?"normal":"temporary"),()=>freshChat(!state.temporary)),
     item("settings",t("settings"),settings)];
@@ -2710,7 +2799,7 @@ function setupInput() {
   });
   let hold=null;
   draft.addEventListener("pointerdown",e=>{
-    if(localChat()||!preferences.hold||running||listening || !e.isPrimary || e.button!==0)return;
+    if(!platform.dictation||localChat()||!preferences.hold||running||listening || !e.isPrimary || e.button!==0)return;
     const item={start:e.clientY,active:false,cancel:false,id:e.pointerId};
     hold=item;
     item.timer=setTimeout(()=>{
@@ -3223,7 +3312,7 @@ async function sendMessage() {
     if(!state.temporary&&exceedsBytes(JSON.stringify({...state,title,
       messages:[...state.messages,{...message,pending:true}],...(primary.localOnly?{localOnly:true}:{})}),recordLimit))
       throw {error:"context_record"};
-    const online=!primary.localOnly,parallel=!!plan?.jobs.length;
+    const options=chatCapabilities(),parallel=!!plan?.jobs.length;
     // Reuse the earlier typed text already present in the approved history.
     // A file, interrupted exchange or older conversation cannot carry a cue.
     const prior=items[items.length-3];
@@ -3233,11 +3322,11 @@ async function sendMessage() {
       !prior.hasAttachment&&!prior.attachmentExcerpt&&!prior.photo&&prior.text.length<=4096&&
       !lexicon.attachment.some(label=>prior.text.startsWith(label+"\n\n")||prior.text.includes("\n\n"+label+"\n\n")));
     const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,priorPlain,
-      instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
-      imageToken:image?.token||"",mcpId:online?activeMcp():"",
+      instructions:preferences.instructions,budget:preferences.budget,tools:!!(options.calculate||options.clock),
+      imageToken:image?.token||"",mcpId:options.mcp?.id||"",
       disabledChatTools:preferences.disabledChatTools,
       ...sustainedOptions(primary),
-      searchId:online?activeSearch()?.id||"":"",readId:online?webChoice("readId")?.id||"":"",
+      searchId:options.search?.id||"",readId:options.reader?.id||"",
       temporary:!!state.temporary,research:parallel,researchPlan:!!plan,routeLonger:!mode&&preferences.routeLonger===true,
       messages:history.messages,historyOffset:history.historyOffset};
     // The local planner checks the same ranked notes and budget as dispatch. No

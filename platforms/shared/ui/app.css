@@ -198,12 +198,18 @@ main.blank footer { min-height:min(45%,calc(100% - 252px)); }
 #actions .ico {width:36px;}
 .control { background:var(--hover); color:var(--sub); min-width:0; height:36px; border-radius:23px; padding:0 12px; font-size:13px; gap:6px; font-weight:530; }
 .control.model { max-width:min(220px,36%); color:var(--ink); background:transparent; }
+#actions .depth, #actions .chat-tools { flex:none; }
+#actions .token-limit { border-inline-start:1px solid var(--line); padding-inline-start:7px; font-variant-numeric:tabular-nums; }
+#actions .sustained-active { box-shadow:inset 0 0 0 1px var(--accent-haze); }
+#actions .sustained-active svg { color:var(--accent); }
 #actions .send { background:var(--button); color:var(--button-ink); }
 #actions .send:disabled { opacity:.35; }
 #actions .ico.outline { border:1px solid var(--line); }
 #modes, #attachment { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 6px 12px; }
 #modes:empty {display:none;}
 #modes .control, #attachment .control { font-size:12px; height:30px; background:var(--accent-wash); color:var(--accent); }
+.tool-shortcuts { display:flex; align-items:center; gap:5px; min-width:0; max-width:100%; }
+.tool-shortcuts .control { padding:0 10px; gap:5px; }
 #footnote { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:14px; min-height:18px; font-size:12px; color:var(--dim); gap:6px 11px; text-align:center; line-height:1.6; }
 #footnote button { color:var(--accent); border-radius:6px; font-weight:580; }
 #footnote .control { height:33px; color:var(--sub); border-radius:20px; border:1px solid var(--line); background:transparent; font-size:12px; font-weight:480; }
@@ -267,6 +273,23 @@ dialog header .ico+h2 { padding-left:0; }
 .depth-scale .ticks { display:flex; justify-content:space-between; gap:8px; padding:14px 0 0; font-size:12px; }
 .ticks button { min-height:28px; color:var(--dim); }
 .ticks button.sel { color:var(--accent); font-weight:650; }
+.row.sustained-control { background:var(--hover); min-height:56px; }
+.sustained-control svg:first-child { color:var(--accent); }
+.sustained-control .subline { white-space:normal; overflow-wrap:anywhere; color:var(--sub); font-variant-numeric:tabular-nums; }
+.chat-tool-list, .chat-connector { border-radius:18px; background:var(--glass); border:1px solid var(--line); }
+.chat-tool-list { padding:2px 14px; margin:0; list-style:none; }
+.chat-tool-list li { display:grid; grid-template-columns:32px minmax(0,1fr); align-items:center; gap:12px; font-weight:550; padding:10px 0; }
+.chat-tool-list li+li { border-top:1px solid var(--line); }
+.chat-tool-list svg { color:var(--accent); width:32px; height:32px; padding:7px; border-radius:11px; background:var(--accent-wash); }
+.chat-tool-list p, .chat-connector p { unicode-bidi:plaintext; font-weight:400; }
+.chat-connector { padding:13px 15px; }
+.chat-connector h3 { display:flex; gap:8px; align-items:center; font-size:14px; font-weight:600; }
+.chat-connector h3 svg { color:var(--accent); }
+.chat-connector p { margin-top:5px; }
+.chat-tools-overview .manage-tools, .sustained-settings .primary { min-height:44px; }
+@media(min-width:601px) {
+  dialog.chat-tools-overview, dialog.sustained-settings { max-width:452px; }
+}
 .choices { display:flex; gap:12px; justify-content:flex-start; flex-wrap:wrap; padding:3px; }
 .choices button { height:37px; width:37px; border-radius:50%; color:white; }
 .choices button.sel { outline:2px solid var(--accent); outline-offset:3px; }
@@ -328,13 +351,32 @@ dialog header .ico+h2 { padding-left:0; }
   .turn.user .prose {max-width:91%;}
   .turn-actions {margin-top:3px;}
 }
-@media(max-width:380px) {
+@media(max-width:560px), (min-width:841px) and (max-width:910px) {
+  #actions .token-limit { display:none; }
+}
+@media(max-width:520px) {
+  #actions .chat-tools .ellipsis { display:none; }
+  #actions .control.chat-tools { width:40px; height:40px; padding:0; }
+  .tool-shortcuts .control { padding:0 8px; gap:4px; }
+  .tool-shortcuts .control>svg:first-child { display:none; }
+}
+@media(max-width:408px) {
   #actions .depth .ellipsis { display:none; }
-  #actions .control.depth { width:37px; justify-content:center; padding:0; flex:none; }
+  #actions .control.depth { width:40px; height:40px; padding:0; }
   #actions .control.model { max-width:41%; }
   #actions {gap:2px;}
+}
+@media(pointer:coarse) {
+  #actions :is(.ico,.control) { min-height:44px; min-width:min(44px,12.5vw); }
+  #modes .tool-shortcuts .control { height:36px; }
+}
+@media(max-width:380px) {
   .turn-actions {gap:0;}
   #bar {gap:2px;}
+}
+@media(max-width:320px) {
+  #actions .ico, #actions .control.depth, #actions .control.chat-tools { width:12.5vw; }
+  #actions .control.model { gap:2px; padding:0; }
 }
 @media(max-height:530px) {
   main.blank #stream {justify-content:center;}
@@ -343,6 +385,11 @@ dialog header .ico+h2 { padding-left:0; }
   #welcome {padding-bottom:7px;}
   #footnote {display:none;}
   main.blank footer {min-height:0;}
+  /* Keep Send and Stop in view when the keyboard leaves little height. */
+  #composer { display:flex; flex-direction:column; max-height:calc(75vh - 22px - env(safe-area-inset-bottom,0px)); }
+  #actions { flex:none; }
+  #draft { max-height:20vh; }
+  #attachment, #modes { min-height:0; overflow:auto; align-content:flex-start; }
   dialog {max-height:96%;}
 }
 @media(prefers-reduced-motion: reduce) {

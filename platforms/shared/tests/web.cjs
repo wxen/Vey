@@ -303,8 +303,71 @@ async function deepSeek(platform,lang,mode) {
   check((calls[3].committedSources||[]).join(",")===(mode==="auto"?"S1":"")&&
     !JSON.stringify(calls[3]).includes("example.com/docs"),"only accepted and merged source labels go to native synthesis");
 }
+async function chatOverview(platform,lang) {
+  const mcp={id:"bridge",provider:"mcp",name:"External\u202e tools",baseURL:"https://bridge.invalid/hidden-path",
+    excludedMethods:"PrivateMethod"};
+  const {api,t,ids,panel,button,requests}=setup(platform,lang,{prefs:{
+    disabledChatTools:["calculate"],searchId:brave.id,readId:trial.id,mcpId:mcp.id,sustainedTokens:65536}});
+  const config=(s,connector=mcp)=>api.setConfig({...profile,services:[s,connector,brave,trial]});
+  const access=()=>ids.actions.querySelector(".chat-tools");
+  const active=()=>ids.actions.querySelector(".sustained-active");
+  const checkList=async expected=>{
+    const start=requests.length;
+    await access().click();
+    check(panel.classList.contains("chat-tools-overview")&&!panel.querySelector("input"),"read-only overview");
+    check(panel.walk().map(e=>e.attrs["data-tool"]).filter(Boolean).join(",")===expected,"exact usable tool set");
+    check(requests.length===start,"no discovery, storage or preflight when opening chat tools");
+    check(!panel.textContent.includes("hidden-path")&&!panel.textContent.includes("PrivateMethod")&&
+      !panel.textContent.includes("\u202e"),"no raw path, excluded method or directional override");
+  };
+  config(model);
+  check(active()&&active().attrs["aria-label"].includes(t("sustained")),"selected hosted budget");
+  await checkList("local_time,page_read");
+  const connection=panel.querySelector(".chat-connector");
+  check(connection?.textContent.includes(t("selectedMcp"))&&connection.textContent.includes(t("connectorConsent"))&&
+    !connection.attrs["data-tool"]&&!panel.textContent.includes(t("connected")),"a selected server does not certify a function");
+  check(!panel.textContent.includes(t("webSearch"))&&!panel.textContent.includes(t("chatCalculate"))&&
+    panel.textContent.includes("api.tavily.com"),"a saved chat has no temporary-only search");
+  await button("manageTools").click();
+  await change(toggle({panel,t},"chatMcp"),false);
+  api.back();
+  check(!panel.querySelector(".chat-connector")&&!panel.textContent.includes("bridge.invalid"),"MCP off hides its server");
+  api.closePanel();
+  api.scope().state.temporary=true;api.renderControls();
+  await checkList("local_time,web_search,page_read");
+  check(!panel.querySelector(".chat-connector")&&panel.textContent.includes("api.search.brave.com"),"temporary search available");
+  api.closePanel();
+  config({...model,localOnly:true,images:true});
+  await checkList("local_time");
+  check(!active()&&!ids.modes.textContent.includes(t("pageRead")),"local chat excludes remote choices and paid indicator");
+  api.closePanel();
+  await ids.actions.querySelector(".depth").click();
+  check(!panel.querySelector(".sustained-control"),"no hosted budget in a local conversation");
+  api.closePanel();
+  config({...model,routeVersion:4});
+  check(!active()&&access(),"a changed route does not inherit paid activation");
+  for(const change of [{disabled:true},{enabled:false},{proxyId:"missing"}]) {
+    config({...model,...change});
+    check(!active()&&!access()&&!ids.modes.textContent.includes(t("pageRead")),"unusable model has no active tools");
+  }
+  config(model);
+  api.scope().state.localOnly=true;api.renderControls();
+  check(!active()&&!access(),"a local transcript cannot gain a hosted tool budget");
+  api.scope().state.localOnly=false;
+  api.setConfig({services:[mcp,trial],proxies:[]});
+  check(!active()&&!access()&&!ids.modes.textContent.includes(t("pageRead")),"connectors alone are not a chat model");
+  const only=setup(platform,lang,{prefs:{tools:false,mcpId:mcp.id}});
+  only.api.setConfig({...profile,services:[model,mcp]});
+  await only.ids.actions.querySelector(".chat-tools").click();
+  check(only.panel.querySelector(".chat-connector")&&!only.panel.querySelector(".chat-tool-list")&&
+    !only.panel.textContent.includes(t("chatToolsNote")),"an MCP-only selection promises no discovered methods");
+  only.api.closePanel();
+  only.api.setConfig({...profile,services:[model,{...mcp,enabled:false}]});
+  check(!only.ids.actions.querySelector(".chat-tools")&&!only.ids.modes.textContent.includes("MCP"),"inactive server hidden");
+}
 async function main() {
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await chatOverview(platform,lang);
     await settings(platform,lang);
     for(const mode of ["auto","off","strict"])await deepSeek(platform,lang,mode);
     for(const temporary of [true,false])await approval(platform,lang,temporary);

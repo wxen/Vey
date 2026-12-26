@@ -425,6 +425,94 @@ async function historyRoutes(platform) {
   }
   console.log(platform+" closed-chat route changes, declines, failed handoff, branch and restart passed.");
 }
+async function composerSettings(platform,lang) {
+  const host=await launch(platform,{},true,lang);
+  try {
+    const {api,panel,t,requests,button,ids}=host.app;
+    const tools=()=>ids.actions.querySelector(".chat-tools");
+    const depth=()=>ids.actions.querySelector(".depth");
+    const input=key=>panel.walk().find(e=>e.attrs["aria-label"]===t(key));
+    const submit=()=>panel.querySelector("form").events.submit({preventDefault(){}});
+    const draft="A private draft with a second line\nKeep this in the composer.";
+    ids.draft.value=draft;
+    await depth().click();
+    assert(!panel.querySelector(".sustained-control"),"a displayed fallback is not a selected route");
+    api.closePanel();
+    await host.choose();
+    assert.equal(tools().attrs["aria-haspopup"],"dialog");
+    assert.equal(tools().attrs["aria-label"],t("chatTools"));
+    const start=requests.length;
+    await tools().click();
+    assert(panel.classList.contains("chat-tools-overview")&&panel.textContent.includes(t("chatToolsNote")));
+    assert.deepEqual(panel.walk().map(e=>e.attrs["data-tool"]).filter(Boolean),["calculate","local_time"]);
+    assert(!panel.querySelector("input")&&!panel.querySelector("select")&&!panel.querySelector(".chat-connector"));
+    assert.equal(requests.length,start,"a local inventory never probes a service or writes a preference");
+    await button("manageTools").click();
+    const flip=async(key,on)=>{
+      const box=panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(t(key))).querySelector("input");
+      box.checked=on;await box.events.change({});
+    };
+    await flip("chatCalculate",false);
+    api.back();
+    assert(!panel.textContent.includes(t("chatCalculate"))&&panel.textContent.includes(t("chatClock")));
+    await button("manageTools").click();
+    await flip("chatClock",false);
+    api.back();
+    assert(!panel.open&&!tools()&&!ids.modes.textContent,"an empty tool menu disappears");
+    await button("more",ids.actions).click();
+    assert(!panel.textContent.includes(t("chatTools"))&&!panel.textContent.includes(t("attachImage")));
+    await button("settings").click();
+    await button("tools").click();
+    await flip("chatClock",true);
+    api.closePanel();
+    assert(tools()&&!depth().classList.contains("sustained-active"));
+    await depth().click();
+    assert(panel.querySelector(".sustained-control").textContent.includes(t("offline")));
+    const slider=panel.walk().find(e=>e.type==="range");
+    slider.value="3";slider.events.input();
+    const budget=()=>panel.querySelector(".sustained-control").click();
+    const total=async n=>{
+      const box=input("sustainedTokens");
+      box.value=String(n);await box.events.change({});
+    };
+    await budget();
+    assert(panel.classList.contains("sustained-settings")&&input("sustainedMinutes").disabled);
+    await total(32768);
+    api.back();
+    assert.equal(Number(panel.walk().find(e=>e.type==="range").value),3,"keep an unsaved slider position");
+    assert.equal(api.scope().preferences.sustainedTokens,0);
+    await budget();
+    await total(32768);
+    input("sustainedMinutes").value="15";input("sustainedRounds").value="1";
+    await host.run("fixture.fail");
+    await submit();
+    assert(panel.classList.contains("sustained-settings")&&!panel.querySelector(".error").hidden);
+    assert.equal(api.scope().preferences.sustainedTokens,0,"a failed write cannot activate a paid option");
+    assert(!depth().classList.contains("sustained-active"));
+    await submit();
+    assert(depth().classList.contains("sustained-active")&&depth().attrs["aria-label"].includes(t("sustained")));
+    assert(panel.querySelector(".sustained-control").textContent.includes("32,768"));
+    assert.equal(api.scope().preferences.depth,"auto","budget changes leave effort untouched");
+    assert.equal(ids.draft.value,draft);
+    assert(!requests.some(q=>JSON.stringify(q).includes("A private draft")));
+    assert.equal((await host.run("fixture.trace")).length,0);
+    api.closePanel();
+    assert.equal(await host.turn(draft),0,"a normal chat needs no tool picker");
+    const call=requests.find(q=>q.op==="chat");
+    assert.equal(call.sustainedTokens,32768);
+    assert.equal(call.sustainedMinutes,15);
+    assert.equal(call.sustainedRounds,1);
+    assert.deepEqual((await host.run("fixture.trace")).at(-1).toolNames,["local_time"]);
+    assert(tools(),"access remains in an existing chat");
+    await depth().click();
+    await budget();await total(0);await submit();
+    assert(!depth().classList.contains("sustained-active")&&!depth().querySelector(".token-limit"));
+    assert.equal((await host.run("read",{record:"prefs"})).sustainedTokens,0);
+    api.closePanel();
+    assert.equal(await host.turn("Hello again."),0);
+    assert(!requests.filter(q=>q.op==="chat").at(-1).sustainedTokens);
+  } finally {await host.close();}
+}
 async function capabilitySettings(platform,lang) {
   let host=await launch(platform,{"data-prefs":{tools:false}},true,lang);
   try {
@@ -497,7 +585,10 @@ async function capabilitySettings(platform,lang) {
   for(const platform of ["android","windows"]) {
     for(const policy of [null,false,true])await series(platform,policy);
     if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);}
-    if(!old)for(let lang=0;lang<3;lang++)await capabilitySettings(platform,lang);
+    if(!old)for(let lang=0;lang<3;lang++) {
+      await composerSettings(platform,lang);
+      await capabilitySettings(platform,lang);
+    }
   }
   console.log("Native round-trip prompt checks passed.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
