@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
     }
 
     private void restoreBars(boolean dark) {
-        int color = dark ? Color.rgb(20,23,31) : Color.rgb(247,248,252);
+        int color = dark ? Color.rgb(20,20,20) : Color.rgb(252,252,252);
         root.setBackgroundColor(color);
         web.setBackgroundColor(color);
         if (Build.VERSION.SDK_INT >= 30) {
