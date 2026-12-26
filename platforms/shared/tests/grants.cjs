@@ -246,9 +246,19 @@ async function deepSeekLookups(platform) {
     local.olderEvidence=false;
     await api.freshChat();
     console.log(platform+" automatic main-only plan, 0 extra confirmations, URL-only reader, no note replay or worker grant. Strict, sensitive, manual and worker checks passed.");
-    await button("webSearch",ids.modes).click();
-    await button("pageRead",ids.modes).click();
-    assert(!ids.modes.textContent.includes(host.app.t("webSearch"))&&!ids.modes.textContent.includes(host.app.t("pageRead")));
+    const before=JSON.stringify(local), prior=requests.length;
+    await ids.modes.querySelector(".source-summary").click();
+    assert.equal(JSON.stringify(local),before);
+    assert.equal(requests.length,prior,"ordinary web availability is a read-only entry point");
+    await button("manageTools").click();
+    for(const name of ["webSearch","pageRead"]) {
+      const choice=host.app.panel.walk().find(e=>e.kind==="select"&&e.attrs["aria-label"]===host.app.t(name));
+      assert.equal(choice.value,"+deepseek");
+      choice.value="";
+      await choice.events.change({});
+    }
+    api.closePanel();
+    assert(!ids.modes.textContent.includes(host.app.t("webSearch"))&&!ids.modes.textContent.includes(host.app.t("sourceReader")));
     const prefs=await host.run("read",{record:"prefs"});
     assert.equal(prefs.searchVersion,0);
     assert.equal(prefs.readVersion,0);

@@ -49,12 +49,25 @@ async function settings(platform,lang) {
   const second=api.permissionKey(api.service());
   await change(reader,"trial");
   check(first!==second&&second!==api.permissionKey(api.service()),"separate text approval scopes");
-  check(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),"separate active chips");
-  await app.button("pageRead",ids.modes).click();
-  check(!prefs().readId&&prefs().searchId==="exa","disabling reads preserves search");
-  await change(reader,"trial");
-  await change(search,"brave");
-  check(!ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),
+  check(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("sourceReader")),
+    "independent sources are available");
+  api.closePanel();
+  const summary=ids.modes.querySelector(".source-summary");
+  check(summary&&summary.attrs["aria-haspopup"]==="dialog"&&summary.attrs["aria-label"].includes(t("viewSources")),
+    "localized inspection action");
+  const before=JSON.stringify(prefs()),calls=app.requests.length;
+  ids.draft.value="Unsaved draft";
+  await summary.click();
+  check(panel.classList.contains("chat-tools-overview")&&panel.textContent.includes("api.exa.ai")&&
+    panel.textContent.includes("api.tavily.com"),"inspect both available providers");
+  check(JSON.stringify(prefs())===before&&app.requests.length===calls&&ids.draft.value==="Unsaved draft",
+    "viewing the source summary performs no writes, discovery or submission");
+  await app.button("manageTools").click();
+  await change(field(app,"pageRead"),"");
+  check(!prefs().readId&&prefs().searchId==="exa","explicitly disabling reads preserves search");
+  await change(field(app,"pageRead"),"trial");
+  await change(field(app,"webSearch"),"brave");
+  check(!ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("sourceReader")),
     "Brave inactive in a saved conversation");
   api.setConfig({...profile,services:[model,{...trial,keyless:false}]});
   check(!prefs().readId&&!prefs().searchId,"removed or dormant selections cleared");
@@ -173,7 +186,7 @@ async function research(platform,lang,mode) {
     const count=dialog.querySelector("select");
     count.value="3";count.events.change({});
   });await opening;
-  check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("pageRead")),
+  check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("sourceReader")),
     "ordinary connectors hidden");
   bridge.research=(q,reply)=>{
     check(!q.tools,"ordinary web configuration does not activate research tools");
@@ -242,14 +255,14 @@ async function deepSeek(platform,lang,mode) {
       {baseURL:selected.baseURL+"/proxy"},{baseURL:selected.baseURL+":443"},{hasKey:false},{routeVersion:5},
       {proxyId:"missing"},{localOnly:true},{keyless:true},{disabled:true}]) {
       use({...selected,...override});
-      check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("pageRead")),
+      check(!ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("sourceReader")),
         "unavailable or unselected model cannot expose DeepSeek web");
     }
     use(selected,trial);
     check(!ids.modes.textContent.includes(t("webSearch")),"an unselected saved connector wins");
     for(const path of ["","/v1","/chat/completions","/v1/chat/completions"]) {
       use({...selected,baseURL:selected.baseURL+path});
-      check(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),
+      check(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("sourceReader")),
         "both automatic choices on canonical model paths");
     }
     api.tools();
@@ -257,7 +270,7 @@ async function deepSeek(platform,lang,mode) {
     check(search.value==="+deepseek"&&read.value==="+deepseek"&&app.panel.textContent.includes(t("deepSeekWeb")),
       "automatic selection and shared cost disclosure");
     await change(search,"");
-    check(!ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("pageRead")),
+    check(!ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("sourceReader")),
       "individual search opt-out");
     await change(search,"+deepseek");
     check(!("searchVersion" in api.scope().preferences),"restore automatic choice");
@@ -339,7 +352,7 @@ async function chatOverview(platform,lang) {
   api.closePanel();
   config({...model,localOnly:true,hasKey:true,images:true});
   await checkList("local_time");
-  check(!active()&&!ids.modes.textContent.includes(t("pageRead")),"local chat excludes remote choices and paid indicator");
+  check(!active()&&!ids.modes.textContent.includes(t("sourceReader")),"local chat excludes remote choices and paid indicator");
   api.closePanel();
   await ids.actions.querySelector(".depth").click();
   check(!panel.querySelector(".sustained-control"),"no hosted budget in a local conversation");
@@ -348,7 +361,7 @@ async function chatOverview(platform,lang) {
   check(!active()&&access(),"a changed route does not inherit paid activation");
   for(const change of [{disabled:true},{enabled:false},{proxyId:"missing"}]) {
     config({...model,...change});
-    check(!active()&&!access()&&!ids.modes.textContent.includes(t("pageRead")),"unusable model has no active tools");
+    check(!active()&&!access()&&!ids.modes.textContent.includes(t("sourceReader")),"unusable model has no active tools");
   }
   const attachment=async(s,eligible,image)=>{
     config(s);
@@ -373,7 +386,7 @@ async function chatOverview(platform,lang) {
   check(!active()&&!access(),"a local transcript cannot gain a hosted tool budget");
   api.scope().state.localOnly=false;
   api.setConfig({services:[mcp,trial],proxies:[]});
-  check(!active()&&!access()&&!ids.modes.textContent.includes(t("pageRead")),"connectors alone are not a chat model");
+  check(!active()&&!access()&&!ids.modes.textContent.includes(t("sourceReader")),"connectors alone are not a chat model");
   const only=setup(platform,lang,{prefs:{tools:false,mcpId:mcp.id}});
   only.api.setConfig({...profile,services:[model,mcp]});
   await only.ids.actions.querySelector(".chat-tools").click();

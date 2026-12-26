@@ -31,7 +31,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
     colorScheme:theme,locale,reducedMotion:"reduce"});
   const page=await context.newPage();
   const diagnostics=[];
-  let sent=0;
+  let sent=0,transcript;
   const lang=operating[locale.slice(0,2)];
   const proc=spawn(fixture,[],{stdio:["pipe","pipe","pipe"]});
   proc.stderr.on("data",data=>diagnostics.push(data.toString().slice(0,1400)));
@@ -50,6 +50,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
   });
   await page.exposeFunction("nativeForTest",async raw=>{
     const data=JSON.parse(raw);
+    if(transcript)return transcript.receive(data);
     if(data.op==="chat")sent++;
     let value=true;
     if(data.op==="ready") value={locale,platform:mode,dictation:true,speech:true};
@@ -257,11 +258,11 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       await close();
       await page.locator("#draft").fill("First approved text");
       await page.locator("#send").click();
-      await page.locator("#messages .assistant:last-child .prose").waitFor();
+      await page.locator('#messages .user:has-text("First approved text") + .assistant .prose').waitFor();
       const previous=sent;
       await page.locator("#draft").fill("Second approved text");
       await page.locator("#send").click();
-      await page.locator("#messages .assistant:last-child .prose").waitFor();
+      await page.locator('#messages .user:has-text("Second approved text") + .assistant .prose').waitFor();
       assert.equal(sent,previous+1);
       await page.locator("#actions button").first().click();
       await button("Attach text file",panel).click();
@@ -280,6 +281,8 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       assert.equal(sent,previous+1);
       await button("Cancel",page.locator("#confirm")).click();
     }
+    transcript=require("./transcript-browser.cjs")({page,locale,mode,emit,layout,shot});
+    await transcript.check();
     assert.deepEqual(diagnostics,[]);
     console.log("OK",group,locale,w,h,theme);
   } catch(err) {

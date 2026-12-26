@@ -1968,6 +1968,9 @@ function renderControls() {
   const demo=!!state.offlineDemo;
   const active=demo?null:running?.destination||service();
   const options=chatCapabilities();
+  const latest=$("latest");
+  latest.title=t("latestMessage");
+  latest.setAttribute("aria-label",latest.title);
   const selected=index.items.find(x=>x.id===state.id)||state;
   document.querySelector("main").classList.toggle("blank",blank);
   const menu=ico(media.matches?"menu":"panel",t("sidebar"),()=>sidebar(true),"expand");
@@ -2002,16 +2005,13 @@ function renderControls() {
   }
   if(localChat())modes.push(dom("span",{class:"control local-tag"},icon("shield",15),t(demo?"offlineDemo":"local")));
   if(!research&&!running?.review&&(options.mcp||options.search||options.reader)) {
-    const shortcut=(name,sym,source,off)=>{
-      const button=chip(name,sym,async()=>{off();renderControls();await savePrefs();});
-      button.title=t("turnOffTool").replace("{tool}",name)+" · "+displayWeb(source.name);
-      button.setAttribute("aria-label",button.title);
-      return button;
-    };
-    modes.push(dom("div",{class:"tool-shortcuts"},
-      options.mcp?shortcut("MCP","plug",options.mcp,()=>{preferences.mcpId="";invalidateApprovals();}):null,
-      options.search?shortcut(t("webSearch"),"search",options.search,()=>selectDestination("search")):null,
-      options.reader?shortcut(t("pageRead"),"network",options.reader,()=>selectDestination("read")):null));
+    // Report available routes. Only an explicit change in Manage tools can
+    // persist a new choice. Opening the summary never runs a discovery.
+    const labels=[options.search&&t("webSearch"),options.reader&&t("sourceReader"),options.mcp&&"MCP"]
+      .filter(Boolean).join(" · ");
+    modes.push(dom("button",{type:"button",class:"source-summary",title:t("viewSources"),
+      "aria-label":t("viewSources")+" · "+labels,"aria-haspopup":"dialog",onclick:safe(()=>chatTools())},
+      dom("span",{class:"available"},t("availableSources")),label(labels),icon("right",14)));
   }
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
@@ -2151,7 +2151,7 @@ function details(message) {
 }
 function turn(message,position) {
   const user=message.role==="user";
-  const content=dom("article",{class:"turn "+(user?"user":"assistant")});
+  const content=dom("article",{class:"turn "+(user?"user":"assistant"),"data-position":position});
   if(!user) content.append(dom("div",{class:"turn-label"},brand(),label(message.model||"Vey"),
     contextButton(message),researchButton(message)));
   if(user && message.photo)content.append(dom("span",{class:"turn-image"},icon("image",16),
@@ -2204,19 +2204,93 @@ function turn(message,position) {
   if(message.info && preferences.metrics)content.append(details(message));
   return content;
 }
-function renderMessages(older=false) {
+// Keep the reading position local to this transcript. Only an explicit
+// send, opening another thread or Jump to latest forces a detached view down.
+let renderedThread=null;
+const atTail=area=>area.scrollHeight-area.clientHeight-area.scrollTop<=4;
+function followTail(area) {
+  if(!atTail(area))return false;
+  const selected=window.getSelection?.();
+  return !selected||selected.isCollapsed||!area.contains(selected.anchorNode);
+}
+function updateLatest() {
+  const button=$("latest"),hide=!state?.messages.length||atTail($("stream"));
+  if(button.hidden!==hide)button.hidden=hide;
+}
+function jumpLatest() {
+  const area=$("stream");
+  area.scrollTop=area.scrollHeight;
+  if(!$("latest").hidden)$("latest").hidden=true;
+}
+// Capture before removing the live region. Losing its height can clamp
+// scrollTop synchronously. Row positions are indices in an unchanged prefix.
+function captureReading() {
+  const area=$("stream");
+  if(!area.clientHeight||followTail(area))return null;
+  const top=area.getBoundingClientRect().top;
+  const rows=$("messages").children;
+  let lo=0,hi=rows.length;
+  while(lo<hi) {
+    const mid=(lo+hi)>>1;
+    if(rows[mid].getBoundingClientRect().bottom>top)hi=mid;
+    else lo=mid+1;
+  }
+  const anchor=rows[lo]||$("output");
+  return {scroll:area.scrollTop,position:anchor.dataset.position,
+    offset:anchor.getBoundingClientRect().top-top,live:lo===rows.length};
+}
+function restoreReading(mark,reply=null) {
+  if(!mark){jumpLatest();return;}
+  const area=$("stream");
+  const node=mark.live?(reply?.querySelector(".prose")||(!reply&&$("output"))):
+    mark.position!==undefined?$("messages").querySelector('[data-position="'+mark.position+'"]'):null;
+  if(node)area.scrollTop+=node.getBoundingClientRect().top-area.getBoundingClientRect().top-mark.offset;
+  else area.scrollTop=mark.scroll;
+  updateLatest();
+}
+function olderButton(offset) {
+  const thread=state;
+  const button=action(t("loadOlder"),()=>{
+    if(thread!==state||button.parentNode!==$("messages"))return;
+    const first=button.nextElementSibling;
+    if(!first)return;
+    const before=first.getBoundingClientRect().top;
+    const start=Math.max(0,offset-60);
+    const prefix=thread.messages.slice(start,offset).map((m,i)=>turn(m,i+start));
+    if(start)prefix.unshift(olderButton(start));
+    historyOffset=thread.messages.length-start;
+    // Keep existing nodes, selection and focused descendants attached.
+    button.replaceWith(...prefix);
+    $("stream").scrollTop+=first.getBoundingClientRect().top-before;
+    updateLatest();
+  },"secondary load-older");
+  return button;
+}
+function renderMessages(mode="refresh",saved=null) {
+  if(mode==="reply"&&renderedThread===state.id) {
+    const reply=state.messages[state.messages.length-1];
+    const row=turn(reply,state.messages.length-1);
+    $("messages").append(row);
+    // The research shelf has a bounded lifetime. Retire controls whose
+    // session receipts have expired without replacing unaffected rows.
+    if(researchRuns.has(reply)) {
+      for(const button of $("messages").querySelectorAll?.(".research-button")||[]) {
+        const article=button.closest("article");
+        if(!researchRuns.has(state.messages[Number(article.dataset.position)]))button.remove();
+      }
+    }
+    restoreReading(saved,row);
+    return;
+  }
+  const mark=mode==="tail"||renderedThread!==state.id?null:captureReading();
+  renderedThread=state.id;
   const offset=Math.max(0,state.messages.length-historyOffset);
-  const before=$("stream").scrollHeight;
   const rows=state.messages.slice(offset).map((m,i)=>turn(m,i+offset));
-  if(offset)rows.unshift(action(t("loadOlder"),()=>{historyOffset+=60;renderMessages(true);},"secondary"));
+  if(offset)rows.unshift(olderButton(offset));
   replace($("messages"),...rows);
   if(!running)$("partial").hidden=true;
-  requestAnimationFrame(()=>{
-    const stream=$("stream");
-    stream.scrollTop=older?stream.scrollHeight-before:stream.scrollHeight;
-  });
+  restoreReading(mark);
 }
-
 
 // This key detects changes while a confirmation or tool call is pending.
 // It never authorizes another send. No "Allow once" choice is persisted.
@@ -2818,6 +2892,11 @@ function autoSize() {
   if(send)send.disabled=!running&&(!!listening||picking||confirming||(!draft.value.trim()&&!selectedFile&&!selectedImage));
 }
 function setupInput() {
+  const latest=$("latest");
+  latest.append(icon("arrow",19));
+  latest.addEventListener("click",jumpLatest);
+  $("stream").addEventListener("scroll",updateLatest,{passive:true});
+  window.addEventListener("resize",updateLatest);
   const draft=$("draft");
   draft.addEventListener("input",autoSize);
   draft.addEventListener("paste",e=>{
@@ -2936,7 +3015,15 @@ function paintStreamText(task) {
 }
 function streamEvent(task,worker=false,stage=null) {
   let webOutcome="",showing=true;
-  const status=text=>{showing=!!text;$("progress").textContent=text;};
+  const status=text=>{
+    showing=!!text;
+    const progress=$("progress");
+    if(progress.textContent===text)return;
+    // A wrapping status can change the extent before the next text frame.
+    const mark=captureReading();
+    progress.textContent=text;
+    restoreReading(mark);
+  };
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
     if(stage)researchEvent(task.review,stage,event,value);
@@ -3004,9 +3091,10 @@ function streamEvent(task,worker=false,stage=null) {
         task.frame=0;
         if(task!==running||task.cancelled)return;
         const area=$("stream");
-        const follow=area.scrollHeight-area.clientHeight-area.scrollTop<105;
+        const follow=followTail(area);
         paintStreamText(task);
-        if(follow)area.scrollTop=area.scrollHeight;
+        if(follow)jumpLatest();
+        else updateLatest();
       });
     }
   };
@@ -3471,7 +3559,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   $("output").textContent="";
   $("progress").textContent=t("preparing");
   renderControls();
-  renderMessages();
+  renderMessages("tail");
   if(!narrow.matches)$("draft").focus();
   try {
     await persist();
@@ -3537,17 +3625,19 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if (task.frame)cancelAnimationFrame(task.frame);
     if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
     if(task.review)keepResearch(reply,task.review);
+    const mark=captureReading();
     delete message.pending;
     state.messages.push(reply);
     running=null;
     clearStreamText(task);
     $("progress").textContent="";
+    $("partial").hidden=true;
     renderControls();
-    renderMessages();
+    renderMessages("reply",mark);
     try {await persist();} catch(e) {
       if(["large","context_bridge"].includes(e?.error)) {
         reply.unsaved=true;
-        renderMessages();
+        if(state.messages.includes(reply))renderMessages();
         notify(t("contextUnsaved"));
       } else notify(reason(e));
     }

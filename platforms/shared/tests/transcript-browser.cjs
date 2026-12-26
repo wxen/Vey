@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MIT
+// Browser-only layout checks. The outer harness supplies an isolated local
+// origin. A deterministic in-memory host controls exactly when a stream ends.
+"use strict";
+const assert=require("node:assert/strict");
+module.exports=({page,locale,mode,emit,layout,shot})=>{
+  const model={id:"model",provider:"deepseek",name:"Flash",baseURL:"https://api.deepseek.com",
+    model:"deepseek-flash",hasKey:true,routeVersion:7};
+  const history=Array.from({length:144},(_,i)=>({role:i%2?"assistant":"user",
+    text:"Turn "+i+" · A reader can return to this paragraph. あいう 海辺 👩‍🚀",model:"Fixture"}));
+  const records={prefs:{model:"model",modelVersion:7},
+    index:{items:[{id:"book",title:"Book",updated:1}],last:"book"},
+    "thread-book":{id:"book",title:"Book",historyRoute:{id:"model",version:7},messages:history}};
+  const calls=[];
+  let current=null;
+  async function receive(q) {
+    calls.push(q.op);
+    const answer=value=>emit(JSON.stringify({id:q.id,ok:true,value}));
+    switch(q.op) {
+      case "ready":return answer({platform:mode,locale,dictation:true,speech:true});
+      case "config":return answer({services:[model],proxies:[],revision:17});
+      case "read":return answer(records[q.record]??null);
+      case "write":records[q.record]=q.value;return answer(true);
+      case "context.preview":return answer({id:model.id,source:model.id,switched:false,estimated:2000,
+        input_budget:16384,offset:0,toolScope:{tools:q.tools,mcpId:"",searchId:q.searchId,readId:q.readId}});
+      case "web.begin":return answer(7);
+      case "web.end":case "bars":case "cancel":return answer(true);
+      case "chat":
+        current=q;
+        return;
+      default:throw Error("Unexpected operation in transcript check: "+q.op);
+    }
+  }
+  const afterPaint=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))));
+  const tick=async event=>{
+    assert(current,"no active chat");
+    await emit(JSON.stringify({id:current.id,...event}));
+    await afterPaint();
+  };
+  async function begin(text) {
+    current=null;
+    await page.locator("#draft").fill(text);
+    await page.locator("#send").click();
+    await page.locator("#partial").waitFor({state:"visible"});
+    for(let k=0;k<50&&!current;k++)await afterPaint();
+    assert(current);
+    assert.equal(current.searchId,"model");
+    assert.equal(current.readId,"model");
+    assert.equal(current.research,false);
+    assert.equal(current.tools,true);
+    assert.equal(await page.locator("#confirm").isVisible(),false);
+  }
+  const offset=async()=>page.evaluate(()=>{
+    const area=document.getElementById("stream");
+    return {tail:Math.abs(area.scrollHeight-area.clientHeight-area.scrollTop),top:area.scrollTop};
+  });
+  // Pick an actual history row, preserve a user text selection in it and
+  // measure the same DOM node after prepending or finalizing.
+  const bookmark=()=>page.evaluate(()=>{
+    const area=document.getElementById("stream");
+    const row=document.querySelectorAll("#messages .turn")[3];
+    area.scrollTop+=row.getBoundingClientRect().top-area.getBoundingClientRect().top-18;
+    const text=row.querySelector(".prose"),selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.selectAllChildren(text);
+    window.readingAnchor={row,y:row.getBoundingClientRect().top,text:selection.toString()};
+    return {top:area.scrollTop,nonempty:!!window.readingAnchor.text};
+  });
+  const preserved=async label=>{
+    await afterPaint();
+    const result=await page.evaluate(()=>{
+      const {row,y,text}=window.readingAnchor;
+      return {same:row.isConnected,delta:Math.abs(y-row.getBoundingClientRect().top),
+        selection:window.getSelection().toString()===text};
+    });
+    assert(result.same&&result.delta<=2&&result.selection,label+" "+JSON.stringify(result));
+  };
+  const latest=page.locator("#latest");
+  const output="A line of text with a wide character. 👩‍🚀\n".repeat(100);
+  async function check() {
+    const panel=page.locator("#panel"),summary=page.locator("#modes .source-summary");
+    await page.reload();
+    await summary.waitFor();
+    assert(await summary.locator(".ellipsis").evaluate(e=>e.scrollWidth<=e.clientWidth+1),
+      "available search and page labels fit at this width");
+    assert.equal(await page.locator("#messages .turn").count(),60);
+    assert((await offset()).tail<=2);
+    assert.equal(await latest.isVisible(),false);
+    await page.locator("#draft").fill("Keep this draft");
+    const prior=calls.length;
+    await summary.click();
+    await panel.locator("[data-tool=page_read]").waitFor();
+    assert.equal(await panel.locator("[data-tool=web_search]").count(),1);
+    assert.equal(await panel.locator("[data-tool]").count(),4);
+    const readLabel=await panel.locator("[data-tool=page_read] div").evaluate(e=>e.firstChild.textContent);
+    await panel.locator(".manage-tools").click();
+    const reader=panel.getByLabel(readLabel,{exact:true});
+    assert.equal(await reader.inputValue(),"+deepseek");
+    assert.equal(calls.length,prior,"an inspection must never save, discover or invoke a model");
+    await page.keyboard.press("Escape");
+    if(await panel.isVisible())await page.keyboard.press("Escape");
+    await panel.waitFor({state:"hidden"});
+    assert.equal(await page.locator("#draft").inputValue(),"Keep this draft");
+    await layout();
+    await shot("available-sources");
+    await begin("Tell me something");
+    await tick({event:"delta",value:output});
+    assert((await offset()).tail<=2,"new text follows at the end");
+    const pos=await bookmark();
+    assert(pos.top>0&&pos.nonempty);
+    await latest.waitFor();
+    await tick({event:"delta",value:output});
+    await preserved("stream delta");
+    await tick({ok:true,value:{text:output.repeat(2)}});
+    await preserved("stream completed");
+    await latest.waitFor();
+    const count=await page.locator("#messages .turn").count();
+    // Call the button without Playwright scrolling it into view on our behalf.
+    await page.locator("#messages .load-older").evaluate(button=>button.click());
+    assert.equal(await page.locator("#messages .turn").count(),count+60);
+    await preserved("first history prepend");
+    await page.locator("#messages .load-older").evaluate(button=>button.click());
+    await preserved("last history prepend");
+    assert.equal(await page.locator("#messages .load-older").count(),0);
+    await shot("reading-history");
+    await latest.click();
+    assert((await offset()).tail<=2);
+    assert.equal(await latest.isVisible(),false);
+    await begin("Another topic");
+    await tick({event:"delta",value:output});
+    await bookmark();
+    await tick({ok:false,error:"network"});
+    await preserved("stream failed");
+    await latest.click();
+    await begin("This reply will stop");
+    await tick({event:"delta",value:output});
+    await bookmark();
+    await page.locator("#send").evaluate(button=>button.click());
+    await tick({ok:false,error:"cancelled"});
+    await preserved("stopped stream");
+    await latest.click();
+    await begin("Reading a long live answer");
+    await tick({event:"delta",value:output});
+    const live=await page.evaluate(()=>{
+      const area=document.getElementById("stream");
+      // A small upward scroll counts as intentionally leaving the tail.
+      area.scrollTop-=64;
+      return document.getElementById("output").getBoundingClientRect().top;
+    });
+    await tick({event:"delta",value:output});
+    const mid=await page.locator("#output").boundingBox();
+    assert(Math.abs(mid.y-live)<=2,"a scroll of less than one paragraph prevents following");
+    await tick({ok:true,value:{text:output.repeat(2)}});
+    const final=await page.locator("#messages .turn:last-child .prose").boundingBox();
+    assert(Math.abs(final.y-live)<=2,"transition to a formatted answer preserves the live baseline");
+    await latest.click();
+    await begin("I will follow this one");
+    await tick({event:"step",value:"request"});
+    await tick({event:"delta",value:output});
+    await tick({ok:true,value:{text:"## Result\n"+output}});
+    assert((await offset()).tail<=2,"followed turn remains at the end");
+    await summary.click();
+    await panel.locator(".manage-tools").click();
+    await reader.selectOption("");
+    await page.reload();
+    await summary.waitFor();
+    await summary.click();
+    assert.equal(await panel.locator("[data-tool=page_read]").count(),0);
+    assert.equal(await panel.locator("[data-tool=web_search]").count(),1);
+    assert.equal(records.prefs.readVersion,0);
+    assert.equal(calls.filter(x=>x==="chat").length,5);
+  }
+  return {check,receive};
+};
