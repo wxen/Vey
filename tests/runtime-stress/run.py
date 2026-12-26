@@ -32,7 +32,7 @@ class Probe:
                     "TMPDIR": str(self.bin/"tmp") + "/", "CLANG_MODULE_CACHE_PATH": str(self.bin/"cache")}
         self.inc = ["-I"+str(p) for p in ("vendor", "core/include", "platforms/shared/native",
                     "vendor/agents-sdk/include", "vendor/ai-providers-sdk/include", "vendor/mcp-tools-sdk/include",
-                    "vendor/im-gateway-sdk/include", self.bin)]
+                    "vendor/im-gateway-sdk/include", self.bin, HERE)]
         self.cpp = ["xcrun", "clang++", "-std=c++17", "-O2", "-g0", "-fno-omit-frame-pointer",
                     "-mmacosx-version-min=14.0", *self.inc]
         self.inputs = {}
