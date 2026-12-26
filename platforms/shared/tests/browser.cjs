@@ -16,15 +16,18 @@ const fixture = path.join(out,"fixture");
 assert.ok(existsSync(fixture),"Run build.sh first");
 const operating = {
   en: { greeting:"What’s on your mind?", settings:"Settings", newChat:"New chat", setup:"Connect a model",
+        name:"Name", url:"Base URL", modelId:"Model ID", save:"Save",
         appearance:"Appearance", close:"Close", depth:"Reasoning effort", models:"Model services" },
   zh: { greeting:"想聊点什么？", settings:"设置", newChat:"新对话", setup:"连接模型",
+        name:"名称", url:"接口地址", modelId:"模型 ID", save:"保存",
         appearance:"外观", close:"关闭", depth:"思考深度", models:"模型服务" },
   ja: { greeting:"何を話しましょうか？", settings:"設定", newChat:"新しいチャット", setup:"モデルを接続",
+        name:"名前", url:"ベース URL", modelId:"モデル ID", save:"保存",
         appearance:"外観", close:"閉じる", depth:"思考の深さ", models:"モデルサービス" }
 };
 const runtime = {copy:"",speech:null};
 async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
-  const context=await browser.newContext({viewport:{width:w,height:h},deviceScaleFactor:1,
+  const context=await browser.newContext({viewport:{width:w,height:h},deviceScaleFactor:1,hasTouch:mode==="android",
     colorScheme:theme,locale,reducedMotion:"reduce"});
   const page=await context.newPage();
   const diagnostics=[];
@@ -86,15 +89,50 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
     if(w<=840)await page.locator("#bar .expand").click();
     await button(lang.settings,page.locator("#sidebar")).click();
   };
+  const home=async()=>{
+    assert.equal(await page.locator("#opening img,#sidebar img,#welcome img,#bar img").count(),0);
+    assert.equal(await page.locator(".wordmark:visible").innerText(),"Vey");
+    const colors=await page.evaluate(()=>{
+      const root=document.documentElement;
+      const style=getComputedStyle(root);
+      return [root.dataset.accent,root.dataset.theme,style.getPropertyValue("--accent").trim(),
+        getComputedStyle(document.querySelector("#send")).backgroundColor];
+    });
+    assert.deepEqual(colors,["black",theme,theme==="dark"?"#fff":"#000",
+      theme==="dark"?"rgb(255, 255, 255)":"rgb(0, 0, 0)"]);
+    await layout();
+  };
   try {
     await page.goto("https://vey.invalid/index.html");
     await page.getByRole("heading",{name:lang.greeting,exact:true}).waitFor();
-    await layout();
+    await home();
     await shot("chat");
+    await page.locator("#bar .header-actions button").first().click();
+    await page.locator("#bar .current").waitFor();
+    await home();
+    await shot("temporary");
+    await page.locator("#bar .current").click();
+    await page.getByRole("heading",{name:lang.greeting,exact:true}).waitFor();
+    if(mode==="android") {
+      await page.locator("#welcome .demo-entry").click();
+      await page.locator("#modes .local-tag").waitFor();
+      await home();
+      await shot("offline");
+      await page.locator("#actions .control").click();
+      await page.getByRole("heading",{name:lang.greeting,exact:true}).waitFor();
+    }
     await page.locator("#actions .depth").click();
     await page.getByRole("heading",{name:lang.depth}).waitFor();
     await layout();
     await shot("depth");
+    const effort=panelRange=>panelRange.evaluate(input=>getComputedStyle(input).backgroundImage);
+    const scale=page.locator("#panel .depth-scale input");
+    const automatic=await effort(scale);
+    assert.equal(await scale.getAttribute("data-effort"),"auto");
+    await scale.press("ArrowRight");
+    assert.notEqual(await effort(scale),automatic,"manual effort preserves its dedicated spectrum");
+    await scale.press("ArrowLeft");
+    assert.equal(await effort(scale),automatic);
     await close();
     await showSettings();
     await layout();
@@ -102,20 +140,56 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
     await button(lang.appearance,page.locator("#panel")).click();
     await layout();
     await shot("appearance");
+    assert(await page.locator("#panel .choice-black[aria-pressed=true]").isVisible());
+    if(locale==="en-US") {
+      await page.locator("#panel .choice-violet").click();
+      await page.locator("#panel .choice-violet[aria-pressed=true]").waitFor();
+      await close();
+      await page.reload();
+      await page.getByRole("heading",{name:lang.greeting,exact:true}).waitFor();
+      assert.equal(await page.locator("html").getAttribute("data-accent"),"violet");
+      await showSettings();
+      await button(lang.appearance,page.locator("#panel")).click();
+      await page.locator("#panel .choice-black").click();
+      await page.locator("#panel .choice-black[aria-pressed=true]").waitFor();
+    }
     await close();
     await button(lang.setup,page.locator("#actions")).click();
     await layout();
     await shot("model");
+    const panel=page.locator("#panel");
+    await panel.getByLabel(lang.name,{exact:true}).fill("Test model");
+    await panel.getByLabel(lang.url,{exact:true}).fill("https://chat.example/v1");
+    if(group==="desktop"&&locale==="en-US")await panel.getByLabel("API key",{exact:true}).fill("syntheticSecret");
+    await panel.getByLabel(lang.modelId,{exact:true}).fill("demo");
+    await button(lang.save,panel).click();
+    await page.locator("#actions .chat-tools").waitFor();
+    await page.locator("#actions").getByText("Test model").waitFor();
+    await page.locator("#toast").waitFor({state:"hidden"});
+    await home();
+    await shot("configured");
+    await page.locator("#draft").fill("6 × 7");
+    await page.locator("#actions .chat-tools").click();
+    assert.equal(await panel.locator("[data-tool]").count(),2);
+    await layout();
+    await shot("tools");
     await close();
+    await page.locator("#actions .depth").click();
+    await panel.locator(".sustained-control").click();
+    assert.equal(await panel.locator("select").first().inputValue(),"0");
+    await layout();
+    const save=await panel.locator("form .primary").boundingBox();
+    assert(save.y+save.height<=h,"budget Save fits the visible sheet");
+    await shot("budget");
+    await close();
+    assert.equal(await page.locator("#draft").inputValue(),"6 × 7");
+    assert.equal(sent,0);
     if(group==="desktop" && locale==="en-US") {
-      await button("Connect a model",page.locator("#actions")).click();
-      const panel=page.locator("#panel");
-      await panel.getByLabel("Name",{exact:true}).fill("Test model");
-      await panel.getByLabel("Base URL",{exact:true}).fill("https://chat.example/v1");
-      await panel.getByLabel("API key",{exact:true}).fill("syntheticSecret");
-      await panel.getByLabel("Model ID",{exact:true}).fill("demo");
-      await button("Save",panel).click();
-      await page.locator("#actions").getByText("Test model").waitFor();
+      await page.locator("#footnote .destination").click();
+      const every=panel.getByRole("checkbox");
+      assert(!await every.isChecked());
+      await every.check();
+      await close();
       await page.locator("#draft").fill("Test markdown");
       const approve=async()=>{
         await page.locator("#confirm .recipient").getByText("chat.example",{exact:true}).waitFor();
@@ -145,6 +219,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       await page.locator(".side-row").nth(1).waitFor();
       await button("New chat",page.locator("#sidebar")).click();
       await page.locator("#footnote").getByText("Research").click();
+      await page.locator("#confirm select").first().selectOption("2");
       await button("Continue",page.locator("#confirm")).click();
       await page.locator("#draft").fill("Compare two alternatives");
       await page.locator("#send").click();
@@ -177,13 +252,11 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       await page.locator(".failure").waitFor();
       assert.equal(await page.getByText("A private chat",{exact:true}).count(),0);
       await page.locator("#footnote .destination").click();
-      const every=panel.getByRole("checkbox");
       assert(await every.isChecked());
       await every.uncheck();
       await close();
       await page.locator("#draft").fill("First approved text");
       await page.locator("#send").click();
-      await approve();
       await page.locator("#messages .assistant:last-child .prose").waitFor();
       const previous=sent;
       await page.locator("#draft").fill("Second approved text");
@@ -199,7 +272,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       await button("Cancel",page.locator("#confirm")).click();
       await page.locator("#attachment button").click();
       await page.locator("#footnote .destination").click();
-      await button("Forget current approvals",panel).click();
+      await button("Stop automatic sending and lookups",panel).click();
       await close();
       await page.locator("#draft").fill("Review once more");
       await page.locator("#send").click();

@@ -33,7 +33,7 @@ function create(src) {
   const words=fs.readFileSync(path.join(src,"words.js"),"utf8");
   const js=fs.readFileSync(path.join(src,"app.js"),"utf8");
   const hooks=[
-    "globalThis.hooks={lexicon,appearance,receive,permissionKey,saveNotes,applySettings,disclosure,",
+    "globalThis.hooks={lexicon,appearance,receive,permissionKey,saveNotes,applySettings,savedPreferences,disclosure,",
     "set:(p,l)=>{platform=p;locale=l;preferences={...defaults,language:['en','zh','ja'][l]};state=newState();},",
     "scope:()=>({preferences,state,platform,notes}),",
     "route:fn=>{channel=raw=>{const data=JSON.parse(raw);const err=fn(data);queueMicrotask(()=>receive({data:{id:data.id,ok:!err,value:true,error:err}}))}},",
@@ -56,12 +56,28 @@ async function audit(base){
   for(const key of api.workerStrings)assert(api.lexicon[key],key);
   for (const match of js.matchAll(/\b(?:t|muted|heading)\("([a-zA-Z]+)"\)/g))assert(api.lexicon[match[1]],match[1]);
   summary.translationRows=keys.length;
+  const legacy={language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true};
+  const migrated=api.savedPreferences({...legacy,model:"example",notes:true});
+  assert.equal(migrated.accent,"black");
+  assert.equal(migrated.model,"example");
+  assert.equal(migrated.notes,true);
+  assert.equal(api.savedPreferences({...migrated,accent:"violet"}).accent,"violet");
+  for(const prefs of [null,{},{accent:"unknown"}])assert.equal(api.savedPreferences(prefs).accent,"black");
+  for(const change of [{language:"zh"},{theme:"dark"},{size:17},{compact:true},{glass:false}])
+    assert.equal(api.savedPreferences({...legacy,...change}).accent,"violet");
+  for(const accent of ["violet","ocean","forest","clay","ink"]) {
+    assert.equal(api.savedPreferences({accent}).accent,accent);
+    if(accent!=="violet")assert.equal(api.savedPreferences({...legacy,accent}).accent,accent);
+  }
   const buttons=()=>ids.panel.walk().filter(x=>x.classList.contains("launcher"));
   const rows=[];
   for(let i=0;i<3;i++)for(const [platform,launcher] of [["windows",null],["android",null],["android","Script"],
       ["android","Fold"],["android","Bloom"],["android","Missing"],["windows","Script"]]) {
     api.set({platform,launcher,locale:"en-US"},i);
     api.applySettings();api.appearance(null);
+    assert.equal(doc.documentElement.dataset.accent,"black");
+    assert.equal(ids.panel.querySelector(".choice-black").attrs["aria-pressed"],"true");
+    assert.equal(ids.panel.querySelector(".choice-violet").attrs["aria-pressed"],"false");
     const names=buttons().map(e=>e.attrs["aria-label"]);
     rows.push({platform,launcher,locale:doc.documentElement.lang,count:names.length,labels:names});
     {

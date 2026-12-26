@@ -151,6 +151,7 @@ const lexicon = {
   you: ["You", "你", "あなた"],
   loadOlder: ["Load earlier messages", "加载较早的消息", "以前のメッセージを表示"],
   back: ["Back", "返回", "戻る"],
+  black: ["Black and white", "黑白", "モノクロ"],
   violet: ["Violet", "紫罗兰", "バイオレット"],
   ocean: ["Ocean", "海洋蓝", "オーシャン"],
   forest: ["Forest", "松绿", "フォレスト"],

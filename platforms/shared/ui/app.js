@@ -70,6 +70,7 @@ function icon(name,size=19) {
 const languageChoices = [["en","English"],["zh","简体中文"],["ja","日本語"]];
 const languages = languageChoices.map(([code])=>code);
 const locales = ["en-US","zh-CN","ja-JP"];
+const accentChoices=["black","violet","ocean","forest","clay","ink"];
 const language = raw => languages.indexOf(String(raw||"").slice(0,2));
 let locale = Math.max(0,language(navigator.language));
 const t = key => lexicon[key]?.[locale] || lexicon[key]?.[0] || key;
@@ -78,7 +79,7 @@ const media = matchMedia("(max-width:840px)");
 const narrow = matchMedia("(max-width:600px)");
 const night = matchMedia("(prefers-color-scheme:dark)");
 const defaults = {
-  language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true,model:"",
+  language:"system",theme:"system",accent:"black",appearanceVersion:1,size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
   confirmEvery:false,registryProxy:"",routeLonger:false,disabledChatTools:[],
@@ -146,6 +147,7 @@ const muted=key=>dom("p",{class:"muted"},t(key));
 const group=(...children)=>dom("div",{class:"rows"},...children);
 const heading=key=>dom("div",{class:"section-title"},t(key));
 const brand=()=>dom("img",{src:"mark.png",class:"brand",alt:""});
+const wordmark=()=>dom("span",{class:"wordmark"},"Vey");
 const webProviders=["exa","tavily","brave"];
 const connectors=["mcp",...webProviders];
 const models=()=>config.services.filter(s=>s.provider!=="registry"&&!connectors.includes(s.provider));
@@ -246,6 +248,16 @@ const saveNotes=(next=notes)=>{
   pendingWrites=transaction.catch(()=>{});
   return transaction;
 };
+function savedPreferences(saved) {
+  const next={...defaults,...(saved||{})};
+  // Older records have no accent-selection flag. Migrate only a complete
+  // factory appearance. The next normal save records the new version so an
+  // intentional choice of violet will survive a restart.
+  const factory=saved?.accent==="violet"&&!known(saved,"appearanceVersion")&&
+    ["language","theme","size","compact","glass"].every(key=>saved[key]===defaults[key]);
+  if(factory||!accentChoices.includes(next.accent))next.accent=defaults.accent;
+  return next;
+}
 function applySettings() {
   locale=Math.max(0,language(preferences.language==="system"? platform.locale:preferences.language));
   const root=document.documentElement;
@@ -302,7 +314,7 @@ async function initialize(send) {
     platform=await rpc("ready");
     const records=await Promise.all([rpc("config"),readRecord("prefs"),readRecord("index"),readRecord("memory")]);
     config=records[0];
-    preferences={...defaults,...(records[1]||{})};
+    preferences=savedPreferences(records[1]);
     index=records[2]||index;
     notes=records[3]||[];
     normalize();
@@ -316,7 +328,7 @@ async function initialize(send) {
     render();
     if (initialShare) await paste(initialShare);
   } catch(e) {
-    replace($("opening"),brand(),dom("p",{},reason(e)),action(t("retry"),()=>location.reload(),"primary"));
+    replace($("opening"),wordmark(),dom("p",{},reason(e)),action(t("retry"),()=>location.reload(),"primary"));
   }
 }
 const nativeWindow=window.chrome?.webview;
@@ -960,6 +972,7 @@ function depth(up=null,selection=preferences.depth) {
   let records=null;
   const show=()=>{
     const n=Number(scale.value);
+    scale.dataset.effort=depthSteps[n];
     scale.setAttribute("aria-valuetext",t(depthSteps[n]));
     const card=effortCard(records?.[depthSteps[n]],null,true);
     preview.hidden=!card;
@@ -1138,8 +1151,8 @@ function appearance(up) {
   const choose=select([["system",t("system")],...languageChoices],
     preferences.language,v=>apply("language",v,true));
   const mode=select(["system","light","dark"].map(k=>[k,t(k)]),preferences.theme,v=>apply("theme",v));
-  const accents=dom("div",{class:"choices"});
-  for(const name of ["violet","ocean","forest","clay","ink"]) accents.append(
+  const accents=dom("div",{class:"choices accents",role:"group","aria-label":t("accent")});
+  for(const name of accentChoices) accents.append(
     dom("button",{type:"button",title:t(name),"aria-label":t(name),"aria-pressed":preferences.accent===name,
       class:"choice-"+name+(preferences.accent===name?" sel":""),onclick:safe(()=>apply("accent",name,true))},
       preferences.accent===name?icon("check"):null));
@@ -1636,7 +1649,7 @@ function renderSidebar() {
   filter.addEventListener("input",()=>{searchTerm=filter.value;renderHistory();});
   const fresh=action(t("newChat"),()=>freshChat(),"side-new","new");
   if (platform.platform==="windows") fresh.append(dom("kbd",{"aria-hidden":"true"},"Ctrl N"));
-  replace($("sidebar"),dom("div",{class:"side-top"},brand(),dom("span",{class:"wordmark"},"Vey"),
+  replace($("sidebar"),dom("div",{class:"side-top"},wordmark(),
       spacer(),ico(media.matches?"close":"panel",t("sidebar"),()=>sidebar(false))),
     fresh,dom("label",{class:"search"},icon("search",18),filter),
     dom("nav",{id:"history","aria-label":t("sidebar")}),
@@ -1944,7 +1957,7 @@ function renderControls() {
   const selected=index.items.find(x=>x.id===state.id)||state;
   document.querySelector("main").classList.toggle("blank",blank);
   const menu=ico(media.matches?"menu":"panel",t("sidebar"),()=>sidebar(true),"expand");
-  const barTitle=blank ? (media.matches || $("app").classList.contains("collapsed")? dom("span",{class:"wordmark"},"Vey"):null):
+  const barTitle=blank ? (media.matches || $("app").classList.contains("collapsed")?wordmark():null):
     dom("button",{type:"button",class:"heading",onclick:()=>chatMenu(selected)},label(state.title),icon("down",15));
   const right=dom("div",{class:"header-actions"});
   if(blank) right.append(ico("temporary",t(state.temporary?"normal":"temporary"),
@@ -1954,10 +1967,10 @@ function renderControls() {
   if(!media.matches && $("app").classList.contains("collapsed"))right.append(ico("settings",t("settings"),settings));
   replace($("bar"),menu,barTitle,spacer(),right);
   const welcome=$("welcome");
-  if(blank&&demo)replace(welcome,brand(),dom("h1",{},t("offlineDemo")),muted("demoIntro"),
+  if(blank&&demo)replace(welcome,dom("h1",{},t("offlineDemo")),muted("demoIntro"),
     state.temporary?muted("privateNote"):null,
     action(t("demoExample"),()=>paste(t("demoExampleText")),"secondary","new"));
-  else if(blank) replace(welcome,brand(),dom("h1",{},t(state.temporary?"temporary":"greeting")),
+  else if(blank) replace(welcome,dom("h1",{},t(state.temporary?"temporary":"greeting")),
     (!active || state.temporary)?muted(state.temporary?"privateNote":"setupNote"):null);
   else replace(welcome);
   if(blank&&platform.platform==="android")
