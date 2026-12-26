@@ -168,6 +168,7 @@ Json sdk(char* response, void (*release)(char*), const char* fallback) {
         const auto error = value.contains("error") ? value.at("error") : Json();
         auto code = error.is_object() ? error.value("code", "") :
                     (error.is_string() ? error.get<std::string>() : "");
+        if (code == "quota") fail("quota");
         if (code == "context_overflow") fail("context");
         if (code == "configured_limit") fail("configured_limit");
         if (code == "size" && std::string_view(fallback)=="agent") fail("context_bytes");
@@ -2818,7 +2819,8 @@ struct Task {
         const auto modelBase=chatBase(s);
         const bool officialDeepSeek=mode=="deepseek"&&(modelBase==deepSeekRoot||modelBase==deepSeekRoot+"/v1");
         const bool messageRun=extended&&mode=="anthropic";
-        bool closeUnavailable=false,resuming=false,beta=false;
+        bool closeUnavailable=false,closeWeb=false,resuming=false,beta=false;
+        int stalledWebRounds=0;
         std::string pausedText;
         const int maxRequests=extended?initial.at("request_limit").get<int>():6;
         const int maxCalls=extended?initial.at("call_limit").get<int>():16;
@@ -2832,7 +2834,7 @@ struct Task {
             bool stream = s.value("stream",true);
             // A last request can produce an answer but can never start an operation
             // whose result has no remaining model round.
-            const bool terminal = (extended?!grant.value("allow_tools",false):round==5)||closeUnavailable;
+            const bool terminal = (extended?!grant.value("allow_tools",false):round==5)||closeUnavailable||closeWeb;
             bool incremental = input.value("incremental",false) && !terminal && !extended;
             Json parameters{{"op","request"},{"provider",mode},{"scope",scope},
                 {"baseURL",modelBase},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
@@ -2851,6 +2853,10 @@ struct Task {
             // A fixed cap can make the first request answer-only. Project
             // DeepSeek evidence only after this turn has actual tool results.
             if (terminal&&officialDeepSeek&&toolBatches>0&&!schemas.empty()) parameters["answerFromResults"] = true;
+            // The original schema charge is still in the ledger. Keep the
+            // exact Responses prefix and remove execution authority instead.
+            else if (terminal&&toolBatches>0&&!schemas.empty()&&mode=="openai-responses"&&officialAPI(s))
+                parameters["params"]["tool_choice"]="none";
             else if (terminal&&!messageRun) parameters["tools"] = Json::array();
             applyLimits(parameters,s,worker?workerMode:"");
             const auto requestedEffort=parameters.value("effort","");
@@ -3214,10 +3220,30 @@ struct Task {
                 }
             }
             if(full>room)fitPages(pages,room);
+            // The minimum useful page costs roughly 417 units before its
+            // call, locator and ID. An exact fit can be as final as a cut.
+            const bool tightPage=full>room||(room-full<512&&
+                std::any_of(pages.begin(),pages.end(),[](PendingPage& p){return p.floorCost()<p.full;}));
             for(auto& item:pages)appendContinuation(std::move(item.message));
             if(full>room)progress("webPartial",true);
             ++toolBatches;
             completedCalls=static_cast<int>(issued.size());
+            // Allow one correction after a wholly unsuccessful web batch.
+            // An identical pair already used the SDK's two tries. Only
+            // built-in lookups can contribute, never an MCP payload.
+            std::set<std::string> stalledCalls;
+            const bool stalledWeb=!worker&&std::all_of(calls.begin(),calls.end(),[&](const Json& call){
+                const auto& name=call.at("name").get_ref<const std::string&>();
+                if(name!="web_search"&&name!="page_read")return false;
+                auto binding=bindings.find(name);
+                if(binding==bindings.end()||binding->at("source")!=""||binding->at("name")!=name)return false;
+                const auto& result=results.at(call.at("id").get_ref<const std::string&>());
+                if(!result.contains("error")&&!(result.is_array()?result:result.at("results")).empty())return false;
+                stalledCalls.insert(name+call.at("arguments").dump());
+                return true;
+            });
+            stalledWebRounds=stalledWeb?stalledWebRounds+1:0;
+            closeWeb=tightPage||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
             // An entirely unbound batch has no actionable branch. A single
             // answer-only request can use the original evidence and denial.
             closeUnavailable=officialDeepSeek&&!worker&&!schemas.empty()&&

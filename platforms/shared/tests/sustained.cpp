@@ -368,7 +368,7 @@ void orderedResponses() {
     m.update();
     auto q=m.ready();
     int step=0;
-    Json prefix;
+    Json prefix,menu;
     m.next=[&](const Request& req,const Sink& sink){
         const auto body=Json::parse(req.body);
         assert(req.modelRequest && !body.at("store").get<bool>() && !body.contains("previous_response_id"));
@@ -379,14 +379,16 @@ void orderedResponses() {
         Json items=Json::array();
         if(!step++) {
             prefix=body.at("instructions");
-            assert(body.at("max_output_tokens")==32768&&body.contains("tools"));
+            menu=body.at("tools");
+            assert(body.at("max_output_tokens")==32768&&!menu.empty()&&!body.contains("tool_choice"));
             items.push_back(msg("Checking. ","commentary"));
             items.push_back({{"id","item1"},{"type","reasoning"},{"encrypted_content","opaque-fixture"}});
             items.push_back({{"type","function_call"},{"name","calculate"},{"call_id","total"},
                 {"arguments",Json{{"expression","6*7"}}.dump()},{"status","completed"}});
             items.push_back(msg("One total.","commentary"));
         } else {
-            assert(step==2&&prefix==body.at("instructions")&&body.at("max_output_tokens")==32728&&!body.contains("tools"));
+            assert(step==2&&prefix==body.at("instructions")&&body.at("max_output_tokens")==32728);
+            assert(body.at("tools")==menu&&body.at("tool_choice")=="none");
             const auto& in=body.at("input");
             assert(in.size()==6&&in[1].at("content")=="Checking. "&&in[2].at("encrypted_content")=="opaque-fixture"&&
                 in[3].at("call_id")=="total"&&in[4].at("phase")=="commentary"&&

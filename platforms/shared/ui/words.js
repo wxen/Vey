@@ -557,6 +557,7 @@ const lexicon = {
   errorProxy: ["Enter an HTTPS proxy URL with a username and password.", "请输入含用户名和密码的 HTTPS 代理地址。", "ユーザー名とパスワード付きの HTTPS プロキシ URL を入力してください。"],
   errorProxyAuth: ["The proxy refused the connection. Check its credentials and policy.", "代理拒绝了连接，请检查凭证和策略。", "プロキシが接続を拒否しました。認証情報とポリシーを確認してください。"],
   errorInUse: ["Reassign services using this proxy first.", "请先把使用此代理的服务改到其他路由。", "先にこのプロキシを使用中のサービスを変更してください。"],
+  errorCredit: ["The model service has no remaining credit. Check billing or choose another account.", "模型服务余额已用尽。请检查账单或切换账号。", "モデルサービスの残高がありません。請求情報を確認するか、別のアカウントを選んでください。"],
   errorRate: ["Request limit reached. Try again shortly.", "已达到请求上限，请稍后重试。", "リクエスト上限に達しました。しばらくして再試行してください。"],
   errorNetwork: ["Couldn’t connect. Check the service or proxy.", "无法连接，请检查服务地址或代理。", "接続できません。サービスまたはプロキシを確認してください。"],
   errorTls: ["The secure connection failed. Check the certificate.", "安全连接失败，请检查证书。", "安全な接続に失敗しました。証明書を確認してください。"],
