@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct Composer: View {
     @Environment(Session.self) var app
     @Environment(\.scenePhase) var scene
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showDepth: Bool
     @FocusState var focus: Bool
     @State private var mic = Dictation()
@@ -192,6 +193,12 @@ struct Composer: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 9)
         .chatSurface(theme, radius: max(18, theme.radius + 5))
+        .overlay {
+            RoundedRectangle(cornerRadius: max(18, theme.radius + 5), style: .continuous)
+                .strokeBorder(theme.actionColor.opacity(focus ? 0.20 : 0), lineWidth: 1)
+                .allowsHitTesting(false)
+                .animation(reduceMotion || theme.reduceMotion ? nil : .easeOut(duration: 0.16), value: focus)
+        }
         .shadow(color: .black.opacity(0.07), radius: 17, y: 5)
         .onChange(of: app.keyboardFocus) { _, _ in focus = true }
         .onChange(of: app.current.id) { _, _ in clearMic() }
@@ -262,7 +269,7 @@ struct Composer: View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: icon == "stop.fill" ? 14 : 18, weight: .semibold)).frame(
                 width: 38, height: 38)
-        }.buttonStyle(PrimaryCircle()).accessibilityLabel(L(label)).help(L(label)).accessibilityIdentifier(
+        }.buttonStyle(PrimaryCircle(reduce: reduceMotion || theme.reduceMotion)).accessibilityLabel(L(label)).help(L(label)).accessibilityIdentifier(
             "send-" + label)
     }
     private var canAttachPhoto: Bool {
@@ -340,11 +347,14 @@ struct Composer: View {
     }
 }
 private struct PrimaryCircle: ButtonStyle {
+    let reduce: Bool
     @Environment(\.colorScheme) var scheme
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.foregroundStyle(scheme == .dark ? Color.black : .white)
             .background(scheme == .dark ? Color.white : Color.black, in: Circle())
             .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(!reduce && configuration.isPressed ? 0.93 : 1.0)
+            .animation(reduce ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 extension Session {
