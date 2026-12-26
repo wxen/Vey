@@ -457,6 +457,14 @@ function usableRoute(s) {
   const proxy=s.proxyId&&config.proxies.find(p=>p.id===s.proxyId);
   return !proxy||!(proxy.enabled===false||proxy.disabled);
 }
+// Match the coordinator's authenticated origins. A custom gateway can
+// accept anonymous requests even when it uses a first-party wire format.
+const authenticatedOrigins=new Set(["openai","anthropic","google","deepseek"].map(
+  type=>new URL(formats[type][1]).origin));
+function usableChatModel(model) {
+  return usableRoute(model)&&(model.hasKey===true||
+    (!model.localOnly&&!authenticatedOrigins.has(new URL(model.baseURL).origin)));
+}
 function eligibleWeb(s,pref) {
   if(!webProviders.includes(s.provider)||!usableRoute(s))return false;
   if(s.baseURL!==formats[s.provider][1])return s.provider==="exa"&&pref==="searchId"&&!s.keyless;
@@ -486,7 +494,7 @@ function activeSearch() {
 // identifies a recipient only. Its methods require a separate discovery.
 function chatCapabilities() {
   const model=service();
-  const ready=usableRoute(model)&&!state.offlineDemo&&(!state.localOnly||!!model.localOnly);
+  const ready=usableChatModel(model)&&!state.offlineDemo&&(!state.localOnly||!!model.localOnly);
   const online=ready&&!model.localOnly;
   const enabled=name=>!preferences.disabledChatTools.includes(name);
   const calculate=ready&&preferences.tools&&enabled("calculate");
@@ -979,7 +987,7 @@ function depth(up=null,selection=preferences.depth) {
     if(revision===panelRevision&&service()?.id===chosen.id){records=data;show();}
   }).catch(()=>{});
 }
-const canSustain=model=>!localChat()&&usableRoute(model)&&!model.localOnly&&currentDestination("model",model);
+const canSustain=model=>!localChat()&&usableChatModel(model)&&!model.localOnly&&currentDestination("model",model);
 const sustainedFor=model=>!!preferences.sustainedTokens&&canSustain(model);
 const sustainedOptions=model=>sustainedFor(model)?{sustainedTokens:preferences.sustainedTokens,
   sustainedMinutes:preferences.sustainedMinutes,sustainedRounds:preferences.sustainedRounds}:{};
@@ -2140,7 +2148,7 @@ function turn(message,position) {
   }));
   if(user)controls.append(ico("new",t("edit"),()=>branch(position,true)));
   else if(message.text) {
-    if(!localChat())controls.append(ico("talk",t("speak"),async()=>{
+    if(!localChat()&&platform.speech!==false)controls.append(ico("talk",t("speak"),async()=>{
       if(localChat())throw {error:"local_conversation"};
       await rpc("speak",{text:message.text,locale:locales[locale]});speaking=message;renderControls();
     }));
@@ -2341,7 +2349,7 @@ async function attachImage() {
   const model=service();
   if(!model) {selectModel();return;}
   if(localChat()) {notify(t("localBoundary"));return;}
-  if(!model.images||!visionProvider(model.provider)) {
+  if(!usableChatModel(model)||!model.images||!visionProvider(model.provider)) {
     page(t("image"),[muted("imageDisabled"),
       visionProvider(model.provider)?action(t("edit"),()=>serviceEditor(model,closePanel),"primary stretch","settings"):null,
       action(t("model"),selectModel,"secondary stretch","model")],addMenu);
@@ -3279,7 +3287,8 @@ async function sendMessage() {
   const primary=service();
   if(!primary){selectModel();return;}
   if(state.localOnly&&!primary.localOnly)throw {error:"local_conversation"};
-  if(selectedImage&&(primary.localOnly||!primary.images||!visionProvider(primary.provider)))throw {error:"unsupported_image"};
+  if(selectedImage&&(!usableChatModel(primary)||primary.localOnly||!primary.images||!visionProvider(primary.provider)))
+    throw {error:"unsupported_image"};
   if(selectedImage&&research){notify(t("imageResearch"));return;}
   const content=$("draft").value,file=selectedFile,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");

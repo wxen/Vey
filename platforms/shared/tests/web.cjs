@@ -337,7 +337,7 @@ async function chatOverview(platform,lang) {
   await checkList("local_time,web_search,page_read");
   check(!panel.querySelector(".chat-connector")&&panel.textContent.includes("api.search.brave.com"),"temporary search available");
   api.closePanel();
-  config({...model,localOnly:true,images:true});
+  config({...model,localOnly:true,hasKey:true,images:true});
   await checkList("local_time");
   check(!active()&&!ids.modes.textContent.includes(t("pageRead")),"local chat excludes remote choices and paid indicator");
   api.closePanel();
@@ -350,6 +350,24 @@ async function chatOverview(platform,lang) {
     config({...model,...change});
     check(!active()&&!access()&&!ids.modes.textContent.includes(t("pageRead")),"unusable model has no active tools");
   }
+  const attachment=async(s,eligible,image)=>{
+    config(s);
+    check(!!access()===eligible&&!!active()===eligible,"chat eligibility follows the authenticated origin");
+    await button("more",ids.actions).click();
+    check(panel.textContent.includes(t("attachImage"))===image,"only usable vision inputs are offered");
+    api.closePanel();
+  };
+  for(const [provider,baseURL] of [["openai","https://api.openai.com/v1"],["openai-responses","https://api.openai.com:443/v1"],
+    ["anthropic","https://api.anthropic.com/v1"],["google","https://generativelanguage.googleapis.com/v1beta"],
+    ["deepseek","https://api.deepseek.com/v1"]]) {
+    const hosted={...model,provider,baseURL,images:true};
+    await attachment({...hosted,hasKey:false},false,false);
+    await attachment({...hosted,hasKey:true},true,provider!=="deepseek");
+    await attachment({...hosted,hasKey:false,baseURL:"https://api.openai.com.custom.invalid/v1"},true,provider!=="deepseek");
+  }
+  api.scope().platform.speech=false;
+  check(!api.turn({role:"assistant",text:"Example"},0).walk().some(e=>e.attrs["aria-label"]===t("speak")),
+    "an unavailable system voice is absent");
   config(model);
   api.scope().state.localOnly=true;api.renderControls();
   check(!active()&&!access(),"a local transcript cannot gain a hosted tool budget");
