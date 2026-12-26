@@ -634,9 +634,11 @@ struct ToolHints {
                         "不要调用任何工具", "别用工具", "别调用工具", "ツールを使わず", "ツールは使わない",
                         "ツールを使用しない", "ツールを使わない"});
         const vey_tools_detail::TurnControls controls(q);
-        no_memory = controls.no_memory || no_tools;
-        no_record = controls.no_record || no_tools;
+        // A previous instruction may add exclusions. It can never remove
+        // a restriction detected in the user's latest message.
         current_only = controls.current_only;
+        no_memory = no_tools || controls.no_memory;
+        no_record = no_tools || controls.no_record;
         offline = no_tools || current_only || has({"stay offline", "offline only", "without going online", "do not go online",
                                   "no external calls", "no network requests", "keep this offline",
                                   "不要联网", "请勿联网", "别联网", "禁止联网", "不联网回答", "仅限离线", "只在本机",
@@ -684,6 +686,16 @@ J select_tools(const J &j) {
     std::optional<vey_tools_detail::BuiltinIntents> intent;
     const bool dynamic = j.value("dynamic", false);
     ToolHints hints;
+    using Controls = vey_tools_detail::TurnControls;
+    S earlier;
+    if (dynamic && j.contains("prior_user")) {
+        const auto &prior = j.at("prior_user");
+        if (!prior.is_string() || prior.get_ref<const S &>().size() > 4096)
+            reject("prior_user", "Expected a bounded user instruction");
+        earlier = Controls::directives(lower(prior.get_ref<const S &>()));
+        auto unquoted = Controls::attributed(earlier);
+        if (!unquoted.empty()) earlier = std::move(unquoted);
+    }
     if (dynamic) {
         // Rank the short prefix. Check opt-outs once across the entire typed
         // request in bounded, overlapping spans. Never concatenate unrelated
@@ -703,17 +715,10 @@ J select_tools(const J &j) {
             if (hints.no_tools && hints.current_only) break;
         }
     }
-    if (dynamic && j.contains("prior_user")) {
-        const auto &prior = j.at("prior_user");
-        if (!prior.is_string() || prior.get_ref<const S &>().size() > 4096)
-            reject("prior_user", "Expected a bounded user instruction");
-        using Controls = vey_tools_detail::TurnControls;
-        const auto earlier = Controls::directives(lower(prior.get_ref<const S &>()));
-        if (Controls::follows(earlier, query)) {
-            const Controls scope(earlier);
-            hints.no_memory |= scope.no_memory;
-            hints.no_record |= scope.no_record || scope.no_memory;
-        }
+    if (!earlier.empty() && Controls::follows(earlier, query)) {
+        const Controls scope(earlier);
+        hints.no_memory |= scope.no_memory;
+        hints.no_record |= scope.no_record || scope.no_memory;
     }
     if (dynamic || j.value("builtin_intents", false)) intent.emplace(query);
     struct Entry {

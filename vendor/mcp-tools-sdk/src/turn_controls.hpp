@@ -83,94 +83,287 @@ struct TurnControls {
         return s;
     }
 
-    // Look for a denial and a personal source in the same short clause.
-    // Repeated clauses are scanned independently. Do not cross a comma to
-    // attach a positive source request to a different denied operation.
-    template<typename Predicate>
-    static bool clause(Text text, std::initializer_list<Text> cues, Predicate match) {
-        for (Text cue : cues) {
+    // Only the memory classifier considers attributed speech. Do not change
+    // the independent restrictions on tools, online operations or access.
+    static std::string attributed(Text text) {
+        if (!any(text, {"“", "「", "『", "《", "«", "\""})) return {};
+        std::string result(text);
+        const std::pair<Text, Text> quotes[] = {
+            {"“", "”"}, {"「", "」"}, {"『", "』"}, {"《", "》"}, {"«", "»"}, {"\"", "\""}
+        };
+        for (const auto &[open, close] : quotes) {
             size_t at = 0;
-            while ((at = text.find(cue,at)) != Text::npos) {
-                at += cue.size();
-                auto part = text.substr(at, 96);
-                part = part.substr(0,part.find_first_of(",;.!?"));
-                for (Text end : {"，","。","！","？","；","、"}) part = part.substr(0,part.find(end));
-                if (match(part)) return true;
+            while ((at = result.find(open, at)) != Text::npos) {
+                auto end = result.find(close, at + open.size());
+                if (end == Text::npos) break;
+                end += close.size();
+                const auto before = Text(result).substr(at > 96 ? at - 96 : 0, std::min<size_t>(at, 96));
+                const auto after = Text(result).substr(end, 96);
+                if (any(before, {"example", "sample", "speaker", "says ", "said ", "dialogue", "line of ", "quote ",
+                                "举例", "例句", "台词", "角色说", "对白", "例文", "登場人物", "台詞"}) ||
+                    any(after, {"as an example", "as a quote", "sound too", "sound aloud", "the speaker",
+                               "这句台词", "这句对白", "という文", "せりふ", "台詞", "セリフ"}))
+                    std::fill(result.begin() + at, result.begin() + end, ' ');
+                at = end;
+            }
+        }
+        return result;
+    }
+    using Words = std::initializer_list<Text>;
+    static bool starts(Text text, Words cues) {
+        for (Text cue : cues) if (text.substr(0, cue.size()) == cue) return true;
+        return false;
+    }
+    static size_t first(Text s, Words terms) {
+        size_t at = Text::npos;
+        for (Text term : terms) at = std::min(at, s.find(term));
+        return at;
+    }
+    // Keep both operands in the same bounded clause. Punctuation between
+    // a denied action and a positive note request is a hard boundary.
+    static bool near(Text q, Words left, Words right, size_t span = 96) {
+        for (Text x : left) {
+            auto at = q.find(x);
+            while (at != Text::npos) {
+                at += x.size();
+                if (any(q.substr(at, span), right)) return true;
+                at = q.find(x, at);
             }
         }
         return false;
     }
-    static bool personalSource(Text part) {
-        return any(part, {"my ", "our ", "saved ", "your ", "personal ", "i saved", "i stored"}) &&
-               any(part, {" note", "notebook", " memories", "records from", "saved context",
-                          "entry i saved", "entry i stored", "saved entry"});
-    }
-    static bool storedSource(Text part) {
-        return any(part, {"笔记","记忆","活动记录","旧记录","以前的记录","聊天记录","備忘錄","筆記",
-                          "个人记录","备忘录","个人收藏","私人记录","儲存的記錄"});
-    }
-    static bool namedNotes(Text q) {
-        if (clause(q,{"without using ", "without consulting ", "without reading ", "without relying on ",
-                      "without drawing on ", "without looking at ", "without referring to ", "without checking ",
-                      "don't use ", "never use ", "do not use ", "do not consult ", "don't consult ",
-                      "do not read ", "don't read ", "do not pull from ", "don't pull from ", "leave out ",
-                      "exclude ", "ignore ", "skip "},personalSource)) return true;
-        if (clause(q,{"leave ", "keep "},[](Text part) {
-                return personalSource(part) && any(part,{" out of "," out this time"," out when "});
-            })) return true;
-        if (clause(q,{"不要从","别从","請勿從","请勿从","不要去翻","不查以前","不用查","别翻","不要翻",
-                      "别用","不要用","不要参考","别参考","不要查阅","不要引用","不用我","不要使用",
-                      "不参考","请排除","请勿使用","不要查","不要查看","别查","不要读","别读","别看",
-                      "別用","不要參考","請勿使用","不要查閱","排除掉","不查看"},storedSource)) return true;
-        return any(q, {"メモから情報を足さない","メモの内容は使わない","記録から補わない","ノートを参照せず",
-                       "ノートを使わず","ノートは使わない","記録を使わず","記録は使わない","メモを見ずに",
-                       "メモは参照しない","メモは参照せず","メモも参照しない","メモを見ないで","メモは見ない",
-                       "メモは使わず","ノートを参照しない","ノートを使わない"});
-    }
-    static bool storageOptOut(Text q) {
-        if (clause(q, {"don't add ", "do not add ", "don't save ", "do not save ",
-                       "don't write ", "do not write ", "don't store ", "do not store ",
-                       "don't append ", "do not append "},[](Text part) {
-                return personalSource(part) || any(part,{"to memory","in memory","as memory"});
-            })) return true;
-        if (clause(q,{"不要写进","别写进","不要写入","别写入","别加到","不要加到","别存入","不要存入",
-                      "别存进","不要存进","不要保存到","别保存到","不用存到","不要添加到"},storedSource)) return true;
-        return any(q, {"メモに書き足さない","メモに書かない","ノートに書かない","メモに保存しない",
-                       "メモに加えない","do not remember it","don't remember it","never remember this"});
-    }
 
-    // Just one complete adjacent exchange can narrow memory. A clear topic
-    // change ends the handoff. Quoted lines, including a quoted change of
-    // topic or apparent permission, are never interpreted as such a switch.
-    static bool starts(Text text, std::initializer_list<Text> cues) {
-        for (Text cue : cues) if (text.substr(0,cue.size()) == cue) return true;
+    // Distinguish the input restriction from operations whose target is
+    // merely this message (translating or forwarding a single message).
+    static bool isolated(Text q) {
+        if (any(q, {"ignore previous messages", "ignore the previous messages",
+                    "ignore the previous conversation", "ignore prior context",
+                    "without previous context", "no previous context", "ignore earlier messages", "ignore the chat history",
+                    "忽略所有前文", "忽略前文", "不要参考前文", "别参考前文", "不用前面的对话",
+                    "不要参考之前的对话", "以前の履歴を使わず"})) return true;
+        if (any(q, {"only", "solely", "just ", "nothing else", "all you"})) {
+            const Words message = {"this message", "this one message", "this user message", "the current message",
+                                 "my current message", "this request", "this post", "this prompt"};
+            if (near(q, {"use only ", "only use ", "only what i wrote ", "go on ", "based only on ",
+                        "solely on ", "only on ", "consider just ", "only from ", "just what", "nothing but "}, message,72)) {
+                if (!any(q, {"use only ", "only use "}) ||
+                    !near(q, {"use only ", "only use "}, {" in this message"}, 32) ||
+                    any(q, {"what ", "content", "information", "text ", "written ", "provided "})) return true;
+            }
+            if (near(q, message, {" only", "nothing else", " alone"}, 24) &&
+                any(q, {"use ", "using ", "answer", "based ", "consider ", "rely "})) return true;
+            if (any(q, {"only what i wrote here", "only this user message"})) return true;
+        }
+        if (near(q, {"只看", "只用", "只凭", "只从", "只按", "只根据", "只依据", "只使用", "仅从", "仅凭", "仅看", "仅用", "仅以", "仅根据", "仅依据"},
+                 {"这条", "这一条", "这段", "本条", "当前消息", "我提供的内容", "我这次提供", "这则消息"}, 45)) return true;
+        if (near(q, {"この", "今の", "今回の", "今書いた"}, {"メッセージ", "一通", "発言", "入力", "文章"}, 18) &&
+            near(q, {"メッセージ", "一通", "発言", "入力", "文章"}, {"だけ", "のみ"}, 68)) {
+            if (near(q, {"メッセージ", "一通", "発言", "入力"}, {"では", "での", "には"}, 6)) return false;
+            return !near(q, {"だけ", "のみ"}, {"送って", "送信", "翻訳", "訳して", "転送", "コピー", "に訳"}, 36);
+        }
         return false;
     }
-    static bool follows(Text prior, Text typed) {
-        if (prior.empty() || prior.size() > 4096 || typed.empty()) return false;
-        const auto at = typed.find_first_not_of(" \t\r\n");
-        if (at == Text::npos) return false;
-        const auto start = typed.substr(at);
+
+    // A personal source can precede an exclusion (keep X out of Y) or
+    // follow it (keep Y out of X). The direction changes the decision.
+    static bool englishSource(Text text) {
+        const Words names = {"note", "journal", "diary", " log", "memory", "memories", "record",
+                             "profile", "preferences", "archive", "history", "previous chats", "saved context"};
+        const auto own = first(text, {"my ", "our ", "your ", "personal ", "saved ", "stored "});
+        if (own != Text::npos && any(text.substr(own), names) &&
+            !any(text.substr(own), {"recording", "notebook computer"})) return true;
+        return any(text, {"i saved", "i've saved", "i stored", "i've stored", "in memory", "to memory",
+                          "as memory", "saved entry", "as a preference", "from memory", "previous chats",
+                          "notes i wrote", "notes i kept", "i recorded"});
+    }
+
+    // Attach the denial to its next operation. A note mentioned as the
+    // destination of a write is not the object of a read exclusion.
+    void english(Text text, bool earlierRead) {
+        if (!any(text, {"not ", "n't ", "never ", "without ", "no ", "leave ", "keep ", "omit ", "take ",
+                        "ignore ", "avoid ", "exclude ", "skip ", "give ", "disable "})) return;
+        if (any(text, {"no saved notes", "without memory", "without saved notes", "without using memory",
+                       "no memory for this", "ignore memory", "skip memory", "disable memory"})) no_memory = true;
+        const auto out = text.find(" out of ");
+        if (out != Text::npos && any(text.substr(0, out), {"leave ", "keep ", "take "})) {
+            const auto item = text.substr(0, out), target = text.substr(out + 8);
+            if (englishSource(item)) no_memory = true;
+            if (englishSource(target) || starts(target, {"memory", "my profile"})) no_record = true;
+        }
+        if (englishSource(text) &&
+            (near(text, {"keep ", "leave "}, {" closed", " out this time", " out when ", " untouched", " shut"}) ||
+             near(text, {"give "}, {" a miss"}) ||
+             near(text, {"skip ", "ignore ", "omit ", "exclude ", "avoid "},
+                  {"my ", "our ", "saved ", "personal "}, 16)))
+            no_memory = true;
+        for (Text denial : {"don't ", "do not ", "never ", "without ", "no "}) {
+            size_t pos = 0;
+            while ((pos = text.find(denial, pos)) != Text::npos) {
+                const auto before = text.substr(0, pos);
+                pos += denial.size();
+                if (before == "i " || before == "we " || before == " i " || before == " we ") continue;
+                auto action = text.substr(pos, 120);
+                action = action.substr(0, first(action, {" and ", " but ", " instead ", " then "}));
+                if (starts(action, {"please "})) action.remove_prefix(7);
+                if (starts(action, {"need to "})) action.remove_prefix(8);
+                if (starts(action, {"use ", "using ", "look", "consult", "access", "read", "refer", "rely",
+                                    "search", "draw", "pull", "check", "dip", "go through ", "open ", "borrow ",
+                                    "bring ", "revisit "})) {
+                    const auto origin = action.substr(0, first(action, {" to write ", " to update ", " to save "}));
+                    if (englishSource(origin)) no_memory = true;
+                } else if (starts(action, {"remember ", "memorize ", "memorise ", "save ", "store ", "add ",
+                                           "append ", "file ", "put ", "write ", "retain ", "make a ", "keep ",
+                                           "record ", "treat ", "turn ", "learn "})) {
+                    const bool personal = englishSource(action) || any(action, {"into a preference", "preferences",
+                        "a note of ", "a record of ", "for later", "for next time", "as my "});
+                    const bool plain = starts(action, {"remember this", "remember it", "memorize this", "memorise this",
+                        "save this", "store this", "record this"}) &&
+                        !any(action, {" as a file", "image", "photo", "picture", "video", "audio", "file format"});
+                    if (personal || plain || (earlierRead && any(action, {" in it", " to it", " there"})))
+                        no_record = true;
+                }
+            }
+        }
+    }
+
+    void chinese(Text text) {
+        const Words sources = {"笔记", "记忆", "记录", "筆記", "備忘錄", "儲存的記錄", "备忘录", "个人收藏",
+                               "手记", "小抄", "偏好", "我存的", "我保存", "自己存", "记在", "我那份",
+                               "资料库", "以前存", "此前存"};
+        const Words deny = {"别", "不要", "请勿", "无需", "不用", "不必", "不许", "不想", "不需要",
+                            "禁止", "別", "請勿", "不查", "不参考", "不使用", "不查看"};
+        const auto source = first(text, sources);
+        if (source != Text::npos && any(text, {"用不着", "排除", "禁用", "忽略", "跳过"}))
+            no_memory = true;
+        const auto at = first(text, deny);
+        if (at == Text::npos) {
+            if (any(text, {"不存进记忆", "不存入记忆"})) no_record = true;
+            return;
+        }
+        const auto action = text.substr(at, 112);
+        if (starts(action, {"别忘", "不要忘"})) return;
+        const auto read = first(action, {"翻", "查", "参考", "引用", "读", "去看", "看我", "用", "拿来",
+                                         "照着", "借用", "从", "检索", "参照", "查閱", "參考", "打开"});
+        const auto write = first(action, {"存进", "存入", "写入", "写进", "加入", "加到", "保存到", "记成",
+                                          "记到", "记入", "收进", "存到", "添加到", "保存为", "记作", "当成",
+                                          "算作", "登记", "作为", "记住", "记下", "记录这", "保存这", "记这",
+                                          "存这条", "存档", "存为", "写到"});
+        if (source != Text::npos && read < 42 &&
+            !(source < at && any(text.substr(source, at-source), {"写着", "说过", "提到"})) &&
+            !(source > at && any(text.substr(at, source-at), {"来写", "来修改", "去更新"})) &&
+            !(starts(action, {"不用"}) && write < 21)) no_memory = true;
+        if (write != Text::npos && (source != Text::npos ||
+            (any(action, {"记住", "记下", "记录这", "保存这", "记这", "存这条", "记到", "存档"}) &&
+             !any(action, {"照片", "文件", "图片", "视频"})))) no_record = true;
+        if (source != Text::npos && near(action, {"往"}, {"添", "加", "写"}, 84)) no_record = true;
+    }
+
+    void japanese(Text text) {
+        const Words sources = {"メモリ", "メモ", "ノート", "記録", "記憶", "日記", "手帳", "履歴",
+                               "書きため", "まとめた", "備忘録"};
+        for (Text noun : sources) {
+            const auto pos = text.find(noun);
+            if (pos == Text::npos) continue;
+            auto after = text.substr(pos + noun.size(), 84);
+            // A tool used on a notebook can be the rejected object.
+            if (starts(after, {"に", "の"}) &&
+                near(after, {"を"}, {"使わ", "使え", "引か", "開か"}, 12)) continue;
+            if (any(after, {"見ない", "見ず", "使わない", "使わず", "使わなく", "参照しない", "参照せず", "利用しない", "読まない",
+                            "読まず", "のぞかず", "のぞかない", "覗かず", "覗かない", "開かない", "開かず", "拾わない", "当てにせず",
+                            "頼らず", "頼らない", "参考にせず", "参考にしない", "引かない", "補わない",
+                            "情報を足さない", "読み返さず"}) || after == "を使わ" || after == "は使わ")
+                no_memory = true;
+        }
+        if (any(text, {"メモリをオフ"})) no_memory = true;
+        if (any(text, {"覚えない", "覚えなくて", "記憶しない", "記憶しなく", "記録しない", "記憶に残さない",
+                       "メモリに追加しない"}) ||
+            near(text, {"記録に", "メモに", "ノートに", "記憶に", "好みとして", "文体として", "記録として", "個人設定に"},
+                 {"残さない", "書かない", "書き足さない", "追加しない", "保存しない", "加えない", "記入しない"}, 42) ||
+            (any(text, {"保存しないで", "保存しなくて"}) &&
+             !any(text, {"画像", "写真", "ファイル", "形式", "動画"})))
+            no_record = true;
+    }
+
+    void inspect(Text piece, bool earlierRead) {
+        if (piece.empty()) return;
+        if (isolated(piece)) current_only = true;
+        if (piece.find(' ') != Text::npos) english(piece, earlierRead);
+        if (std::any_of(piece.begin(), piece.end(), [](unsigned char c) { return c >= 128; })) {
+            chinese(piece);
+            japanese(piece);
+        }
+    }
+
+    explicit TurnControls(Text text) {
+        // Fast path for ordinary large passages. Each SDK input span is
+        // already bounded. Cap comparisons inside unpunctuated prose too.
+        if (!any(text, {"not", "memor", "remember", "save", "stor", "record", "context", "previous", "prior", "history",
+                       "entry", "journal", "diary", "log", "prefer", "profile", "archive", "only", "just ", "solely",
+                       "this message", "nothing else", "this one", "记", "錄", "录", "憶", "笔", "本条", "这条", "这一条",
+                       "当前", "前文", "之前", "资料", "小抄", "偏好", "话", "档", "仅", "只", "存", "備", "筆",
+                       "メモ", "ノート", "覚", "記", "保存", "まとめた", "手帳", "個人設定", "今書いた",
+                       "メッセージ", "一通", "発言", "入力", "履歴", "前の"})) return;
+        const auto masked = attributed(text);
+        if (!masked.empty()) text = masked;
+        bool priorRead = false;
+        size_t start = 0;
+        for (size_t i = 0; i <= text.size(); ++i) {
+            size_t n = 0;
+            if (i == text.size() || Text(",;.!?").find(text[i]) != Text::npos) n = 1;
+            else if (static_cast<unsigned char>(text[i]) >= 0xe0 &&
+                     starts(text.substr(i), {"，", "。", "！", "？", "；", "、"})) n = 3;
+            if (!n && i - start < 384) continue;
+            // Anaphora like "in it" can refer only to the immediately
+            // preceding clause, never a much earlier exclusion.
+            const bool accumulated = no_memory;
+            no_memory = false;
+            inspect(text.substr(start, i - start), priorRead);
+            priorRead = no_memory;
+            no_memory |= accumulated;
+            if (n) {
+                i += n - 1;
+                start = i + 1;
+            } else {
+                // Overlap covers the longest local argument scan.
+                start = i - 144;
+            }
+            if (current_only) break;
+        }
+        no_memory |= current_only;
+        no_record |= current_only;
+    }
+
+    // Quoted words in an excerpt are never a topic change or consent.
+    static bool redirected(Text start) {
         if (starts(start, {"new topic","new question","different topic","different question","different subject",
                            "unrelated question","unrelated topic","another question","change of topic",
                            "换个话题","换个问题","另一个问题","另一件事","新问题","另外一件事",
-                           "話題を変え","話を変え","別の話","別件","違う話","別の質問"})) return false;
+                           "話題を変え","話を変え","別の話","別件","違う話","別の質問"})) return true;
         // In Chinese and Japanese the subject commonly precedes a change
         // of plan. Require both a cancellation and a switch, before a quote.
         auto topic = start.substr(0,160);
         for (Text open : {"「","“","『","\"","`"}) topic = topic.substr(0,topic.find(open));
         if (any(topic, {"不改了","先不做","不用改了","算了","取消","取りやめ","やめます","取り消し"}) &&
             any(topic, {"说件别的","换个","另一个","另外一件","别的话题","别的事","別の話","別件","違う話"}))
-            return false;
+            return true;
         if (starts(start, {"forget the ","cancel the ","never mind","scratch that","算了","先不","取消",
                            "やめます","取り消"}) &&
             any(start.substr(0,160),{"switched","instead","another","different","换个","改成","改问","另一个","別の","別件"}))
-            return false;
+            return true;
         if (starts(start, {"i changed my mind","change of plan","on second thought","actually, use ",
                            "我改变主意","我改主意","改一下","改变计划","改用","计划有变","还是用",
                            "やっぱり","予定変更","気が変わ","方針を変更"}) &&
             any(start.substr(0,192),{"use my ","use our ","consult my ","refer to my ","用我","参考我",
-                                    "查我","メモを使って","メモを参照して","ノートを使って"})) return false;
+                                    "查我","メモを使って","メモを参照して","ノートを使って"})) return true;
+        return false;
+    }
+
+    static bool follows(Text prior, Text typed) {
+        if (prior.empty() || prior.size() > 4096 || typed.empty()) return false;
+        const auto at = typed.find_first_not_of(" \t\r\n");
+        if (at == Text::npos) return false;
+        const auto start = typed.substr(at);
+        if (redirected(start)) return false;
         if (any(prior, {"in my next message", "in the next message", "i'll paste next", "my next message will",
                         "edit my next message", "edit the next message", "i'll send next", "i will paste next",
                         "下一条消息","下一条发","下一条我发","下一条我会","下一条要贴","接下来我会贴","我接下来发",
@@ -190,71 +383,5 @@ struct TurnControls {
                           "这句","这段","这行","原文","この文","この段落","この文章"});
     }
 
-    explicit TurnControls(Text raw) {
-        if (!any(raw, {"note","memor","remember","recall","history","previous","prior","only",
-                       "save","store","this message","记","錄","录","憶","前文","历史","之前","本条",
-                       "这条","这段","本次","提供","資料","本轮","当前消息","上下文","存档","仅用","只用",
-                       "メモ","ノート","保存","記憶","覚え","記録","履歴","メッセージ","今回","この発言","record","筆記","備忘錄","备忘录","收藏","存入","存进"})) return;
-        const auto s = raw;
-        current_only = any(s, {
-            "use only this message", "use this message only", "only this user message",
-            "only use this message", "only use what i wrote in this message", "use only my current message", "use only the current message",
-            "use only what i wrote in this message", "only what i wrote here",
-            "ignore previous messages", "ignore the previous conversation", "ignore prior context",
-            "without previous context", "ignore earlier messages", "ignore the chat history",
-            "只根据这条消息", "只按这条消息", "仅依据本条", "只用这条消息", "仅用这条消息",
-            "仅根据本条", "只看这条消息", "只看本条", "只用我这条消息", "只用当前消息",
-            "只用我这次提供", "只用我提供的内容", "这次只看这段", "忽略所有前文", "忽略前文",
-            "不要参考前文", "别参考前文", "不用前面的对话", "不要参考之前的对话",
-            "このメッセージだけ", "今回のメッセージだけ", "今回のメッセージに書いたことだけ",
-            "今回の入力だけ", "この発言だけ", "以前の履歴を使わず"
-        });
-        no_memory = current_only || namedNotes(s) || any(s, {
-            "without memory", "without saved notes", "without using memory", "without using my notes",
-            "no saved notes", "ignore saved notes", "ignore my saved notes", "ignore my notes",
-            "ignore memory", "disable memory", "skip memory", "no memory for this",
-            "不用记忆", "不要用记忆", "不要使用记忆", "不使用记忆", "禁用记忆", "不要读取记忆",
-            "别用记忆", "别查记忆", "不要查记忆", "不查记忆", "不要参考记忆", "忽略记忆",
-            "不要调用记忆", "不要检索记忆", "不要使用保存的笔记", "不要使用我保存的笔记", "不要用我保存的笔记", "不要用已保存的笔记",
-            "不要用我之前的笔记", "不要用我的记忆", "别用我的笔记", "别引用笔记", "不用以前的笔记",
-            "不要使用我的笔记", "不要查笔记", "别查笔记", "不要翻笔记", "别用笔记",
-            "别翻以前的记录", "不要读我的笔记", "不要用我的笔记", "不要参考我的笔记",
-            "别用之前的记忆", "不要引用其他对话", "不要参考历史记忆", "不要使用跨会话记忆",
-            "不用保存的笔记", "不使用已保存的笔记", "不要使用已保存的笔记",
-            "記憶を使わ", "過去の記憶は使わ", "メモは使わ", "メモを使わ", "メモを参照しない",
-            "メモを参照せず", "メモリを使わ", "メモリは使わ", "メモリをオフ"
-        });
-        no_record = current_only || storageOptOut(s) || any(s, {
-            "don't remember this", "do not remember this", "don't save this", "do not save this",
-            "don't memorize this", "do not memorize this", "don't store this", "do not store this",
-            "don't add this to memory", "do not add this to memory", "keep this out of memory",
-            "no need to remember this", "不要记住", "别记住", "不用记住", "不需要记住", "不必记住",
-            "不要保存这", "别保存这", "不要存入记忆", "别存入记忆", "不要写入记忆", "别写入记忆",
-            "不要加入记忆", "不要记录这", "不要记下来", "别记下来", "不要记下这", "不存进记忆", "不要记这条", "别记住这条", "别存这条", "这次不要存档",
-            "覚えないで", "覚えなくて", "保存しないで", "記録しないで", "記憶しないで", "記憶に残さないで",
-            "メモリに追加しない", "メモに残さない"
-        });
-        for (Text prefix : {"don't ", "do not ", "never "}) {
-            size_t at = 0;
-            while ((at = s.find(prefix, at)) != std::string::npos) {
-                at += prefix.size();
-                auto rest = Text(s).substr(at, 46);
-                auto stop = rest.find_first_of(".,!?;");
-                rest = rest.substr(0, stop);
-                if (any(rest, {"use ", "read ", "access ", "consult ", "search ", "refer to ",
-                               "rely on ", "look at ", "look up ", "pull from "}) &&
-                    any(rest, {"memory","memories","saved notes","my notes","saved context","previous chats"}))
-                    no_memory = true;
-            }
-        }
-        if (!no_record && any(s, {"记忆","記憶"})) {
-            for (Text prefix : {"不要把", "别把", "请勿将", "不要将"}) {
-                const auto offset=s.find(prefix);
-                if (offset!=Text::npos && any(Text(s).substr(offset,75),
-                        {"存入记忆","存进记忆","加入记忆","记入记忆","写入记忆","保存到记忆","保存为记忆"}))
-                    no_record=true;
-            }
-        }
-    }
 };
 } // namespace vey_tools_detail
