@@ -99,14 +99,10 @@ struct Workspace: View {
         .disabled(app.changingChat)
         .modifier(ShareDraftReceiver(session: app) { preferred = .detail })
         .onChange(of: app.current.id) { _, _ in preferred = .detail }
-        .alert(app.departure?.title ?? L("Leave this chat?"), isPresented: Binding(
-            get: { app.departure != nil },
-            set: { [id = app.departure?.id] visible in
-                if !visible, let id {
-                    // The action and automatic dismissal can arrive in either order.
-                    Task { @MainActor in app.cancelDeparture(id) }
-                }
-            }), presenting: app.departure
+        // iOS can signal presentation dismissal before invoking a button.
+        // Only the two explicit actions may consume this revision-bound choice.
+        .alert(app.departure?.title ?? L("Leave this chat?"),
+               isPresented: .constant(app.departure != nil), presenting: app.departure
         ) { choice in
             Button(choice.action, role: .destructive) { app.confirmDeparture(choice.id) }
                 .accessibilityIdentifier("confirm-chat-departure")

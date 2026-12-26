@@ -898,10 +898,21 @@ final class Smoke: XCTestCase {
     func testUnsentDraftIsolation() throws {
         try launchWithoutChatModel()
         let field = find("composer")
+        // An older software keyboard may still be sending its final characters
+        // when the previous XCUITest event returns. Verify each short segment
+        // without correcting or retyping an unexpected value.
+        func enter(_ parts: [String]) {
+            field.tap()
+            var expected = ""
+            for part in parts {
+                field.typeText(part)
+                expected += part
+                let typed = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: field)
+                wait(for: [typed], timeout: 5)
+            }
+        }
         let text = "Call the stage manager"
-        field.tap()
-        field.typeText(text)
-        XCTAssertEqual(field.value as? String, text)
+        enter(["Call ", "the ", "stage ", "manager"])
         press("new-chat")
         let notReplayed = expectation(for: NSPredicate(format: "value != %@", text), evaluatedWith: field)
         wait(for: [notReplayed], timeout: 7)
@@ -919,9 +930,8 @@ final class Smoke: XCTestCase {
         press("chat-actions")
         press("start-private-chat")
         XCTAssertTrue(app.staticTexts["Private chat"].firstMatch.waitForExistence(timeout: 6))
-        field.tap()
         let privateText = "Private rehearsal"
-        field.typeText(privateText)
+        enter(["Private ", "rehearsal"])
         press("new-chat")
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 6))

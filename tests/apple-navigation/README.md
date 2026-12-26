@@ -34,3 +34,5 @@ The isolated test host verifies state transitions, stale callback rejection, bou
 - Open a private chat and enter a draft. Try a widget or a keyboard shortcut for a new chat. Cancel once, then confirm. No private text should appear in the sidebar.
 - With one local-only model, finish a reply and start a new chat. No confirmation should appear. Repeat with an unsent draft or an active response and verify the warning.
 - Review a shared item in one window and try to change chats in another. An earlier review must never append to an unreviewed composer.
+
+The system may dismiss a presentation before invoking its selected action. Only the alert's explicit choice consumes the pending transition. An identical keyboard update leaves its revision intact. Editing and restoring the same characters still changes the revision, so an older acceptance cannot clear a newer draft. The device scenario `testUnsentDraftIsolation` checks restoration, cancellation, departure and a fresh launch. Run it with a clean local test profile before configuring a model.

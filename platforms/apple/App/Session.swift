@@ -178,7 +178,10 @@ final class Session {
     // conversation, even after returning to the original thread.
     var composerEpoch: String { loadingToken }
     func editDraft(_ text: String, from epoch: String) {
+        // A keyboard may commit the same value again as an alert takes focus.
+        // This is not a new edit and must not invalidate an open choice.
         guard composerEpoch == epoch, !changingChat else { return }
+        if draft.utf8.count == text.utf8.count && draft.utf8.elementsEqual(text.utf8) { return }
         draft = text
     }
     var mode = Composition.chat {

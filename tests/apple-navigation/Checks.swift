@@ -208,6 +208,21 @@ import Foundation
         }
         do {
             let s = session()
+            s.fresh(privateMode: true)
+            let initial = s.current.id
+            s.draft = alpha
+            s.fresh()
+            let accepted = s.departure!
+            let revision = s.editorRevision
+            s.editDraft(alpha, from: s.composerEpoch)
+            precondition(s.editorRevision == revision)
+            s.confirmDeparture(accepted.id)
+            s.cancelDeparture(accepted.id)
+            precondition(s.current.id != initial && !s.current.privateMode && s.draft.isEmpty)
+            precondition(s.parkedDrafts.isEmpty && s.departure == nil)
+        }
+        do {
+            let s = session()
             let initial = s.current.id
             s.draft = alpha
             s.attachment = Attachment(name: "Fixture", text: "Unsent attachment")
