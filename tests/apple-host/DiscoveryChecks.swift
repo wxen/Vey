@@ -7,6 +7,7 @@ private actor CatalogFixture {
     private(set) var calls = [String]()
     private(set) var concurrent = 0
     private(set) var peak = 0
+    private(set) var timedOut = false
     init(changed: Bool = false, secondTTL: Int = 120_000) {
         self.changed = changed
         self.secondTTL = secondTTL
@@ -19,8 +20,18 @@ private actor CatalogFixture {
         concurrent += 1
         peak = max(peak, concurrent)
         defer { concurrent -= 1 }
-        if route.id == "slow" { try await Task.sleep(for: .seconds(60)) }
-        if route.id.hasPrefix("concurrent-") { try await Task.sleep(for: .milliseconds(12)) }
+        if route.id == "slow" {
+            do { try await Task.sleep(for: .seconds(60)) }
+            catch is CancellationError {
+                timedOut = true
+                throw CancellationError()
+            }
+        }
+        if route.id.hasPrefix("concurrent-") {
+            // Hold the first arrivals until all slots are occupied. Do not
+            // turn each of 27 replies into a test of the host timer quantum.
+            while peak < 3 { try await Task.sleep(for: .milliseconds(5)) }
+        }
         let result: Object
         switch method {
         case "server/discover":
@@ -229,14 +240,22 @@ extension Checks {
         let snapshot = settings
         let results = try await ToolDiscovery.discover(
             endpoints, prefs: snapshot, thread: scope, privateMode: true,
-            deadline: .milliseconds(700),
             open: { endpoint in
                 MCPPeer(try snapshot.route(endpoint), cache: cache, transport: { try await batch.reply($0, $1) })
             })
         let peak = await batch.peak
         let remaining = await batch.concurrent
-        precondition(peak == 3 && remaining == 0)
-        precondition(results.count == 9 && results["slow"] == nil)
+        let cancelled = await batch.timedOut
+        let total = await batch.count()
+        let expected = Set((0..<9).map { "concurrent-" + String($0) })
+        precondition(peak == 3 && remaining == 0 && cancelled)
+        precondition(Set(results.keys) == expected && total == 28,
+                     "Completed \(results.count) catalogs after \(total) fixture calls")
+        for id in expected {
+            let tools = try Native.object(results[id]!.data).objects("tools")
+            precondition(tools.map { $0.string("name") } == ["first", "second"])
+            precondition(tools.allSatisfy { $0.string("source") == id })
+        }
         print("MCP keyword matching, scoped cache, freshness, invalidation, bounded fanout and timeout passed")
     }
 }

@@ -17,3 +17,5 @@ The separate [observations.json](observations.json) records ten one-off streamed
 - [Discovery](DiscoveryChecks.swift) exercises a stateless two-page MCP server, cache scope and invalidation, missing freshness, keyword selection in three languages, six available servers and a stalled seventh server. The fake transport handles real JSON-RPC requests without opening sockets.
 
 - [Research plan](PlanChecks.swift) checks individual assignments, opt-outs, same-named sources, long multilingual excerpts, unknown labels, preflight limits and bounded review lifetime.
+
+The fan-out fixture holds the initial responders until all three slots are busy. Nine responsive peers each return discovery metadata and two tool pages. A tenth peer stays pending beyond the normal eight-second deadline. The test checks 28 fixture requests, every tool and source in the nine complete catalogs, explicit cancellation of the slow peer, and no remaining tasks. It uses the product deadline and does not require a particular timer resolution from the host.
