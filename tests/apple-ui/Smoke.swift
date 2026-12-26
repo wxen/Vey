@@ -881,6 +881,64 @@ final class Smoke: XCTestCase {
         sendLocalQuestion("Calculate 6 * 7", expecting: "Local result 42")
         shot("Completed tool loop")
     }
+    func testLocalizedHome() throws {
+        for (code, region, label) in [("en", "en_US", "What’s on your mind?"),
+                                     ("zh-Hans", "zh_CN", "想聊点什么？"),
+                                     ("ja", "ja_JP", "何を話しましょうか？")] {
+            app.launchArguments = ["-AppleLanguages", "(" + code + ")", "-AppleLocale", region]
+            try launchWithoutChatModel()
+            XCTAssertTrue(app.staticTexts[label].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(find("composer").exists)
+            XCTAssertFalse(find("compose-tools").exists)
+            shot("Home " + code)
+            app.terminate()
+        }
+    }
+
+    func testUnsentDraftIsolation() throws {
+        try launchWithoutChatModel()
+        let field = find("composer")
+        let text = "Call the stage manager"
+        field.tap()
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
+        press("new-chat")
+        let notReplayed = expectation(for: NSPredicate(format: "value != %@", text), evaluatedWith: field)
+        wait(for: [notReplayed], timeout: 7)
+        XCTAssertFalse(find("confirm-chat-departure").exists)
+        let draft = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'restore-draft-'")).firstMatch
+        if !draft.isHittable {
+            if !find("show-chat-list").isHittable { press("choose-model") }
+            press("show-chat-list")
+        }
+        XCTAssertTrue(draft.waitForExistence(timeout: 6))
+        shot("Unsent draft entry")
+        draft.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", text), evaluatedWith: field)], timeout: 6)
+        press("chat-actions")
+        press("start-private-chat")
+        XCTAssertTrue(app.staticTexts["Private chat"].firstMatch.waitForExistence(timeout: 6))
+        field.tap()
+        let privateText = "Private rehearsal"
+        field.typeText(privateText)
+        press("new-chat")
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        shot("Private departure warning")
+        alert.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        XCTAssertEqual(field.value as? String, privateText)
+        press("new-chat")
+        press("confirm-chat-departure")
+        XCTAssertTrue(find("connect-model").waitForExistence(timeout: 6))
+        XCTAssertNotEqual(field.value as? String, privateText)
+        app.terminate()
+        try launchWithoutChatModel()
+        XCTAssertNotEqual(field.value as? String, text)
+        XCTAssertFalse(draft.exists)
+    }
+
     func testPaletteAndHome() throws {
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         try launchWithoutChatModel()
@@ -996,6 +1054,12 @@ extension Smoke {
         sendLocalQuestion(LocalChatFixture.question, expecting: LocalChatFixture.answer, fixture: fixture)
         XCTAssertEqual(fixture.verifiedCount, 2, fixture.diagnostic)
         shot("Ordinary chat after a local calculator call")
+        press("assistant-actions")
+        XCTAssertFalse(app.buttons["Stop reading"].firstMatch.exists)
+        press("message-details")
+        XCTAssertTrue(find("message-usage").waitForExistence(timeout: 6))
+        XCTAssertTrue(find("message-usage").isHittable)
+        shot("Usage shown below the latest reply")
         press("new-chat")
         XCTAssertTrue(app.staticTexts[LocalChatFixture.answer].firstMatch.waitForNonExistence(timeout: 5))
         press("compose-tools")

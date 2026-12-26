@@ -110,13 +110,14 @@ struct ChatPage: View {
             #if os(iOS)
                 if widthClass == .compact {
                     IconButton(icon: "sidebar.left", label: "Chats", size: 42) { openMenu() }.chatSurface(
-                        theme, radius: 24, interactive: true)
+                        theme, radius: 24, interactive: true).accessibilityIdentifier("show-chat-list")
                 }
             #endif
             Menu {
                 #if os(iOS)
                     if widthClass != .compact {
                         Button(L("Chats"), systemImage: "sidebar.left") { openMenu() }
+                            .accessibilityIdentifier("show-chat-list")
                     }
                 #endif
                 if app.prefs.ordered(.chat).isEmpty { Button(L("Add a model")) { app.panel = .services } }
@@ -165,6 +166,7 @@ struct ChatPage: View {
                 }
                 Menu {
                     Button(L("Private chat"), systemImage: "eye.slash") { app.fresh(privateMode: true) }
+                        .accessibilityIdentifier("start-private-chat")
                     Button(L("Search chats"), systemImage: "magnifyingglass") { app.panel = .library }
                     if !app.messages.isEmpty {
                         Button(L("Export"), systemImage: "square.and.arrow.up") { app.panel = .export }
@@ -334,7 +336,16 @@ struct TranscriptView: View {
                     if app.hasOlder {
                         Button(L("Load earlier messages")) { Task { await app.older() } }.buttonStyle(.borderless)
                     }
-                    ForEach(app.messages) { msg in MessageCell(message: msg).id(msg.id) }
+                    ForEach(app.messages) { msg in
+                        MessageCell(message: msg) {
+                            let id = msg.id, thread = app.current.id
+                            Task { @MainActor in
+                                await Task.yield()
+                                guard thread == app.current.id, app.messages.last?.id == id, !app.running else { return }
+                                proxy.scrollTo("end", anchor: .bottom)
+                            }
+                        }.id(msg.id)
+                    }
                     if app.running {
                         VStack(alignment: .leading, spacing: 9) {
                             if !app.response.isEmpty {

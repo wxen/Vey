@@ -4,6 +4,7 @@ import AVKit
 struct MessageCell: View {
     @Environment(Session.self) var app
     let message: Message
+    var revealLastReceipt: (() -> Void)?
     @State private var details = false
     @State private var copied = false
     @State private var showInitialNotes = false
@@ -102,10 +103,12 @@ struct MessageCell: View {
                 Menu {
                     actions
                 } label: {
-                    Image(systemName: "ellipsis").frame(width: 26, height: 25).contentShape(Rectangle())
+                    Image(systemName: "ellipsis").frame(width: Platform.desktop ? 26 : 40,
+                                                         height: Platform.desktop ? 25 : 44).contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
                     L("Message actions"))
+                    .accessibilityIdentifier(outgoing ? "user-actions" : "assistant-actions")
             }
             .font(.system(size: Platform.desktop ? 13 : 15))
             .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -113,7 +116,10 @@ struct MessageCell: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(message.date.formatted())
                     if let source = message.sender { Text(source) }
-                    if let usage = message.usage { Text(usage) }
+                    if let usage = message.usage {
+                        Text(usage).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("message-usage")
+                    }
                     Text(message.id)
                 }.textSelection(.enabled).font(.caption.monospaced()).foregroundStyle(.secondary)
             }
@@ -146,8 +152,13 @@ struct MessageCell: View {
                 }
             }
         }
-        Button(L("Stop reading"), systemImage: "speaker.slash") { VoiceReader.shared.stop() }
-        Button(L("Details"), systemImage: "info.circle") { details.toggle() }
+        if VoiceReader.shared.readingID == message.id {
+            Button(L("Stop reading"), systemImage: "speaker.slash") { VoiceReader.shared.stop() }
+        }
+        Button(L("Details"), systemImage: "info.circle") {
+            details.toggle()
+            if details { revealLastReceipt?() }
+        }.accessibilityIdentifier("message-details")
     }
     func copy() {
         Platform.copy(message.text); copied = true
