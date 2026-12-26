@@ -42,10 +42,14 @@ struct Message: Codable, Identifiable, Equatable, Sendable {
     var starred = false
     // Local references only. Previous builds omit this optional field.
     var initialNotes: [InitialNote]?
+    // Local-only provenance. A transferred passage is visible chat history,
+    // but cannot act as a fresh typed instruction for the following message.
+    var importedHistory: Bool?
     var date: Date { Date(timeIntervalSince1970: Double(time) / 1000) }
     var portableCopy: Message {
         var result = self
         result.initialNotes = nil
+        result.importedHistory = nil
         return result
     }
     var promptText: String {

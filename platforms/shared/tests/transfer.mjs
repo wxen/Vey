@@ -182,6 +182,9 @@ for(const failure of ["memory","prefs","index"]) {
 const host=vault();
 const first=await ui.writeCopies(sample,host);
 const second=await ui.writeCopies(sample,host);
+const transferredHistory=host.store["thread-"+first.index.items[0].id];
+check(transferredHistory.messages.length>0&&transferredHistory.messages.every(m=>m.importedHistory===true),
+  "imported lines cannot act as fresh user controls");
 check(first.index.items[0].id!==second.index.items[0].id,"fresh chat IDs");
 check(host.store.index.last==="old"&&host.store.index.items.length===3,"current chat unchanged");
 check(host.store.memory.length===3 && !host.store.memory[0].enabled && !host.store.memory[1].enabled,"imported notes disabled");

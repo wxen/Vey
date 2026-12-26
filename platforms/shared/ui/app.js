@@ -3141,6 +3141,7 @@ async function sendMessage() {
     const prior=items[items.length-3];
     const priorPlain=!!(history.messages.length>=3&&prior?.role==="user"&&
       replay[replay.length-3]===prior&&replay[replay.length-2]===items[items.length-2]&&
+      !prior.importedHistory&&!items[items.length-2]?.importedHistory&&
       !prior.hasAttachment&&!prior.attachmentExcerpt&&!prior.photo&&prior.text.length<=4096&&
       !lexicon.attachment.some(label=>prior.text.startsWith(label+"\n\n")||prior.text.includes("\n\n"+label+"\n\n")));
     const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,priorPlain,

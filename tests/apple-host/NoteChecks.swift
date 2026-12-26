@@ -47,14 +47,15 @@ extension Checks {
         let (privatePlan, _, _) = try await host.prepare(privateTurn, routes: [service])
         let after = await capture.included
         precondition(after == refs && (privatePlan["used_memories"] as? [String])?.isEmpty == true)
-        let response = Message(role: "assistant", text: "Recorded", initialNotes: refs)
+        let response = Message(role: "assistant", text: "Recorded", initialNotes: refs, importedHistory: true)
         let data = try JSONEncoder().encode(response)
         let local = String(decoding: data, as: UTF8.self)
         precondition(local.contains(item.id) && !local.contains(item.title) && !local.contains(item.text))
         let exported = try JSONEncoder().encode(response.portableCopy)
         precondition(!String(decoding: exported, as: UTF8.self).contains(item.id))
         let old = try JSONDecoder().decode(Message.self, from: exported)
-        precondition(old.initialNotes == nil && old.text == response.text)
+        precondition(old.initialNotes == nil && old.importedHistory == nil && old.text == response.text)
+        precondition(!String(decoding: exported, as: UTF8.self).contains("importedHistory"))
         try await store.persist(thread, messages: [response])
         let saved = try await store.timeline(thread.id).page
         precondition(saved.contains(response))

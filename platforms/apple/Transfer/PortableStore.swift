@@ -97,7 +97,7 @@ extension LocalStore {
             importedID = thread.id
             let first = now - chat.messages.count
             for (i, entry) in chat.messages.enumerated() {
-                let message = Message(role: entry.role, text: entry.text, time: first + i)
+                let message = Message(role: entry.role, text: entry.text, time: first + i, importedHistory: true)
                 try append("message", id: message.id, parent: thread.id, order: message.time, data: message)
             }
         }

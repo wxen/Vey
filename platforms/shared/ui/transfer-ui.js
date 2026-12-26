@@ -110,7 +110,7 @@ async function writeCopies(selected,host) {
   }
   if(value.chat) {
     const messageList=value.chat.messages.map((m,offset)=>({
-      id:fresh(),role:m.role,text:m.text,time:now+offset
+      id:fresh(),role:m.role,text:m.text,time:now+offset,importedHistory:true
     }));
     const chatID=fresh();
     const record="thread-"+chatID;

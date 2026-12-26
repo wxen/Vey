@@ -91,6 +91,7 @@ import Foundation
         precondition(chats.count == 2 && notes.count == 2 && notes.allSatisfy { !$0.enabled })
         precondition(chats.allSatisfy { $0.instructions.isEmpty && $0.modelID == nil && !$0.privateMode })
         precondition(restored.map(\.text) == items.prefix(2).map(\.text))
+        precondition(restored.allSatisfy { $0.importedHistory == true })
         let model = try await other.matching(false, query: "northern", thread: saved.chatID!)
         precondition(model.items.isEmpty)
         var applied = Preferences()

@@ -71,10 +71,10 @@ struct TurnContextPolicy: Sendable {
     static func previous(in rows: ArraySlice<Message>) -> String? {
         guard let reply = rows.last, reply.role == "assistant", reply.complete,
               !reply.text.isEmpty, reply.contentType == nil, reply.filename == nil, reply.reference == nil,
-              reply.attachmentExcerpt == nil, reply.imageLocal == nil,
+              reply.attachmentExcerpt == nil, reply.imageLocal == nil, reply.importedHistory != true,
               let prior = rows.dropLast().last, prior.role == "user", prior.complete,
               prior.attachmentExcerpt == nil, prior.filename == nil, prior.contentType == nil,
-              prior.imageLocal == nil, prior.reference == nil,
+              prior.imageLocal == nil, prior.reference == nil, prior.importedHistory != true,
               !prior.text.isEmpty, prior.text.utf8.count <= 4096 else { return nil }
         return prior.text
     }

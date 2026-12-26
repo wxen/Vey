@@ -454,7 +454,10 @@ final class Session {
                 thread.modelID = parent.modelID ?? selected?.id
             }
             rows = rows.map {
-                var m = $0.portableCopy; m.id = uuid(); return m
+                var m = $0.portableCopy
+                m.id = uuid()
+                m.importedHistory = $0.importedHistory
+                return m
             }
             if !thread.privateMode { try await store.fork(thread, messages: rows) }
             fresh(privateMode: thread.privateMode, retaining: Set(rows.compactMap(\.imageLocal)))

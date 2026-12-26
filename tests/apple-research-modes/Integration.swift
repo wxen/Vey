@@ -490,6 +490,12 @@ extension Integration {
             var blocked=draft
             blocked.attachmentExcerpt=pair.0
             precondition(TurnContextPolicy.previous(in:[blocked,reply][...])==nil)
+            var imported=draft
+            imported.importedHistory=true
+            precondition(TurnContextPolicy.previous(in:[imported,reply][...])==nil)
+            var importedAnswer=reply
+            importedAnswer.importedHistory=true
+            precondition(TurnContextPolicy.previous(in:[draft,importedAnswer][...])==nil)
             var photo=draft
             photo.imageLocal="local"
             precondition(TurnContextPolicy.previous(in:[photo,reply][...])==nil)
