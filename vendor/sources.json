@@ -10,7 +10,7 @@
     "url": "https://github.com/wxen/agents-sdk"
   },
   "ai-providers-sdk": {
-    "commit": "abc2d557763e2e6b5b095023069a834726cc054c",
+    "commit": "fc046a69ac3fdcff017c2470a747d568bc6f0eae",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/ai_providers.h": "4322e0161b756d3a3e491b09aa61743a51a2311676ccba6daef6c73888d2ea96",
