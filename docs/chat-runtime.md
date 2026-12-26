@@ -4,15 +4,15 @@ This page describes the development branch. Existing installed releases do not c
 
 ## Ordinary turns
 
-Configure a chat service and send a question. The regular agent can search, read a public page and calculate in one conversation. It can choose no tools. Enabled notes, documents and specialist capabilities depend on the active profile and the platform. Inventory questions can expose more host definitions. A provider reporting a capability in text is not proof that an operation ran. Use the actual result or the activity receipt.
+Configure a chat service and send a question. The regular agent can search, read a public page and calculate in one conversation. It can choose no tools. Enabled notes, documents and specialist capabilities depend on the active profile and the platform. Asking for an inventory does not activate a different set. A provider reporting a capability in text is not proof that an operation ran. Use the actual result or the activity receipt.
 
-The host removes disabled or ineligible services, considers the typed request and filters any discovered tool schemas. The native selection algorithm reserves a bounded group of read tools, then orders admitted schemas consistently. Negative instructions in a long typed message are checked independently of the short ranking prefix. Natural-language matching is a convenience. Use the [web settings](web-routing.md) to disable search or reading. User text inside an attachment or a worker report cannot grant extra access.
+The [tool switches and sustained budget](sustained-turns.md) belong to the selected user configuration. The host filters disabled, excluded or ineligible services and tools, then sends the vetted definitions in stable order. Exact connector exclusions use the original method name before aliasing. Negative instructions in the current question can narrow access. Use the [web settings](web-routing.md) to turn off search or reading explicitly. An attachment or worker report cannot grant access.
 
 With a new profile, sending normal text in a new conversation uses the intended model without a route sheet. A short public search or trusted public link can run without a separate decision. The user can enable stricter confirmation. A route receipt for an existing conversation is local to that device. It excludes the secret itself. A changed destination, account revision or proxy, or legacy history without a matching receipt, can require a new decision. Cosmetic display names do not establish a new account. Cancellation does not approve another pending sheet. A separate tool server retains its own permissions. Private chats, saved or sensitive inputs, attachments, writes and paid media retain additional checks. Existing stricter preferences persist after upgrade. See [shared client compatibility](../platforms/shared/README.md) for older empty web selections.
 
 ## Per-message scope
 
-The host recognizes a small set of direct requests in English, Chinese and Japanese. The controls narrow access for one message. They leave the global preference and existing chat history unchanged.
+The host recognizes a small set of direct requests in English, Chinese and Japanese. The controls narrow access for one message. A request to edit the next passage can carry a saved-note exclusion into that passage. They leave the global preference and existing chat history unchanged.
 
 | Request | Behavior |
 | --- | --- |
@@ -26,7 +26,7 @@ The host passes a stable wording choice into both preparation and context estima
 
 All supported platforms present the same local arithmetic expression to a model. The host validates the expression and runs a bounded calculator. It supports decimal and exponent notation, parentheses, percentages, powers, absolute value, square root, floor, ceiling, nearest-integer rounding and bounded minimum or maximum. A calculation failure does not become a number. Existing offline calculator controls remain separate.
 
-Apple can attach the local clock when the user asks for the current date or time or asks what the host can do. A call reads the device clock and returns the Gregorian date, weekday and local time to the chosen model. It supplies no location, calendar entries or time zone identifier. Calendar events still require their own operation. Unrelated turns do not carry a clock reading or an extra clock schema.
+When the clock is enabled, the ordinary tool set includes its definition. Only an actual call reads the clock. On Apple the model receives the Gregorian date, weekday and local time without a location, appointment or time zone identifier. Calendar access has its own setting and permission.
 
 ## A web request
 

@@ -1,0 +1,48 @@
+# Tool selection and sustained thinking
+
+These controls are in the development sources. An installed build has its own feature set.
+
+## Set the capabilities once
+
+| Client | Tool settings | Long-turn settings |
+| --- | --- | --- |
+| Mac, iPhone and iPad | Settings → Developer → Chat tools | Settings → Developer → Sustained thinking |
+| Android and Windows | Settings → Tools | Settings → Advanced |
+
+An enabled capability still needs a working service or device implementation. A normal question receives the same eligible tools whether the user asks for an inventory, a calculation or an explanation. The model can use several in a single conversation or answer immediately. Selecting a tool does not execute it. Spending limits, recipient checks, temporary chat boundaries and approvals still apply.
+
+Apple has individual switches for calculation, device time, calendar, saved notes, documents, web search, page reading, image generation, video generation, speech synthesis and MCP. Images, video and speech need compatible configured services. Disabling saved notes or document search in the chat controls also withholds automatic context from the corresponding library. A deliberately attached file remains part of the message.
+
+Android and Windows have independent calculation, time and MCP controls. Keep using the separate search and page choices, including Off. The shared clients have a different built-in set from Apple. Neither host creates a local shell or code executor simply because a model requests one. For code, terminal, media or any other connector operation, enter the server's original case-sensitive method names one per line in the MCP service's exclusion field, or disable the whole connector. A different server offering a similar function needs its own setting.
+
+Vey validates eligible definitions and sorts their wire names consistently. At most 128 functions may be attached. If the list is too large, reduce the configured set. No keyword ranking silently drops a function. Apple still honors any discovery keywords that the user explicitly entered for an MCP server. Leave that field empty to keep the server eligible regardless of the current question. Explicit exclusions such as a request to work without the web can narrow the set. Ordinary wording cannot re-enable a disabled tool.
+
+## Give the main agent more room
+
+Sustained thinking starts **off**. Choose a nonzero total to enable it for the main hosted reply. Keep the app running. Providers may charge for each continuation. A normal answer with no pending operations finishes immediately. No setting forces a minimum number of calls.
+
+| Limit | Values and effect |
+| --- | --- |
+| Output total | 32,768, 65,536, 131,072 or 262,144 reported output tokens, including counted model thinking, shared across requests in one main turn |
+| Elapsed time | 15, 30, 60 or 120 minutes. The running client uses a continuous deadline and cancels waiting work at expiry. |
+| Tool rounds | 1 through 64 batches. Multiple functions can belong to one batch. The controller admits at most 128 client calls and eight additional verified provider resumptions. |
+| One request | At most 65,536 automatic output tokens for supported models, a quarter of a known window and the remaining allowance, whichever applies first. Explicit provider overrides stay binding and an incompatible override prevents additional work. |
+| Context | [The input ceiling](context-windows.md) remains independent. An authorized turn can still end early if history, tool results or required continuation data no longer fit. |
+
+Start with **32,768** and **15 minutes** for a bounded trial. For a substantially larger analysis, give it more time and increase the input allowance only if the selected model can accommodate the history and output reserve. Separate preliminary analyses, optional narration and other services have separate usage. The web cap stays at two searches and two reads per user send on the automatic DeepSeek route. Cancellation cannot undo work already dispatched or guarantee that a service will stop billing.
+
+Automatic effort in sustained mode selects maximum effort for supported first-party DeepSeek and Claude profiles. Other supported routes start from high and map it to provider fields. Manual effort choices take precedence. A larger budget gives the model room to reason. It cannot guarantee a better result, override the provider's own limits or recover an unsupported interruption.
+
+## What continues
+
+- **Completed answer.** The controller stops immediately. It does not synthesize a follow-up request or send an extra grading pass.
+- **Tool calls.** The entire batch must be complete, permitted and within budget. The next request receives the actual results on the approved route. Speculative incremental execution is disabled during sustained turns.
+- **Eligible Claude Messages.** The client can request [Resumable Messages](https://platform.claude.com/docs/en/build-with-claude/resumption) on supported official routes. A valid continuation can preserve completed blocks across a length limit, server timeout or pause. The codec suppresses an already displayed prefix. Ordinary [server tool pauses](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons) follow their own complete-block protocol. No random socket disconnect or plain length stop on a gateway is treated as permission to resume.
+- **OpenAI Responses.** Vey keeps [ordered response items](https://developers.openai.com/api/docs/guides/reasoning) in the exchange with storage disabled. It preserves the visible assistant phases and tool-result order. This setting does not request a hosted background job or a 24-hour persistent task.
+- **Unsupported stop.** The app keeps delivered partial text separate from a successful answer. Missing or unusable usage blocks a paid follow-up or tool action. A refusal, changed route, stale source or cancellation cannot reopen the exchange.
+
+The long-turn state exists only while the operation is active. Opening a saved conversation does not resume a provider job. No raw provider continuation data belongs in the chat transcript, settings, diagnostic export or long-term memory.
+
+## Verification
+
+[Apple fixtures](../tests/apple-research-modes/Sustained.swift) and [shared fixtures](../platforms/shared/tests/sustained.cpp) exercise synthetic model transport through the actual coordinator and C++ codecs. They cover time, output accounting, action limits, cancellation, multi-step work, pause and replay, unsupported stops, ordered Responses history and final delivery. They do not establish live beta availability or operating-system background execution.

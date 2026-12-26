@@ -2,6 +2,8 @@
 
 Set the model's total capacity in its service editor. Set a separate input budget to control how much history Vey may send. Raising a limit can improve recall and increase latency, cost and memory use. It cannot enlarge the provider's actual context window.
 
+[Sustained thinking](sustained-turns.md) adds a separate main-turn output budget, time limit and tool-round ceiling. The first reserved output can be larger, leaving less input in the same model window.
+
 ## Where to change the settings
 
 | Action | iPhone, iPad, Mac | Windows and Android |
