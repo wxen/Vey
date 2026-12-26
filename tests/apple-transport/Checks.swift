@@ -312,6 +312,14 @@ private func check(_ ok: Bool, _ name: String) {
         catch NetworkFault.redirect {}
         do { _ = try await fetch(route,"limit");fatalError("oversize accepted") }
         catch NetworkFault.tooLarge {}
+        // A waiting display must not lose a valid response to many short
+        // reads. Exercise the real socket path, not a coalescing URLProtocol.
+        let burst = try await fetch(route, "burst", progress: {
+            try? await Task.sleep(for: .milliseconds(650))
+        })
+        check(burst.text == String(repeating: "a", count: 1536) && burst.done,
+              "bounded burst delivered in full after header stall")
+        check(burst.usage["outputTokens"] as? Int == 4, "burst trailing usage")
         let probe=try await fetch(route,"healthy")
         check(probe.text=="healthy","failed tasks never poison the pool")
     }

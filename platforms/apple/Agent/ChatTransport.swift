@@ -202,7 +202,7 @@ enum ChatTransport {
         validate: (@Sendable () async throws -> Void)? = nil,
         accountForEmpty: Bool = false, reuseConnection: Bool = false, onHeaders: (@Sendable () async -> Void)? = nil,
         onTiming: ((ChatTiming) -> Void)? = nil,
-        onDelta: (String) async -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
+        onDelta: (String) async throws -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
         var route = route
         let attempts = AttemptCollector()
@@ -269,13 +269,13 @@ enum ChatTransport {
             func drain(_ batch: Object, force: Bool) async throws {
                 if timing.firstToolMS == nil && !batch.objects("calls").isEmpty { timing.firstToolMS = timing.now() }
                 answer.add(batch)
-                guard answer.text.utf8.count < 1024 * 1024, answer.calls.count <= callLimit else {
+                guard answer.text.utf8.count <= 1024 * 1024, answer.calls.count <= callLimit else {
                     throw NetworkFault.tooLarge
                 }
                 if let delta = output.take(batch.string("text"), end: force,
                                            now: ProcessInfo.processInfo.systemUptime) {
                     if timing.firstTextMS == nil { timing.firstTextMS = timing.now() }
-                    await onDelta(delta)
+                    try await onDelta(delta)
                 }
                 if incremental {
                     for call in batch.objects("calls") { await onCall(call) }
@@ -309,7 +309,7 @@ enum ChatTransport {
             }
             if answer.text.contains(where: { !$0.isWhitespace }) {
                 timing.firstTextMS = timing.now()
-                await onDelta(answer.text)
+                try await onDelta(answer.text)
             }
         }
         guard answer.done else { throw NetworkFault.response }

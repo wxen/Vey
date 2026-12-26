@@ -212,12 +212,31 @@ actor Traffic {
 }
 
 private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    // A burst of tiny callbacks can exceed the event count limit while the
+    // consumer is drawing the first token. Offer each new packet immediately.
+    // Append only while that same packet is still waiting to be taken.
+    final class Packet: @unchecked Sendable {
+        fileprivate var data: Data
+        fileprivate init(_ data: Data) { self.data = data }
+    }
     enum Part {
-        case response(HTTPURLResponse, TimeInterval), bytes(Data, TimeInterval)
+        case response(HTTPURLResponse, TimeInterval), bytes(Packet, TimeInterval)
         case transaction(WireTiming.Transaction)
     }
     let output: AsyncThrowingStream<Part, Error>.Continuation?
-    init(_ output: AsyncThrowingStream<Part, Error>.Continuation? = nil) { self.output = output }
+    private let lock = NSLock()
+    private var pending: Packet?
+    private var remaining: Int
+    init(_ output: AsyncThrowingStream<Part, Error>.Continuation? = nil, limit: Int = 0) {
+        self.output = output
+        remaining = max(0, limit)
+    }
+    func take(_ packet: Packet) -> Data {
+        lock.withLock {
+            if pending === packet { pending = nil }
+            return packet.data
+        }
+    }
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
@@ -234,12 +253,34 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
             return
         }
         if output == nil { completionHandler(.allow); return }
+        lock.withLock { pending = nil }
         output?.yield(.response(r, ProcessInfo.processInfo.systemUptime))
         completionHandler(.allow)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        if case .dropped = output?.yield(.bytes(data, ProcessInfo.processInfo.systemUptime)) {
-            output?.finish(throwing: NetworkFault.overloaded)
+        guard let output, !data.isEmpty else { return }
+        let arrival = ProcessInfo.processInfo.systemUptime
+        let packet: Packet?
+        do {
+            packet = try lock.withLock {
+                guard data.count <= remaining else { throw NetworkFault.tooLarge }
+                remaining -= data.count
+                if let pending, data.count <= 64 * 1024 - pending.data.count {
+                    pending.data.append(data)
+                    return nil
+                }
+                let next = Packet(data)
+                pending = next
+                return next
+            }
+        } catch {
+            output.finish(throwing: error)
+            dataTask.cancel()
+            return
+        }
+        guard let packet else { return }
+        if case .dropped = output.yield(.bytes(packet, arrival)) {
+            output.finish(throwing: NetworkFault.overloaded)
             dataTask.cancel()
         }
     }
@@ -251,6 +292,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
             guard let start, let end, end >= start else { return nil }
             return Int(end.timeIntervalSince(start) * 1000)
         }
+        lock.withLock { pending = nil }
         output?.yield(.transaction(.init(
             reused: m.isReusedConnection, proxied: m.isProxyConnection,
             dnsMS: elapsed(m.domainLookupStartDate, m.domainLookupEndDate),
@@ -465,7 +507,7 @@ enum Wire {
         let reservation = try await Traffic.shared.reserve(route)
         timing.queuedMS = WireTiming.ms(queued, reservation)
         let pair = AsyncThrowingStream<Transfer.Part, Error>.makeStream(bufferingPolicy: .bufferingOldest(256))
-        let delegate = Transfer(pair.continuation)
+        let delegate = Transfer(pair.continuation, limit: limit)
         let (owner, pooled) = ChatSessions.shared.acquire(route, request, cfg)
         timing.pooled = pooled
         defer { ChatSessions.shared.release(owner, for: route.id) }
@@ -507,7 +549,8 @@ enum Wire {
                         if r.statusCode == 407 && route.proxyURL != nil { throw NetworkFault.http(407) }
                         if r.expectedContentLength > limit { throw NetworkFault.tooLarge }
                         if (200...299).contains(r.statusCode) { await route.onHeaders?() }
-                    case .bytes(let data, let arrived):
+                    case .bytes(let packet, let arrived):
+                        let data = delegate.take(packet)
                         if timing.firstBody == nil && !data.isEmpty { timing.firstBody = arrived }
                         received += data.count
                         guard received <= limit else { throw NetworkFault.tooLarge }

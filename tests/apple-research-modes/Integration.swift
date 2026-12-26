@@ -64,6 +64,20 @@ actor Fixture {
             return try JSONSerialization.data(withJSONObject:
                 ["choices": [["message": part, "finish_reason": "tool_calls"] as Object]])
         }
+        if ["half-tool", "half-end", "just-fits", "too-large", "invalid-text"].contains(value) {
+            let count = value == "just-fits" ? 524286 : (value == "too-large" ? 1048580 : 524288)
+            let text = value == "invalid-text" ? "NUL\u{0}marker" : String(repeating: "x", count: count)
+            var part: Object = ["role": "assistant", "content": text]
+            if value == "half-tool" {
+                let function = ["name": "calculate", "arguments": #"{"expression":"21*2"}"#]
+                part["tool_calls"] = [["id": "budget-tool", "type": "function", "function": function] as Object]
+            } else if value == "half-end" || value == "just-fits" {
+                let received = try Native.object(data).objects("messages").last
+                precondition(received?.string("tool_call_id") == "budget-tool" && received?.string("content") == "42")
+            }
+            let choice: Object = ["message": part, "finish_reason": value == "half-tool" ? "tool_calls" : "stop"]
+            return try JSONSerialization.data(withJSONObject: ["choices": [choice]])
+        }
         if value == "unoffered" {
             let tool: Object = ["id":"missing-slot","type":"function","function":[
                 "name":"memory_search","arguments":#"{"query":"UNAVAILABLE_SENTINEL"}"#]]
@@ -223,6 +237,7 @@ actor Fixture {
     static func main() async throws {
         try await sustainedChecks()
         try await configuredToolChecks()
+        try await replyStorageChecks()
         try await automaticChecks()
         try await automaticWebChecks()
         try await publicAccessChecks()
@@ -762,5 +777,60 @@ extension Integration {
             preconditionFailure("A configured catalog must never be silently truncated")
         } catch VeyFault.native("configured_limit") {}
         print("Ten stable capabilities, individual exclusions, routing limits and sustained settings passed.")
+    }
+}
+
+private actor VisibleReply {
+    var text = ""
+    func accept(_ event: TurnEvent) {
+        if case .delta(let value) = event { text += value }
+    }
+}
+
+extension Integration {
+    static func replyStorageChecks() async throws {
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".reply"), origin: "fixture")
+        var service = Service.preset(.chat, "openai")
+        service.baseURL = "https://fixture.invalid/v1"
+        service.model = "synthetic"
+        service.stream = false
+        service.contextWindow = 2_000_000
+        var preferences = Preferences()
+        preferences.services = [service]
+        preferences.contextBudget = 1_048_576
+        preferences.builtInSearch = false
+        for script in [["half-tool", "just-fits"], ["half-tool", "half-end"], ["too-large"], ["invalid-text"]] {
+            let visible = VisibleReply()
+            let agent = Agent(prefs: preferences, store: store, events: { await visible.accept($0) },
+                              allow: { _ in preconditionFailure("No off-device operations") })
+            let thread = Conversation(title: "Single row")
+            let user = Message(role: "user", text: "Count the seats.")
+            let item = UserTurn(conversation: thread, history: [user], research: false, image: nil,
+                                mime: nil, staged: true)
+            await Fixture.shared.reset(script)
+            var complete = false
+            do {
+                try await agent.run(item, commit: {})
+                precondition(script.last == "just-fits")
+                complete = true
+            } catch NetworkFault.tooLarge {
+                precondition(script.last == "half-end" || script.last == "too-large")
+            } catch VeyFault.malformed {
+                precondition(script.last == "invalid-text")
+            }
+            let text = await visible.text
+            precondition(text.utf8.count <= 1_048_576 && !text.utf8.contains(0))
+            if complete {
+                precondition(text.utf8.count == 1_048_576 && text.contains("\n\n"))
+            }
+            if script.last == "invalid-text" { precondition(text.isEmpty); continue }
+            precondition(!text.isEmpty)
+            let message = Message(role: "assistant", text: text, complete: complete)
+            try await store.persist(thread, messages: [user, message])
+            let raw = try await store.request(["op": "list", "kind": "message", "id": message.id])
+            let restored = try Encode.read(Message.self, raw.objects("records")[0].object("data"))
+            precondition(restored == message)
+        }
+        print("Single-row assistant text including tool separators stayed within the durable byte bound.")
     }
 }

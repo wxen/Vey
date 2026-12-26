@@ -17,15 +17,21 @@ extension Dictionary where Key == String, Value == Any {
 
 enum Native {
     typealias Pointer = UnsafeMutablePointer<CChar>
+    // Release temporary Foundation objects before the worker starts the next
+    // synchronous bridge. A queued client can make many calls between waits.
     static func json(_ value: Any) throws -> String {
-        guard JSONSerialization.isValidJSONObject(value) else { throw VeyFault.malformed }
-        return String(
-            decoding: try JSONSerialization.data(
-                withJSONObject: value, options: [.withoutEscapingSlashes, .sortedKeys]), as: UTF8.self)
+        try autoreleasepool {
+            guard JSONSerialization.isValidJSONObject(value) else { throw VeyFault.malformed }
+            return String(
+                decoding: try JSONSerialization.data(
+                    withJSONObject: value, options: [.withoutEscapingSlashes, .sortedKeys]), as: UTF8.self)
+        }
     }
     static func object(_ data: Data) throws -> Object {
-        guard let o = try JSONSerialization.jsonObject(with: data) as? Object else { throw VeyFault.malformed }
-        return o
+        try autoreleasepool {
+            guard let o = try JSONSerialization.jsonObject(with: data) as? Object else { throw VeyFault.malformed }
+            return o
+        }
     }
     static func unpack(_ p: Pointer?, _ free: (Pointer?) -> Void) throws -> Object {
         guard let p else { throw VeyFault.malformed }
@@ -64,7 +70,9 @@ enum Native {
             // schemas and output settings across requests.
             let options: JSONSerialization.WritingOptions = route.provider == "anthropic"
                 ? [.withoutEscapingSlashes, .sortedKeys] : [.withoutEscapingSlashes]
-            req.httpBody = try JSONSerialization.data(withJSONObject: body, options: options)
+            req.httpBody = try autoreleasepool {
+                try JSONSerialization.data(withJSONObject: body, options: options)
+            }
         }
         return req
     }

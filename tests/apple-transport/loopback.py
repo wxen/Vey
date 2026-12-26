@@ -75,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
             pieces.append((0,b'data: [DONE]\r\n\r\n'))
         else:
             pieces=[(0,json.dumps({'choices':[{'message':message,'finish_reason':stop}],'usage':usage}).encode())]
+        if text=='burst' and request['stream']:
+            pieces=[(.0003,event(choice({'content':'a'})))]*1536 + pieces[-2:]
         self.send_response(200)
         self.send_header('Content-Type','text/event-stream' if request.get('stream') else 'application/json')
         self.send_header('X-Connection',str(self.index))

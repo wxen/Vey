@@ -57,6 +57,30 @@ actor LocalStore {
         handle = url.flatMap { vey_store_open($0.path) }
     }
     deinit { if let handle { vey_store_close(handle) } }
+    struct WindowPage: Decodable {
+        struct Row: Decodable { let data: Message; let order: Int }
+        let ok: Bool
+        let error: String?
+        let more: Bool?
+        let records: [Row]?
+    }
+
+    /// Parse the native model window directly into typed rows. Re-encoding
+    /// every Foundation dictionary is costly for thousands of small messages.
+    func messageWindow(thread: String, endingAt: String, extended: Bool, bytes: Int) throws -> WindowPage {
+        guard let handle else { throw VeyFault.database }
+        let request: Object = [
+            "op": "window", "parent": thread, "id": endingAt, "extended": extended,
+            "limit": extended ? 12_288 : 512, "bytes": bytes,
+        ]
+        guard let reply = vey_store_call(handle, try Native.json(request)) else { throw VeyFault.database }
+        defer { vey_store_release(reply) }
+        return try autoreleasepool {
+            let data = Data(bytesNoCopy: reply, count: strlen(reply), deallocator: .none)
+            return try JSONDecoder().decode(WindowPage.self, from: data)
+        }
+    }
+
     func request(_ args: Object) throws -> Object {
         guard let handle else { throw VeyFault.database }
         let reply = try Native.unpack(vey_store_call(handle, try Native.json(args)), vey_store_release)

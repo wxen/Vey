@@ -29,7 +29,14 @@ final class OfflineProtocol: URLProtocol, @unchecked Sendable {
         let status=path=="/407" ? 407 : 200
         let response=HTTPURLResponse(url:url,statusCode:status,httpVersion:"HTTP/1.1",headerFields:["Content-Type":"text/plain"])!
         client?.urlProtocol(self,didReceive:response,cacheStoragePolicy:.notAllowed)
-        client?.urlProtocol(self,didLoad:Data("ok".utf8))
+        if path == "/burst" {
+            for i in 0..<2048 {
+                let chunk = Data(repeating: UInt8(i % 251), count: 48)
+                client?.urlProtocol(self, didLoad: chunk)
+            }
+        } else {
+            client?.urlProtocol(self,didLoad:Data("ok".utf8))
+        }
         client?.urlProtocolDidFinishLoading(self)
     }
 }
@@ -81,6 +88,19 @@ private func verify(_ ok:Bool,_ label:String) {
             let samples=try await probe("/scope",r,header:header)
             verify(samples.count==1 && samples[0].pooled==expected,"session scope")
         }
+        // Keep the consumer paused at headers while the delegate receives
+        // small packets. The body crosses a full 64 KiB aggregate boundary.
+        var burstRoute = route.direct()
+        burstRoute.onHeaders = { try? await Task.sleep(for: .milliseconds(120)) }
+        let burst = URLRequest(url: URL(string: burstRoute.baseURL + "/burst")!)
+        let length = 2048 * 48
+        let (bytes, response) = try await Wire.data(burst, route: burstRoute, limit: length)
+        verify(response.statusCode == 200 && bytes.count == length, "burst length")
+        verify(bytes.enumerated().allSatisfy { $0.element == UInt8(($0.offset / 48) % 251) }, "burst order")
+        do {
+            _ = try await Wire.data(burst, route: burstRoute, limit: length - 1)
+            verify(false, "byte limit during stalled read")
+        } catch NetworkFault.tooLarge {}
         try await pooled(route,false);try await pooled(route,true)
         route.proxyURL="https://fixture:changed@127.0.0.1:8081"
         try await pooled(route,false);try await pooled(route,true)

@@ -37,15 +37,13 @@ extension LocalStore {
         let extended = safe > 262_144
         // The UTF-8 payload and the model's token budget are separate ceilings.
         let bytes = extended ? min(5 * 1_048_576, safe * 5) : max(32_768, safe * 4)
-        let data = try request([
-            "op": "window", "parent": thread, "id": endingAt, "extended": extended,
-            "limit": extended ? 12_288 : 512, "bytes": bytes,
-        ])
-        let records = data.objects("records")
-        let rows = try records.map { try Encode.read(Message.self, $0.object("data")) }
-        var result = ModelHistory(rows: rows, truncated: data.flag("more"))
+        let page = try messageWindow(thread: thread, endingAt: endingAt, extended: extended, bytes: bytes)
+        guard page.ok else { throw VeyFault.native(page.error ?? "bad_request") }
+        guard let records = page.records, let more = page.more else { throw VeyFault.malformed }
+        let rows = records.map(\.data)
+        var result = ModelHistory(rows: rows, truncated: more)
         guard includeEarlier, result.truncated, let first = records.first, !query.isEmpty else { return result }
-        let matches = try earlier(thread: thread, before: first.integer("order"), query: query)
+        let matches = try earlier(thread: thread, before: first.order, query: query)
         result.anchors = matches.0
         result.limited = matches.1
         return result

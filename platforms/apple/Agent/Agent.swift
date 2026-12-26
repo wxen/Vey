@@ -23,6 +23,34 @@ struct UserTurn: Sendable {
     }
 }
 
+/// Every provider response, including pre-tool text, is saved in one
+/// assistant row. Bound the *displayed* UTF-8 prefix before publishing it.
+/// Keep space for metadata under the store's separate 2 MiB JSON payload cap.
+private struct ReplyBudget {
+    private var bytes = 1_048_576
+    private var escaped = 2_097_152 - 65_536
+
+    mutating func prefix(of value: String) throws -> (String, Bool) {
+        var accepted = 0
+        for byte in value.utf8 {
+            let cost: Int
+            switch byte {
+            case 0: throw VeyFault.malformed
+            case 8, 9, 10, 12, 13, 34, 92: cost = 2
+            case 1...31: cost = 6
+            default: cost = 1
+            }
+            guard bytes > 0, escaped >= cost else {
+                return (accepted >= 3 ? HistoryNotes.clipped(value, bytes: accepted) : "", false)
+            }
+            bytes -= 1
+            escaped -= cost
+            accepted += 1
+        }
+        return (value, true)
+    }
+}
+
 /// One worker owns its in-memory tool context. The UI receives only public events.
 struct Agent: Sendable {
     let prefs: Preferences
@@ -346,6 +374,12 @@ struct Agent: Sendable {
             guard let commit, !turn.runsAnalyses else { throw VeyFault.config }
             try await commit()
         }
+        var replyBudget = ReplyBudget()
+        func publish(_ value: String) async throws {
+            let (text, complete) = try replyBudget.prefix(of: value)
+            if !text.isEmpty { await events(.delta(text)) }
+            guard complete else { throw NetworkFault.tooLarge }
+        }
         var index = 0, alternate = false, hasStarted = false
         while index < routes.count {
             try Task.checkCancellation()
@@ -433,7 +467,7 @@ struct Agent: Sendable {
                             onDelta: { value in
                                 reporter?.cancel()
                                 hasStarted = true
-                                await events(.delta(value))
+                                try await publish(value)
                             },
                             onCall: { call in
                                 reporter?.cancel()
@@ -547,7 +581,7 @@ struct Agent: Sendable {
                         outcomes.append(result.outcome)
                         web = result.web
                     }
-                    if !answer.text.isEmpty { await events(.delta("\n\n")) }
+                    if !answer.text.isEmpty { try await publish("\n\n") }
                     // Tool continuations obey the developer ceiling even on unknown model windows.
                     let batchCharge = try ContextPlan.toolAllowance(Array(messages.dropFirst(priorCount)))
                     inputCount += batchCharge
@@ -582,7 +616,7 @@ struct Agent: Sendable {
                 }
                 if case VeyFault.native("provider_refused") = error {
                     await events(.refused(service.id))
-                    await events(.delta(L("The provider declined the request.")))
+                    try await publish(L("The provider declined the request."))
                     return
                 }
                 let next = ChatTransport.next(
