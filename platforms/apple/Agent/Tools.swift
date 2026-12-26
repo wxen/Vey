@@ -307,7 +307,7 @@ struct ToolBench {
     static func additionalTools(_ remote: [Object]) -> [Object] {
         remote.filter { !["web_search", "page_read"].contains($0.string("name")) }
     }
-    mutating func setup(_ query: String, research: Bool) async throws {
+    mutating func setup(_ query: String, research: Bool, previous: String? = nil) async throws {
         researchTurn = research
         readTrail = PublicReadTrail()
         urlSchemas = nil
@@ -346,7 +346,7 @@ struct ToolBench {
         if !documents.isEmpty, let i = entries.firstIndex(where: { $0.string("name") == "document_find" }) {
             entries[i]["pinned"] = true
         }
-        var chosen = try ToolDiscovery.selection(query, from: entries)
+        var chosen = try ToolDiscovery.selection(query, from: entries, previous: previous)
         let hints = chosen.object("hints")
         if hints.flag("no_tools") { return }
         if hints.isEmpty,
@@ -355,7 +355,7 @@ struct ToolBench {
         {
             // Older SDKs did not classify raw arithmetic.
             entries[i]["pinned"] = true
-            chosen = try ToolDiscovery.selection(query, from: entries)
+            chosen = try ToolDiscovery.selection(query, from: entries, previous: previous)
         }
         // Keep the ordinary prefix independent of the current time. The
         // schema itself is needed only for clock requests or an inventory.
@@ -384,7 +384,7 @@ struct ToolBench {
                 await events(.notice(L("Tool list unavailable")))
             }
         }
-        if clock || !peers.isEmpty { chosen = try ToolDiscovery.selection(query, from: entries) }
+        if clock || !peers.isEmpty { chosen = try ToolDiscovery.selection(query, from: entries, previous: previous) }
         selected = chosen.objects("tools")
         bindings = chosen.object("bindings")
         if supplied.isEmpty, !query.contains("://"), !research, !hasNotes, !hasFiles,

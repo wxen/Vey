@@ -65,9 +65,23 @@ struct TurnContextPolicy: Sendable {
     let noRecord: Bool
     let currentOnly: Bool
 
-    init(_ typed: String) {
+    // A request to edit the next supplied text may exclude earlier notes.
+    // Accept only an adjacent, complete user/assistant exchange. Never use
+    // the assistant's text, an attachment or a tool result as an instruction.
+    static func previous(in rows: ArraySlice<Message>) -> String? {
+        guard let reply = rows.last, reply.role == "assistant", reply.complete,
+              !reply.text.isEmpty, reply.contentType == nil, reply.filename == nil, reply.reference == nil,
+              reply.attachmentExcerpt == nil, reply.imageLocal == nil,
+              let prior = rows.dropLast().last, prior.role == "user", prior.complete,
+              prior.attachmentExcerpt == nil, prior.filename == nil, prior.contentType == nil,
+              prior.imageLocal == nil, prior.reference == nil,
+              !prior.text.isEmpty, prior.text.utf8.count <= 4096 else { return nil }
+        return prior.text
+    }
+
+    init(_ typed: String, previous: String? = nil) {
         question = typed
-        let hints = (try? ToolDiscovery.selection(typed, from: []).object("hints")) ?? [:]
+        let hints = (try? ToolDiscovery.selection(typed, from: [], previous: previous).object("hints")) ?? [:]
         valid = ["current_only", "no_memory", "no_record", "no_tools", "offline", "no_web"]
             .allSatisfy { hints[$0] is Bool }
         permitsTools = valid && !hints.flag("no_tools")
@@ -111,11 +125,13 @@ struct ToolDiscovery: Sendable {
 
     // The same local intent check is used before contacting MCP servers
     // and when selecting the final, bounded set of callable schemas.
-    static func selection(_ query: String, from entries: [Object]) throws -> Object {
-        try Native.tools([
+    static func selection(_ query: String, from entries: [Object], previous: String? = nil) throws -> Object {
+        var input: Object = [
             "op": "select", "query": query, "tools": entries, "limit": 10,
             "builtin_intents": true, "dynamic": true,
-        ])
+        ]
+        if let previous { input["prior_user"] = previous }
+        return try Native.tools(input)
     }
 
     static func permitsNetwork(_ hints: Object) -> Bool {

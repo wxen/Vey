@@ -1569,8 +1569,17 @@ struct Task {
         return query;
     }
     static Json selectTools(const Json& catalog,const Json& input,const Json& messages,bool inventory=false) {
-        return tool({{"op","select"},{"query",toolQuery(input,messages.back().at("content"))},
-            {"tools",catalog},{"dynamic",true},{"builtin_intents",true},{"fill",inventory},{"limit",8}});
+        Json filter={{"op","select"},{"query",toolQuery(input,messages.back().at("content"))},
+            {"tools",catalog},{"dynamic",true},{"builtin_intents",true},{"fill",inventory},{"limit",8}};
+        if(input.value("priorPlain",false)&&messages.size()>=3) {
+            const auto& prior=messages.at(messages.size()-3);
+            const auto& reply=messages.at(messages.size()-2);
+            if(prior.value("role","")=="user"&&reply.value("role","")=="assistant"&&
+               prior.contains("content")&&prior.at("content").is_string()&&
+               prior.at("content").get_ref<const std::string&>().size()<=4096)
+                filter["prior_user"]=prior.at("content");
+        }
+        return tool(filter);
     }
     // Apply the SDK's restrictions to this decoded command only. Preview
     // and dispatch each recompute them from typed text before any planning,

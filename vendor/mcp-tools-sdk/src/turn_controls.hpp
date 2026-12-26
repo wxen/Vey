@@ -65,11 +65,58 @@ struct TurnControls {
         return s;
     }
 
+    // A noun such as "travel" can occur between the possessive and
+    // "notes". Stop at a clause boundary rather than joining two requests.
+    static bool namedNotes(Text q) {
+        for (Text cue : {"without using ", "without consulting ", "without reading ", "without relying on ",
+                         "without drawing on ", "don't use ", "never use ", "do not use ", "do not consult ",
+                         "don't consult ", "do not read ", "do not pull from ", "don't pull from "}) {
+            auto at = q.find(cue);
+            if (at == Text::npos) continue;
+            Text part = q.substr(at + cue.size(), 84);
+            part = part.substr(0, part.find_first_of(",;.!?"));
+            if (any(part, {"my ", "our ", "saved ", "your ", "personal "}) &&
+                any(part, {" notes", " notebook", " memories", "records from", "saved context"}))
+                return true;
+        }
+        for (Text cue : {"不要从","别从","請勿從","请勿从","不要去翻","不查以前","不用查","别翻","不要翻","别用","不要用","不要参考","不要查阅","不要引用","不用我","不要使用"}) {
+            auto at = q.find(cue);
+            if (at == Text::npos) continue;
+            Text part = q.substr(at, 84);
+            for (Text end : {"，","。","！","？","；",",",";","!","?"}) part = part.substr(0,part.find(end));
+            if (any(part,{"笔记","记忆","活动记录","旧记录","以前的记录","聊天记录","備忘錄","筆記","个人记录"}))
+                return true;
+        }
+        return any(q, {"メモから情報を足さない","メモの内容は使わない","記録から補わない","ノートを参照せず",
+                       "ノートを使わず","ノートは使わない","記録を使わず","記録は使わない","メモを見ずに"});
+    }
+
+    // Only a bounded, adjacent user instruction can protect the immediately
+    // following supplied text. Nothing is inherited from an assistant or file.
+    static bool follows(Text prior, Text typed) {
+        if (prior.empty() || prior.size() > 4096 || typed.empty()) return false;
+        const auto at = typed.find_first_not_of(" \t\r\n");
+        if (at == Text::npos) return false;
+        const auto start = typed.substr(at);
+        for (Text change : {"new topic","new question","different topic","换个话题","另一件事","新问题","話題を変え","別の話"})
+            if (start.substr(0, change.size()) == change) return false;
+        if (any(prior, {"in my next message", "in the next message", "i'll paste next",
+                        "i'll send next","下一条消息","下一条发","接下来我会贴","我接下来发",
+                        "次のメッセージ","次に送る","次に貼る"})) return true;
+        if (!any(prior, {"following sentence","following paragraph","following text","text below",
+                        "next sentence","下面这句","下面一段","下面这段","接下来这句","下面的原文",
+                        "下面的句子","下面的文字","下の文","次の文","次の文章","以下の文章","以下の文"})) return false;
+        if (any(prior, {"「","“","『","\"","`","原文：","原句："})) return false;
+        for (Text open : {"「","“","『","\"","```","原文：","原句：","原文:","原句:","here it is:","text:","以下です。"})
+            if (start.substr(0,open.size())==open) return true;
+        return false;
+    }
+
     explicit TurnControls(Text raw) {
         if (!any(raw, {"note","memor","remember","recall","history","previous","prior","only",
                        "save","store","this message","记","錄","录","憶","前文","历史","之前","本条",
                        "这条","这段","本次","提供","資料","本轮","当前消息","上下文","存档","仅用","只用",
-                       "メモ","保存","記憶","覚え","記録","履歴","メッセージ","今回","この発言"})) return;
+                       "メモ","ノート","保存","記憶","覚え","記録","履歴","メッセージ","今回","この発言","record","筆記","備忘錄"})) return;
         const auto s = raw;
         current_only = any(s, {
             "use only this message", "use this message only", "only this user message",
@@ -84,7 +131,7 @@ struct TurnControls {
             "このメッセージだけ", "今回のメッセージだけ", "今回のメッセージに書いたことだけ",
             "今回の入力だけ", "この発言だけ", "以前の履歴を使わず"
         });
-        no_memory = current_only || any(s, {
+        no_memory = current_only || namedNotes(s) || any(s, {
             "without memory", "without saved notes", "without using memory", "without using my notes",
             "no saved notes", "ignore saved notes", "ignore my saved notes", "ignore my notes",
             "ignore memory", "disable memory", "skip memory", "no memory for this",

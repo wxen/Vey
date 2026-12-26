@@ -462,6 +462,45 @@ extension Integration {
                 precondition(late.outcome == .declined && late.evidence.memories.isEmpty)
             }
         }
+        for (i,pair) in [("Shorten the text below without using anything from my project notes.","“Please take a seat.”"),
+                         ("把下面这句话缩短一点，不要从以前的活动记录里补细节。","「请把工具放回去。」"),
+                         ("次の文を直して。メモを使わずに。","「入口は右側にあります。」")].enumerated() {
+            let draft=Message(role:"user",text:pair.0,time:300+i*4)
+            let reply=Message(role:"assistant",text:"Please paste it.",time:draft.time+1)
+            let text=Message(role:"user",text:pair.1,time:draft.time+2)
+            let sequence=[draft,reply,text]
+            let separate=Conversation(title:"Correction")
+            try await db.persist(separate,messages:[draft,reply])
+            let active=UserTurn(conversation:separate,history:sequence,research:false,image:nil,mime:nil,staged:true)
+            let (_,actual,resolved)=try await agent.prepare(active,routes:[model])
+            let packet=try Native.json(actual)
+            precondition(!packet.contains("PRIVATE-RECALL") && packet.contains(pair.1))
+            precondition(!resolved.canBegin(["name":"memory_search"]) && !resolved.prefs.autoRemember)
+            let review=Session()
+            review.current=separate
+            review.messages=[draft,reply]
+            review.prefs=prefs
+            review.draft=pair.1
+            let input=review.deliveryInput(.chat,question:review.deliveryQuestion)
+            precondition(!input.settings.useMemory && !input.settings.autoRemember)
+            review.messages=sequence+[Message(role:"assistant",text:"Finished",time:draft.time+3)]
+            review.draft="Next question"
+            let next=review.deliveryInput(.chat,question:review.deliveryQuestion)
+            precondition(next.settings.useMemory && next.settings.autoRemember)
+            var blocked=draft
+            blocked.attachmentExcerpt=pair.0
+            precondition(TurnContextPolicy.previous(in:[blocked,reply][...])==nil)
+            var photo=draft
+            photo.imageLocal="local"
+            precondition(TurnContextPolicy.previous(in:[photo,reply][...])==nil)
+            var linked=draft
+            linked.reference="attachment"
+            precondition(TurnContextPolicy.previous(in:[linked,reply][...])==nil)
+            var broken=reply
+            broken.complete=false
+            precondition(TurnContextPolicy.previous(in:[draft,broken][...])==nil)
+        }
+        print("A scoped request for the next supplied text excluded notes, then restored access on the following turn.")
         let app=Session()
         app.prefs=prefs
         app.current = thread

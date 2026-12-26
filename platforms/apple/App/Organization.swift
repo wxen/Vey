@@ -4,8 +4,10 @@ extension Session {
     func maintain(_ thread: Conversation, approved: Preferences) async {
         guard current.id == thread.id, !thread.privateMode else { return }
         let snapshot = messages.suffix(16)
-        guard let user = snapshot.last(where: { $0.role == "user" }) else { return }
-        guard !TurnContextPolicy(user.text).noRecord else { return }
+        guard let index = snapshot.lastIndex(where: { $0.role == "user" }) else { return }
+        let user = snapshot[index]
+        let previous = TurnContextPolicy.previous(in: snapshot[..<index])
+        guard !TurnContextPolicy(user.text, previous: previous).noRecord else { return }
         if prefs.singleTimeline || thread.id == prefs.longID {
             let topics = conversations.filter { $0.id != thread.id }.prefix(60).map {
                 ["id": $0.id, "text": $0.title]

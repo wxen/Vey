@@ -13,6 +13,7 @@ struct UserTurn: Sendable {
     // A normal send names one model. A different provider is a distinct disclosure.
     var verifyBackup = false
     var query: String { history.last?.text ?? "" }
+    var previousInstruction: String? { TurnContextPolicy.previous(in: history.dropLast()) }
     var runsAnalyses: Bool { research && researchPlan.runsAnalyses }
     func resolved() -> Self {
         guard research else { return self }
@@ -36,7 +37,7 @@ struct Agent {
         guard !turn.research || (turn.researchPlan.valid && !(turn.runsAnalyses && turn.staged)) else {
             throw VeyFault.config
         }
-        let policy = TurnContextPolicy(turn.query)
+        let policy = TurnContextPolicy(turn.query, previous: turn.previousInstruction)
         let selected = policy.applying(to: self.prefs.forChat(
             preferred: first.id, requireLocal: turn.conversation.deviceOnly == true))
         if first.isLocalChat || turn.conversation.deviceOnly == true {
@@ -128,7 +129,7 @@ struct Agent {
         if prefs.enabledTools && prefs.maxRounds > 0
             && (first.useTools || (prefs.autoFallback && routes.contains(where: { $0.useTools })))
         {
-            try await bench.setup(turn.query, research: turn.research)
+            try await bench.setup(turn.query, research: turn.research, previous: turn.previousInstruction)
             await bench.readTrail.protect(instructions, userText: turn.query)
             _ = await bench.refreshReader()
         }
@@ -265,7 +266,7 @@ struct Agent {
 
     func run(_ turn: UserTurn, commit: (@Sendable () async throws -> Void)? = nil) async throws {
         let preferred = turn.conversation.modelID ?? prefs.selectedChat
-        let settings = TurnContextPolicy(turn.query).applying(to: prefs.forChat(
+        let settings = TurnContextPolicy(turn.query, previous: turn.previousInstruction).applying(to: prefs.forChat(
             preferred: preferred, requireLocal: turn.conversation.deviceOnly == true))
         let instance = Agent(prefs: settings, store: store, events: events, allow: allow)
         try await instance.execute(turn.resolved(), preferred: preferred, commit: commit)

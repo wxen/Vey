@@ -703,6 +703,18 @@ J select_tools(const J &j) {
             if (hints.no_tools && hints.current_only) break;
         }
     }
+    if (dynamic && j.contains("prior_user")) {
+        const auto &prior = j.at("prior_user");
+        if (!prior.is_string() || prior.get_ref<const S &>().size() > 4096)
+            reject("prior_user", "Expected a bounded user instruction");
+        using Controls = vey_tools_detail::TurnControls;
+        const auto earlier = Controls::directives(lower(prior.get_ref<const S &>()));
+        if (Controls::follows(earlier, query)) {
+            const Controls scope(earlier);
+            hints.no_memory |= scope.no_memory;
+            hints.no_record |= scope.no_record || scope.no_memory;
+        }
+    }
     if (dynamic || j.value("builtin_intents", false)) intent.emplace(query);
     struct Entry {
         size_t index;

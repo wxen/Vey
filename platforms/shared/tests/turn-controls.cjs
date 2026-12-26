@@ -166,6 +166,24 @@ async function boundaries() {
       for(const manual of [true,false])await research(platform,currentOnly,manual);
     }
   }
+  for(const platform of ["windows","android"]) {
+    const pairs=[["Shorten the text below without using anything from my field notes.",'“Please take a seat.”'],
+      ["把下面这句话缩短一点，不要从以前的活动记录里补细节。","「请把工具放回去。」"],
+      ["次の文を直して。メモを使わずに。","「入口は右側にあります。」"]];
+    for(let lang=0;lang<pairs.length;lang++) {
+      const [request,text]=pairs[lang];
+      const thread={messages:[{role:"user",text:request},{role:"assistant",text:"Paste it."}]};
+      const app=fixture(platform,lang,{thread});
+      const reply=await send(app,text);
+      noRecall(reply);
+      assert(reply.scope.noRecord&&reply.main.priorPlain&&!reply.scope.currentOnly);
+      assert(reply.text.includes(request)&&reply.text.includes(text)&&!reply.text.includes("prior_user"));
+      const next=await send(app,topic[lang],()=>{});
+      assert(next.text.includes(saved.text));
+    }
+    const plain=await send(fixture(platform,0),"Make up two names without using anything from my travel notes.");
+    noRecall(plain);
+  }
   await boundaries();
   console.log("Turn-only controls, strict review, chat persistence, attachment isolation, next-turn restoration and reviewer scope passed.");
 })().catch(error=>{console.error(error);process.exitCode=1;});

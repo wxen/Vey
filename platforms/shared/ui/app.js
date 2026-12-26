@@ -3136,7 +3136,14 @@ async function sendMessage() {
       messages:[...state.messages,{...message,pending:true}],...(primary.localOnly?{localOnly:true}:{})}),recordLimit))
       throw {error:"context_record"};
     const online=!primary.localOnly,parallel=!!plan?.jobs.length;
-    const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,
+    // Reuse the earlier typed text already present in the approved history.
+    // A file, interrupted exchange or older conversation cannot carry a cue.
+    const prior=items[items.length-3];
+    const priorPlain=!!(history.messages.length>=3&&prior?.role==="user"&&
+      replay[replay.length-3]===prior&&replay[replay.length-2]===items[items.length-2]&&
+      !prior.hasAttachment&&!prior.attachmentExcerpt&&!prior.photo&&prior.text.length<=4096&&
+      !lexicon.attachment.some(label=>prior.text.startsWith(label+"\n\n")||prior.text.includes("\n\n"+label+"\n\n")));
+    const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,priorPlain,
       instructions:preferences.instructions,budget:preferences.budget,tools:preferences.tools,
       imageToken:image?.token||"",mcpId:online?preferences.mcpId:"",
       searchId:online?activeSearch()?.id||"":"",readId:online?webChoice("readId")?.id||"":"",

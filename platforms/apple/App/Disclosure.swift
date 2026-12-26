@@ -73,7 +73,7 @@ extension Session {
         guard action.kind == .chat else {
             return DeliveryInput(action: action, policy: nil, plan: nil, settings: base)
         }
-        let policy = TurnContextPolicy(question)
+        let policy = TurnContextPolicy(question, previous: TurnContextPolicy.previous(in: messages[...]))
         let plan = action == .research ? resolvedResearchPlan(policy) : nil
         let narrowed = policy.applying(to: base)
         return DeliveryInput(action: action, policy: policy, plan: plan,
