@@ -21,6 +21,7 @@ struct EffortReceipt: Codable, Sendable {
 struct ReportedUsage: Sendable {
     let input: Int?
     let output: Int?
+    let reasoning: Int?
     let cached: Int?
     let miss: Int?
 
@@ -53,8 +54,16 @@ struct ReportedUsage: Sendable {
         if let misses = missed, let total, misses > total { missed = nil }
         input = total
         output = read("outputTokens")
+        reasoning = read("reasoningTokens")
         cached = hit
         miss = missed
+    }
+
+    // The provider codec includes metered reasoning in the output total.
+    // Keep the public counters intact even if a later request cannot be funded.
+    func charge(upTo limit: Int?) -> Int? {
+        guard let output, let limit, output > 0, output <= limit, (reasoning ?? 0) <= output else { return nil }
+        return output
     }
 
     /// Public counters only. Missing readings must not imply a zero hit rate.
@@ -253,12 +262,14 @@ enum ChatTransport {
         answer.effortReceipt = EffortReceipt(packet)
         if stream {
             let decoder = try exchange.stream(route.provider, incremental: incremental)
+            // Sustained turns reserve the entire decoded batch before any tool can start.
+            let callLimit = sustainedSeconds == nil ? 32 : 128
             var buffered = Data(), output = TextDeliveryBuffer()
             var firstEvent = FirstEvent()
             func drain(_ batch: Object, force: Bool) async throws {
                 if timing.firstToolMS == nil && !batch.objects("calls").isEmpty { timing.firstToolMS = timing.now() }
                 answer.add(batch)
-                guard answer.text.utf8.count < 1024 * 1024, answer.calls.count <= 32 else {
+                guard answer.text.utf8.count < 1024 * 1024, answer.calls.count <= callLimit else {
                     throw NetworkFault.tooLarge
                 }
                 if let delta = output.take(batch.string("text"), end: force,

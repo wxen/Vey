@@ -126,7 +126,8 @@ struct Agent: Sendable {
         // Exclude the typed reader before its schema enters routing estimates.
         bench.externalContext = turn.image != nil || context.rows.contains { $0.attachmentExcerpt?.isEmpty == false }
         bench.chat = first
-        if prefs.enabledTools && prefs.maxRounds > 0 && first.useTools {
+        if prefs.enabledTools && prefs.maxRounds > 0 && first.useTools,
+           try ModelCapacity.canStartTools(first, preferences: prefs) {
             try await bench.setup(turn.query, research: turn.research, previous: turn.previousInstruction)
             await bench.readTrail.protect(instructions, userText: turn.query)
             _ = await bench.refreshReader()
@@ -446,7 +447,8 @@ struct Agent: Sendable {
                             })
                         reporter?.cancel()
                         let u = ReportedUsage(answer.usage, provider: route.provider)
-                        sustained?.record(output: u.output, resumed: continuation)
+                        sustained?.record(output: u.charge(upTo: answer.effortReceipt?.outputLimit),
+                                          resumed: continuation)
                         if sustained != nil { hasStarted = true }
                         if prefs.diagnostics && !turn.conversation.privateMode {
                             await events(.detail(answer.timing.details))

@@ -63,6 +63,8 @@ class Decoder {
     J calls = J::array();
     J state = J::object();
     J usage = J::object();
+    uint64_t message_output = 0;
+    bool decreasing_output = false;
     std::unique_ptr<messages::Blocks> message_frame;
     std::unique_ptr<responses::Frame> response_frame;
     size_t continuation_bytes = 0;
@@ -199,6 +201,21 @@ class Decoder {
             finish(reason, reason == "tool_calls" || pending.empty());
         }
     }
+    // message_start can already report one generated token. Clients merge
+    // incremental usage, so publishing that value even once can make a missing
+    // final receipt look like a cheap, fully metered server pause.
+    void message_usage(const J &source, bool terminal) {
+        record_usage(source, usage);
+        usage.erase("outputTokens");
+        const auto &n = get(source, "output_tokens");
+        if (!n.is_number_integer() || n < 0) return;
+        const auto value = n.get<uint64_t>();
+        if (value < message_output) decreasing_output = true;
+        message_output = value;
+        if (terminal && !decreasing_output && value <= uint64_t(std::numeric_limits<int64_t>::max()))
+            usage["outputTokens"] = value;
+    }
+
     void finish_messages() {
         require(!stop.empty(), "truncated_stream");
         if (!one_of(stop, {"end_turn", "stop_sequence", "tool_use", "max_tokens", "pause_turn",
@@ -252,7 +269,7 @@ class Decoder {
             require(!frame.started && frame.index < 0, "invalid_response");
             frame.started = true;
             frame.metadata(get(j, "message"), false);
-            record_usage(get(get(j, "message"), "usage"), usage);
+            message_usage(get(get(j, "message"), "usage"), false);
         } else if (type == "content_block_start") {
             require(stop.empty(), "after_finish");
             charge(get(j, "content_block").dump().size());
@@ -277,7 +294,7 @@ class Decoder {
                 require(stop.empty(), "after_finish");
                 stop = reason;
             }
-            record_usage(get(j, "usage"), usage);
+            message_usage(get(j, "usage"), !stop.empty());
         } else if (type == "message_stop") {
             finish_messages();
         } else
@@ -297,9 +314,45 @@ class Decoder {
         truncated = frame.truncated;
     }
 
+    void gemini_usage(const J &metadata, bool terminal) {
+        // GenerateContent has separate candidate and thought counts. Other
+        // providers already include reasoning in their reported output.
+        record_usage(metadata, usage);
+        usage.erase("outputTokens");
+        if (!terminal) return;
+        constexpr uint64_t limit = 9007199254740991ULL;
+        const auto valid = [](const J &v) {
+            return v.is_number_integer() && v >= 0 && v.get<uint64_t>() <= limit;
+        };
+        const auto &candidates = get(metadata, "candidatesTokenCount");
+        if (!valid(candidates)) return;
+        auto generated = candidates.get<uint64_t>();
+        if (metadata.contains("thoughtsTokenCount")) {
+            const auto &thoughts = metadata.at("thoughtsTokenCount");
+            if (!valid(thoughts) || thoughts.get<uint64_t>() > limit - generated) return;
+            generated += thoughts.get<uint64_t>();
+        } else if (usage.contains("reasoningTokens") && usage.at("reasoningTokens") != 0) {
+            // A partial count on a previous chunk is not a final receipt.
+            return;
+        }
+        if (metadata.contains("totalTokenCount") && metadata.contains("promptTokenCount")) {
+            const auto &total = metadata.at("totalTokenCount"), &prompt = metadata.at("promptTokenCount");
+            if (!valid(total) || !valid(prompt)) return;
+            uint64_t sum = prompt.get<uint64_t>() + generated;
+            if (metadata.contains("toolUsePromptTokenCount")) {
+                const auto &tool = metadata.at("toolUsePromptTokenCount");
+                if (!valid(tool)) return;
+                sum += tool.get<uint64_t>();
+            }
+            if (sum != total.get<uint64_t>()) return;
+        }
+        usage["outputTokens"] = generated;
+    }
+
     void gemini(const J &j) {
-        record_usage(get(j, "usageMetadata"), usage);
+        const auto &metadata = get(j, "usageMetadata");
         if (!str(get(j, "promptFeedback"), "blockReason").empty()) {
+            gemini_usage(metadata, true);
             refused = true;
             finish("blocked", false);
             return;
@@ -307,11 +360,13 @@ class Decoder {
         auto &candidates = get(j, "candidates");
         if (candidates.empty()) {
             require(j.contains("usageMetadata"), "invalid_response");
+            gemini_usage(metadata, false);
             return;
         }
         require(candidates.is_array(), "invalid_response");
         auto &candidate = candidates.at(0);
         auto reason = str(candidate, "finishReason");
+        gemini_usage(metadata, !reason.empty());
         if (!reason.empty()) {
             reject_or_limit(reason);
             require(reason == "STOP" || refused || truncated, "invalid_finish_reason");
@@ -365,7 +420,7 @@ class Decoder {
                 return;
             }
             if (p == Provider::Gemini && j.contains("usageMetadata") && get(j, "candidates").empty()) {
-                record_usage(get(j, "usageMetadata"), usage);
+                gemini_usage(get(j, "usageMetadata"), true);
                 return;
             }
             throw Failure{"after_finish"};
@@ -401,7 +456,7 @@ class Decoder {
         require(done, "truncated_stream");
         sealed = true;
     }
-    J take() {
+    J take(bool more_frames = false) {
         if (p != Provider::DeepSeek || !inspecting_prefix || done) {
             out["text"] = std::move(chunk);
             chunk.clear();
@@ -420,6 +475,8 @@ class Decoder {
             out["assistantWireBytes"] = response_frame->assistant_bytes;
         if (refused) out["refused"] = true;
         out["usage"] = usage;
+        if ((p == Provider::Messages && !done) || (p == Provider::Gemini && more_frames))
+            out["usage"].erase("outputTokens");
         auto result = std::move(out);
         out = normalized_result();
         return result;

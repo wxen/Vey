@@ -2631,9 +2631,15 @@ struct Task {
             bind(search,searchId,false);
             bind(reader,readId,true);
         }
-        if (!mcp.empty()) {
+        // Build the prompt and schemas from the same initial allowance. A
+        // Messages pause must retain this menu even when it started empty.
+        const auto initial=allowance(runBudget);
+        if(extended&&!initial.value("allow_tools",false)) {
+            selected.at("tools").clear();
+            selected.at("bindings").clear();
+        } else if (!mcp.empty()) {
             // Check mandatory connector support before discovery can leave the device.
-            checkCompatibility(previewRequest(s,input.value("depth","auto"),true,{},Json(),allowance(runBudget)));
+            checkCompatibility(previewRequest(s,input.value("depth","auto"),true,{},Json(),initial));
             peer.route = resolve(host,mcp,revision);
             webRevision=revision;
             auto more = discover(peer,true);
@@ -2731,7 +2737,6 @@ struct Task {
         const bool messageRun=extended&&mode=="anthropic";
         bool closeUnavailable=false,resuming=false,beta=false;
         std::string pausedText;
-        const auto initial=allowance(runBudget);
         const int maxRequests=extended?initial.at("request_limit").get<int>():6;
         const int maxCalls=extended?initial.at("call_limit").get<int>():16;
         const int maxBatches=extended?initial.at("round_limit").get<int>():6;
@@ -2758,9 +2763,9 @@ struct Task {
                 check(messageRun&&continuationBytes<=static_cast<size_t>(inputLimit)-charged,"context");
                 parameters["resume"]=true;
             }
-            // The SDK validates the resolved transcript against the original
-            // schemas and projects evidence into a final, non-tool request.
-            if (terminal&&officialDeepSeek&&!schemas.empty()) parameters["answerFromResults"] = true;
+            // A fixed cap can make the first request answer-only. Project
+            // DeepSeek evidence only after this turn has actual tool results.
+            if (terminal&&officialDeepSeek&&toolBatches>0&&!schemas.empty()) parameters["answerFromResults"] = true;
             else if (terminal&&!messageRun) parameters["tools"] = Json::array();
             applyLimits(parameters,s,worker?workerMode:"");
             const auto requestedEffort=parameters.value("effort","");

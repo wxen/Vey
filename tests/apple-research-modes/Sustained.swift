@@ -12,10 +12,12 @@ actor LongFixture {
     private var progress = 0
     private var notices = [String]()
     private var schema = ""
+    private var batches = [Int]()
     private var changeBeforeResume: (@Sendable () async throws -> Void)?
 
-    func reset(_ kind: String, change: (@Sendable () async throws -> Void)? = nil) {
+    func reset(_ kind: String, batches: [Int] = [], change: (@Sendable () async throws -> Void)? = nil) {
         self.kind = kind
+        self.batches = batches
         changeBeforeResume = change
         sent = 0; controls = []; text = ""; output = []; progress = 0
         notices = []; schema = ""
@@ -32,11 +34,14 @@ actor LongFixture {
         }
     }
     func check(_ count: Int, text expected: String? = nil, steps: Int = 0, actual: [Int]? = nil,
-               caps: [Int]? = nil) {
+               caps: [Int]? = nil, calculations: Int? = nil) {
         precondition(sent == count,kind)
         if let expected { precondition(text == expected,kind) }
         if let actual { precondition(output.compactMap { $0 } == actual && output.count == actual.count,kind) }
         if let caps { precondition(controls == caps,kind) }
+        if let calculations {
+            precondition(notices.filter { $0 == L("Running tool") + " · calculate" }.count == calculations, kind)
+        }
         precondition(progress == steps,kind)
         let visible = notices.joined(separator:" ") + text
         for marker in ["INTERNAL_BLOCK", "SEGMENT_KEY", "SYNTHETIC_CONTAINER","offline-sustained"] {
@@ -57,9 +62,11 @@ actor LongFixture {
         } else { precondition(route.remainingTurnSeconds == nil) }
         if route.provider == "openai-responses" {
             let input=body.objects("input")
-            precondition(kind=="ordered" && turn<2 && body["store"] as? Bool == false)
+            precondition(body["store"] as? Bool == false)
             precondition(input.first?.string("role")=="user" && !body.keys.contains("previous_response_id"))
             controls.append(body.integer("max_output_tokens"))
+            if !batches.isEmpty { return try batchBody(turn: turn, body: body) }
+            precondition(kind=="ordered" && turn<2)
             func message(_ s:String, _ phase:String) -> Object {
                 ["type":"message","role":"assistant","phase":phase,"status":"completed",
                  "content":[["type":"output_text","text":s]]]
@@ -84,6 +91,30 @@ actor LongFixture {
             let result:Object=["status":"completed","output":items,"usage":["input_tokens":18,"output_tokens":40]]
             return try JSONSerialization.data(withJSONObject:result)
         }
+        if route.provider == "google" {
+            precondition(turn < 3 && kind == "googleUsage")
+            let cap = body.object("generationConfig").integer("maxOutputTokens")
+            controls.append(cap)
+            precondition(!body.objects("tools").isEmpty == (turn < 2))
+            if turn > 0 {
+                let last = body.objects("contents").last!.objects("parts").first!.object("functionResponse")
+                let result = try Native.json(last)
+                precondition(last.string("name") == "calculate" && result.contains(turn == 1 ? "42" : "43"))
+            }
+            let operation: Object = ["name":"calculate","args":["expression":turn == 0 ? "6*7" : "42+1"]]
+            let part: Object = turn < 2 ? ["functionCall":operation] : ["text":"43."]
+            let candidate: Object = ["finishReason":"STOP","content":["role":"model","parts":[part]] as Object]
+            let reply = turn < 2 ? 5 : 3
+            let thought = [19,16379,0][turn]
+            let usage: Object = ["promptTokenCount":21,"candidatesTokenCount":reply,
+                                 "thoughtsTokenCount":thought,"totalTokenCount":21+reply+thought]
+            let packet: Object = ["candidates":[candidate],"usageMetadata":usage]
+            if request.url?.absoluteString.contains("streamGenerateContent") == true {
+                let lines = try [packet, ["usageMetadata":usage] as Object].map { "data: " + (try Native.json($0)) + "\n\n" }
+                return Data(lines.joined().utf8)
+            }
+            return try JSONSerialization.data(withJSONObject:packet)
+        }
         precondition(rows.contains(where: { $0.string("role") == "user" }))
         if route.provider == "deepseek" {
             precondition(!body.keys.contains("resumption") && request.url?.host == "api.deepseek.com")
@@ -91,7 +122,11 @@ actor LongFixture {
             let cap = body.integer("max_tokens")
             controls.append(cap)
             if kind == "stall" { try await Task.sleep(for:.seconds(30)) }
-            if kind == "plain" || kind == "low" || kind == "custom" || kind == "stall" || turn == 12 {
+            if kind == "answerOnly" {
+                precondition(!body.keys.contains("tools") && !body.keys.contains("tool_choice"))
+                precondition(!rows.first!.string("content").contains("Available when relevant"))
+            }
+            if ["plain", "low", "custom", "stall", "answerOnly"].contains(kind) || turn == 12 {
                 let reply:Object = ["role":"assistant","content":"Complete."]
                 let final:Object = ["message":reply,"finish_reason":"stop"]
                 return try JSONSerialization.data(withJSONObject:["choices":[final],"usage":["completion_tokens":25,"prompt_tokens":20]] as Object)
@@ -105,7 +140,9 @@ actor LongFixture {
             var packet:Object = ["choices":[["message":reply,"finish_reason":"tool_calls"] as Object]]
             if kind != "missing" {
                 let consumed = kind == "spent" ? 32768 : (kind == "zero" ? 0 : 75)
-                packet["usage"] = ["completion_tokens":consumed,"prompt_tokens":25]
+                var usage:Object = ["completion_tokens":kind == "overCap" ? cap+1 : consumed,"prompt_tokens":25]
+                if kind == "inconsistent" { usage["completion_tokens_details"] = ["reasoning_tokens":consumed+1] }
+                packet["usage"] = usage
             }
             return try JSONSerialization.data(withJSONObject:packet)
         }
@@ -118,7 +155,9 @@ actor LongFixture {
         controls.append(cap)
         let tools = try Native.json(body.objects("tools"))
         if turn == 0 { schema = tools } else { precondition(schema == tools,kind) }
-        if kind == "sse" { return try streamBody(turn:turn,body:body) }
+        if ["sse", "missingFinal", "negativeFinal"].contains(kind) {
+            return try streamBody(turn:turn,body:body)
+        }
         func block(_ string: String) -> Object { ["type":"text","text":string] }
         func output(_ blocks: [Object], _ reason: String, ticket: String? = nil, partial: String? = nil,
                     n: Int = 100) throws -> Data {
@@ -196,13 +235,43 @@ actor LongFixture {
         return try output([block("Answer: 42.")],"end_turn",n:20)
     }
 
+    private func batchBody(turn: Int, body: Object) throws -> Data {
+        precondition(turn <= batches.count)
+        let prior = batches.prefix(turn).reduce(0, +)
+        let results = body.objects("input").filter { $0.string("type") == "function_call_output" }
+        precondition(results.count == prior)
+        for (index, result) in results.enumerated() {
+            precondition(result.string("call_id") == "calc-\(index)" && result.string("output") == String(index + 1))
+        }
+        var items = [Object]()
+        if turn < batches.count {
+            precondition(body.objects("tools").contains { $0.string("name") == "calculate" })
+            for index in prior..<(prior + batches[turn]) {
+                items.append(["type":"function_call", "name":"calculate", "call_id":"calc-\(index)",
+                              "arguments":try Native.json(["expression":"\(index)+1"]), "status":"completed"])
+            }
+        } else {
+            if prior == 128 { precondition(body.objects("tools").isEmpty) }
+            items.append(["type":"message", "role":"assistant", "status":"completed",
+                          "content":[["type":"output_text", "text":"Complete."]]])
+        }
+        let result: Object = ["status":"completed", "output":items, "usage":["input_tokens":18, "output_tokens":40]]
+        guard body.flag("stream") else { return try JSONSerialization.data(withJSONObject: result) }
+        // An incremental decoder can expose each finished call before the batch is complete.
+        var frames: [Object] = items.enumerated().map { index, item in
+            ["type":"response.output_item.done", "output_index":index, "item":item]
+        }
+        frames.append(["type":"response.completed", "response":result])
+        return Data(try frames.map { "data: " + (try Native.json($0)) + "\n\n" }.joined().utf8)
+    }
+
     private func streamBody(turn:Int,body:Object) throws -> Data {
         precondition(turn<2)
         let token=body.object("resumption").string("token")
         precondition(token == (turn==0 ? "" : "SEGMENT_KEY3"))
         precondition(body.objects("messages").count==1)
         var frames=[Object]()
-        frames.append(["type":"message_start","message":["usage":["input_tokens":18,"output_tokens":0]]])
+        frames.append(["type":"message_start","message":["usage":["input_tokens":18,"output_tokens":1]]])
         frames.append(["type":"content_block_start","index":0,"content_block":["type":"text","text":""]])
         frames.append(["type":"content_block_delta","index":0,"delta":["type":"text_delta","text":"海"],"replayed":turn==1])
         if turn==1 {
@@ -211,7 +280,11 @@ actor LongFixture {
         frames.append(["type":"content_block_stop","index":0,"incomplete":turn==0])
         var delta:Object=["stop_reason":turn==0 ? "max_tokens":"end_turn"]
         if turn==0 { delta["stop_details"]=["type":"max_tokens","resumption":["type":"available","token":"SEGMENT_KEY3"]] as Object }
-        frames.append(["type":"message_delta","delta":delta,"usage":["output_tokens":turn==0 ? 300 : 51]])
+        var ending:Object = ["type":"message_delta","delta":delta]
+        if kind != "missingFinal" {
+            ending["usage"] = ["output_tokens":kind == "negativeFinal" ? -1 : (turn==0 ? 300 : 51)]
+        }
+        frames.append(ending)
         frames.append(["type":"message_stop"])
         return Data(try frames.map { "data: " + (try Native.json($0)) + "\n\n" }.joined().utf8)
     }
@@ -239,16 +312,23 @@ extension Integration {
         } catch let err as VeyFault { precondition(err == .native("sustained_timeout")) }
         do { try limit.reserve(calls:1); preconditionFailure("129th call accepted") }
         catch let err as VeyFault { precondition(err == .native("limit")) }
-        func launch(_ name:String, provider:String="anthropic") async throws {
+        func launch(_ name:String, provider:String="anthropic", batches:[Int]=[], stream:Bool=false) async throws {
             var service=Service.preset(.chat,provider)
-            service.stream=name=="sse"
+            if provider == "google" { service.model = "gemini-2.5-flash" }
+            service.stream=name=="sse" || stream
             service.keyID="fixture-sustained"
             if name=="standardPause" { service.baseURL="https://example.invalid/v1" }
-            if name=="custom" { service.extra = #"{"max_tokens":1337}"# }
+            if ["custom", "overCap"].contains(name) { service.extra = #"{"max_tokens":1337}"# }
+            if name=="answerOnly" { service.extra = #"{"max_tokens":32769}"# }
             var prefs=Preferences()
             prefs.services=[service];prefs.selectedChat=service.id
             prefs.sustainedTokens=name=="ordinary" ? nil : (name=="spent" ? 32768 : 65536)
             prefs.sustainedMinutes=60;prefs.sustainedRounds=22;prefs.incremental=true
+            if name == "googleUsage" { prefs.depth=3; prefs.sustainedTokens=32768; prefs.sustainedRounds=2 }
+            if !batches.isEmpty {
+                prefs.contextBudget = 65536
+                prefs.incremental = name != "ordinary"
+            }
             if name=="ordered" { prefs.sustainedRounds=1 }
             if name=="oversize" { prefs.contextBudget=4096 }
             if name=="low" { prefs.depth=1 }
@@ -260,6 +340,11 @@ extension Integration {
                               research:false,image:nil,mime:nil,staged:true)
             let agent=Agent(prefs:prefs,store:db,events:{event in await f.record(event)},
                             allow:{_ in preconditionFailure("Unexpected operation")})
+            if name=="answerOnly" {
+                let (packet, _, bench) = try await agent.prepare(item, routes:[service])
+                precondition(bench.selected.isEmpty && bench.bindings.isEmpty)
+                precondition(!packet.string("system").contains("Available when relevant"))
+            }
             if withNote {
                 let note = Recall(id:name, text:"TURN-NOTE-ORIGINAL", pinned:true, scope:thread.id)
                 try await db.save(note, document:false)
@@ -274,15 +359,44 @@ extension Integration {
                         try await db.save(edited, document:false)
                     }
                 })
-            } else { await f.reset(name) }
+            } else { await f.reset(name, batches:batches) }
             try await agent.run(item,commit:{})
         }
         try await launch("resume")
         await f.check(4,text:"Part two.\n\nAnswer: 42.",steps:2,actual:[100,200,50,20],caps:[65536,65436,65236,65186])
         try await launch("ordered",provider:"openai-responses")
         await f.check(2,text:"Checking. One total.\n\n42.",actual:[40,40],caps:[65536,65496])
+        for stream in [false, true] {
+            for size in [33, 128] {
+                try await launch("batch", provider:"openai-responses", batches:[size], stream:stream)
+                await f.check(2, text:"Complete.", actual:[40,40], calculations:size)
+            }
+            // Reject the entire offending batch, even with incremental tools enabled in preferences.
+            for sizes in [[129], [1,128]] {
+                do {
+                    try await launch("overLimit", provider:"openai-responses", batches:sizes, stream:stream)
+                    preconditionFailure("Accepted more than 128 calls")
+                } catch let issue as VeyFault { precondition(issue == .native("limit")) }
+                await f.check(sizes.count, text:"", calculations:sizes.dropLast().reduce(0, +))
+            }
+        }
+        // Ordinary streaming retains its 32-call transport ceiling and 24-call execution budget.
+        for size in [32, 33] {
+            do {
+                try await launch("ordinary", provider:"openai-responses", batches:[size], stream:true)
+                preconditionFailure("Ordinary call limit bypassed")
+            } catch NetworkFault.tooLarge { precondition(size == 33) }
+            catch let issue as VeyFault { precondition(size == 32 && issue == .native("limit")) }
+            await f.check(1, text:"", calculations:0)
+        }
+        print("Sustained · buffered and streamed 33/128 calls, atomic rejection at 129 and ordinary stream cap passed.")
         try await launch("sse")
         await f.check(2,text:"海辺。",steps:1,actual:[300,51],caps:[65536,65236])
+        for name in ["missingFinal", "negativeFinal"] {
+            do { try await launch(name,stream:true); preconditionFailure("Resumed on provisional usage") }
+            catch let fail as VeyFault { precondition(fail == .native("sustained_usage"),name) }
+            await f.check(1,text:"海",steps:0,caps:[65536])
+        }
         try await launch("standardPause")
         await f.check(2,text:"First. Last.",steps:1,actual:[100,100])
         try await launch("retainNote")
@@ -305,10 +419,17 @@ extension Integration {
         try await launch("many",provider:"deepseek")
         await f.check(13,text:"Complete.",actual:Array(repeating:75,count:12)+[25],
                       caps:(0...12).map { 65536 - $0*75 })
-        for (name,code) in [("spent","sustained_budget"),("missing","sustained_usage"),("zero","sustained_usage")] {
+        for (name,code) in [("spent","sustained_budget"),("missing","sustained_usage"),("zero","sustained_usage"),
+                            ("overCap","sustained_usage"),("inconsistent","sustained_usage")] {
             do { try await launch(name,provider:"deepseek");preconditionFailure("Expected accounting stop") }
             catch let issue as VeyFault { precondition(issue == .native(code),name) }
-            await f.check(1)
+            await f.check(1,calculations:0)
+        }
+        try await launch("answerOnly",provider:"deepseek")
+        await f.check(1,text:"Complete.",actual:[25],caps:[32769],calculations:0)
+        for streamed in [false,true] {
+            try await launch("googleUsage",provider:"google",stream:streamed)
+            await f.check(3,text:"43.",actual:[24,16384,3],caps:[16384,16384,16360],calculations:2)
         }
         do {
             try await Agent.before(.now.advanced(by:.milliseconds(60))) {

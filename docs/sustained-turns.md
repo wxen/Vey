@@ -33,6 +33,10 @@ Start with **32,768** and **15 minutes** for a bounded trial. For a substantiall
 
 Automatic effort in sustained mode selects maximum effort for supported first-party DeepSeek and Claude profiles. Other supported routes start from high and map it to provider fields. Manual effort choices take precedence. A larger budget gives the model room to reason. It cannot guarantee a better result, override the provider's own limits or recover an unsupported interruption.
 
+If a fixed per-request limit exceeds half of the remaining total, the initial request can still answer within its allowance, but the host cannot reserve another full request for tool results. For example, a fixed 20,000-token limit within a 32,768-token total leaves the first request answer-only. A fixed 16,384-token limit within the same total permits a tool round and a follow-up. Clearing the fixed override lets the automatic limit shrink as the turn proceeds.
+
+The host uses completed usage reports. An opening token estimate on a [Messages stream](https://platform.claude.com/docs/en/build-with-claude/streaming) cannot fund another request. For [Gemini GenerateContent](https://aistudio.google.com/api-reference/generate-content), output includes both candidate tokens and the separately reported thought tokens. When a provider already counts reasoning in its total output, the host charges it once.
+
 ## What continues
 
 - **Completed answer.** The controller stops immediately. It does not synthesize a follow-up request or send an extra grading pass.

@@ -120,7 +120,9 @@ Response streamMessage(const Sink& sink,const Json& reply) {
     }
     Json change{{"stop_reason",reply.at("stop_reason")}};
     if(reply.contains("stop_details"))change["stop_details"]=reply.at("stop_details");
-    send({{"type","message_delta"},{"delta",change},{"usage",reply.at("usage")}});
+    Json terminal{{"type","message_delta"},{"delta",change}};
+    if(reply.contains("usage"))terminal["usage"]=reply.at("usage");
+    send(terminal);
     send({{"type","message_stop"}});
     return {200,0,{},{}};
 }
@@ -167,6 +169,45 @@ void budgets() {
     assert(turn==2&&m.count("tool")==1);
     std::cout<<"Sustained token, usage, round and no-forced-continuation controls passed.\n";
 }
+void googleUsage() {
+    // One small receipt and one full request leave a visible reduction in
+    // the final wire cap. Repeating an SSE receipt must not debit it again.
+    for(bool streaming:{false,true}) {
+        Script m;m.service("google","https://generativelanguage.googleapis.com/v1beta",
+                           "gemini-2.5-flash",streaming,131072);
+        m.prefs["sustainedRounds"]=2;m.update();
+        auto q=m.ready();
+        int n=0;
+        m.next=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            const int step=n++;
+            assert(step<3&&body.contains("tools")== (step<2));
+            assert(body.at("generationConfig").at("maxOutputTokens")== (step<2?16384:16384-24));
+            if(step) {
+                const auto& result=body.at("contents").back().at("parts").front().at("functionResponse");
+                assert(result.at("name")=="calculate"&&result.at("response").dump().find(step==1?"42":"43")!=std::string::npos);
+            }
+            Json part;
+            if(step<2)part["functionCall"]={{"name","calculate"},{"args",{{"expression",step?"42+1":"6*7"}}}};
+            else part["text"]="43.";
+            const int candidates=step<2?5:3,thoughts=step==0?19:step==1?16384-5:0;
+            Json usage{{"promptTokenCount",21},{"candidatesTokenCount",candidates},{"thoughtsTokenCount",thoughts},
+                       {"totalTokenCount",21+candidates+thoughts}};
+            Json candidate{{"finishReason","STOP"},{"content",{{"role","model"},{"parts",Json::array({part})}}}};
+            Json reply{{"candidates",Json::array({candidate})},{"usageMetadata",usage}};
+            if(!streaming)return deliver(sink,reply);
+            sink("data: "+reply.dump()+"\n\n");
+            sink("data: "+Json{{"usageMetadata",usage}}.dump()+"\n\n");
+            return Response{200,0,{},{}};
+        };
+        auto result=m.call(q);
+        const auto& info=result.at("info");
+        const auto& receipts=info.at("usageByRound");
+        assert(n==3&&m.count("tool")==2&&result.at("text")=="43.");
+        assert(receipts.size()==3&&receipts[0].at("outputTokens")==24&&receipts[0].at("reasoningTokens")==19);
+        assert(info.at("usage").at("outputTokens")==24+16384+3);
+    }
+}
 void pauses() {
     for(bool streaming:{false,true}) {
         Script m;m.service("anthropic",root,"claude-sonnet-5-6",streaming);
@@ -198,6 +239,36 @@ void pauses() {
         assert(m.count("reset")==0);
     }
     std::cout<<"Buffered and chunked Messages pauses, text and per-exchange usage passed.\n";
+}
+void fixedCapMessages() {
+    // At exactly half, a small pause can retire future actions but cannot
+    // change the original Messages prefix. Above half, start without tools.
+    for(int cap:{16384,20000}) {
+        Script m;m.service("anthropic",root,"claude-sonnet-5-6");
+        auto services=Json::parse(m.records["services"]);
+        services["services"][0]["params"]={{"max_tokens",cap}};
+        m.records["services"]=services.dump();
+        auto q=m.ready();
+        const bool offered=cap==16384;
+        int n=0;
+        Json system,menu;
+        m.next=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            assert(body.at("max_tokens")==cap&&body.contains("tools")==offered);
+            if(++n==1) {
+                system=body.at("system");
+                menu=body.value("tools",Json::array());
+                assert((system.dump().find("local_time")!=std::string::npos)==offered);
+                return deliver(sink,message("pause_turn",Json::array({content("First ")}),6,"opaque-fixture-pause"));
+            }
+            assert(n==2&&body.at("resumption").at("token")=="opaque-fixture-pause");
+            assert(body.at("system")==system&&body.value("tools",Json::array())==menu);
+            return deliver(sink,message("end_turn",Json::array({content("answer.")}),3));
+        };
+        auto result=m.call(q);
+        assert(n==2&&result.at("text")=="First answer."&&m.count("tool")==0);
+        assert(result.at("info").at("toolCount")==menu.size());
+    }
 }
 void orderedResponses() {
     Script m;
@@ -285,6 +356,23 @@ void resumedTools() {
     std::cout<<"Messages pause to tool result, terminal settings and exact replay handling passed.\n";
 }
 void stopCases() {
+    // An opening output estimate cannot authorize a second request or a
+    // complete tool batch when the terminal frame has no usable receipt.
+    for(bool resume:{false,true})for(bool malformed:{false,true}) {
+        Script m;m.service("anthropic",root,"claude-sonnet-5-6",true);
+        auto q=m.ready();
+        int n=0;
+        m.next=[&](const Request&,const Sink& sink) {
+            if(++n!=1)return Response{0,0,"network",{}};
+            Json op{{"type","tool_use"},{"name","calculate"},{"id","metered"},{"input",{{"expression","6*7"}}}};
+            Json out=resume?message("max_tokens",Json::array({content("Started.")}),-1,"opaque-fixture-next"):
+                            message("tool_use",Json::array({op}),-1);
+            if(malformed)out["usage"]={{"output_tokens",-1}};
+            return streamMessage(sink,out);
+        };
+        m.call(q,"sustained_usage");
+        assert(n==1&&m.count("tool")==0);
+    }
     for(const std::string mode:{"normal","no-token","missing","zero","request-failed","cancelled",
             "revoked","exhausted","too-large","tool-too-large","repeated","resume-cap","refusal"}) {
         Script m;m.service("anthropic",root,"claude-opus-5");
@@ -373,6 +461,30 @@ void callAndRouteLimits() {
             return deliver(sink,step==1?arithmetic(1,16384):done());
         };
         assert(m.call(q).at("text")=="Complete."&&step==2&&m.count("tool")==1);
+    }
+    // An imported cap above half the total can fund only a direct answer.
+    // There is no prior tool result to project into the first request.
+    for(int cap:{16385,32768,32769}) {
+        Script m;m.service("deepseek",cap==16385?flash:flash+"/v1");
+        auto services=Json::parse(m.records["services"]);
+        services["services"][0][cap==16385?"params":"extra"]={{"max_tokens",cap}};
+        m.records["services"]=services.dump();
+        if(cap>32768) {
+            m.call(m.preview(),"sustained_limit");
+            assert(m.requests.empty());
+            continue;
+        }
+        auto q=m.ready();
+        assert(q.at("approvedContext").at("reserve")==cap);
+        m.next=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            assert(req.modelRequest&&req.timeoutMillis>0&&req.timeoutMillis<=3600000);
+            assert(body.at("max_tokens")==cap&&!body.contains("tools"));
+            assert(body.at("messages").back()==q.at("messages").back());
+            assert(body.at("messages").front().dump().find("local_time")==std::string::npos);
+            return deliver(sink,done());
+        };
+        assert(m.call(q).at("text")=="Complete."&&m.requests.size()==1&&m.count("tool")==0);
     }
     for(bool first:{false,true}) {
         Script m;m.service("deepseek",flash,"deepseek-v4-flash",false,0,true);
@@ -530,4 +642,4 @@ void configured() {
     std::cout<<"Configured local and exact original MCP methods, no ranking, overflow, revocation and opt-outs passed.\n";
 }
 }
-int main(){orderedResponses();budgets();pauses();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();}
+int main(){orderedResponses();budgets();pauses();fixedCapMessages();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();googleUsage();}

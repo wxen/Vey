@@ -105,6 +105,23 @@ struct ModelCapacity: Sendable {
     let reserved: Int
     let sustained: SustainedTurn?
 
+    private static func customOutput(_ params: Object) -> Int {
+        let controlled = ["max_tokens", "max_completion_tokens", "max_output_tokens"].compactMap { key in
+            params[key] as? Int
+        } + [params.object("generationConfig").integer("maxOutputTokens")]
+        return controlled.max() ?? 0
+    }
+
+    // Avoid discovery and its network work if the binding output cap
+    // cannot leave room for any tool result in this turn.
+    static func canStartTools(_ service: Service, preferences: Preferences) throws -> Bool {
+        guard preferences.longTokenLimit > 0, !service.isLocalChat, !service.extra.isEmpty else { return true }
+        let fixed = customOutput(try Native.object(Data(service.extra.utf8)))
+        guard fixed > 0, let turn = SustainedTurn(preferences, service: service, ordinary: 8192, override: fixed)
+        else { return true }
+        return try turn.next(resuming: false).allowTools
+    }
+
     init(_ service: Service, depth: String, schemas: [Object] = [], preferences: Preferences? = nil) throws {
         self.service = service
         let standard = ["high", "max"].contains(depth) ? 16384 : 8192
@@ -119,10 +136,7 @@ struct ModelCapacity: Sendable {
             return
         }
         let params: Object = service.extra.isEmpty ? [:] : try Native.object(Data(service.extra.utf8))
-        let controlled = ["max_tokens", "max_completion_tokens", "max_output_tokens"].compactMap { key in
-            params[key] as? Int
-        } + [params.object("generationConfig").integer("maxOutputTokens")]
-        let profile = SustainedTurn(preferences, service: service, ordinary: normal, override: controlled.max() ?? 0)
+        let profile = SustainedTurn(preferences, service: service, ordinary: normal, override: Self.customOutput(params))
         let first = try profile?.next(resuming: false)
         maximumOutput = first?.output ?? normal
         sustained = profile
