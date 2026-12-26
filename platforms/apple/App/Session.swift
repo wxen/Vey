@@ -4,7 +4,8 @@ import Observation
 
 enum Panel: String, Identifiable {
     case settings, services, proxies, memory, documents, library, live, theme, advanced, export, integrations,
-        plugins, shortcuts, tasks, sync, invite, canvas, instructions, inspector, compare, transfer
+        plugins, shortcuts, tasks, sync, invite, canvas, instructions, inspector, compare, transfer,
+        chatTools, toolSettings, sustained
     var id: String { rawValue }
 }
 enum Composition: String, CaseIterable, Identifiable {
@@ -30,6 +31,15 @@ enum Composition: String, CaseIterable, Identifiable {
         case .speech: "speaker.wave.2"
         case .calculate: "function"
         case .canvas: "rectangle.and.pencil.and.ellipsis"
+        }
+    }
+    var toolName: String? {
+        switch self {
+        case .image: "image_generate"
+        case .video: "video_generate"
+        case .speech: "speech_synthesize"
+        case .calculate: "calculate"
+        default: nil
         }
     }
     var kind: ServiceKind? {
@@ -195,6 +205,47 @@ final class Session {
     var protectedLocalContent: Bool {
         current.deviceOnly == true || (localChatOnly && (!messages.isEmpty || !draft.isEmpty || attachment != nil))
     }
+    var chatReady: Bool {
+        guard let selected else { return false }
+        return prefs.configured(selected)
+    }
+    var voiceReady: Bool { chatReady || !localChatOnly && prefs.actionService(.duplex) != nil }
+    var hasChatControls: Bool { mode.kind == .chat && chatReady }
+    var permitsChatTools: Bool {
+        guard hasChatControls, let selected, selected.useTools, prefs.enabledTools, prefs.maxRounds > 0 else {
+            return false
+        }
+        return (try? ModelCapacity.canStartTools(selected, preferences: prefs)) == true
+    }
+    /// A cheap check for the presence of at least one configured source.
+    /// Only opening the sheet should inspect instructions or query the library.
+    var showToolSummary: Bool {
+        guard permitsChatTools else { return false }
+        let settings = chatPreferences
+        if settings.allowsChatTool("calculate") || settings.allowsChatTool("local_time") { return true }
+        if !current.privateMode && settings.useMemory && settings.allowsChatTool("memory_search") { return true }
+        if settings.allowsChatTool("document_find") && (attachment?.text != nil
+            || !current.privateMode && settings.useDocuments
+            || messages.suffix(11).contains(where: { $0.attachmentExcerpt?.isEmpty == false })) { return true }
+        guard !settings.isLocalTurn else { return false }
+        if settings.allowsChatTool("calendar_list") { return true }
+        if settings.allowsChatTool("mcp") && settings.ordered(.mcp).contains(where: settings.hasRoute) { return true }
+        for use in [mode == .research ? WebUse.research : .search, .read] {
+            if settings.endpoint(use, privateMode: current.privateMode, chat: selected).offered { return true }
+        }
+        return [Composition.image, .video, .speech].contains(where: offersShortcut)
+    }
+    func offersShortcut(_ action: Composition) -> Bool {
+        if let name = action.toolName, prefs.disabledChatTools?.contains(name) == true { return false }
+        switch action {
+        case .chat: return true
+        case .canvas, .research: return chatReady
+        case .calculate: return true
+        case .image, .video, .speech:
+            guard !localChatOnly, let kind = action.kind else { return false }
+            return prefs.actionService(kind) != nil
+        }
+    }
     var deliveryQuestion: String {
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         return typed.isEmpty ? L("Describe the attached file.") : typed
@@ -206,6 +257,62 @@ final class Session {
             prefs.disabledChatTools?.contains("document_find") == true { result.documents = nil }
         if localChatOnly { result.search = false; result.followUpTools = false }
         return result.resolved(for: policy)
+    }
+    struct ToolPreview {
+        var names = [String]()
+        var destinations = [String: String]()
+        var servers = [String]()
+    }
+
+    /// Snapshot only on opening the tools sheet. The normal send path owns
+    /// actual discovery and checks the draft, route and budgets again.
+    func toolPreview() async throws -> ToolPreview {
+        guard permitsChatTools, let model = selected else { return ToolPreview() }
+        let question = deliveryQuestion, scope = current.id, temporary = current.privateMode
+        let input = deliveryInput(mode, question: question)
+        let settings = input.settings
+        guard let policy = input.policy, policy.valid, policy.permitsTools, settings.enabledTools,
+              settings.maxRounds > 0 else { return ToolPreview() }
+        let previous = TurnContextPolicy.previous(in: messages[...])
+        var bench = ToolBench(prefs: settings, store: store, memories: [], documents: [],
+                              events: { _ in }, allow: { _ in false }, exchangeID: "",
+                              privateMode: temporary, scope: scope)
+        bench.chat = model
+        bench.researchTurn = input.plan != nil
+        if let plan = input.plan { bench.researchCanReadLinks = plan.search && plan.followUpTools && plan.readLinks }
+        let attached = attachment?.text?.isEmpty == false
+        let past = !policy.currentOnly && messages.suffix(11).contains { $0.attachmentExcerpt?.isEmpty == false }
+        bench.attachmentCount = attached || past ? 1 : 0
+        if !temporary && settings.useMemory {
+            bench.hasNotes = try await store.matching(false, query: question, thread: scope).hasEligibleRecords
+        }
+        if !temporary && settings.useDocuments && bench.attachmentCount == 0 {
+            if let documents = input.plan?.documents {
+                bench.hasFiles = try await store.selectedDocuments(documents, thread: scope).hasEligibleRecords
+            } else {
+                bench.hasFiles = try await store.matching(true, query: question, thread: scope).hasEligibleRecords
+            }
+        }
+        try Task.checkCancellation()
+        let entries = try bench.localDefinitions(policy)
+        let packet = try ToolDiscovery.selection(question, from: entries, previous: previous)
+        let names = packet.objects("tools").map { $0.string("name") }
+        var preview = ToolPreview(names: names)
+        for (name, endpoint) in [("web_search", bench.searchSource), ("page_read", bench.pageSource)]
+            where names.contains(name) {
+            if let service = endpoint.service {
+                preview.destinations[name] = settings.webRecipient(service)
+            } else {
+                preview.destinations[name] = name == "web_search" ? "DuckDuckGo" : L("Read directly on this device")
+            }
+        }
+        for action in [Composition.image, .video, .speech] {
+            if let name = action.toolName, names.contains(name), let kind = action.kind {
+                preview.destinations[name] = settings.actionService(kind)?.title
+            }
+        }
+        if policy.permitsNetwork { preview.servers = settings.toolServers(for: question).map(\.title) }
+        return preview
     }
     let voiceBoundary = VoiceBoundary()
 
@@ -582,18 +689,33 @@ final class Session {
         return true
     }
 
+    /// A saved but unfinished official preset is an editing destination.
+    /// Keep the draft local until its own route is ready.
+    func submitDraft() {
+        guard maySend, delivery == nil else { return }
+        if mode.kind == .chat, selected != nil, !chatReady {
+            panel = .services
+            return
+        }
+        send()
+    }
+
     func send(approved: String? = nil) {
         guard maySend, delivery == nil else { return }
         let text = deliveryQuestion
         let attach = attachment
         var action = mode
-        if action == .chat && selected == nil {
+        if action == .chat && selected == nil && offersShortcut(.calculate) {
             if text.range(of: #"^[0-9\s\+\-*/^().%×÷−]+$"#, options: .regularExpression) != nil {
                 action = .calculate
             }
         }
         if localChatOnly, let kind = action.kind, kind != .chat {
             error = L("Start a new chat to use an online service.")
+            return
+        }
+        if action.toolName != nil && !offersShortcut(action) {
+            error = L("This shortcut is unavailable. Your draft is still here.")
             return
         }
         if selected?.isLocalConnector == true && attach?.image != nil {

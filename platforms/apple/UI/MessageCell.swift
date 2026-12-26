@@ -30,7 +30,7 @@ struct MessageCell: View {
                 .padding(.horizontal, 17).padding(.vertical, 11)
                 .background(
                     app.prefs.theme.tintedMessages
-                        ? app.prefs.theme.accent.color.opacity(0.135) : Color.primary.opacity(0.061),
+                        ? app.prefs.theme.actionColor.opacity(0.135) : Color.primary.opacity(0.061),
                     in: RoundedRectangle(cornerRadius: app.prefs.theme.radius, style: .continuous)
                 )
                 .padding(.leading, 36)
@@ -227,7 +227,7 @@ private struct ReadAloudButton: View {
             }
         } label: {
             Image(systemName: active ? "stop.circle.fill" : "speaker.wave.2")
-                .foregroundStyle(active ? app.prefs.theme.accent.color : Color.secondary)
+                .foregroundStyle(active ? app.prefs.theme.actionColor : Color.secondary)
                 .frame(width: Platform.desktop ? 26 : 44, height: Platform.desktop ? 25 : 44)
                 .contentShape(Rectangle())
         }

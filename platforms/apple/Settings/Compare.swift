@@ -185,7 +185,7 @@ struct CompareView: View {
                 Toggle(L("Include Vey instructions"), isOn: $usePrompt)
                 EffortScale(
                     selection: $requestedDepth, title: L("Thinking depth"),
-                    values: ["Auto", "Low", "Medium", "High", "Max"].map(L), accent: app.prefs.theme.accent.color)
+                    values: ["Auto", "Low", "Medium", "High", "Max"].map(L), accent: app.prefs.theme.actionColor)
                 if cleanText.utf8.count > 32000 { Text(L("Shorten the test prompt.")).foregroundStyle(.red) }
             }.disabled(job != nil)
             Section {

@@ -725,3 +725,12 @@ Continuing with a smaller working context	正在使用较短的上下文继续	�
 The provider stopped without a supported continuation.	服务商已停止输出，未提供受支持的续接方式。	プロバイダが応答を停止し、対応する継続方法がありません。
 The response reached its continuation limit.	已达到本轮的续接次数上限。	この応答の再開回数の上限に達しました。
 Continuing the task	正在继续处理任务	タスクを続けています
+Tools	工具	ツール
+Manage tools	管理工具	ツールを管理
+No tools are available for this message.	当前消息没有可用工具。	このメッセージで使用できるツールはありません。
+The model can use these tools together in a normal reply. No mode selection is needed.	普通对话中，模型可以组合使用这些工具，无需选择模式。	通常のチャットで複数のツールを組み合わせて使えます。モードの選択は不要です。
+Vey checks these servers for available tools when you send a message.	发送消息时，Vey 才会向这些服务器查询可用工具。	メッセージの送信時に、これらのサーバーに利用可能なツールを問い合わせます。
+This model has tools turned off in Services.	这个模型在“服务”中关闭了工具调用。	「サービス」でこのモデルのツールが無効になっています。
+This shortcut is unavailable. Your draft is still here.	这个快捷操作已不可用，草稿已保留。	このショートカットは利用できません。下書きは残っています。
+Vey can answer directly or compare independent analyses when the question calls for it.	Vey 可直接回答，也可根据问题需要对比多份独立分析。	Vey は質問に応じて直接回答するか、複数の独立した分析を比較します。
+Finish model setup	完善模型配置	モデルの設定を完了する

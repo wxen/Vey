@@ -96,6 +96,7 @@ struct LivePage: View {
     @Environment(\.dismiss) private var dismiss
     private enum VoiceMode: Hashable { case native, turns }
     @State private var mode = VoiceMode.native
+    @State private var choseInitialMode = false
     @State private var turns = VoiceTurns()
     @StateObject private var call = LiveCall()
     @State private var jobs = NativeJobs()
@@ -125,7 +126,9 @@ struct LivePage: View {
     private var nativeTranscript: String { currentScope ? call.transcript : "" }
     private var live: Bool { call.status == "active" }
     private var starting: Bool { call.status == "connecting" }
-    private var services: [Service] { localOnly ? [] : app.chatPreferences.ordered(.duplex) }
+    private var services: [Service] {
+        localOnly ? [] : app.chatPreferences.ordered(.duplex).filter(app.prefs.configured)
+    }
     private var destination: Service? {
         if live || starting { return active }
         return services.first(where: { $0.id == selectedID }) ?? services.first
@@ -145,6 +148,11 @@ struct LivePage: View {
             }
             if !localOnly && mode == .native { liveSurface } else { VoiceTurnsView(call: turns) }
         }
+        .onAppear {
+            guard !choseInitialMode else { return }
+            choseInitialMode = true
+            if services.isEmpty, let selected = app.selected, app.prefs.configured(selected) { mode = .turns }
+        }
         .onChange(of: mode) { _, _ in end() }
         .onChange(of: app.current.id) { _, _ in revoke() }
         .onChange(of: localOnly) { _, _ in revoke() }
@@ -159,7 +167,7 @@ struct LivePage: View {
                     Image(systemName: "waveform")
                         .symbolEffect(.variableColor.iterative, options: .repeating, isActive: live && !reduce)
                         .font(.system(size: 54, weight: .medium)).frame(width: 130, height: 130)
-                        .foregroundStyle(live ? app.prefs.theme.accent.color : .primary)
+                        .foregroundStyle(live ? app.prefs.theme.actionColor : .primary)
                         .chatSurface(app.prefs.theme, radius: 72)
                         .accessibilityHidden(true)
                     if services.isEmpty {
@@ -294,7 +302,7 @@ struct LivePage: View {
                 .frame(minWidth: 132)
             }
             .controlSize(.large).buttonStyle(.borderedProminent)
-            .tint(starting || live ? .red : app.prefs.theme.accent.color)
+            .tint(starting || live ? .red : app.prefs.theme.actionColor)
             .accessibilityIdentifier("live-call-toggle")
         }
         .padding(.horizontal, 18)
@@ -346,7 +354,7 @@ struct LivePage: View {
         let settings = app.chatPreferences
         let owner = app.current.id
         let needsReview = app.current.privateMode || settings.confirmEveryTime
-        let routes = settings.ordered(.duplex, preferred: selectedID)
+        let routes = settings.ordered(.duplex, preferred: selectedID).filter(settings.configured)
         jobs.opening = Task {
             guard !Task.isCancelled, !localOnly, revision == boundary.revision, owner == app.current.id else {
                 return

@@ -1,5 +1,20 @@
 # Apple UI verification
 
+## Offline composer checks
+
+In Xcode, select the Vey scheme and a designated iPhone or simulator with an empty Vey profile. Run individual methods under VeyUITests → Smoke in the Test navigator. These scenarios use the English interface and need no server or credentials. A skipped test gives no verification. The tests leave their data on the device.
+
+- Run `testVoiceEntryPoints` before adding any model. The empty composer should have no voice call button or voice menu item. Settings → Voice and input still offers setup and the automatic reading switch. The test returns to the original draft without starting a call or using audio.
+- Run `testLocalChatAndBranch` with no model connected to check that ordinary input evaluates `18 * 24` to `432` locally. It also branches the conversation, opens a new chat and visits Services.
+- Run `testOrdinaryToolsAndBudget` after the model-free checks, or use a separate empty profile. The test adds a keyless OpenAI-compatible chat service at `https://test.invalid/v1` with the default tool settings. It never checks the connection, starts a call or sends a prompt. The loopback script does not run this scenario.
+- Run `testKeylessOfficialPreset` on a separate empty profile. It saves the official DeepSeek preset without a key. The composer should hide chat tools, thinking depth, voice and research while keeping the local calculator in the menu. This scenario never checks the connection or submits a message.
+
+The ordinary chat check starts a draft without selecting a mode. The available tools should be Calculator, local date and time, web search, page reading and calendar events. Unconfigured image, video and speech tools should be absent. The test disables Calculator, opens Thinking depth and changes the sustained thinking budget from Disabled to 32,768 output tokens. It checks the draft after both panels and after opening voice turns.
+
+After relaunch, the test checks the saved Calculator switch and budget through Settings, verifies the updated list in the composer and opens a research plan to confirm that Auto is selected. The draft check applies to the original session only. Screenshots are attached to the Xcode test report.
+
+## Loopback scenarios
+
 Use a designated, existing iOS simulator with no app data. The harness never erases a simulator or a profile. Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID>` to exercise the complete service and chat path without an external API key. The test leaves its own Vey profile on this test simulator.
 
 The test enters a localhost endpoint through the normal service editor. It first cancels the disclosure sheet and checks that the editable prompt remains. Then it approves the same prompt. A loopback server checks that no key was supplied, sends a tool call split into short event-stream chunks and accepts the next request only if it contains the expected matching ID and the actual calculator output. A successful run has one initial request and one subsequent request. Neither the server nor the response fixtures are included in the application.
@@ -18,12 +33,10 @@ Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testOfficialProvider
 Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testLocalThreadProtection` to create a local chat and a branch, try to select an external destination on both and verify the block. A separate new chat can select that destination. The test cancels its review before any send to the reserved test domain.
 
 
-Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testResearchReviewOnly` on a clean profile to inspect a keyless preset. The test compares the SDK settings for all three analysis modes, confirms that the nondefault setting cannot be remembered and cancels the delivery sheet. It does not authorize a generation request.
+Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testResearchReviewOnly` on a clean profile. The test changes the DeepSeek adapter's address to `https://test.invalid/v1` and leaves the key blank. It changes Auto to three independent analyses, verifies the Standard settings available on a custom endpoint and enters a custom angle. The disclosure must show the same settings without an option to remember this plan. The test cancels the disclosure and checks that the draft remains. No model request is authorized.
 
 The opt-in `testWebToolsSettings` uses a fresh profile. It selects Tavily's trial for reading only, saves, restarts and checks the three independent choices. No connection test or send action is performed.
 
 Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testContextSettings` on a fresh profile. The scenario manually selects the exact 1,000,000-token preset in the model editor, opts into longer-context offers and changes the developer input budget to 1,000,000. After termination and relaunch it checks the values on the disclosure sheet and cancels. No generation request is authorized. See the [screens and setting paths](../../docs/context-windows.md).
-
-Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testVoiceEntryPoints` on a fresh profile. It enters a draft, opens the voice page from the composer menu, verifies the empty setup and returns to the same draft. Then it reopens voice chat from Voice and input and checks the reading control. The test does not start a call, use audio or submit the draft.
 
 Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testInlineCanvas` on an empty profile. The normal chat stream contains an uppercase HTML fence in one reply and two distinct sources in the next. The UI test opens the source, selects the second page, checks that the original reply and reading action are intact, and verifies that neither scripts nor the web preview started. Only the two chat requests should reach localhost.

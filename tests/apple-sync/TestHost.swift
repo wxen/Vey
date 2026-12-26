@@ -12,6 +12,7 @@ struct ServiceRoute {
     let directOnProxyAuth: Bool
     let concurrency, proxyConcurrency, requestsPerMinute: Int
     let timeout: Double
+    var webTrial = false
 }
 enum Wire {
     static func accepts(_ value: URL) -> Bool { false }

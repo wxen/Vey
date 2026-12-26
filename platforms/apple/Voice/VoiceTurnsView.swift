@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct VoiceTurnsView: View {
     @Environment(Session.self) private var app
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,6 +21,7 @@ struct VoiceTurnsView: View {
 
     private var chats: [Service] {
         let models = app.chatPreferences.ordered(.chat, preferred: app.selected?.id ?? app.prefs.selectedChat)
+            .filter(app.prefs.configured)
         if app.localChatOnly {
             return models.filter { $0.isLocalChat && $0.id == app.selected?.id }
         }
@@ -27,8 +29,8 @@ struct VoiceTurnsView: View {
     }
     private var localOnly: Bool { app.localChatOnly || selectedChat?.isLocalChat == true }
     private var deviceOnly: Bool { app.current.privateMode || localOnly }
-    private var inputs: [Service] { deviceOnly ? [] : app.prefs.ordered(.transcription) }
-    private var outputs: [Service] { deviceOnly ? [] : app.prefs.ordered(.speech) }
+    private var inputs: [Service] { deviceOnly ? [] : app.prefs.ordered(.transcription).filter(app.prefs.configured) }
+    private var outputs: [Service] { deviceOnly ? [] : app.prefs.ordered(.speech).filter(app.prefs.configured) }
     private var selectedChat: Service? { chats.first { $0.id == selection.chatID } }
     private var selectedInput: Service? {
         guard case .service(let id) = selection.input else { return nil }
@@ -167,7 +169,7 @@ struct VoiceTurnsView: View {
             if !chats.isEmpty {
                 Button(L("Start voice turns"), systemImage: "phone.fill") { start() }
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    .tint(app.prefs.theme.accent.color)
+                    .tint(app.prefs.theme.actionColor)
                     .disabled(selectedChat == nil)
                     .padding(.vertical, 12).frame(maxWidth: .infinity)
                     .background(.bar)
@@ -197,7 +199,7 @@ struct VoiceTurnsView: View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")
-                    .font(.title).foregroundStyle(app.prefs.theme.accent.color)
+                    .font(.title).foregroundStyle(app.prefs.theme.actionColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Voice turns")).font(.headline)
                     Text(selectedChat?.title ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -253,7 +255,7 @@ struct VoiceTurnsView: View {
                                         .variableColor.iterative, options: .repeating,
                                         isActive: !reduceMotion && call.stage == .listening
                                     )
-                                    .foregroundStyle(app.prefs.theme.accent.color)
+                                    .foregroundStyle(app.prefs.theme.actionColor)
                                     .accessibilityHidden(true)
                                 Text(
                                     L(
@@ -338,7 +340,7 @@ struct VoiceTurnsView: View {
                     }
                     .disabled(call.stage == .preparing || call.stage == .transcribing)
                     .buttonStyle(.borderedProminent).controlSize(.large)
-                    .tint(app.prefs.theme.accent.color)
+                    .tint(app.prefs.theme.actionColor)
                     .accessibilityIdentifier("turns-toggle-microphone")
                 }
                 if call.stage != .ready && !pressing {
@@ -379,8 +381,8 @@ struct VoiceTurnsView: View {
         )
         .lineLimit(2).multilineTextAlignment(.center)
         .font(.headline).padding(.horizontal, 19).frame(minHeight: 48)
-        .foregroundStyle(.white)
-        .background(discard ? Color.red : app.prefs.theme.accent.color, in: Capsule())
+        .foregroundStyle(discard ? Color.white : app.prefs.theme.resolvedAccent(dark: scheme == .dark).foreground.color)
+        .background(discard ? Color.red : app.prefs.theme.actionColor, in: Capsule())
         .contentShape(Capsule())
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .global)

@@ -43,7 +43,7 @@ import AppIntents
             .environment(session)
             .environment(\.locale, Locale(identifier: Language.code == "zh" ? "zh-Hans" : Language.code))
             .preferredColorScheme(session.prefs.theme.colorScheme)
-            .tint(session.prefs.theme.accent.color)
+            .tint(session.prefs.theme.actionColor)
             .onChange(of: phase) { _, value in
                 if value != .active { session.flush() }
                 if value == .background { NearbyHub.shared.stop() }

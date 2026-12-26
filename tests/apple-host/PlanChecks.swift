@@ -6,6 +6,24 @@ extension Checks {
         try workerChecks()
         let question = "At which door should the audience enter?"
         var options = ResearchPlan()
+        precondition(options.countChoice == 0 && options.automatic && options.canChooseAutomatic)
+        options.countChoice = 3
+        precondition(options.countChoice == 3 && !options.automatic && options.resolved(for: "Hello").count == 3)
+        options.search = false
+        options.memory = false
+        options.countChoice = 0
+        precondition(options.automatic && options.resolved(for: "Hello").count == 0)
+        precondition(!options.search && !options.memory)
+        options.countChoice = 2
+        options.angles[1] = "Private angle"
+        options.countChoice = 1
+        options.countChoice = 0
+        precondition(!options.canChooseAutomatic && options.countChoice == 1 && options.angles[1] == "Private angle")
+        options.angles[1] = ""
+        options.worker = .extended
+        options.countChoice = 0
+        precondition(options.worker == .extended && options.countChoice == 1)
+        options = ResearchPlan()
         var prefs = Preferences()
         prefs.useMemory = true
         prefs.useDocuments = true

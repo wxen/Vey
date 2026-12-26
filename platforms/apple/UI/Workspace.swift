@@ -111,9 +111,12 @@ struct Workspace: View {
         .sheet(item: $app.panel) { panel in
             SheetContent(panel: panel).environment(app)
                 .preferredColorScheme(app.prefs.theme.colorScheme)
-                .tint(app.prefs.theme.accent.color)
+                .tint(app.prefs.theme.actionColor)
                 #if os(macOS)
-                    .frame(minWidth: 620, idealWidth: 720, minHeight: 560, idealHeight: 700)
+                    .frame(minWidth: panel == .sustained ? 460 : 560,
+                           idealWidth: panel == .sustained ? 500 : 650,
+                           minHeight: panel == .sustained ? 310 : (panel == .chatTools ? 420 : 520),
+                           idealHeight: panel == .sustained ? 360 : (panel == .chatTools ? 495 : 670))
                 #endif
         }
         .alert(
@@ -169,8 +172,7 @@ struct Sidebar: View {
         VStack(spacing: 8) {
             #if os(macOS)
                 HStack(spacing: 10) {
-                    Glyph(size: 30)
-                    Text("Vey").font(.system(size: 21, weight: .semibold))
+                    Text("Vey").font(.system(size: 21, weight: .semibold)).tracking(-0.6)
                     Spacer()
                     IconButton(icon: "square.and.pencil", label: "New chat", size: 30) {
                         app.fresh(); onChoose()
@@ -240,7 +242,7 @@ struct Sidebar: View {
                         .swipeActions {
                             Button(L("Delete"), role: .destructive) { target = entry }
                             Button(L(entry.pinned ? "Unpin" : "Pin")) { app.modify(entry) { $0.pinned.toggle() } }
-                                .tint(.blue)
+                                .tint(app.prefs.theme.actionColor)
                         }
                         .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
                     }

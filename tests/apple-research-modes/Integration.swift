@@ -565,7 +565,8 @@ extension Integration {
     @MainActor static func configuredToolChecks() async throws {
         let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".configured"), origin: "fixture")
         let thread = Conversation(title: "Tool permissions")
-        let model = Service.preset(.chat, "deepseek")
+        var model = Service.preset(.chat, "deepseek")
+        model.keyID = "fixture-web-key"
         var prefs = Preferences()
         let initial = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
         precondition(initial.disabledChatTools == nil && initial.longTokenLimit == 0)
@@ -592,6 +593,7 @@ extension Integration {
         }
         prefs = initial
         prefs.services = [model, Service.preset(.image), Service.preset(.video), Service.preset(.speech)]
+        for index in 1..<prefs.services.count { prefs.services[index].keyID = "fixture-web-key" }
         prefs.selectedChat = model.id
         prefs.useMemory = true
         prefs.useDocuments = true
@@ -599,6 +601,9 @@ extension Integration {
         prefs.memoryModel = model.id
         try await store.save(Recall(text: "SCOPED-MEMORY", pinned: true, scope: thread.id), document: false)
         try await store.save(Recall(text: "SCOPED-DOCUMENT", scope: thread.id), document: true)
+        let previewSession = Session()
+        try await previewSession.store.save(Recall(text: "SCOPED-MEMORY", pinned: true, scope: thread.id), document: false)
+        try await previewSession.store.save(Recall(text: "SCOPED-DOCUMENT", scope: thread.id), document: true)
         func menu(_ settings: Preferences, _ text: String, temporary: Bool = false,
                   attachment: Bool = false) async throws -> ToolBench {
             var current = thread
@@ -610,6 +615,13 @@ extension Integration {
                                allow: { _ in preconditionFailure("Offering a tool cannot approve or execute it") })
             let (packet, base, bench) = try await engine.prepare(turn, routes: [settings.services[0]])
             let names = bench.selected.map { $0.string("name") }
+            previewSession.current = current
+            previewSession.prefs = settings
+            previewSession.draft = text
+            previewSession.attachment = attachment ? Attachment(name: "sample", text: "ATTACHED") : nil
+            let preview = try await previewSession.toolPreview()
+            precondition(Set(preview.names) == Set(names) && Set(preview.destinations.keys).isSubset(of: Set(names)))
+            precondition(previewSession.draft == text && previewSession.mode == .chat && !previewSession.running)
             precondition(names == bench.availableTools && Set(names) == Set(bench.bindings.keys))
             precondition(names.allSatisfy { bench.bindings.object($0).string("source").isEmpty })
             precondition(names.allSatisfy { packet.string("system").contains($0) })
@@ -664,7 +676,42 @@ extension Integration {
         for index in 1..<reduced.services.count { reduced.services[index].enabled = false }
         reduced.services += [Service.preset(.transcription), Service.preset(.duplex)]
         let disabled = try await menu(reduced, "What tools can you use?")
-        precondition(Set(disabled.availableTools) == full.subtracting(["image_generate","video_generate","speech_synthesize"]))
+        let basic = full.subtracting(["image_generate","video_generate","speech_synthesize"])
+        precondition(Set(disabled.availableTools) == basic)
+        for routeIssue in ["missing-key", "dangling-proxy", "invalid-service", "removed"] {
+            var invalid = prefs
+            for i in 1..<invalid.services.count {
+                if routeIssue == "missing-key" { invalid.services[i].keyID = nil }
+                if routeIssue == "dangling-proxy" { invalid.services[i].proxyID = "missing" }
+                if routeIssue == "invalid-service" { invalid.services[i].model = "" }
+            }
+            if routeIssue == "removed" { invalid.services = [model] }
+            let absent = try await menu(invalid, "Hello")
+            precondition(Set(absent.availableTools) == basic)
+            precondition(!previewSession.offersShortcut(.image) && !previewSession.offersShortcut(.video)
+                         && !previewSession.offersShortcut(.speech))
+            previewSession.mode = .image
+            previewSession.send()
+            precondition(previewSession.draft == "Hello" && !previewSession.running && previewSession.delivery == nil)
+            previewSession.mode = .chat
+        }
+        var custom = prefs
+        custom.services[1].keyID = nil
+        custom.services[1].baseURL = "https://image.invalid/v1"
+        let anonymous = try await menu(custom, "Hello")
+        precondition(Set(anonymous.availableTools) == full && previewSession.offersShortcut(.image))
+        previewSession.prefs.services[0].keyID = nil
+        let noKey = try await previewSession.toolPreview()
+        precondition(!previewSession.showToolSummary && !previewSession.voiceReady && noKey.names.isEmpty)
+        previewSession.submitDraft()
+        precondition(previewSession.panel == .services && previewSession.draft == "Hello"
+                     && previewSession.delivery == nil && previewSession.lastPlan == nil)
+        previewSession.panel = nil
+        previewSession.prefs = prefs
+        previewSession.prefs.setChatTool("image_generate", enabled: false)
+        precondition(!previewSession.offersShortcut(.image))
+        previewSession.prefs.setChatTool("calculate", enabled: false)
+        precondition(!previewSession.offersShortcut(.calculate))
         let offline = try await menu(prefs, "Stay offline.")
         precondition(Set(offline.availableTools) == ["calculate","calendar_list","local_time","document_find","memory_search"])
         var connector = Service(id: "peer-1", name: "Example", kind: .mcp, provider: "mcp",
@@ -678,6 +725,8 @@ extension Integration {
         precondition(!noPeer.recipients.contains { $0.address == "tools.example" })
         app.draft = "Show the catalogue"
         let withPeer = try app.disclosure(.chat)!
+        let preview = try await app.toolPreview()
+        precondition(preview.servers == [connector.title] && !preview.names.contains("mcp"))
         precondition(withPeer.recipients.contains { $0.address == "tools.example" })
         app.prefs.services[4].excludedMethods = "private-method"
         let changed = try app.disclosure(.chat)!

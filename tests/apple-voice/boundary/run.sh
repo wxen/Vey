@@ -30,7 +30,7 @@ export CLANG_MODULE_CACHE_PATH="$work/modules" SWIFT_MODULE_CACHE_PATH="$work/mo
 includes=(-Ivendor -Icore/include -Ivendor/agents-sdk/include -Ivendor/mcp-tools-sdk/include
           -Ivendor/ai-providers-sdk/include -Ivendor/im-gateway-sdk/include)
 sources=(platforms/apple/Network/Wire.swift platforms/apple/Agent/{Native,ChatTransport}.swift
-         platforms/apple/Settings/Services.swift platforms/apple/Localization/Language.swift
+         platforms/apple/UI/AppAccent.swift platforms/apple/Settings/Services.swift platforms/apple/Localization/Language.swift
          vendor/app-ui-sdk/Sources/AppUI/{Theme,Surfaces}.swift
          platforms/apple/Media/*.swift platforms/apple/Voice/*.swift "$here/Host.swift")
 swift=(-parse-as-library -swift-version 5 -strict-concurrency=complete -warnings-as-errors

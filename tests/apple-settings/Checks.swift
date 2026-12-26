@@ -42,6 +42,27 @@ import Foundation
         let input = folder.appendingPathComponent("Preset.vdat")
         let settings = folder.appendingPathComponent("settings.json")
         let codeFile = folder.appendingPathComponent("activation.txt")
+        precondition(Preferences().theme.accent.hex == "#000000")
+        precondition(Preferences().theme.resolvedAccent(dark: true).hex == "#FFFFFF")
+        precondition(Preferences().theme.resolvedAccent(dark: false).hex == "#000000")
+        if CommandLine.arguments.count == 2 {
+            var former = Preferences()
+            former.theme = ChatTheme()
+            former.paletteRevision = nil
+            try former.save()
+            let updated = try Preferences.load()
+            precondition(updated.paletteRevision == 1 && updated.theme == .veyDefault)
+            var manual = updated
+            manual.theme = ChatTheme()
+            try manual.save()
+            let stillBlue = try Preferences.load()
+            precondition(stillBlue.theme == ChatTheme())
+            former.theme.textSize = 19
+            try former.save()
+            let customized = try Preferences.load()
+            precondition(customized.theme == former.theme)
+            try FileManager.default.removeItem(at: settings)
+        }
         if CommandLine.arguments.count == 2 {
             let key = SymmetricKey(size: .bits128)
             let code = key.withUnsafeBytes { Data($0).base64EncodedString() }
@@ -140,7 +161,7 @@ import Foundation
             precondition(onDisk.range(of: Data(secret.utf8)) == nil)
         }
         let restored = try Preferences.load()
-        precondition(restored == prefs)
+        precondition(restored == prefs && restored.theme == .veyDefault)
         prefs.services[2].name = "Edited by the operator"
         try prefs.save()
         let after = try Preferences.load()

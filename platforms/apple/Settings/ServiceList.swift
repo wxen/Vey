@@ -21,21 +21,33 @@ struct ServiceList: View {
     var body: some View {
         Form {
             Section {
-                Button {
-                    pickingKind = true
-                } label: {
-                    Label(L("Add service"), systemImage: "plus.circle.fill")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("add-service")
-                .confirmationDialog(L("Add service"), isPresented: $pickingKind, titleVisibility: .visible) {
-                    ForEach(ServiceKind.allCases, id: \.self) { group in
-                        Button(L(group.title)) { edit = draft(group) }
-                            .accessibilityIdentifier("add-" + group.rawValue)
+                #if os(macOS)
+                    Menu {
+                        ForEach(ServiceKind.allCases, id: \.self) { group in
+                            Button(L(group.title), systemImage: group.symbol) { edit = draft(group) }
+                                .accessibilityIdentifier("add-" + group.rawValue)
+                        }
+                    } label: {
+                        Label(L("Add service"), systemImage: "plus.circle")
                     }
-                    Button(L("Cancel"), role: .cancel) {}
-                }
+                    .menuStyle(.borderlessButton).fixedSize().accessibilityIdentifier("add-service")
+                #else
+                    Button {
+                        pickingKind = true
+                    } label: {
+                        Label(L("Add service"), systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("add-service")
+                    .confirmationDialog(L("Add service"), isPresented: $pickingKind, titleVisibility: .visible) {
+                        ForEach(ServiceKind.allCases, id: \.self) { group in
+                            Button(L(group.title)) { edit = draft(group) }
+                                .accessibilityIdentifier("add-" + group.rawValue)
+                        }
+                        Button(L("Cancel"), role: .cancel) {}
+                    }
+                #endif
                 if app.prefs.services.allSatisfy({ $0.kind != .chat }) {
                     HStack {
                         ForEach(["openai-responses", "anthropic", "google", "deepseek"], id: \.self) { p in

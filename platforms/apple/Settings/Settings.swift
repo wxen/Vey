@@ -5,6 +5,9 @@ extension Panel {
         switch self {
         case .settings: "Settings"
         case .services: "Services"
+        case .chatTools: "Chat tools"
+        case .toolSettings: "Manage tools"
+        case .sustained: "Sustained thinking"
         case .proxies: "Proxies"
         case .memory: "Memory"
         case .documents: "Knowledge"
@@ -30,6 +33,9 @@ extension Panel {
         switch self {
         case .settings: "gearshape"
         case .services: "square.stack.3d.up"
+        case .chatTools: "square.grid.2x2"
+        case .toolSettings: "slider.horizontal.3"
+        case .sustained: "timer"
         case .proxies: "network"
         case .memory: "brain.head.profile"
         case .documents: "doc.text.magnifyingglass"
@@ -87,6 +93,9 @@ struct SheetContent: View {
         switch key {
         case .settings: SettingsPage()
         case .services: ServiceList()
+        case .chatTools: ChatToolsPage()
+        case .toolSettings: ChatToolPreferences()
+        case .sustained: Form { SustainedSettings(standalone: true) }.formStyle(.grouped)
         case .proxies: ProxyList()
         case .plugins: PluginPage()
         case .theme: ThemePage()
@@ -154,6 +163,8 @@ struct SettingsPage: View {
             }
             Section(L("Models and tools")) {
                 Destination(.services, app.selected?.title)
+                Destination(.toolSettings)
+                Destination(.sustained, app.prefs.sustainedLabel)
                 Destination(.proxies, String(app.prefs.proxies.count))
                 Destination(.plugins)
                 Destination(.integrations)
@@ -186,6 +197,7 @@ struct SettingsPage: View {
             }
             Section(L("Privacy")) {
                 Toggle(L("Confirm each model request"), isOn: $app.prefs.confirmEveryTime)
+                    .accessibilityIdentifier("confirm-each-model")
                 Button(L("Forget saved approvals")) { app.prefs.approvals = [] }.disabled(
                     app.prefs.approvals.isEmpty)
             }

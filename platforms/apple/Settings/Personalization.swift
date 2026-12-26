@@ -3,6 +3,7 @@ import PhotosUI
 
 struct ThemePage: View {
     @Environment(Session.self) var app
+    @Environment(\.colorScheme) private var scheme
     @State private var item: PhotosPickerItem?
     @State private var icon = Platform.icon
     #if os(iOS)
@@ -19,20 +20,20 @@ struct ThemePage: View {
                 VStack(alignment: .trailing, spacing: 16) {
                     Text(L("Your messages will look like this."))
                         .font(.system(size: theme.textSize, design: theme.design))
-                        .foregroundStyle(theme.background(in: .light).foreground.color)
+                        .foregroundStyle(theme.background(in: scheme).foreground.color)
                         .padding(.horizontal, 15).padding(.vertical, 12)
                         .background(
                             theme.tintedMessages
-                                ? theme.accent.color.opacity(0.18)
-                                : theme.background(in: .light).foreground.color.opacity(0.07),
+                                ? theme.actionColor.opacity(0.18)
+                                : theme.background(in: scheme).foreground.color.opacity(0.07),
                             in: RoundedRectangle(cornerRadius: theme.radius))
                     HStack {
                         Image(systemName: "plus")
                         Text(L("Message Vey")).foregroundStyle(.secondary)
                         Spacer()
-                        Image(systemName: "arrow.up.circle.fill").font(.title).foregroundStyle(theme.accent.color)
+                        Image(systemName: "arrow.up.circle.fill").font(.title).foregroundStyle(theme.actionColor)
                     }.padding(13).chatSurface(theme, radius: theme.radius + 3)
-                }.padding(15).background(theme.paper.color, in: RoundedRectangle(cornerRadius: 21))
+                }.padding(15).background(theme.background(in: scheme).color, in: RoundedRectangle(cornerRadius: 21))
             }
             #if os(iOS)
                 if permitsIconChange && UIApplication.shared.supportsAlternateIcons {
@@ -74,7 +75,7 @@ struct ThemePage: View {
                                         .overlay(RoundedRectangle(cornerRadius: 15).stroke(.primary.opacity(0.09)))
                                         Text(L(name)).font(.caption)
                                         Image(systemName: icon == name ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(icon == name ? theme.accent.color : Color.secondary)
+                                            .foregroundStyle(icon == name ? theme.actionColor : Color.secondary)
                                     }.frame(maxWidth: .infinity).padding(.vertical, 6)
                                 }.buttonStyle(.plain).accessibilityIdentifier("icon-" + name)
                                     .accessibilityValue(icon == name ? L("Selected") : L("Not selected"))
@@ -92,21 +93,27 @@ struct ThemePage: View {
                     Text(L("Matte")).tag(ChatTheme.Surface.matte)
                     Text(L("Solid")).tag(ChatTheme.Surface.flat)
                 }
-                HStack {
-                    Text(L("Accent")); Spacer()
-                    ForEach([0x2466d7, 0x078178, 0xad6144, 0xc83f66, 0x7746c8, 0x57585b], id: \.self) { hex in
-                        let ink = Ink(UInt32(hex))
-                        Button {
-                            app.prefs.theme.accent = ink
-                        } label: {
-                            Circle().fill(ink.color).frame(width: 26, height: 26)
-                                .overlay {
-                                    if theme.accent == ink {
-                                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(
-                                            ink.foreground.color)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L("Accent"))
+                    HStack(spacing: 2) {
+                        ForEach([0, 0x2466d7, 0x078178, 0xad6144, 0xc83f66, 0x7746c8, 0x57585b], id: \.self) { hex in
+                            let ink = Ink(UInt32(hex))
+                            Button {
+                                app.prefs.theme.accent = ink
+                            } label: {
+                                Circle().fill(ink.color).frame(width: 27, height: 27)
+                                    .overlay(Circle().strokeBorder(.primary.opacity(0.22)))
+                                    .overlay {
+                                        if theme.accent == ink {
+                                            Image(systemName: "checkmark").font(.caption.bold())
+                                                .foregroundStyle(ink.foreground.color)
+                                        }
                                     }
-                                }
-                        }.buttonStyle(.plain).accessibilityLabel(ink.hex)
+                                    .frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityLabel(ink.hex)
+                                .accessibilityValue(theme.accent == ink ? L("Selected") : L("Not selected"))
+                                .accessibilityIdentifier("accent-" + String(ink.hex.dropFirst()))
+                        }
                     }
                 }
                 ColorField(title: L("Custom accent"), value: $app.prefs.theme.accent)
@@ -156,7 +163,7 @@ struct ThemePage: View {
                     }
                 }
                 Button(L("Reset appearance"), role: .destructive) {
-                    app.prefs.theme = ChatTheme(); updateWallpaper(nil)
+                    app.prefs.theme = .veyDefault; updateWallpaper(nil)
                 }
             }
         }.formStyle(.grouped)
@@ -221,7 +228,8 @@ struct VoiceSettings: View {
                 Destination(
                     .live, app.localChatOnly
                         ? L("Voice turns")
-                        : app.chatPreferences.ordered(.duplex).first?.title ?? L("Live voice")
+                        : app.chatPreferences.ordered(.duplex).first(where: app.prefs.configured)?.title
+                            ?? L(app.chatReady ? "Voice turns" : "Live voice")
                 )
                 .disabled(app.running || app.preparing)
             } footer: {
@@ -282,36 +290,162 @@ struct VoiceSettings: View {
     }
 }
 
-private struct ChatToolSettings: View {
-    @Environment(Session.self) private var app
-
-    private var choices: [(id: String, label: String)] {
-        [("calculate", L("Calculator")), ("local_time", L("Local date and time")),
-         ("calendar_list", L("Calendar events")), ("memory_search", L("Saved notes")),
-         ("document_find", L("Document search")), ("web_search", L("Web search")),
-         ("page_read", L("Read a link")), ("image_generate", L("Image generation")),
-         ("video_generate", L("Video generation")), ("speech_synthesize", L("Text to speech")),
-         ("mcp", L("MCP servers"))]
+private struct ChatTool: Identifiable {
+    let id: String
+    let label: String
+    let icon: String
+    init(_ name: String, _ label: String, _ icon: String) {
+        self.id = name
+        self.label = label
+        self.icon = icon
     }
-
-    var body: some View {
-        DisclosureGroup(L("Chat tools")) {
-            ForEach(choices, id: \.id) { choice in
-                Toggle(choice.label, isOn: Binding(
-                    get: { app.prefs.disabledChatTools?.contains(choice.id) != true },
-                    set: { app.prefs.setChatTool(choice.id, enabled: $0) }
-                ))
-                .disabled(!app.prefs.enabledTools)
-                .accessibilityIdentifier("chat-tool-" + choice.id)
-            }
-            Text(L("Tools also need an available source or service. Turning off saved notes or document search here also stops automatic use of that library in chat. Text you attach still accompanies your message."))
-                .font(.footnote).foregroundStyle(.secondary)
+    // Labels are shared by the on-demand local summary and preferences.
+    // Availability comes from the request builder, not from the title or language.
+    static let choices = [
+        ChatTool("calculate", "Calculator", "function"),
+        ChatTool("local_time", "Local date and time", "clock"),
+        ChatTool("calendar_list", "Calendar events", "calendar"),
+        ChatTool("memory_search", "Saved notes", "brain.head.profile"),
+        ChatTool("document_find", "Document search", "doc.text.magnifyingglass"),
+        ChatTool("web_search", "Web search", "globe"),
+        ChatTool("page_read", "Read a link", "link"),
+        ChatTool("image_generate", "Image generation", "photo"),
+        ChatTool("video_generate", "Video generation", "video"),
+        ChatTool("speech_synthesize", "Text to speech", "speaker.wave.2"),
+        ChatTool("mcp", "MCP servers", "point.3.connected.trianglepath.dotted")
+    ]
+    func configurable(in settings: Preferences) -> Bool {
+        switch id {
+        case "image_generate": return settings.actionService(.image) != nil
+        case "video_generate": return settings.actionService(.video) != nil
+        case "speech_synthesize": return settings.actionService(.speech) != nil
+        case "mcp": return settings.ordered(.mcp).contains(where: settings.hasRoute)
+        default: return true
         }
     }
 }
 
-private struct SustainedSettings: View {
+struct ChatToolsPage: View {
     @Environment(Session.self) private var app
+    @State private var preview: Session.ToolPreview?
+    @State private var failed = false
+
+    var body: some View {
+        Form {
+            if let preview {
+                Section {
+                    ForEach(ChatTool.choices.filter { preview.names.contains($0.id) }) { item in
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(L(item.label))
+                                if let destination = preview.destinations[item.id] {
+                                    Text(verbatim: destination).font(.caption).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: item.icon).foregroundStyle(app.prefs.theme.actionColor)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("available-tool-" + item.id)
+                    }
+                    if preview.names.isEmpty && preview.servers.isEmpty {
+                        Text(L("No tools are available for this message.")).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text(app.selected?.title ?? L("Chat tools"))
+                } footer: {
+                    if !preview.names.isEmpty {
+                        Text(L("The model can use these tools together in a normal reply. No mode selection is needed."))
+                    }
+                }
+                if !preview.servers.isEmpty {
+                    Section {
+                        ForEach(preview.servers.indices, id: \.self) { i in
+                            Label(preview.servers[i], systemImage: "point.3.connected.trianglepath.dotted")
+                        }
+                    } header: {
+                        Text(L("MCP servers"))
+                    } footer: {
+                        Text(L("Vey checks these servers for available tools when you send a message."))
+                    }
+                }
+            } else if failed {
+                Text(L("Tool list unavailable")).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+            if preview != nil || failed {
+                Section {
+                    NavigationLink(value: Panel.toolSettings) {
+                        Label(L("Manage tools"), systemImage: Panel.toolSettings.icon)
+                    }.accessibilityIdentifier("manage-chat-tools")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            preview = nil
+            failed = false
+            do {
+                let next = try await app.toolPreview()
+                try Task.checkCancellation()
+                preview = next
+            } catch is CancellationError {
+            } catch { failed = true }
+        }
+    }
+}
+
+private struct ChatToolSettings: View {
+    @Environment(Session.self) private var app
+    var body: some View {
+        ForEach(ChatTool.choices.filter { $0.configurable(in: app.prefs) }) { choice in
+            Toggle(isOn: Binding(
+                get: { app.prefs.disabledChatTools?.contains(choice.id) != true },
+                set: { app.prefs.setChatTool(choice.id, enabled: $0) }
+            )) {
+                Label(L(choice.label), systemImage: choice.icon)
+            }
+            .disabled(!app.prefs.enabledTools)
+            .accessibilityIdentifier("chat-tool-" + choice.id)
+        }
+        Text(L("Tools also need an available source or service. Turning off saved notes or document search here also stops automatic use of that library in chat. Text you attach still accompanies your message."))
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
+struct ChatToolPreferences: View {
+    @Environment(Session.self) private var app
+    var body: some View {
+        @Bindable var app = app
+        Form {
+            Section {
+                Toggle(L("Enable tools"), isOn: $app.prefs.enabledTools)
+                    .accessibilityIdentifier("chat-tools-enabled")
+                if app.selected?.useTools == false {
+                    Text(L("This model has tools turned off in Services.")).foregroundStyle(.secondary)
+                }
+            }
+            Section(L("Chat tools")) { ChatToolSettings() }
+            Section {
+                Destination(.services)
+                Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
+                Toggle(L("Allow public searches and link reads without asking"), isOn: $app.prefs.alwaysAllowReadTools)
+            } footer: {
+                Text(L("Automatic search prefers Exa. With only official DeepSeek configured, each message allows up to two paid searches and two paid page reads on that account. Otherwise built-in search can use DuckDuckGo."))
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+extension Preferences {
+    var sustainedLabel: String { longTokenLimit > 0 ? longTokenLimit.formatted() : L("Disabled") }
+}
+
+struct SustainedSettings: View {
+    @Environment(Session.self) private var app
+    var standalone = false
 
     var body: some View {
         Section {
@@ -339,7 +473,7 @@ private struct SustainedSettings: View {
                 }
             }
         } header: {
-            Text(L("Sustained thinking"))
+            if !standalone { Text(L("Sustained thinking")) }
         } footer: {
             Text(L("The total covers the main model’s output, including thinking. Keep the app open. The provider can impose lower limits and must support continuation. Extra requests may incur charges. A completed reply without tool calls ends immediately."))
         }
@@ -370,7 +504,7 @@ struct DeveloperPage: View {
                 }
                 Toggle(L("Show tool activity"), isOn: $app.prefs.theme.showToolActivity)
                 Toggle(L("Enable tools"), isOn: $app.prefs.enabledTools)
-                ChatToolSettings()
+                DisclosureGroup(L("Chat tools")) { ChatToolSettings() }
                 Toggle(L("Start completed read-only calls while streaming"), isOn: $app.prefs.incremental)
                 Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
                 Toggle(L("Allow public searches and link reads without asking"), isOn: $app.prefs.alwaysAllowReadTools)

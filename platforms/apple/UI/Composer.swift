@@ -55,16 +55,17 @@ struct Composer: View {
                             Label(L(app.mode.name), systemImage: app.mode.icon);
                             Image(systemName: "xmark").font(.caption2)
                         }
-                    }.buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(theme.accent.color)
+                    }.buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(theme.actionColor)
                         .padding(.horizontal, 12).padding(.vertical, 6).background(
-                            theme.accent.color.opacity(0.1), in: Capsule())
+                            theme.actionColor.opacity(0.1), in: Capsule())
                     Spacer()
                     if app.mode == .research {
                         Button {
                             focus = false
                             researchEditor = true
                         } label: {
-                            Label(L("Plan") + " · \(app.researchPlan.count)", systemImage: "list.bullet")
+                            Label(L("Plan") + " · " + (app.researchPlan.automatic ? L("Auto") : String(app.researchPlan.count)),
+                                  systemImage: "list.bullet")
                                 .font(.callout.weight(.medium)).lineLimit(1)
                                 .padding(.horizontal, 8).frame(minHeight: 36)
                         }
@@ -86,7 +87,7 @@ struct Composer: View {
                         if press.modifiers.contains(.command)
                             || (Platform.desktop && app.prefs.enterToSend && !press.modifiers.contains(.shift))
                         {
-                            app.send(); return .handled
+                            app.submitDraft(); return .handled
                         }
                         return .ignored
                     }
@@ -140,19 +141,26 @@ struct Composer: View {
                 })
             HStack(spacing: 5) {
                 options
-                Button {
-                    showDepth.toggle()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "slider.horizontal.3")
-                        Text(L(["Auto", "Low", "Medium", "High", "Max"][min(max(0, app.prefs.depth), 4)]))
-                            .lineLimit(1)
-                    }.font(.system(size: 14, weight: .medium)).padding(.horizontal, 10).frame(height: 34)
-                        .background(
-                            showDepth ? theme.accent.color.opacity(0.12) : Color.primary.opacity(0.045),
-                            in: Capsule())
+                if app.hasChatControls {
+                    depthButton
+                    if app.showToolSummary {
+                        Button {
+                            focus = false
+                            showDepth = false
+                            app.panel = .chatTools
+                        } label: {
+                            ViewThatFits(in: .horizontal) {
+                                Label(L("Tools"), systemImage: Panel.chatTools.icon)
+                                    .fixedSize().padding(.horizontal, 9)
+                                Image(systemName: Panel.chatTools.icon).frame(width: 38)
+                            }
+                            .font(.system(size: 14, weight: .medium)).frame(height: 38)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(L("Chat tools"))
+                        .help(L("Chat tools")).accessibilityIdentifier("compose-tools")
+                    }
                 }
-                .buttonStyle(.plain).accessibilityLabel(L("Thinking depth")).help(L("Thinking depth"))
                 Spacer(minLength: 3)
                 if mic.recording || mic.transcribing {
                     IconButton(icon: "trash", label: "Discard", size: 38) { mic.cancel() }.foregroundStyle(.red)
@@ -166,10 +174,12 @@ struct Composer: View {
                         sendIcon("stop.fill", label: "Stop") { app.stop() }
                     } else if app.maySend {
                         sendIcon("arrow.up", label: "Send") {
-                            focus = false; app.send()
+                            focus = false; app.submitDraft()
                         }
-                    } else {
+                    } else if app.voiceReady && !app.preparing && app.draft.isEmpty && app.attachment == nil {
                         sendIcon("waveform", label: "Voice chat") { app.panel = .live }
+                    } else {
+                        sendIcon("arrow.up", label: "Send") {}.disabled(true).opacity(0.35)
                     }
                 }
             }
@@ -236,38 +246,69 @@ struct Composer: View {
         }.buttonStyle(PrimaryCircle()).accessibilityLabel(L(label)).help(L(label)).accessibilityIdentifier(
             "send-" + label)
     }
+    private var canAttachPhoto: Bool {
+        app.mode == .image && app.offersShortcut(.image)
+            || app.hasChatControls && app.selected?.isLocalConnector != true && app.selected?.provider != "deepseek"
+    }
+    private var depthButton: some View {
+        let label = L(["Auto", "Low", "Medium", "High", "Max"][min(max(0, app.prefs.depth), 4)])
+        let sustained = app.prefs.longTokenLimit > 0 && !app.localChatOnly
+        let symbol = sustained ? "timer" : "slider.horizontal.3"
+        return Button {
+            showDepth.toggle()
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Image(systemName: symbol)
+                    Text(label)
+                }.fixedSize().padding(.horizontal, 10)
+                Image(systemName: symbol).frame(width: 38)
+            }.font(.system(size: 14, weight: .medium)).frame(height: 34)
+                .foregroundStyle(sustained ? theme.actionColor : Color.primary)
+                .background(
+                    showDepth || sustained ? theme.actionColor.opacity(0.12) : Color.primary.opacity(0.045),
+                    in: Capsule())
+                .frame(height: 38).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(L("Thinking depth"))
+        .accessibilityValue(sustained ? label + " · " + L("Sustained thinking") + " · " + app.prefs.sustainedLabel : label)
+        .help(L("Thinking depth")).accessibilityIdentifier("compose-depth")
+    }
     private var options: some View {
         Menu {
             Button(L("Attach a file"), systemImage: "paperclip") { showingFiles = true }
-            if app.selected?.isLocalConnector != true {
+            if canAttachPhoto {
                 Button(L("Photo library"), systemImage: "photo") { showingPhotos = true }
             }
             #if os(iOS)
-                if app.selected?.isLocalConnector != true && UIImagePickerController.isSourceTypeAvailable(.camera) {
+                if canAttachPhoto && UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button(L("Take a photo"), systemImage: "camera") { camera = true }
                 }
             #endif
             Divider()
-            Button(L(app.localChatOnly ? "Voice turns" : "Live voice"), systemImage: "waveform") {
-                focus = false
-                app.panel = .live
+            if app.voiceReady {
+                Button(L(app.chatPreferences.actionService(.duplex) != nil ? "Live voice" : "Voice turns"),
+                       systemImage: "waveform") {
+                    focus = false
+                    app.panel = .live
+                }
+                .disabled(app.running || app.preparing || mic.preparing || mic.recording || mic.transcribing || pressing)
+                .accessibilityIdentifier("compose-live")
             }
-            .disabled(app.running || app.preparing || mic.preparing || mic.recording || mic.transcribing || pressing)
-            .accessibilityIdentifier("compose-live")
-            ForEach(Composition.allCases.filter {
-                $0 != .chat && (!app.localChatOnly || $0.kind == .chat || $0 == .calculate)
-            }) { mode in
+            ForEach(Composition.allCases.filter { $0 != .chat && app.offersShortcut($0) }) { mode in
                 Button(L(mode.name), systemImage: mode.icon) {
                     app.mode = mode; focus = true
                 }.accessibilityIdentifier("compose-" + mode.rawValue)
             }
             Divider()
-            Button(L("Compare models"), systemImage: "square.split.2x1") { app.panel = .compare }
+            if app.chatPreferences.ordered(.chat).filter(app.prefs.configured).count > 1 {
+                Button(L("Compare models"), systemImage: "square.split.2x1") { app.panel = .compare }
+            }
             Button(L("Tools and plugins"), systemImage: "puzzlepiece.extension") { app.panel = .plugins }
         } label: {
             Image(systemName: "plus").font(.system(size: 19, weight: .medium))
                 .frame(width: 36, height: 36).background(.primary.opacity(0.055), in: Circle())
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).tint(theme.actionColor).fixedSize().accessibilityLabel(
             L("Add or choose a tool")
         ).accessibilityIdentifier("compose-options")
     }
@@ -276,7 +317,7 @@ private struct PrimaryCircle: ButtonStyle {
     @Environment(\.colorScheme) var scheme
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.foregroundStyle(scheme == .dark ? Color.black : .white)
-            .background(scheme == .dark ? Color.white : Color(white: 0.1), in: Circle())
+            .background(scheme == .dark ? Color.white : Color.black, in: Circle())
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }

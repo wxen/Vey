@@ -18,9 +18,14 @@ final class Smoke: XCTestCase {
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
-    func testLocalChatAndBranch() throws {
+    private func launchWithoutChatModel() throws {
         app.launch()
-        XCTAssertTrue(find("connect-model").waitForExistence(timeout: 16))
+        guard find("connect-model").waitForExistence(timeout: 16) else {
+            throw XCTSkip("This scenario needs a fresh profile with no chat model.")
+        }
+    }
+    func testLocalChatAndBranch() throws {
+        try launchWithoutChatModel()
         shot("First launch")
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -77,13 +82,7 @@ final class Smoke: XCTestCase {
     }
     func testPortablePreview() throws {
         app.launch()
-        press("chat-actions")
-        let settings = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        settings.tap()
-        XCTAssertTrue(find("destination-theme").waitForExistence(timeout: 6))
-        for _ in 0..<3 where !find("destination-transfer").isHittable { app.swipeUp() }
-        press("destination-transfer")
+        openSettingsPage("destination-transfer")
         let appearance = find("transfer-appearance")
         XCTAssertTrue(appearance.waitForExistence(timeout: 5))
         let review = find("transfer-review")
@@ -105,21 +104,19 @@ final class Smoke: XCTestCase {
     private func connectToFixture(withBackup: Bool = false) throws {
         guard let raw = ProcessInfo.processInfo.environment["VEY_UI_PORT"], let port = UInt16(raw), port > 1024
         else { throw XCTSkip("Start the opt-in localhost fixture before running this case.") }
-        app.launch()
-        guard find("connect-model").waitForExistence(timeout: 12) else {
-            throw XCTSkip("The scenario requires an empty app profile.")
-        }
+        try launchWithoutChatModel()
         press("connect-model")
-        try addFixture(port: port, model: "local-fixture")
+        let url = "http://127.0.0.1:\(port)/v1"
+        addChatService(url: url, model: "local-fixture")
         if withBackup {
-            try addFixture(port: port, model: "local-backup")
+            addChatService(url: url, model: "local-backup")
             let picker = find("select-next-after-refusal")
             XCTAssertTrue(picker.waitForExistence(timeout: 8))
             picker.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         }
         press("done-panel")
     }
-    private func addFixture(port: UInt16, model: String, online: Bool = false) throws {
+    private func addChatService(url: String, model: String) {
         press("add-service")
         let choice = app.buttons.matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "add-chat", "Chat")
@@ -128,20 +125,25 @@ final class Smoke: XCTestCase {
         shot("Service choices")
         XCTAssertTrue(available)
         choice.tap()
-        let endpoint = find("endpoint")
-        XCTAssertTrue(endpoint.waitForExistence(timeout: 6))
-        endpoint.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.50)).tap()
-        let existing = endpoint.value as? String ?? ""
-        endpoint.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
-        let url = online ? "https://test.invalid/v1" : "http://127.0.0.1:\(port)/v1"
-        endpoint.typeText(url)
-        XCTAssertEqual(endpoint.value as? String, url)
+        replaceChatEndpoint(url)
         let id = find("model-id")
+        XCTAssertTrue(id.waitForExistence(timeout: 5))
         id.tap()
         id.typeText(model)
+        XCTAssertEqual(id.value as? String, model)
         shot("Endpoint")
         press("save-service")
         XCTAssertTrue(find("add-service").waitForExistence(timeout: 8))
+    }
+    private func replaceChatEndpoint(_ url: String) {
+        let endpoint = find("endpoint")
+        XCTAssertTrue(endpoint.waitForExistence(timeout: 6))
+        endpoint.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.50)).tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 2) { endpoint.tap() }
+        let existing = endpoint.value as? String ?? ""
+        endpoint.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        endpoint.typeText(url)
+        XCTAssertEqual(endpoint.value as? String, url)
     }
     func testModelChange() throws {
         try connectToFixture(withBackup: true)
@@ -170,8 +172,8 @@ final class Smoke: XCTestCase {
         app.launch()
         XCTAssertTrue(find("connect-model").waitForExistence(timeout: 12))
         press("connect-model")
-        try addFixture(port: port, model: "local-fixture")
-        try addFixture(port: port, model: "external-fixture", online: true)
+        addChatService(url: "http://127.0.0.1:\(port)/v1", model: "local-fixture")
+        addChatService(url: "https://test.invalid/v1", model: "external-fixture")
         press("done-panel")
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 6))
@@ -241,7 +243,7 @@ final class Smoke: XCTestCase {
         XCTAssertEqual(find("model-id").value as? String, "vey-local")
         XCTAssertFalse(app.secureTextFields["Backup key for rate limits"].exists)
         XCTAssertFalse(app.secureTextFields["Or paste an HTTPS proxy URL"].exists)
-        root.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        root.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5)).tap()
         root.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "http://127.0.0.1:19648/v1".count))
         let url = "http://127.0.0.1:\(port)/v1"
         root.typeText(url)
@@ -396,33 +398,159 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(find("choose-canvas-source").waitForExistence(timeout: 6))
     }
 
+    private func openSettingsPage(_ key: String) {
+        press("chat-actions")
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
+        settings.tap()
+        XCTAssertTrue(find("destination-theme").waitForExistence(timeout: 6))
+        let link = find(key)
+        for _ in 0..<4 where !link.isHittable { app.swipeUp() }
+        press(key)
+    }
+
+    private func checkPicker(_ key: String, shows text: String) {
+        let item = find(key)
+        XCTAssertTrue(item.waitForExistence(timeout: 6), key)
+        let matches = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+        wait(for: [expectation(for: matches, evaluatedWith: item)], timeout: 5)
+    }
+
+    /// A missing voice service must leave setup reachable without inviting a call.
     func testVoiceEntryPoints() throws {
-        app.launch()
+        try launchWithoutChatModel()
+        XCTAssertFalse(find("send-Voice chat").exists)
+        press("compose-options")
+        let plugins = app.buttons["Tools and plugins"].firstMatch
+        XCTAssertTrue(plugins.waitForExistence(timeout: 6))
+        XCTAssertFalse(find("compose-live").exists)
+        shot("No voice call on an empty profile")
+        // Open the bundled catalog to close the menu without choosing a mode.
+        plugins.tap()
+        press("done-panel")
         let input = find("composer")
-        XCTAssertTrue(input.waitForExistence(timeout: 14))
+        XCTAssertTrue(input.waitForExistence(timeout: 6))
         input.tap()
         let text = "Keep this draft"
         input.typeText(text)
         XCTAssertTrue(find("send-Send").waitForExistence(timeout: 6))
-        press("compose-options")
-        XCTAssertTrue(find("compose-live").waitForExistence(timeout: 6))
-        shot("Live voice with a draft")
-        press("compose-live")
-        XCTAssertTrue(find("voice-mode").waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Connect a live model to talk."].firstMatch.waitForExistence(timeout: 6))
-        shot("Choose a voice mode")
-        press("done-panel")
-        XCTAssertTrue((input.value as? String ?? "").contains(text))
-        press("chat-actions")
-        press("Settings")
-        press("destination-shortcuts")
+        openSettingsPage("destination-shortcuts")
         XCTAssertTrue(find("auto-read-replies").waitForExistence(timeout: 6))
         XCTAssertTrue(find("destination-live").waitForExistence(timeout: 6))
         shot("Voice and automatic reading")
         press("destination-live")
         XCTAssertTrue(find("voice-mode").waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Connect a live model to talk."].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(find("turns-start").exists)
+        shot("Voice setup without a model")
         press("done-panel")
-        XCTAssertTrue((input.value as? String ?? "").contains(text))
+        XCTAssertTrue(input.waitForExistence(timeout: 6))
+        XCTAssertEqual(input.value as? String, text)
+    }
+
+    /// This route never checks the connection, starts a call or submits the draft.
+    func testOrdinaryToolsAndBudget() throws {
+        try launchWithoutChatModel()
+        press("connect-model")
+        addChatService(url: "https://test.invalid/v1", model: "ordinary-fixture")
+        press("done-panel")
+
+        let field = find("composer")
+        let draft = "Keep this ordinary draft"
+        func checkDraft() {
+            XCTAssertTrue(field.waitForExistence(timeout: 6))
+            XCTAssertEqual(field.value as? String, draft)
+            XCTAssertTrue(find("send-Send").exists)
+            XCTAssertFalse(find("edit-research-plan").exists)
+        }
+        func openTools(calculator: Bool) {
+            press("compose-tools")
+            XCTAssertTrue(find("manage-chat-tools").waitForExistence(timeout: 6))
+            var names = ["local_time", "web_search", "page_read", "calendar_list"]
+            if calculator { names.append("calculate") }
+            let items = app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", "available-tool-")
+            )
+            // The same identifier can appear on both parts of a SwiftUI Label.
+            let actual = Set(items.allElementsBoundByIndex.map(\.identifier))
+            XCTAssertEqual(actual, Set(names.map { "available-tool-" + $0 }))
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        XCTAssertTrue([field.placeholderValue, field.label, field.value as? String].contains("Message Vey"))
+        XCTAssertFalse(find("connect-model").exists)
+        XCTAssertTrue(find("send-Voice chat").exists)
+        field.tap()
+        field.typeText(draft)
+        checkDraft()
+        openTools(calculator: true)
+        shot("Available tools in ordinary chat")
+        press("manage-chat-tools")
+        let tools = app.switches["chat-tools-enabled"].firstMatch
+        XCTAssertTrue(tools.waitForExistence(timeout: 6))
+        XCTAssertEqual(tools.value as? String, "1")
+        let calculator = app.switches["chat-tool-calculate"].firstMatch
+        XCTAssertTrue(calculator.waitForExistence(timeout: 6))
+        XCTAssertTrue(calculator.isEnabled)
+        XCTAssertEqual(calculator.value as? String, "1")
+        calculator.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let disabled = expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: calculator)
+        wait(for: [disabled], timeout: 5)
+        shot("Calculator turned off")
+        press("done-panel")
+        checkDraft()
+
+        press("compose-depth")
+        press("configure-sustained")
+        checkPicker("sustained-tokens", shows: "Disabled")
+        XCTAssertFalse(find("sustained-minutes").exists)
+        press("sustained-tokens")
+        let limit = app.buttons["32,768"].firstMatch
+        XCTAssertTrue(limit.waitForExistence(timeout: 6))
+        limit.tap()
+        checkPicker("sustained-tokens", shows: "32,768")
+        XCTAssertTrue(find("sustained-minutes").waitForExistence(timeout: 6))
+        shot("Sustained thinking with 32,768 output tokens")
+        press("done-panel")
+        checkDraft()
+
+        press("compose-options")
+        press("compose-live")
+        XCTAssertTrue(find("turns-start").waitForExistence(timeout: 6))
+        shot("Voice turns available with a chat model")
+        press("done-panel")
+        checkDraft()
+        shot("Unsent ordinary draft")
+
+        // Drafts are in memory. Only the service and preferences should persist.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(field.waitForExistence(timeout: 16))
+        checkPicker("compose-depth", shows: "32,768")
+        openSettingsPage("destination-toolSettings")
+        XCTAssertTrue(calculator.waitForExistence(timeout: 6))
+        XCTAssertEqual(calculator.value as? String, "0")
+        press("done-panel")
+        openSettingsPage("destination-sustained")
+        checkPicker("sustained-tokens", shows: "32,768")
+        shot("Saved budget in Settings")
+        press("done-panel")
+        openTools(calculator: false)
+        shot("Available tools after relaunch")
+        press("done-panel")
+
+        press("compose-options")
+        press("compose-research")
+        let plan = find("edit-research-plan")
+        XCTAssertTrue(plan.waitForExistence(timeout: 6))
+        XCTAssertTrue(plan.label.contains("Plan · Auto"))
+        plan.tap()
+        XCTAssertTrue(find("research-count").waitForExistence(timeout: 6))
+        let automatic = app.buttons["Auto"].firstMatch
+        XCTAssertTrue(automatic.waitForExistence(timeout: 6))
+        XCTAssertTrue(automatic.isSelected)
+        XCTAssertFalse(find("research-worker-settings").exists)
+        shot("Research defaults to Auto")
+        press("save-research-plan")
     }
 
     func testContextSettings() throws {
@@ -430,12 +558,6 @@ final class Smoke: XCTestCase {
             let control = find(key)
             for _ in 0..<4 where !control.isHittable { app.swipeUp() }
             XCTAssertTrue(control.waitForExistence(timeout: 6),key)
-        }
-        func inspect(_ key: String, _ text: String) {
-            let item = find(key)
-            let matches = NSPredicate(format:"label CONTAINS %@ OR value CONTAINS %@", text, text)
-            let reading = expectation(for:matches, evaluatedWith:item)
-            wait(for:[reading], timeout:5)
         }
         func chooseMillion(_ key: String) {
             show(key)
@@ -449,16 +571,10 @@ final class Smoke: XCTestCase {
             XCTAssertTrue(option.isHittable)
             shot("Token count menu " + key)
             option.tap()
-            inspect(key,"1M · 1,000,000")
+            checkPicker(key, shows: "1M · 1,000,000")
         }
         func budget() {
-            press("chat-actions")
-            let settings = app.buttons["Settings"].firstMatch
-            XCTAssertTrue(settings.waitForExistence(timeout: 6))
-            settings.tap()
-            XCTAssertTrue(find("destination-theme").waitForExistence(timeout: 6))
-            show("destination-advanced")
-            press("destination-advanced")
+            openSettingsPage("destination-advanced")
             show("context-input-budget")
         }
         app.launch()
@@ -469,6 +585,7 @@ final class Smoke: XCTestCase {
         let provider = app.buttons["DeepSeek"].firstMatch
         XCTAssertTrue(provider.waitForExistence(timeout: 6))
         provider.tap()
+        replaceChatEndpoint("https://test.invalid/v1")
         XCTAssertTrue(find("model-context-window").waitForExistence(timeout: 6))
         chooseMillion("model-context-window")
         shot("One million total tokens on the model")
@@ -491,7 +608,17 @@ final class Smoke: XCTestCase {
         app.terminate()
         app.launch()
         budget()
-        inspect("context-input-budget","1,000,000")
+        checkPicker("context-input-budget", shows: "1,000,000")
+        press("done-panel")
+        press("chat-actions")
+        press("chat-settings")
+        let strict = app.switches["confirm-each-model"].firstMatch
+        for _ in 0..<4 where !strict.isHittable { app.swipeUp() }
+        XCTAssertTrue(strict.isHittable)
+        if strict.value as? String == "0" {
+            strict.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(strict.value as? String, "1")
         press("done-panel")
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -571,38 +698,73 @@ final class Smoke: XCTestCase {
         shot("Source settings after restart")
     }
 
-    /// Save an uncredentialed built-in preset in an isolated test profile.
-    /// Stop at review. This case never approves a model request.
-    func testResearchReviewOnly() throws {
-        app.launch()
-        guard find("connect-model").waitForExistence(timeout: 12) else {
-            throw XCTSkip("An empty test profile is required.")
-        }
+    private func saveDeepSeekPreset(customRoot: String? = nil) throws {
+        try launchWithoutChatModel()
         press("connect-model")
         let deepseek = app.buttons["DeepSeek"].firstMatch
         XCTAssertTrue(deepseek.waitForExistence(timeout: 7))
         deepseek.tap()
         XCTAssertTrue(find("endpoint").waitForExistence(timeout: 6))
+        XCTAssertEqual(find("endpoint").value as? String, "https://api.deepseek.com")
+        if let customRoot { replaceChatEndpoint(customRoot) }
         XCTAssertEqual(find("model-id").value as? String, "deepseek-flash")
         press("save-service")
         XCTAssertTrue(find("add-service").waitForExistence(timeout: 6))
         press("done-panel")
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 6))
+        XCTAssertFalse(find("connect-model").exists)
+    }
+
+    /// Leave the official preset keyless. No connection check, call or submission.
+    func testKeylessOfficialPreset() throws {
+        try saveDeepSeekPreset()
+        XCTAssertFalse(find("compose-tools").exists)
+        XCTAssertFalse(find("compose-depth").exists)
+        XCTAssertFalse(find("send-Voice chat").exists)
+        XCTAssertFalse(app.buttons["Research"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["Talk"].firstMatch.exists)
+        XCTAssertTrue(find("finish-model-setup").exists)
+        shot("Official preset missing a key")
+        let composer = find("composer")
+        composer.tap()
+        composer.typeText("Keep this draft local")
+        press("send-Send")
+        XCTAssertTrue(find("add-service").waitForExistence(timeout: 6))
+        press("done-panel")
+        XCTAssertTrue(composer.waitForExistence(timeout: 6))
+        XCTAssertEqual(composer.value as? String, "Keep this draft local")
+        press("compose-options")
+        XCTAssertTrue(find("compose-calculate").waitForExistence(timeout: 6))
+        for key in [
+            "compose-live", "compose-research", "compose-canvas",
+            "compose-image", "compose-video", "compose-speech",
+        ] {
+            XCTAssertFalse(find(key).exists, key)
+        }
+        shot("Only available shortcuts on a keyless preset")
+    }
+
+    /// A custom destination permits Standard analysis only. Cancel at review.
+    func testResearchReviewOnly() throws {
+        try saveDeepSeekPreset(customRoot: "https://test.invalid/v1")
         press("compose-options")
         press("compose-research")
         press("edit-research-plan")
+        XCTAssertTrue(find("research-count").waitForExistence(timeout: 6))
+        let three = app.buttons["3"].firstMatch
+        XCTAssertTrue(three.waitForExistence(timeout: 6))
+        three.tap()
         let summary = find("research-worker-settings")
         XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertTrue(summary.label.contains("Independent analyses · 3"))
         XCTAssertTrue(summary.label.contains("2048") && summary.label.contains("reasoning_effort = high"))
-        for (option, field) in [("Extended", "8192"), ("Fast", "thinking.type = disabled")] {
-            press("research-worker-mode")
-            let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", option)).firstMatch
-            XCTAssertTrue(choice.waitForExistence(timeout: 5))
-            choice.tap()
-            let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", field), evaluatedWith: summary)
-            wait(for: [changed], timeout: 5)
-            shot("Analysis " + option)
-        }
+        XCTAssertFalse(find("research-worker-mode").exists)
         let settings = summary.label
+        let angle = find("research-angle-0")
+        XCTAssertTrue(angle.waitForExistence(timeout: 6))
+        angle.tap()
+        angle.typeText("Compare setup time")
+        shot("Three standard analyses with a custom angle")
         press("save-research-plan")
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -732,6 +894,48 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(reply.exists)
         shot("Completed tool loop")
     }
+    func testPaletteAndHome() throws {
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        try launchWithoutChatModel()
+        XCTAssertTrue(app.staticTexts["想聊点什么？"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(find("compose-tools").exists)
+        shot("Chinese home")
+        func inspect() {
+            press("chat-actions")
+            press("chat-settings")
+            press("destination-theme")
+        }
+        func choose(_ id: String) {
+            let target = find(id)
+            for _ in 0..<3 where !target.isHittable { app.swipeUp() }
+            XCTAssertTrue(target.waitForExistence(timeout: 5))
+            target.tap()
+        }
+        inspect()
+        let black = find("accent-000000")
+        XCTAssertTrue(black.waitForExistence(timeout: 6))
+        XCTAssertEqual(black.value as? String, "已选择")
+        shot("Black by default")
+        choose("accent-2466D7")
+        press("done-panel")
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 6))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 12))
+        inspect()
+        let blue = find("accent-2466D7")
+        XCTAssertTrue(blue.waitForExistence(timeout: 6))
+        XCTAssertEqual(blue.value as? String, "已选择")
+        choose("accent-000000")
+        let dark = app.buttons["深色"].firstMatch
+        for _ in 0..<2 where !dark.isHittable { app.swipeDown() }
+        XCTAssertTrue(dark.waitForExistence(timeout: 6))
+        dark.tap()
+        press("done-panel")
+        XCTAssertTrue(find("composer").waitForExistence(timeout: 6))
+        shot("Chinese dark home")
+    }
+
     func testAppearance() throws {
         app.launchArguments.append("--preview-appearance")
         app.launch()

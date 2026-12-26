@@ -26,7 +26,7 @@ swift=(-parse-as-library -swift-version 5 -module-cache-path "$work/modules"
        -import-objc-header platforms/apple/VeyBridge.h "${flags[@]}"
        vendor/app-ui-sdk/Sources/AppUI/{Theme,Surfaces}.swift
        platforms/apple/Agent/{Native,ChatTransport}.swift platforms/apple/Network/Wire.swift
-       platforms/apple/Settings/{Services,Compare}.swift platforms/apple/Localization/Language.swift
+       platforms/apple/UI/AppAccent.swift platforms/apple/Settings/{Services,Compare}.swift platforms/apple/Localization/Language.swift
        tests/apple-effort/{Host,Checks}.swift)
 case "${1:-macos}" in
     ios|simulator)

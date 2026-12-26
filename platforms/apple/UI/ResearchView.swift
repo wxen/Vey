@@ -14,10 +14,14 @@ struct ResearchEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker(L("Independent analyses"), selection: $plan.count) {
+                    Picker(L("Independent analyses"), selection: $plan.countChoice) {
+                        if plan.canChooseAutomatic { Text(L("Auto")).tag(0) }
                         ForEach(1...3, id: \.self) { n in Text("\(n)").tag(n) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("research-count")
-                    if let model = app.selected {
+                    if plan.automatic {
+                        Text(L("Vey can answer directly or compare independent analyses when the question calls for it."))
+                            .font(.callout).foregroundStyle(.secondary)
+                    } else if let model = app.selected {
                         AnalysisControls(model: model, count: plan.count, mode: $plan.worker)
                     } else {
                         Text(L("Add or enable a service in Settings.")).foregroundStyle(.secondary)
@@ -27,24 +31,26 @@ struct ResearchEditor: View {
                 } footer: {
                     Text(plan.costSummary)
                 }
-                Section {
-                    ForEach(0..<plan.count, id: \.self) { index in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: "\(index + 1) · " + L(ResearchPlan.defaults[index]))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            TextField(L("Optional custom angle"), text: $plan.angles[index], axis: .vertical)
-                                .lineLimit(1...5)
-                                .accessibilityIdentifier("research-angle-\(index)")
-                        }.padding(.vertical, 3)
+                if !plan.automatic {
+                    Section {
+                        ForEach(0..<plan.count, id: \.self) { index in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: "\(index + 1) · " + L(ResearchPlan.defaults[index]))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                TextField(L("Optional custom angle"), text: $plan.angles[index], axis: .vertical)
+                                    .lineLimit(1...5)
+                                    .accessibilityIdentifier("research-angle-\(index)")
+                            }.padding(.vertical, 3)
+                        }
+                        if !plan.valid { Text(L("Use distinct angles of up to 512 bytes each.")).foregroundStyle(.red) }
+                    } header: {
+                        Text(L("Questions to investigate"))
+                    } footer: {
+                        Text(
+                            L(
+                                "Enter a custom angle to replace the suggestion. Each analyst receives the question, its own angle and the same selected excerpts."
+                            ))
                     }
-                    if !plan.valid { Text(L("Use distinct angles of up to 512 bytes each.")).foregroundStyle(.red) }
-                } header: {
-                    Text(L("Questions to investigate"))
-                } footer: {
-                    Text(
-                        L(
-                            "Enter a custom angle to replace the suggestion. Each analyst receives the question, its own angle and the same selected excerpts."
-                        ))
                 }
                 Section {
                     if app.localChatOnly {
@@ -76,7 +82,8 @@ struct ResearchEditor: View {
                             }
                         }
                     }
-                    if !app.current.privateMode && app.prefs.useDocuments {
+                    if !app.current.privateMode && app.prefs.useDocuments
+                        && app.prefs.disabledChatTools?.contains("document_find") != true {
                         Toggle(L("Use knowledge in chats"), isOn: $plan.knowledge)
                             .accessibilityIdentifier("research-library")
                         if plan.knowledge {
@@ -109,7 +116,8 @@ struct ResearchEditor: View {
                             }
                         }
                     }
-                    if !app.current.privateMode && app.prefs.useMemory {
+                    if !app.current.privateMode && app.prefs.useMemory
+                        && app.prefs.disabledChatTools?.contains("memory_search") != true {
                         Toggle(L("Use cross-chat memory"), isOn: $plan.memory)
                             .accessibilityIdentifier("research-notes")
                     }

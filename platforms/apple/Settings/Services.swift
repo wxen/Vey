@@ -227,6 +227,15 @@ struct CustomInstruction: Identifiable, Codable, Equatable, Sendable {
     var text: String
     var enabled = true
 }
+extension ChatTheme {
+    // This palette belongs to Vey. Other apps using the UI SDK keep their own defaults.
+    static var veyDefault: Self { ChatTheme(accent: Ink(0), paper: Ink(0xffffff), night: Ink(0x151515)) }
+    func resolvedAccent(dark: Bool) -> Ink {
+        if accent.rgb == 0 { return Ink(dark ? 0xffffff : 0) }
+        return accent
+    }
+}
+
 struct Preferences: Codable, Equatable, Sendable {
     var services = Service.official
     #if VEY_INTERNAL
@@ -240,7 +249,8 @@ struct Preferences: Codable, Equatable, Sendable {
     var selectedChat: String?
     var memoryModel: String?
     var narrator: String?
-    var theme = ChatTheme()
+    var theme = ChatTheme.veyDefault
+    var paletteRevision: Int? = 1
     var language = "system"
     var depth = 0
     var description = "native"
@@ -317,6 +327,29 @@ struct Preferences: Codable, Equatable, Sendable {
             return ($0.priority, $0.name, $0.id) < ($1.priority, $1.name, $1.id)
         }
     }
+    /// Only the selected service can make a capability available. Never skip a
+    /// broken route and silently send media to the next account.
+    func hasRoute(_ service: Service) -> Bool {
+        guard service.enabled, (try? service.validated()) != nil else { return false }
+        return service.proxyID == nil || proxies.contains { $0.id == service.proxyID }
+    }
+
+    func configured(_ service: Service) -> Bool {
+        guard hasRoute(service) else { return false }
+        guard [.image, .video, .speech, .duplex, .transcription, .chat].contains(service.kind) else { return true }
+        if service.kind != .chat && service.pluginID != nil { return false }
+        if service.kind == .duplex || service.isLocalConnector { return service.keyID?.isEmpty == false }
+        let host = URL(string: service.baseURL)?.host?.lowercased() ?? ""
+        let hosted = ["api.openai.com", "api.anthropic.com", "api.deepseek.com",
+                      "generativelanguage.googleapis.com", "api.elevenlabs.io", "api.deepgram.com"]
+        return !hosted.contains(host) || service.keyID?.isEmpty == false
+    }
+
+    func actionService(_ kind: ServiceKind) -> Service? {
+        guard let service = ordered(kind).first, configured(service) else { return nil }
+        return service
+    }
+
     /// A turn must never adopt a new background recipient after the user has reviewed it.
     private func unchangedRoute(_ service: Service, current: Self) -> Bool {
         guard current.services.contains(service), service.enabled else { return false }
@@ -399,7 +432,13 @@ struct Preferences: Codable, Equatable, Sendable {
         let saved = try Native.object(Data(contentsOf: path))
         var defaults = try Encode.object(Preferences())
         for (k, v) in saved { defaults[k] = v }
-        return try Encode.read(Preferences.self, defaults)
+        var prefs = try Encode.read(Preferences.self, defaults)
+        // Migrate only the complete, unchanged former factory theme. All
+        // customized themes and later deliberate blue selections survive.
+        if saved["paletteRevision"] == nil, prefs.theme == ChatTheme(), prefs.wallpaper == nil {
+            prefs.theme = .veyDefault
+        }
+        return prefs
     }
     func save() throws {
         let url = try Home.directory().appendingPathComponent("settings.json")
@@ -487,6 +526,7 @@ extension Preferences {
         let text = String(query.prefix(6000))
         return Array(
             ordered(.mcp).lazy.filter { server in
+                guard self.hasRoute(server) else { return false }
                 let triggers = server.triggers
                 return triggers.isEmpty || triggers.contains { text.localizedCaseInsensitiveContains($0) }
             }.prefix(8))
@@ -797,18 +837,18 @@ extension Preferences {
                 !services.contains(where: { $0.kind == .search }),
                 let model = chat ?? ordered(.chat, preferred: selectedChat).first,
                 services.contains(model), model.includesDeepSeekWeb {
-                return .configured(model)
+                return hasRoute(model) ? .configured(model) : .unavailable
             }
             if use == .read { return .builtin }
             // Adding a provider must not silently change an older user's destination.
             if let exa = ordered(.search).first(where: { $0.provider == "exa" }) {
-                return exa.supports(use) ? .configured(exa) : .unavailable
+                return hasRoute(exa) && exa.supports(use) ? .configured(exa) : .unavailable
             }
             // Built-in search can be called during synthesis, but is never a pre-run search service.
             return builtInSearch ? .builtin : .disabled
         case .configured:
             guard let service = services.first(where: { WebChoice.binding($0) == operation }),
-                service.supports(use), service.provider != "brave" || privateMode
+                hasRoute(service), service.supports(use), service.provider != "brave" || privateMode
             else { return .unavailable }
             return .configured(service)
         }

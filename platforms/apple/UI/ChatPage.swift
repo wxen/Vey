@@ -14,15 +14,15 @@ struct ChatPage: View {
     var body: some View {
         ZStack {
             theme.background(in: scheme).color.ignoresSafeArea()
-            if theme.surface == .glass && wallpaper == nil && !opaque {
+            if theme.surface == .glass && theme.accent.rgb != 0 && wallpaper == nil && !opaque {
                 GeometryReader { proxy in
                     let base = max(proxy.size.height, proxy.size.width)
                     ZStack {
                         RadialGradient(
-                            colors: [theme.accent.color.opacity(scheme == .dark ? 0.10 : 0.055), .clear],
+                            colors: [theme.actionColor.opacity(scheme == .dark ? 0.10 : 0.055), .clear],
                             center: UnitPoint(x: 0.04, y: 0.98), startRadius: 0, endRadius: base * 0.52)
                         RadialGradient(
-                            colors: [Color.orange.opacity(scheme == .dark ? 0.04 : 0.045), .clear],
+                            colors: [theme.actionColor.opacity(scheme == .dark ? 0.045 : 0.028), .clear],
                             center: UnitPoint(x: 0.96, y: 0), startRadius: 0, endRadius: base * 0.48)
                     }
                 }.ignoresSafeArea().allowsHitTesting(false)
@@ -40,7 +40,7 @@ struct ChatPage: View {
                         VStack(spacing: 0) {
                             Spacer(minLength: 12)
                             Welcome(desktop: true)
-                                .frame(height: app.selected == nil || app.current.privateMode ? 195 : 145)
+                                .frame(height: !app.chatReady || app.current.privateMode ? 130 : 84)
                             entry
                             if app.prefs.showSuggestions && !app.current.privateMode {
                                 ViewThatFits(in: .horizontal) {
@@ -70,16 +70,33 @@ struct ChatPage: View {
             }
         }
         .onChange(of: app.current.id) { _, _ in showDepth = false }
+        .onChange(of: app.mode) { _, _ in showDepth = false }
         .foregroundStyle(theme.background(in: scheme).foreground.color)
         .animation(reduceMotion || theme.reduceMotion ? nil : .easeOut(duration: 0.18), value: showDepth)
     }
     private var entry: some View {
         VStack(spacing: 0) {
-            if showDepth {
-                DepthPicker()
-                    .padding(.horizontal, 20).padding(.vertical, 16)
-                    .chatSurface(theme, radius: 22)
-                    .padding(.bottom, 9)
+            if showDepth && app.hasChatControls {
+                VStack(alignment: .leading, spacing: 10) {
+                    DepthPicker()
+                    if !app.localChatOnly {
+                        Divider()
+                        Button {
+                            showDepth = false
+                            app.panel = .sustained
+                        } label: {
+                            HStack(spacing: 8) {
+                                Label(L("Sustained thinking"), systemImage: Panel.sustained.icon)
+                                Spacer(minLength: 4)
+                                Text(app.prefs.sustainedLabel).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }.font(.callout).frame(minHeight: 35).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("configure-sustained")
+                    }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 14)
+                .chatSurface(theme, radius: 22)
+                .padding(.bottom, 9)
             }
             Composer(showDepth: $showDepth)
         }
@@ -117,7 +134,9 @@ struct ChatPage: View {
                     }
                 }
                 Divider()
-                Button(L("Thinking depth"), systemImage: "slider.horizontal.3") { showDepth.toggle() }
+                if app.hasChatControls {
+                    Button(L("Thinking depth"), systemImage: "slider.horizontal.3") { showDepth.toggle() }
+                }
                 Button(L("Manage services"), systemImage: "square.stack.3d.up") { app.panel = .services }
             } label: {
                 HStack(spacing: 6) {
@@ -160,6 +179,7 @@ struct ChatPage: View {
                     Divider()
                     Button(L("Appearance"), systemImage: "paintbrush") { app.panel = .theme }
                     Button(L("Settings"), systemImage: "gearshape") { app.panel = .settings }
+                        .accessibilityIdentifier("chat-settings")
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(
                         width: Platform.desktop ? 33 : 40, height: Platform.desktop ? 33 : 40
@@ -182,21 +202,17 @@ struct Welcome: View {
     @Environment(\.verticalSizeClass) var vertical
     var body: some View {
         GeometryReader { geo in
-            let small = geo.size.height < 350 && !desktop
+            let small = geo.size.height < 245 && !desktop
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                if geo.size.height > 142 || desktop {
-                    Glyph(size: small ? 43 : (Platform.desktop ? 57 : 59))
-                        .padding(.bottom, small ? 11 : 19)
-                }
                 if geo.size.height > 70 {
                     Text(L(app.current.privateMode ? "Private chat" : "What’s on your mind?"))
                         .font(
                             .system(
-                                size: small ? 24 : (geo.size.width > 580 ? 34 : 28), weight: .semibold,
+                                size: small ? 23 : (geo.size.width > 580 ? 32 : 28), weight: .semibold,
                                 design: .default)
                         )
-                        .tracking(Language.code == "en" ? -0.7 : 0.1)
+                        .tracking(Language.code == "en" ? -0.85 : -0.3)
                         .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.76)
                         .lineLimit(2)
@@ -208,23 +224,24 @@ struct Welcome: View {
                             .font(.callout).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(
                                 .top, 10
                             ).padding(.horizontal, 20)
-                    } else if app.selected == nil {
+                    } else if !app.chatReady {
                         Button {
                             app.panel = .services
                         } label: {
                             HStack(spacing: 6) {
-                                Text(L("Connect a model")).fontWeight(.medium)
+                                Text(L(app.selected == nil ? "Connect a model" : "Finish model setup")).fontWeight(.medium)
                                 Image(systemName: "arrow.up.right").font(.caption.weight(.bold))
                             }.padding(.vertical, 9).padding(.horizontal, 16)
                         }.buttonStyle(.plain).font(.system(size: 15)).padding(.top, 10)
-                            .foregroundStyle(.secondary).accessibilityIdentifier("connect-model")
+                            .foregroundStyle(.secondary).accessibilityIdentifier(app.selected == nil ? "connect-model" : "finish-model-setup")
                     }
                 }
                 if !small && !desktop && app.prefs.showSuggestions && !app.current.privateMode {
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { SuggestionButtons() }.fixedSize()
-                        VStack(alignment: .leading, spacing: 12) { SuggestionButtons() }.fixedSize()
-                    }.padding(.top, app.selected == nil ? 16 : 27)
+                        HStack(spacing: 9) { SuggestionButtons() }.fixedSize()
+                        HStack(spacing: 7) { SuggestionButtons(compact: true) }.fixedSize()
+                        VStack(spacing: 8) { SuggestionButtons() }
+                    }.padding(.horizontal, 16).padding(.top, !app.chatReady ? 17 : 26)
                 }
                 Spacer(minLength: 0)
                 if !small && !desktop { Color.clear.frame(height: min(42, geo.size.height * 0.075)) }
@@ -234,35 +251,40 @@ struct Welcome: View {
 }
 struct SuggestionButtons: View {
     @Environment(Session.self) private var app
+    var compact = false
     @ViewBuilder var body: some View {
-        if app.selected != nil {
-            chip("globe", "Research", 0x347F9C) {
+        if app.chatReady {
+            chip("globe", "Research") {
                 app.mode = .research; app.keyboardFocus += 1
             }
-            chip("square.and.pencil", "Write", 0xAA7246) {
+            chip("square.and.pencil", "Write") {
                 app.mode = .canvas; app.keyboardFocus += 1
             }
-            chip("waveform", "Talk", 0x7368BA) { app.panel = .live }
+            chip("waveform", "Talk") { app.panel = .live }
         } else {
-            chip("function", "Calculate", 0x347F9C) {
-                app.mode = .calculate; app.keyboardFocus += 1
+            if app.offersShortcut(.calculate) {
+                chip("function", "Calculate") {
+                    app.mode = .calculate; app.keyboardFocus += 1
+                }
             }
-            chip("doc.text", "Read a file", 0xAA7246) { app.panel = .documents }
-            chip("paintbrush", "Appearance", 0x7368BA) { app.panel = .theme }
+            chip("doc.text", "Read a file") { app.panel = .documents }
+            chip("paintbrush", "Appearance") { app.panel = .theme }
         }
     }
-    func chip(_ icon: String, _ title: String, _ color: Int, action: @escaping () -> Void) -> some View {
+    func chip(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(
-                    Ink(UInt32(color)).color)
-                Text(L(title)).font(.system(size: 14, weight: .medium))
+            HStack(spacing: 7) {
+                if !compact {
+                    Image(systemName: icon).font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(app.prefs.theme.actionColor)
+                }
+                Text(L(title)).font(.system(size: 14, weight: .regular))
             }
             .lineLimit(1)
-            .padding(.horizontal, 15)
+            .padding(.horizontal, compact ? 11 : 14)
             .frame(minHeight: Platform.desktop ? 39 : 43)
-            .background(.primary.opacity(0.022), in: Capsule())
-            .overlay(Capsule().strokeBorder(.primary.opacity(0.115)))
+            .background(.primary.opacity(0.015), in: Capsule())
+            .overlay(Capsule().strokeBorder(.primary.opacity(0.095)))
         }.buttonStyle(.plain)
     }
 }
@@ -282,7 +304,7 @@ struct DepthPicker: View {
         VStack(alignment: .leading, spacing: 9) {
             EffortScale(
                 selection: $app.prefs.depth, title: L("Thinking depth"),
-                values: ["Auto", "Low", "Medium", "High", "Max"].map(L), accent: app.prefs.theme.accent.color)
+                values: ["Auto", "Low", "Medium", "High", "Max"].map(L), accent: app.prefs.theme.actionColor)
             if !hint.isEmpty {
                 Text(verbatim: hint)
                     .font(.caption).foregroundStyle(.secondary)

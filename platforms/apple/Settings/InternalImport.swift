@@ -100,7 +100,6 @@
                 if pristine {
                     p.autoFallback = true
                     p.selectNextOnRefusal = true
-                    p.theme = ChatTheme()
                     p.language = "zh"
                 }
                 try p.save()

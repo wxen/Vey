@@ -9,8 +9,8 @@ struct ResearchPlan: Equatable, Sendable {
         "Look for independent alternatives, edge cases and contrary evidence",
         "Test real-world feasibility, costs and unresolved assumptions",
     ]
-    // The editor retains its existing 1...3 range. An untouched plan uses
-    // that range as a ceiling. An explicit selection, including 3, is exact.
+    // Auto is distinct from an explicit selection of three analyses.
+    // Custom angles, model effort and document restrictions stay intact.
     private var requestedCount: Int?
     private var resolvedCount: Int?
     var count: Int {
@@ -19,6 +19,22 @@ struct ResearchPlan: Equatable, Sendable {
     }
     var automatic: Bool {
         requestedCount == nil && worker == .standard && documents == nil && !hasCustomAngle
+    }
+    var canChooseAutomatic: Bool {
+        worker == .standard && documents == nil
+            && angles.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+    var countChoice: Int {
+        get { automatic ? 0 : count }
+        set {
+            if newValue == 0 {
+                guard canChooseAutomatic else { return }
+                requestedCount = nil
+                resolvedCount = nil
+            } else if (1...Self.defaults.count).contains(newValue) {
+                count = newValue
+            }
+        }
     }
     var runsAnalyses: Bool { count > 0 }
     func resolved(for question: String) -> Self {
