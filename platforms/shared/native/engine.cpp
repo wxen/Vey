@@ -2064,6 +2064,89 @@ struct Task {
         text=text.substr(0,end)+divider+text.substr(tail);
     }
 
+    // Only hold the current, built-in page batch. Keep the original result for
+    // each trial so no excerpt can compound an earlier cut or edit history.
+    struct PendingPage {
+        Json message;
+        const Json& result;
+        size_t full,minimum=0,maxKeep=0;
+        static constexpr char marker[]="\n[page text shortened locally]\n";
+        // Each of the two UTF-8 cuts can move inward by up to three bytes.
+        static constexpr size_t minBytes=1024,minKeep=minBytes+6;
+
+        // A lower bound before reading the next page. Count the two layers
+        // of JSON and the marker even before the actual metadata is known.
+        static size_t pendingCost() {
+            static const auto cost=[] {
+                Json row{{"url",""},{"title",""},{"text",std::string(minBytes,'x')+marker},{"shortened",true}};
+                Json data{{"results",Json::array({row})},{"failedCount",0},{"truncated",true}};
+                return jsonCost({{"role","tool"},{"name","page_read"},{"tool_call_id",""},{"content",data.dump()}});
+            }();
+            return cost;
+        }
+
+        Json excerpt(size_t keep) const {
+            Json out=result;
+            auto& row=out.at("results").front();
+            auto& text=row.at("text").get_ref<std::string&>();
+            retainEnds(text,keep/2,keep-keep/2,marker);
+            row["shortened"]=true;
+            out["truncated"]=true;
+            return out;
+        }
+        size_t cost(size_t keep) const {
+            auto trial=message;
+            trial["content"]=excerpt(keep).dump();
+            return jsonCost(trial);
+        }
+        size_t floorCost() {
+            if(minimum)return minimum;
+            minimum=full;
+            // Denials, exhausted reads and short pages are indivisible.
+            if(result.contains("error"))return minimum;
+            check(result.contains("results")&&result.at("results").is_array()&&
+                  result.at("results").size()==1&&result.value("failedCount",-1)==0&&
+                  result.contains("truncated")&&result.at("truncated").is_boolean(),"context");
+            const auto& row=result.at("results").front();
+            check(row.contains("url")&&row.at("url").is_string()&&displaySource(row.at("url").get_ref<const std::string&>())&&
+                  row.contains("text")&&row.at("text").is_string(),"context");
+            const auto bytes=row.at("text").get_ref<const std::string&>().size();
+            if(bytes>=minKeep+sizeof(marker)) {
+                maxKeep=bytes-sizeof(marker);
+                minimum=std::min(full,cost(minKeep));
+            }
+            return minimum;
+        }
+    };
+
+    void fitPages(std::vector<PendingPage>& pages,size_t room) {
+        // Find the largest common token allowance. Small pages return their
+        // unused share, while every large page retains a meaningful excerpt.
+        size_t low=0,high=room;
+        while(low<high) {
+            const auto share=low+(high-low+1)/2;
+            size_t total=0;
+            for(const auto& page:pages)total+=std::clamp(share,page.minimum,page.full);
+            if(total<=room)low=share;
+            else high=share-1;
+        }
+        for(auto& page:pages) {
+            live();
+            const auto cap=std::max(low,page.minimum);
+            if(page.full<=cap)continue;
+            // Charge the nested JSON, including escapes, URL, ID and marker.
+            size_t keep=PendingPage::minKeep,last=page.maxKeep;
+            while(keep<last) {
+                const auto mid=keep+(last-keep+1)/2;
+                if(page.cost(mid)<=cap)keep=mid;
+                else last=mid-1;
+            }
+            auto out=page.excerpt(keep);
+            screenValues(out);
+            page.message["content"]=out.dump();
+        }
+    }
+
     // Fit completed reports before the SDK takes a prefix. Only the report
     // body changes. The SDK still owns validation, attribution and ordering.
     static Json mergeResearch(Json& input) {
@@ -3086,7 +3169,7 @@ struct Task {
                 return reply;
             }
             // Validate the entire assistant call before seeking permission
-            // or running a tool, then charge each result before the next.
+            // or running a tool.
             check(!terminal,extended?"sustained_limit":"loop");
             if(extended)check(metered,"sustained_usage");
             // Reserve a valid follow-up for the entire batch. That request
@@ -3098,15 +3181,41 @@ struct Task {
             appendContinuation(assistantMessage());
             auto next = agent({{"op","advance"},{"messages",messages},{"round_limit",maxBatches},{"call_limit",maxCalls}});
             check(next.value("action","") == "tools", "loop");
+            // Never use page fitting to advance a mixed or remote batch past
+            // its original per-result gate. Binding identity is local.
+            const auto& bindings=selected.at("bindings");
+            const auto page=bindings.find("page_read");
+            const bool pageBatch=!worker&&!readId.empty()&&page!=bindings.end()&&
+                page->at("source")==""&&page->at("name")=="page_read"&&
+                std::all_of(calls.begin(),calls.end(),[](const Json& call){return call.at("name")=="page_read";});
+            const auto room=static_cast<size_t>(inputLimit)-charged;
+            std::vector<PendingPage> pages;
+            size_t full=0;
             for (const auto& call : calls) {
                 live();
                 canFinish();
                 execute(call,false);
                 const auto& result=results.at(call.at("id").get<std::string>());
                 screenValues(result);
-                appendContinuation({{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
-                    {"content",result.dump()}});
+                Json message{{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
+                             {"content",result.dump()}};
+                if(!pageBatch) {
+                    appendContinuation(std::move(message));
+                    continue;
+                }
+                const auto cost=jsonCost(message);
+                pages.push_back({std::move(message),result,cost});
+                full+=cost;
+                if(full>room) {
+                    // Check capacity before seeking another approval.
+                    size_t needed=(calls.size()-pages.size())*PendingPage::pendingCost();
+                    for(auto& item:pages)needed+=item.floorCost();
+                    check(needed<=room,"context");
+                }
             }
+            if(full>room)fitPages(pages,room);
+            for(auto& item:pages)appendContinuation(std::move(item.message));
+            if(full>room)progress("webPartial",true);
             ++toolBatches;
             completedCalls=static_cast<int>(issued.size());
             // An entirely unbound batch has no actionable branch. A single

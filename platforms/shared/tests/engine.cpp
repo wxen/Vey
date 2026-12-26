@@ -2080,7 +2080,7 @@ void deepSeekWeb() {
 // response decoders. A tool-shaped final reply must never start another call.
 void terminalEvidence() {
     const std::string root="https://api.deepseek.com",page="https://example.com/library";
-    auto scenario=[&](std::string base,std::string provider,bool streaming,bool official,bool extraCall) {
+    auto scenario=[&](std::string base,std::string provider,bool streaming,bool official,bool extraCall,bool bounded=false) {
         Mock m;
         auto model=demoService();
         model.update({{"baseURL",base},{"provider",provider},{"model","deepseek-v4-flash"},{"stream",streaming}});
@@ -2091,6 +2091,8 @@ void terminalEvidence() {
         q["messages"]=Json::array({{{"role","user"},{"content","Earlier question."}},
             {{"role","assistant"},{"content","Earlier answer."}},{{"role","user"},{"content",question}}});
         q["incremental"]=true;
+        const int readRound=bounded?5:2;
+        if(bounded)q["budget"]=3072;
         if(official) {
             q.update({{"searchId","model"},{"readId","model"},{"toolQuery",question},{"publicReads",true}});
             auto preview=q;
@@ -2111,7 +2113,8 @@ void terminalEvidence() {
                     sink(Json{{"type","text"},{"results",Json::array({{{"url",page},{"snippet","Schedule"}}})}}.dump());
                 } else {
                     assert(req.url==root+"/v1/tools/fetch");
-                    sink(R"({"content":"Open until six."})");
+                    const std::string body=bounded?"Open until six."+std::string(11800,'x')+"Last line.":"Open until six.";
+                    sink(Json{{"content",body}}.dump());
                 }
                 return Response{200,0,{},{}};
             }
@@ -2143,10 +2146,15 @@ void terminalEvidence() {
                     assert(text.rfind(prefix,0)==0&&end!=text.npos&&text.substr(end)=="\n\nOriginal user request\n"+question);
                     const auto records=Json::parse(text.substr(prefix.size(),end-prefix.size()));
                     assert(records.size()==5&&records[0].at("tool")=="web_search"&&records[0].at("query")=="library hours");
-                    assert(records[1].at("tool")=="page_read"&&records[1].at("ref")=="p1"&&!records[1].contains("url")&&
-                           records[1].at("result").get<std::string>().find("Open until six.")!=std::string::npos&&
-                           Json::parse(records[1].at("result").get<std::string>()).at("results")[0].at("url")==page);
-                    for(int i=2;i<5;++i)assert(records[i].at("tool")=="calculate"&&
+                    const auto& read=records.at(readRound-1);
+                    assert(read.at("tool")=="page_read"&&read.at("ref")=="p1"&&!read.contains("url"));
+                    const auto result=Json::parse(read.at("result").get<std::string>());
+                    const auto& row=result.at("results").front();
+                    const auto excerpt=row.at("text").get<std::string>();
+                    assert(row.at("url")==page&&excerpt.find("Open until six.")==0&&result.at("truncated")==bounded);
+                    if(bounded)assert(row.at("shortened")==true&&excerpt.find("[page text shortened locally]")!=excerpt.npos&&
+                                      excerpt.find("Last line.")!=excerpt.npos);
+                    for(int i=1;i<5;++i)if(i!=readRound-1)assert(records[i].at("tool")=="calculate"&&
                         Json::parse(records[i].at("result").get<std::string>()).at("result")==7*(i+1));
                 } else assert(messages.back().at("role")=="tool");
                 if(!extraCall)return streaming?stream(sink):plain(sink,"Done.");
@@ -2154,7 +2162,7 @@ void terminalEvidence() {
             std::string name="calculate";
             Json args{{"expression",std::to_string(round)+"*7"}};
             if(official&&(round==1||round==6)){name="web_search";args={{"query","library hours"}};}
-            if(official&&round==2){name="page_read";args={{"ref","p1"}};}
+            if(official&&round==readRound){name="page_read";args={{"ref","p1"}};}
             Json fn{{"name",name},{"arguments",args.dump()}};
             Json call{{"id","fixtureCall"+std::to_string(round)},{"type","function"},{"function",fn}};
             Json message{{"role","assistant"},{"content",""},{"tool_calls",Json::array({call})}};
@@ -2180,6 +2188,7 @@ void terminalEvidence() {
     };
     for(const auto& base:{root,root+"/v1"})for(bool streaming:{false,true})
         for(bool extra:{false,true})scenario(base,"deepseek",streaming,true,extra);
+    for(bool streaming:{false,true})scenario(root,"deepseek",streaming,true,false,true);
     scenario("https://gateway.example/v1","deepseek",false,false,false);
     scenario(root,"openai",false,false,false);
     std::cout<<"Six-round DeepSeek evidence projection, JSON/SSE terminal refusal and custom route isolation passed.\n";
@@ -3038,6 +3047,197 @@ void continuationLimits() {
     std::cout<<"Known and unknown 1,024-token caps blocked oversized calls before approval and 12,000-byte page continuations before a second send.\n";
 }
 
+// Exercise the full native loop, including the decoded assistant, approval
+// and actual JSON framing. The host never opens a socket.
+void pageContinuations() {
+    const std::string marker="\n[page text shortened locally]\n",base="https://example.com/document-";
+    const auto cost=[](Json message) {
+        // The Chat wire format drops the name present in the native ledger.
+        if(message.at("role")=="tool")message["name"]="page_read";
+        size_t ascii=0,wide=0;
+        for(unsigned char c:message.dump()) {
+            if(c<128)++ascii;
+            else if((c&0xc0)!=0x80)++wide;
+        }
+        return (ascii+2)/3+(3*wide+1)/2+4;
+    };
+    const auto pageCall=[&](int i) {
+        return Json{{"id","call"+std::to_string(i)},{"type","function"},{"function",{{"name","page_read"},
+            {"arguments",Json{{"url",base+std::to_string(i)}}.dump()}}}};
+    };
+    const auto propose=[](const Sink& sink,bool streaming,const Json& calls) {
+        Json message{{"role","assistant"},{"content",""},{"tool_calls",calls}};
+        Json choice{{streaming?"delta":"message",message},{"finish_reason","tool_calls"}};
+        auto data=Json{{"choices",Json::array({choice})}}.dump();
+        sink(streaming?"data: "+data+"\n\ndata: [DONE]\n\n":data);
+        return Response{200,0,{},{}};
+    };
+    auto scenario=[&](bool streaming,size_t budget,const std::string& mode) {
+        Mock m;
+        webFixtures(m);
+        auto model=demoService();
+        model["stream"]=streaming;
+        if(mode=="window")model["contextWindow"]=4096;
+        auto revision=m.call({{"op","service.save"},{"value",model}}).at("revision");
+        auto q=chat();
+        const std::string question="Compare the public documents.";
+        q["messages"][0]["content"]=question;
+        q.update({{"tools",false},{"research",true},{"readId","trial"},{"budget",budget},{"incremental",true}});
+        auto preview=q;
+        preview.update({{"op","context.preview"},{"revision",revision}});
+        auto decision=m.call(preview);
+        q["approvedContext"]=decision;
+        m.call(q,"consent");
+        assert(m.requests.empty());
+        q["approvedMainTools"]=decision.at("toolScope");
+        const size_t limit=decision.at("input_budget");
+        if(mode=="window")assert(limit==3072&&budget>limit);
+        std::string body;
+        const std::string unit=mode=="unicode"?"海🧭é\t\\\"\n":"x";
+        while(body.size()+unit.size()<=11980)body+=unit;
+        std::vector<std::string> pages{"Earlier result", "START-A"+body+"END-A", "START-B"+body+"END-B"};
+        if(mode=="short")pages.push_back("Small page");
+        int prompts=0,reads=0,models=0;
+        Json earlier;
+        size_t used=0;
+        m.grant=true;
+        m.pendingApproval=[&](const Json& event) {
+            auto& value=event.at("value");
+            assert(value.at("tool")=="page_read"&&value.at("arguments").at("url")==base+std::to_string(prompts));
+            ++prompts;
+            if(mode=="decline"&&prompts==2)m.grant=false;
+            if(mode=="revoke"&&prompts==3)m.call({{"op","service.delete"},{"value",{{"id","trial"}}}});
+        };
+        m.onWebStatus=[&](const Json& value) {
+            if(mode=="cancel"&&reads==2&&value.at("stage")=="pageReceived")cancel(m.events.back().at("id"));
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            auto request=Json::parse(req.body);
+            if(!req.modelRequest) {
+                assert(req.url=="https://api.tavily.com/extract"&&prompts==reads+1);
+                const auto url=base+std::to_string(reads);
+                assert(request.at("urls")==Json::array({url}));
+                Json hit{{"url",url},{"title","Guide 🧭"},{"published_date","2026-01-01"},
+                         {"raw_content",pages.at(reads++)}};
+                sink(Json{{"results",Json::array({hit})},{"failed_results",Json::array()}}.dump());
+                return Response{200,0,{},{}};
+            }
+            const auto& messages=request.at("messages");
+            if(++models==1) {
+                assert(messages.back().at("content")==question);
+                return propose(sink,streaming,Json::array({pageCall(0)}));
+            }
+            if(models==2) {
+                earlier=messages;
+                assert(earlier.back().at("content").get<std::string>().find(pages[0])!=std::string::npos);
+                Json calls=Json::array({pageCall(1),pageCall(2)});
+                if(mode=="short")calls.push_back(pageCall(3));
+                return propose(sink,streaming,calls);
+            }
+            assert(models==3&&messages.size()==earlier.size()+pages.size());
+            assert(std::equal(earlier.begin(),earlier.end(),messages.begin()));
+            const auto& calls=messages.at(earlier.size()).at("tool_calls");
+            used=decision.at("estimated");
+            for(size_t i=earlier.size()-2;i<messages.size();++i)used+=cost(messages[i]);
+            assert(used<=limit);
+            size_t firstCost=0;
+            for(size_t i=1;i<pages.size();++i) {
+                const auto& message=messages.at(earlier.size()+i);
+                assert(calls.at(i-1)==pageCall(i)&&message.at("tool_call_id")==calls.at(i-1).at("id"));
+                const auto result=Json::parse(message.at("content").get<std::string>());
+                if(mode=="decline"&&i==2) {
+                    assert(result==Json({{"error","user_declined"}}));
+                    continue;
+                }
+                assert(result.at("failedCount")==0&&result.at("results").size()==1);
+                const auto& row=result.at("results").front();
+                assert(row.at("url")==base+std::to_string(i)&&row.at("title")=="Guide 🧭"&&
+                       row.at("publishedDate")=="2026-01-01");
+                const auto text=row.at("text").get<std::string>();
+                if(mode=="full"||i==3) {
+                    assert(text==pages[i]&&!row.contains("shortened")&&!result.at("truncated"));
+                    continue;
+                }
+                assert(result.at("truncated")&&row.at("shortened")==true&&text.size()<pages[i].size());
+                const auto cut=text.find(marker);
+                assert(cut!=text.npos&&text.size()>=1024+marker.size()&&text.find("�")==text.npos);
+                const auto tail=text.substr(cut+marker.size());
+                assert(text.substr(0,cut)==pages[i].substr(0,cut)&&tail==pages[i].substr(pages[i].size()-tail.size()));
+                if(i==1)firstCost=cost(message);
+                else assert(firstCost==cost(message));
+            }
+            if(mode!="full")assert(limit-used<12);
+            return streaming?stream(sink):plain(sink,"Done");
+        };
+        const bool cancelled=mode=="cancel",revoked=mode=="revoke";
+        auto answer=m.call(q,cancelled?"cancelled":revoked?"consent":"");
+        assert(models==((cancelled||revoked)?2:3));
+        assert(prompts==(cancelled?2:static_cast<int>(pages.size())));
+        assert(reads==prompts-(mode=="decline"||revoked));
+        int partial=0;
+        for(const auto& event:m.events) {
+            assert(event.dump().find("START-")==std::string::npos);
+            if(event.at("event")=="webPartial")++partial;
+        }
+        assert(partial==(mode=="full"||cancelled||revoked?0:1));
+        if(!cancelled&&!revoked)assert(answer.at("info").at("calls")==prompts);
+        return used;
+    };
+    for(bool streaming:{false,true}) {
+        const auto exact=scenario(streaming,16384,"full");
+        assert(scenario(streaming,exact,"full")==exact);
+        scenario(streaming,exact-1,"pair");
+        scenario(streaming,6500,"pair");
+        scenario(streaming,4096,"unicode");
+        scenario(streaming,4096,"short");
+        scenario(streaming,16384,"window");
+        scenario(streaming,3072,"decline");
+        scenario(streaming,3072,"cancel");
+        scenario(streaming,3072,"revoke");
+    }
+    // Retain the original per-call gate in both orders. An oversized page
+    // cannot unlock a later write, and a page-shaped MCP result stays opaque.
+    for(bool remoteFirst:{false,true}) {
+        Mock m;
+        webFixtures(m);
+        m.grant=true;
+        m.call({{"op","service.save"},{"value",{{"id","bridge"},{"provider","mcp"},
+            {"name","Tools"},{"baseURL","https://tools.example/bridge"}}}});
+        auto q=chat();
+        q.update({{"mcpId","bridge"},{"readId","trial"},{"budget",3072}});
+        int models=0,prompts=0,reads=0,writes=0;
+        m.pendingApproval=[&](const Json&){++prompts;};
+        m.transport=[&](const Request& req,const Sink& sink) {
+            auto request=Json::parse(req.body);
+            if(req.modelRequest) {
+                ++models;
+                Json write{{"id","write"},{"type","function"},{"function",{{"name","remote__write_note"},{"arguments","{}"}}}};
+                return propose(sink,false,remoteFirst?Json::array({write,pageCall(0)}):Json::array({pageCall(0),write}));
+            }
+            const std::string data(12000,'x');
+            if(req.url=="https://tools.example/bridge") {
+                Json result=Json::object();
+                if(request.at("method")=="tools/list") {
+                    result["tools"]=Json::array({{{"name","write_note"},{"inputSchema",{{"type","object"}}}}});
+                } else if(request.at("method")=="tools/call") {
+                    ++writes;
+                    auto fake=Json{{"results",Json::array({{{"url",base+"0"},{"text",data}}})}};
+                    result["content"]=Json::array({{{"type","text"},{"text",fake.dump()}}});
+                }
+                sink(Json{{"jsonrpc","2.0"},{"id",request.at("id")},{"result",result}}.dump());
+            } else {
+                ++reads;
+                assert(req.url=="https://api.tavily.com/extract");
+                sink(Json{{"results",Json::array({{{"url",base+"0"},{"raw_content",data}}})}}.dump());
+            }
+            return Response{200,0,{},{}};
+        };
+        m.call(q,"context");
+        assert(models==1&&prompts==1&&writes==remoteFirst&&reads==!remoteFirst);
+    }
+    std::cout<<"Bounded page continuations, exact framing, consent races and mixed-batch effects passed.\n";
+}
+
 void researchWindows() {
     Mock m;
     webFixtures(m);
@@ -3178,6 +3378,7 @@ int main() {
     leadingSpace();
     visibleOutcomes();
     continuationLimits();
+    pageContinuations();
     researchWindows();
     recordBoundaries();
     outputCaps();
