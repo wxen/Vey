@@ -58,7 +58,7 @@ def isolate(source, work):
 extension ChatTransport {
     static func preflight(_ exchange: Exchange, route: ServiceRoute, service: Service,
         system: String, messages: [Object], tools: [Object], effort: String, stream: Bool,
-        budget: Int, comparison: Bool = false, finishOnly: Bool = false,
+        incremental: Bool = false, budget: Int, comparison: Bool = false, finishOnly: Bool = false,
         sustainedSeconds: Double? = nil, resume: Bool = false) throws -> URLRequest {
 """+body+"""        return request
     }
