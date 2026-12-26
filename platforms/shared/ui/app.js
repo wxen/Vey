@@ -268,7 +268,7 @@ function applySettings() {
   root.dataset.compact=String(preferences.compact);
   root.dataset.glass=String(preferences.glass);
   root.style.setProperty("--text-size",Math.min(24,Math.max(14,Number(preferences.size)))+"px");
-  rpc("bars",{dark}).catch(()=>{});
+  rpc("bars",platform.platform==="android"?{dark,language:languages[locale]}:{dark}).catch(()=>{});
 }
 function normalize() {
   // The native store has already committed any 1.2 migration atomically.

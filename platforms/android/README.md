@@ -89,6 +89,14 @@ javac --release 8 -encoding UTF-8 -d "$classes" platforms/android/src/app/wxen/v
 java -cp "$classes" app.wxen.vey.ContentCheckTest
 ~~~
 
+### Renderer interruption
+
+If Android removes the chat renderer, Vey closes the original message port and chat bridge, discards staged input and stops local voice work. A native screen explains the interruption and offers **Reopen Vey**. Reopening creates a fresh Activity. The initial share intent is consumed once. Only existing saved chat data is available after restarting. Temporary chats, draft text and unfinished replies may be lost. Reopening never automatically repeats a model request or tool action. An already authorized file export can finish independently.
+
+The report form has its own renderer-loss handler. The main view and the report form can share a renderer, so each cleans up its own view. See [WebViewClient.onRenderProcessGone](https://developer.android.com/reference/android/webkit/WebViewClient#onRenderProcessGone(android.webkit.WebView,%20android.webkit.RenderProcessGoneDetail)).
+
+The offline Android policy suite includes the [renderer lifecycle test](tests/RendererRecoveryTest.java). To exercise the native recovery screen separately, use an existing empty staging profile and pass both `--staging` and `--renderer-recovery` to the instrumented test command below. The opt-in scenario invokes the main callback with a synthetic text share and a draft, checks immediate view disposal and opens the replacement once. It checks that the previous share is absent and that editing still works. The test does not terminate a renderer or reproduce actual memory pressure. Measure process death and OEM memory behavior on designated hardware separately.
+
 ### Launcher and device tests
 
 Run the JDK decision tests and inspect the delivered launcher declarations from the actual binary Android manifest, resource table and adaptive icon resources. The assertion about alias identity compares against the supplied earlier APK. It is independent of launcher cache behavior.

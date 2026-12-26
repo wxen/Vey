@@ -2,6 +2,7 @@
 package app.wxen.vey.qa;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -15,6 +16,8 @@ import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -30,9 +33,11 @@ public final class DeviceTest extends Instrumentation {
     private static final android.net.Uri SYNTHETIC=android.net.Uri.parse("content://app.wxen.vey.staging.image/test");
     private String stage="setup";
     private boolean ownService;
+    private boolean rendererRecovery;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        rendererRecovery = args != null && "1".equals(args.getString("rendererRecovery"));
         start();
     }
     private void status(String key,String value) {
@@ -481,13 +486,88 @@ public final class DeviceTest extends Instrumentation {
         }finally {removeMonitor(monitor);}
     }
 
+    private static Button recoveryButton(View root) {
+        if (root instanceof Button) return (Button)root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)root;
+            for (int i=0; i<group.getChildCount(); i++) {
+                Button found = recoveryButton(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    // Invoke the real callback with the staging view. No crash URL, process
+    // kill, outside activity, client navigation or provider request is needed.
+    private void interruptedView() throws Exception {
+        step("renderer-original-share");
+        waitFor(query("#draft")+".value==='Vey synthetic handoff'");
+        setDraft("Vey unsent text");
+        final Activity original=activity;
+        final Application owner=original.getApplication();
+        final AtomicReference<Activity> next=new AtomicReference<>();
+        final CountDownLatch recreated=new CountDownLatch(1);
+        final AtomicReference<Throwable> problem=new AtomicReference<>();
+        Application.ActivityLifecycleCallbacks observer=new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity seen) {
+                if (seen!=original && seen.getClass()==original.getClass()) {
+                    next.set(seen);
+                    recreated.countDown();
+                }
+            }
+            @Override public void onActivityCreated(Activity v, Bundle b) {}
+            @Override public void onActivityStarted(Activity v) {}
+            @Override public void onActivityPaused(Activity v) {}
+            @Override public void onActivityStopped(Activity v) {}
+            @Override public void onActivitySaveInstanceState(Activity v, Bundle b) {}
+            @Override public void onActivityDestroyed(Activity v) {}
+        };
+        owner.registerActivityLifecycleCallbacks(observer);
+        try {
+            step("renderer-lost");
+            runOnMainSync(()->{
+                try {
+                    ViewGroup root=(ViewGroup)web.getParent();
+                    WebViewClient client=web.getWebViewClient();
+                    if (!client.onRenderProcessGone(web,null) || find(root)!=null)
+                        throw new AssertionError("The previous view is still attached");
+                    client.onPageFinished(web,"https://appassets.androidplatform.net/index.html");
+                    if (!client.onRenderProcessGone(web,null)) throw new AssertionError("Duplicate signal");
+                    Button button=recoveryButton(root);
+                    if (button==null || !button.isEnabled() || !button.performClick() || button.isEnabled())
+                        throw new AssertionError("Missing single recovery action");
+                } catch (Throwable t) {problem.set(t);}
+            });
+            if (problem.get()!=null) throw new IllegalStateException(problem.get());
+            if (!recreated.await(15,TimeUnit.SECONDS)) throw new IllegalStateException("No replacement activity");
+            step("renderer-reopened");
+            activity=next.get();
+            WebView originalView=web;
+            runOnMainSync(()->web=find(activity.getWindow().getDecorView()));
+            if (web==null || web==originalView) throw new IllegalStateException("Stale view");
+            waitFor(query("#app")+"&&!"+query("#app")+".hidden");
+            waitForIdleSync();
+            if (!"true".equals(js("return !document.querySelector('#draft').value &&"+
+                    "!document.querySelector('#messages .turn') && !document.querySelector('#confirm[open]')")))
+                throw new IllegalStateException("Stale share or pending operation");
+            setDraft("Vey recovery check");
+            waitFor("!"+query("#send")+".disabled");
+            setDraft("");
+        } finally {owner.unregisterActivityLifecycleCallbacks(observer);}
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         int code=Activity.RESULT_CANCELED;
         try {
-            fixture = new Fixture(getContext());
+            if (rendererRecovery && !"app.wxen.vey.staging".equals(getTargetContext().getPackageName()))
+                throw new IllegalStateException("Staging only");
+            if (!rendererRecovery) fixture = new Fixture(getContext());
             Intent start = new Intent(Intent.ACTION_MAIN).setClassName(getTargetContext().getPackageName(),"app.wxen.vey.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            if (rendererRecovery) start.setAction(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT,"Vey synthetic handoff");
             activity=startActivitySync(start);
             runOnMainSync(()->web=find(activity.getWindow().getDecorView()));
             step("empty-profile");
@@ -495,6 +575,12 @@ public final class DeviceTest extends Instrumentation {
             if (!"true".equals(js("return !document.querySelector('#history .side-row')&&!!document.querySelector('#actions .model.setup')")))
                 throw new IllegalStateException("Fresh installation required");
             staging=getTargetContext().getPackageName().equals("app.wxen.vey.staging");
+            if (rendererRecovery) {
+                interruptedView();
+                result.putString("veyResult","pass");
+                code=Activity.RESULT_OK;
+                return;
+            }
             fixture.externalProfile=staging;
             if(staging){
             step("probe-image-provider");

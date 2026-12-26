@@ -18,6 +18,8 @@ node reporting.cjs
 node content.cjs
 javac -encoding UTF-8 --release 8 -Xlint:all -Werror -d "$work" \
     ../src/app/wxen/vey/ReportRoutes.java ReportRoutesTest.java \
+    ../src/app/wxen/vey/RendererRecovery.java RendererRecoveryTest.java \
     ../src/app/wxen/vey/ContentCheck.java ContentCheckTest.java
 java -cp "$work" app.wxen.vey.ReportRoutesTest
 java -cp "$work" app.wxen.vey.ContentCheckTest
+java -cp "$work" app.wxen.vey.RendererRecoveryTest

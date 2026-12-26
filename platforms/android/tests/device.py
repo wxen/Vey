@@ -25,7 +25,10 @@ def main():
     p.add_argument("--output",type=Path,required=True,help="Private evidence directory")
     p.add_argument("--serial",help="Optional adb serial. Otherwise use the single USB device.")
     p.add_argument("--staging",action="store_true",help="Test the separate staging app")
+    p.add_argument("--renderer-recovery",action="store_true",help="Simulate one renderer loss on an empty staging profile")
     args=p.parse_args()
+    if args.renderer_recovery and not args.staging:
+        p.error("--renderer-recovery is restricted to --staging")
     target=APP+".staging" if args.staging else APP
     sdk=Path(os.getenv("ANDROID_HOME","."))
     jar=Path(os.getenv("ANDROID_JAR",sdk/"platforms/android-36/android.jar")).resolve()
@@ -69,7 +72,8 @@ def main():
                         "--ks-pass","file:"+str(keydir/"password"),"--out",root/"test.apk",root/"aligned.apk"],check=True)
         subprocess.run([*adb,"install","-t","--no-streaming",root/"test.apk"],check=True,timeout=45)
         try:
-            result=subprocess.run([*adb,"shell","am","instrument","-w","-r",
+            extra=["-e","rendererRecovery","1"] if args.renderer_recovery else []
+            result=subprocess.run([*adb,"shell","am","instrument","-w","-r",*extra,
                 INSTRUMENTATION+"/.DeviceTest"],capture_output=True,text=True,timeout=180,check=True)
             data={}
             for line in result.stdout.splitlines():

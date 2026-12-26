@@ -19,10 +19,12 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
 import android.webkit.WebResourceRequest;
@@ -30,7 +32,11 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -86,6 +92,10 @@ public final class MainActivity extends Activity {
     private SpeechRecognizer speech;
     private TextToSpeech speaker;
     private boolean ready;
+    private final RendererRecovery renderer = new RendererRecovery();
+    private String uiLanguage = Locale.getDefault().getLanguage();
+    private boolean dark;
+    private static final String SHARE_HANDLED = "vey.launchShareHandled";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -145,23 +155,40 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",
                         Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
             }
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // The report form owns its own renderer callback. It may still be
+                // active, or its callback may arrive before or after this one.
+                renderer.lost(view == web, isFinishing() || isDestroyed(),
+                        MainActivity.this::releaseMainView, MainActivity.this::showRecovery);
+                return true;
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (!START.equals(url) || !START.equals(view.getUrl()) || port != null) return;
+                if (!renderer.attached() || view != web || !START.equals(url)
+                        || !START.equals(view.getUrl()) || port != null) return;
                 WebMessagePort[] pair = view.createWebMessageChannel();
                 port = pair[0];
                 port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
                     @Override public void onMessage(WebMessagePort source, WebMessage message) {
-                        if (source == port && START.equals(web.getUrl())) receive(message.getData());
+                        if (renderer.attached() && source == port && START.equals(web.getUrl()))
+                            receive(message.getData());
                     }
                 });
                 web.postWebMessage(new WebMessage("vey",new WebMessagePort[]{pair[1]}),Uri.parse(ORIGIN));
             }
         });
-        acceptShare(getIntent());
+        // Recreating an activity must not append the original share a second
+        // time. Persist only a consumed flag, never a private or unsent draft.
+        if (state == null || !state.getBoolean(SHARE_HANDLED)) acceptShare(getIntent());
         web.loadUrl(START);
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean(SHARE_HANDLED,true);
+    }
+
     private void restoreBars(boolean dark) {
+        this.dark = dark;
         int color = dark ? Color.rgb(20,20,20) : Color.rgb(252,252,252);
         root.setBackgroundColor(color);
         web.setBackgroundColor(color);
@@ -180,6 +207,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (!renderer.attached()) return;
         acceptShare(intent);
         dispatchShare();
     }
@@ -201,8 +229,9 @@ public final class MainActivity extends Activity {
     }
 
     private void deliver(String value) {
+        if (!renderer.attached()) return;
         main.post(() -> {
-            if (port != null && !isDestroyed() && START.equals(web.getUrl())) {
+            if (renderer.attached() && port != null && !isDestroyed() && START.equals(web.getUrl())) {
                 try {port.postMessage(new WebMessage(value));} catch (IllegalStateException ignored) {}
             }
         });
@@ -251,6 +280,7 @@ public final class MainActivity extends Activity {
                     result(id,true,null);
                     return;
                 case "bars":
+                    uiLanguage = request.optString("language",uiLanguage);
                     restoreBars(request.optBoolean("dark"));
                     result(id,true,null);
                     return;
@@ -537,11 +567,13 @@ public final class MainActivity extends Activity {
     }
 
     private void closeReport(boolean failed) {
+        if (report == null) return;
         String id = reportId;
         reportId = null;
         root.removeView(report);
         report.dispose();
         report = null;
+        if (!renderer.attached()) return;
         web.setVisibility(View.VISIBLE);
         result(id,!failed,failed ? "reportUnavailable" : null);
     }
@@ -564,17 +596,63 @@ public final class MainActivity extends Activity {
         if (ready && fileId == null) event("transfer.hide","");
         if (listenId != null) finishListen(null,"cancelled");
     }
-    @Override protected void onDestroy() {
-        if (report != null) closeReport(false);
-        fileId=export=null;
-        fileRequest=0;
-        bridge.close();
+    // Release exactly once. The old Activity will never own another port.
+    private void releaseMainView() {
+        WebView gone = web;
+        web = null;
+        ready = false;
+        fileId = export = sharedText = listenId = language = null;
+        fileRequest = 0;
+        WebMessagePort old = port;
+        port = null;
+        if (old != null) {
+            try {old.close();} catch (IllegalStateException ignored) {}
+        }
+        if (gone != null) {
+            root.removeView(gone);
+            gone.destroy();
+        }
+        if (bridge != null) bridge.close();
+        // Let an already approved file export finish. No result can be sent
+        // to the new page, which has a new Activity and a separate port.
         files.shutdown();
         stopSpeaker();
-        if (speech != null) speech.destroy();
-        if (port != null) {port.close();port = null;}
-        root.removeView(web);
-        web.destroy();
+        if (speech != null) {speech.destroy();speech = null;}
+    }
+
+    // Do not retry automatically. A new renderer may be under the same
+    // memory pressure. Users must be able to read the warning without HTML.
+    private void showRecovery() {
+        ScrollView surface = new ScrollView(this);
+        surface.setFillViewport(true);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER);
+        int inset = Math.round(24 * getResources().getDisplayMetrics().density);
+        column.setPadding(inset,inset,inset,inset);
+        TextView message = new TextView(this);
+        message.setText(RendererRecovery.explanation(uiLanguage));
+        message.setTextColor(dark ? Color.WHITE : Color.BLACK);
+        message.setTextSize(16);
+        message.setGravity(Gravity.CENTER);
+        message.setPadding(0,0,0,inset);
+        column.addView(message);
+        Button reopen = new Button(this);
+        reopen.setText(RendererRecovery.action(uiLanguage));
+        reopen.setAllCaps(false);
+        reopen.setOnClickListener(v -> renderer.reopen(isFinishing() || isDestroyed(),() -> {
+            v.setEnabled(false);
+            recreate();
+        }));
+        column.addView(reopen);
+        surface.addView(column);
+        // A separately running report form must remain in front until closed.
+        root.addView(surface,0,new FrameLayout.LayoutParams(-1,-1));
+    }
+
+    @Override protected void onDestroy() {
+        renderer.close(this::releaseMainView);
+        if (report != null) closeReport(false);
         super.onDestroy();
     }
 }
