@@ -438,7 +438,12 @@ struct Agent {
                     let stalled = !outcomes.isEmpty && outcomes.allSatisfy { $0.failed || $0 == .empty }
                         && pending.allSatisfy { ["web_search", "page_read"].contains($0.string("name")) }
                     stalledWebRounds = stalled ? stalledWebRounds + 1 : 0
-                    if canClose && stalledWebRounds >= 2 { closeNow = true }
+                    // A wholly unavailable proposal cannot gain a capability
+                    // by generating it again. Use a remaining answer round.
+                    let unoffered = !pending.isEmpty && pending.allSatisfy {
+                        bench.bindings.object($0.string("name")).isEmpty
+                    }
+                    if canClose && (unoffered || stalledWebRounds >= 2) { closeNow = true }
                     lastReview = ActivityReview(outcomes, web: web)
                 }
                 throw VeyFault.native("limit")

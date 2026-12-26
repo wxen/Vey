@@ -998,6 +998,37 @@ extension Integration {
                 precondition(!text.contains("synthetic-online"))
             }
         }
+        var implicit = Preferences()
+        var chosen = Service.preset(.chat,"deepseek")
+        chosen.stream = false
+        chosen.keyID = "fixture-web-key"
+        implicit.services = [chosen]
+        implicit.selectedChat = chosen.id
+        implicit.incremental = true
+        for late in [false,true] {
+            let thread = Conversation(title:"Question")
+            let current = Message(role:"user",text:"What should I check?")
+            try await store.persist(thread,messages:[current])
+            let turn = UserTurn(conversation:thread,history:[current],research:false,image:nil,mime:nil)
+            await WebLog.shared.clear()
+            await Fixture.shared.reset(["unoffered",late ? "unoffered" : "stop"])
+            do {
+                try await Agent(prefs:implicit,store:store,events:{_ in},allow:{
+                    await WebLog.shared.decide($0,allow:false)
+                }).run(turn)
+                precondition(!late)
+            } catch VeyFault.native("limit") { precondition(late) }
+            let (packets,_) = await Fixture.shared.result()
+            let (reviews,transfers) = await WebLog.shared.data()
+            precondition(packets.count == 2 && reviews.isEmpty && transfers.isEmpty)
+            let first = try Native.object(packets[0])
+            let end = try Native.object(packets[1])
+            precondition(!first.objects("tools").isEmpty && !String(decoding:packets[0],as:UTF8.self).contains("memory_search"))
+            precondition(end["tools"] == nil && end["tool_choice"] == nil)
+            let value = end.objects("messages").last!.string("content")
+            precondition(value.contains("not offered for this turn") && !value.contains("UNAVAILABLE_SENTINEL"))
+        }
+        print("Unadvertised capability declined locally. One answer-only round cannot start another tool.")
         print("Terminal DeepSeek replay retained history and evidence. Guessed pages, repeated calls and late dispatch were bounded.")
     }
 }

@@ -394,8 +394,12 @@ struct ToolBench {
         }
         do {
             try Task.checkCancellation()
-            guard !binding.isEmpty, !id.isEmpty, let format = selected.first(where: { $0.string("name") == name })
-            else { throw VeyFault.toolDenied }
+            guard !id.isEmpty else { throw VeyFault.toolDenied }
+            guard !binding.isEmpty, let format = selected.first(where: { $0.string("name") == name }) else {
+                // A proposed name is not a capability. Never discover, ask
+                // the user, or dispatch in response to an absent binding.
+                return result("Tool unavailable. This function is not offered for this turn. Do not repeat it.", .declined)
+            }
             if prefs.isLocalTurn && (!source.isEmpty || !Self.earlyNames.contains(origin)) {
                 throw VeyFault.toolDenied
             }

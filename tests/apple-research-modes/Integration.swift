@@ -52,6 +52,12 @@ actor Fixture {
             return try JSONSerialization.data(withJSONObject:
                 ["choices": [["message": part, "finish_reason": "tool_calls"] as Object]])
         }
+        if value == "unoffered" {
+            let tool: Object = ["id":"missing-slot","type":"function","function":[
+                "name":"memory_search","arguments":#"{"query":"UNAVAILABLE_SENTINEL"}"#]]
+            return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,
+                                                                         "finish_reason":"tool_calls"] as Object]])
+        }
         if value == "calculator" {
             let tool: Object = ["id":"fixture","type":"function","function":["name":"calculate","arguments":#"{"expression":"3*6"}"#]]
             return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,

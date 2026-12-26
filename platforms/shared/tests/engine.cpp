@@ -202,6 +202,35 @@ void localLoop() {
     auto r=m.call(chat());
     assert(turns==2 && r.at("text")=="42" && r["info"]["calls"]==1);
 }
+void unavailableProposal() {
+    for(bool late:{false,true}) {
+        Mock m;
+        auto service=demoService();
+        service.update({{"provider","deepseek"},{"baseURL","https://api.deepseek.com"},
+                        {"model","deepseek-flash"},{"stream",false}});
+        m.call({{"op","service.save"},{"value",service}});
+        int count=0;
+        auto question=chat();
+        question["incremental"]=true;
+        m.transport=[&](const Request& request,const Sink& sink) {
+            auto packet=Json::parse(request.body);
+            assert(request.modelRequest&&++count<=2);
+            if(count==1) {
+                assert(!packet.at("tools").empty()&&packet.dump().find("memory_search")==std::string::npos);
+                return callTool(sink,"memory_search",{{"query","UNAVAILABLE_SENTINEL"}});
+            }
+            assert(!packet.contains("tools")&&!packet.contains("tool_choice"));
+            assert(request.body.find("not offered for this turn")!=std::string::npos&&
+                   request.body.find("UNAVAILABLE_SENTINEL")==std::string::npos);
+            return late?callTool(sink,"memory_search",{{"query","Never"}}, "late"):plain(sink,"Available answer");
+        };
+        const auto response=m.call(question,late?"loop":"");
+        if(!late)assert(response.at("text")=="Available answer"&&response.at("info").at("calls")==0);
+        assert(count==2);
+        for(const auto& e:m.events)assert(e.at("event")!="permission"&&e.at("event")!="tool");
+    }
+    std::cout<<"Unbound proposal handled locally, no tool, permission or terminal replay.\n";
+}
 void expressionLoop() {
     for(bool malformed:{false,true}) {
         Mock m;
@@ -3145,6 +3174,7 @@ void contentChecks() {
 
 int main() {
     contentChecks();
+    unavailableProposal();
     leadingSpace();
     visibleOutcomes();
     continuationLimits();

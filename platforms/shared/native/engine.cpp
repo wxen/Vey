@@ -2500,6 +2500,7 @@ struct Task {
         };
         const auto modelBase=chatBase(s);
         const bool officialDeepSeek=mode=="deepseek"&&(modelBase==deepSeekRoot||modelBase==deepSeekRoot+"/v1");
+        bool closeUnavailable=false;
         for (int round=0; round<6; ++round) {
             live();
             // A second call in the same assistant batch cannot guess the
@@ -2508,7 +2509,7 @@ struct Task {
             bool stream = s.value("stream",true);
             // A last request can produce an answer but can never start an operation
             // whose result has no remaining model round.
-            const bool terminal = round == 5;
+            const bool terminal = round == 5 || closeUnavailable;
             bool incremental = input.value("incremental",false) && !terminal;
             Json parameters{{"op","request"},{"provider",mode},{"scope",scope},
                 {"baseURL",modelBase},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
@@ -2560,6 +2561,16 @@ struct Task {
             auto execute = [&](const Json& call, bool early) {
                 const auto key = field(call,"id",256);
                 if (results.count(key)) return;
+                if(officialDeepSeek&&!worker&&!terminal&&!schemas.empty()&&
+                   !selected.at("bindings").contains(call.at("name").get_ref<const std::string&>())) {
+                    // Never resolve an unoffered name or promote it to an
+                    // operation. Return a fixed result after batch validation.
+                    if(early)return;
+                    check(issued.insert(key).second&&issued.size()<=16,"loop");
+                    results[key]={{"error","tool_unavailable"},{"message",
+                        "This function is not offered for this turn. Do not repeat it."}};
+                    return;
+                }
                 auto valid = tool({{"op","validate"},{"tools",schemas},
                                    {"name",call.at("name")},{"arguments",call.at("arguments")}});
                 auto binding = selected.at("bindings").at(call.at("name").get<std::string>());
@@ -2760,6 +2771,12 @@ struct Task {
                 appendContinuation({{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
                     {"content",result.dump()}});
             }
+            // An entirely unbound batch has no actionable branch. A single
+            // answer-only request can use the original evidence and denial.
+            closeUnavailable=officialDeepSeek&&!worker&&!schemas.empty()&&
+                std::all_of(calls.begin(),calls.end(),[&](const Json& call){
+                    return !selected.at("bindings").contains(call.at("name").get_ref<const std::string&>());
+                });
             if(referenceReader&&reviewedSearch) {
                 // Validate the entire batch against the menu it received.
                 // A reviewed search cannot grant a reference, so the next
