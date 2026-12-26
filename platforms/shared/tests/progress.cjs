@@ -122,11 +122,109 @@ async function pendingFrame(platform,lang) {
   assert.equal(result.text,"Visible partial");
   assert.equal(ids.progress.textContent,"");
 }
+async function longOutput(platform,lang) {
+  const {api,ctx,bridge,ids}=start(platform,lang);
+  let emit,done;
+  const frames=[];
+  ctx.requestAnimationFrame=cb=>{frames.push(cb);return frames.length;};
+  bridge.chat=(_q,reply,update)=>{done=reply;emit=update;};
+  const sending=api.sendMessage();
+  await new Promise(resolve=>setImmediate(resolve));
+  frames.length=0;
+  const output=ids.output;
+  let submitted=0,replaced=0;
+  const makeText=data=>({nodeType:3,data,parentNode:output,get length(){return this.data.length;},
+    appendData(text){submitted+=text.length;this.data+=text;}});
+  output.append=(...parts)=>{for(const p of parts){
+    if(typeof p==="string"){submitted+=p.length;output.children.push(makeText(p));}
+    else output.children.push(p);
+  }};
+  // A tiny Text-node test double counts only code units sent to the DOM.
+  // Browsers can still do additional work for layout and text shaping.
+  Object.defineProperties(output,{
+    firstChild:{get(){return this.children[0]??null;}},
+    lastChild:{get(){return this.children.at(-1)??null;}},
+    childNodes:{get(){return this.children;}},
+    textContent:{get(){return this.children.map(p=>p.data).join("");},set(data){
+      submitted+=data.length;
+      if(!data){this.replaceChildren();return;}
+      replaced++;
+      this.replaceChildren(makeText(data));
+    }}
+  });
+  const paint=()=>{
+    assert.equal(frames.length,1);
+    frames.shift()();
+  };
+  const fragment="海辺的 café 🪁 <em>文字</em> & ".padEnd(64,"·");
+  const count=1024;
+  for(let i=0;i<count;i++) {
+    emit("delta",fragment.slice(0,5));
+    emit("delta",fragment.slice(5));
+    paint();
+  }
+  assert.equal(output.textContent,fragment.repeat(count));
+  assert.equal(submitted,count*fragment.length,"streaming must not resend earlier text to the DOM");
+  assert.equal(replaced,1,"one initial assignment");
+  assert.equal(output.childNodes.length,64,"bounded text runs");
+  const old=output.firstChild;
+  for(const [left,right]of [["e","\u0301"],["\r","\n"],["👩‍","🔬"],["👩","🏽"],["🇯","🇵"],["\ud83e","\ude81"]]){
+    emit("reset",null);
+    emit("delta","簡".repeat(1024)+left);
+    paint();
+    emit("delta",right);
+    paint();
+    assert.equal(output.childNodes.length,1,"adjacent fragments form one grapheme");
+    emit("delta","追加の文字");
+    paint();
+    assert.equal(output.textContent,"簡".repeat(1024)+left+right+"追加の文字");
+    assert.equal(output.childNodes.length,2);
+  }
+  const hasIntl=Object.hasOwn(ctx,"Intl"),savedIntl=ctx.Intl;
+  try {
+    // Older web views have no segmenter. Preserve every code unit and
+    // prefer a longer run when a boundary is uncertain.
+    ctx.Intl={};
+    emit("reset",null);
+    emit("delta","文".repeat(1024)+"e");paint();
+    emit("delta","\u0301 ");paint();
+    assert.equal(output.childNodes.length,1);
+    emit("delta","追記");paint();
+    assert.equal(output.childNodes.length,2);
+    assert.equal(output.textContent,"文".repeat(1024)+"e\u0301 追記");
+  } finally {
+    if(hasIntl)ctx.Intl=savedIntl;
+    else delete ctx.Intl;
+  }
+  emit("delta","Old tool draft");
+  emit("reset",null);
+  emit("delta","After tool");
+  paint();
+  assert.equal(output.textContent,"After tool");
+  assert.equal(old.data,fragment.repeat(16));
+  // Replacing a node between scheduled frames must not append to it, even
+  // when the new node has the same length.
+  const detached=output.firstChild;
+  output.textContent="x".repeat(detached.length);
+  emit("delta"," · 追加");
+  paint();
+  assert.equal(detached.data,"After tool");
+  assert.equal(output.textContent,"After tool · 追加");
+  emit("delta"," end");
+  await api.stopRunning();
+  paint();
+  assert.equal(output.textContent,"After tool · 追加");
+  done(null,"cancelled");
+  await sending;
+  assert.equal(api.scope().state.messages.at(-1).text,"After tool · 追加 end");
+  assert.equal(output.textContent,"");
+}
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
     for(const mode of ["matched","single","partial","direct","previous","empty","timeout","unavailable"])
       await scenario(platform,lang,mode);
     await pendingFrame(platform,lang);
+    await longOutput(platform,lang);
   }
   console.log("Web progress, exact result matching, empty searches, timeouts, queued frames and cancellation passed on both profiles in three languages.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

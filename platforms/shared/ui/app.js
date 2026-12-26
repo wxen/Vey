@@ -216,8 +216,7 @@ function revokeActiveNotes() {
   invalidateApprovals();
   if(!running?.usesNotes||running.cancelled)return;
   running.revoked=true;
-  running.partialText="";
-  replace($("output"));
+  clearStreamText(running);
   for(const id of running.requests)inbox.get(id)?.prompt?.cancel?.();
   void stopRunning();
 }
@@ -2772,6 +2771,44 @@ function webPermission(value) {
     read?muted("webReadNote"):null,service.provider==="brave"?muted("webBraveNote"):null,
     card(model,"webReturn"),muted("webPrivacy")];
 }
+function clearStreamText(task) {
+  task.partialText="";
+  task.unpainted="";
+  task.outputRun=null;
+  replace($("output"));
+}
+let streamClusters;
+function startTextRun(node,suffix) {
+  if(node.length<1024||!suffix)return false;
+  // The split only affects text nodes. Never insert a newline or HTML.
+  // Keep joined emoji, combining marks and CRLF in the same run.
+  const left=node.data.slice(-64);
+  if(typeof Intl!=="undefined"&&typeof Intl.Segmenter==="function") {
+    if(!streamClusters)streamClusters=new Intl.Segmenter(undefined,{granularity:"grapheme"});
+    const pieces=streamClusters.segment(left+suffix.slice(0,64));
+    if(typeof pieces.containing==="function")return pieces.containing(left.length)?.index===left.length;
+  }
+  return /[\n\t ]$/.test(left)&&/^[\x20-\x7e\u3400-\u9fff]/.test(suffix);
+}
+function paintStreamText(task) {
+  const output=$("output"),run=task.outputRun,more=task.unpainted;
+  // Retain previous selectable text. A reset or detached view needs
+  // a fresh snapshot, even if its replacement has the same length.
+  if(run&&output.firstChild===run.first&&output.lastChild===run.tail&&
+      output.childNodes.length===run.count&&run.prefix+run.tail.length+more.length===task.partialText.length) {
+    if(startTextRun(run.tail,more)) {
+      run.prefix+=run.tail.length;
+      output.append(more);
+      run.tail=output.lastChild;
+      run.count++;
+    } else run.tail.appendData(more);
+  } else {
+    output.textContent=task.partialText;
+    const node=output.firstChild;
+    task.outputRun=node?.nodeType===3?{first:node,tail:node,prefix:0,count:1}:null;
+  }
+  task.unpainted="";
+}
 function streamEvent(task,worker=false,stage=null) {
   let webOutcome="",showing=true;
   const status=text=>{showing=!!text;$("progress").textContent=text;};
@@ -2830,9 +2867,10 @@ function streamEvent(task,worker=false,stage=null) {
       webOutcome=operation==="searching"||operation==="reading"?"":text;
       status(text);
     }
-    if(event==="reset") {task.partialText="";replace($("output"));}
+    if(event==="reset")clearStreamText(task);
     if(event==="delta") {
       task.partialText+=value;
+      task.unpainted+=value;
       // An earlier text frame can run after a tool starts or the user stops.
       // Clear the status in event order, never in that delayed frame.
       if(showing&&/\S/u.test(value))status("");
@@ -2842,7 +2880,7 @@ function streamEvent(task,worker=false,stage=null) {
         if(task!==running||task.cancelled)return;
         const area=$("stream");
         const follow=area.scrollHeight-area.clientHeight-area.scrollTop<105;
-        $("output").textContent=task.partialText;
+        paintStreamText(task);
         if(follow)area.scrollTop=area.scrollHeight;
       });
     }
@@ -3289,6 +3327,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const photo=selectedImage;
   selectedImage=null;
   const task={authorized,destination:model,publicReads:!!request.publicReads,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
+    outputRun:null,unpainted:"",
     review:plan?.jobs.length?researchRun(plan,!!state.temporary):null};
   running=task;
   const started=performance.now();
@@ -3375,7 +3414,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     delete message.pending;
     state.messages.push(reply);
     running=null;
-    $("output").textContent="";
+    clearStreamText(task);
     $("progress").textContent="";
     renderControls();
     renderMessages();

@@ -2946,11 +2946,32 @@ struct Task {
                     if(!text.empty()||!calls.empty()||initial.find("\n\n")!=std::string::npos)firstFrame=false;
                     if(!firstFrame)initial.clear();
                 };
+                // Without a line ending no SSE event can finish. Avoid a
+                // decoder call and JSON round trip per short transport read.
+                // Keep the original handoff for every possible event boundary.
+                std::string partial;
+                constexpr size_t fragmentLimit=4096;
                 transfer(route,std::move(req),16*1024*1024,[&](std::string_view data) {
+                    if(data.empty())return true;
+                    if(data.size()<fragmentLimit-partial.size()&&
+                       data.find('\n')==data.npos&&data.find('\r')==data.npos) {
+                        partial.append(data);
+                        return true;
+                    }
+                    if(!partial.empty()) {
+                        if(data.size()<=fragmentLimit-partial.size()) {
+                            partial.append(data);
+                            push(partial.data(),partial.size(),0);
+                            partial.clear();
+                            return true;
+                        }
+                        push(partial.data(),partial.size(),0);
+                        partial.clear();
+                    }
                     push(data.data(),data.size(),0);
                     return true;
                 });
-                push(nullptr,0,1);
+                push(partial.data(),partial.size(),1);
             } else {
                 auto bytes = buffer(route,std::move(req),8*1024*1024);
                 auto data=decode(bytes,"provider");

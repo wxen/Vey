@@ -270,6 +270,50 @@ void fixedCapMessages() {
         assert(result.at("info").at("toolCount")==menu.size());
     }
 }
+void fragmentedStreams() {
+    for(const std::string separator:{"\r","\n","\r\n"})for(size_t width:{1,7,17,4095,4096,16384}) {
+        Script m;m.service("deepseek",flash,"deepseek-flash",true);
+        auto q=m.ready();
+        const auto frame=[&](const std::string& value,bool done){
+            Json choice{{"index",0},{"delta",{{"content",value}}}};
+            if(done)choice["finish_reason"]="stop";
+            return "data: "+Json{{"choices",Json::array({choice})}}.dump()+separator+separator;
+        };
+        const std::string first="海辺の café 🪁";
+        const auto start=":"+std::string(4090,'a')+separator+separator+frame(first,false);
+        const auto boundary=start.size()-(separator=="\r\n"?1:0);
+        const auto wire=start+frame(" complete.",true)+
+            R"(data: {"choices":[],"usage":{"completion_tokens":103,"prompt_tokens":46}})";
+        size_t reads=0,printedAt=0;
+        m.onEvent=[&](const Json& event) {
+            if(event.at("event")=="delta"&&!printedAt)printedAt=reads;
+        };
+        m.next=[&](const Request&,const Sink& sink) {
+            for(size_t i=0;i<wire.size();i+=width) {
+                ++reads;
+                assert(sink(std::string_view(wire).substr(i,width)));
+            }
+            return Response{200,0,{},{}};
+        };
+        const auto result=m.call(q);
+        assert(printedAt==(boundary+width-1)/width);
+        assert(m.delta()==first+" complete."&&result.at("text")==m.delta());
+        assert(result.at("info").at("usage").at("outputTokens")==103);
+    }
+    for(const std::string mode:{"context","cancel","broken"}) {
+        Script m;m.service("deepseek",flash,"deepseek-flash",true);
+        auto q=m.ready();
+        m.next=[&](const Request& req,const Sink& sink) {
+            const std::string wire=mode=="context"?R"(data: {"error":{"code":"context_length_exceeded"}})":"data: {";
+            for(auto byte:wire)assert(sink(std::string_view(&byte,1)));
+            if(mode=="cancel")cancel(req.id);
+            return Response{200,0,{},{}};
+        };
+        m.call(q,mode=="context"?"provider_context":mode=="cancel"?"cancelled":"truncated");
+        assert(m.delta().empty()&&m.count("tool")==0&&m.requests.size()==1);
+    }
+    std::cout<<"Fragmented UTF-8, immediate first event, trailing usage, cancellation and EOF errors passed.\n";
+}
 void combinedCeilings() {
     // A synthetic usage report exercises all four maxima in one exchange.
     // Keep the actual wire and local memory small enough for a normal CI run.
@@ -689,4 +733,17 @@ void configured() {
     std::cout<<"Configured local and exact original MCP methods, no ranking, overflow, revocation and opt-outs passed.\n";
 }
 }
-int main(){orderedResponses();budgets();pauses();fixedCapMessages();resumedTools();stopCases();callAndRouteLimits();cancellationAndDefaults();configured();googleUsage();combinedCeilings();}
+int main(){
+    orderedResponses();
+    budgets();
+    pauses();
+    fixedCapMessages();
+    resumedTools();
+    stopCases();
+    callAndRouteLimits();
+    cancellationAndDefaults();
+    configured();
+    googleUsage();
+    fragmentedStreams();
+    combinedCeilings();
+}

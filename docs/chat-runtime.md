@@ -54,6 +54,10 @@ If all automatic workers finish solely by exhausting their output limits, the ma
 
 ## Timing and accounting
 
+Android and Windows keep short reads without a line ending in a bounded buffer. An SSE event boundary can be processed as soon as it arrives, including a carriage return, a split CRLF or the end of the stream. Transport accounting and cancellation still run on each read.
+
+While a reply streams, the shared renderer appends plain text and keeps earlier text nodes in place. Long replies start a new node at a text boundary. This keeps an existing selection in the partial reply stable as new text arrives. A tool-stage reset or revocation discards the transient view. When the turn finishes, the normal message renderer takes over.
+
 Apple prepares the normalized message, one-turn policy, research plan and narrowed settings once per synchronous send. The original draft remains available until staging or submission succeeds. This is an immutable local value. It is never reused across sends, after a review sheet or to authorize later tool calls. A new check validates the current destination and evidence before dispatch.
 
 A local waiting state starts on submission. Indentation remains attached to the first printable passage. Blank chunks cannot clear progress, and a whitespace-only result is not a successful answer. Selected route, transport dispatch, first response headers, first stream event and first visible answer are different milestones. On Apple, enabling diagnostics makes these measurements available for ordinary non-private turns. In eligible Apple chat sessions the client can reuse a transport for the same account and proxy. A scope or credential change separates sessions. Private turns do not opt in. No background ping contains the chat credential.
