@@ -734,3 +734,7 @@ This model has tools turned off in Services.	这个模型在“服务”中关�
 This shortcut is unavailable. Your draft is still here.	这个快捷操作已不可用，草稿已保留。	このショートカットは利用できません。下書きは残っています。
 Vey can answer directly or compare independent analyses when the question calls for it.	Vey 可直接回答，也可根据问题需要对比多份独立分析。	Vey は質問に応じて直接回答するか、複数の独立した分析を比較します。
 Finish model setup	完善模型配置	モデルの設定を完了する
+Cache writes	缓存写入	キャッシュ書き込み
+Ordinary input	普通输入	通常入力
+30 min writes	30 分钟写入	30 分保持の書き込み
+12 h writes	12 小时写入	12 時間保持の書き込み

@@ -133,6 +133,20 @@ private func check(_ ok: Bool, _ name: String) {
               "token-weighted multi-round result")
         totals.add(input:40,output:5,cached:nil)
         check(totals.cached == nil && totals.input == 296 && totals.summary?.contains("%") == false, "no partial ratio")
+        let pricing = ReportedUsage(["inputTokens":1024,"cachedTokens":800,"cacheWriteTokens":220,
+                                     "cacheWrite30mTokens":200,"cacheWrite12hTokens":20], provider:"openai-responses")
+        check(pricing.ordinary == 4 && pricing.writes == 220 && pricing.miss == nil, "no double billing")
+        check(pricing.write30m == 200 && pricing.write12h == 20, "lifetime partition")
+        let invalid = ReportedUsage(["inputTokens":10,"cachedTokens":3,"cacheWriteTokens":8],
+                                    provider:"openai-responses")
+        check(invalid.writes == nil && invalid.ordinary == nil, "impossible write split")
+        var combined = TurnUsage()
+        combined.add(pricing); combined.add(pricing)
+        check(combined.input == 2048 && combined.writes == 440 && combined.ordinary == 8 &&
+              combined.summary?.contains(L("30 min writes")) == true, "multiround writes")
+        combined.add(ReportedUsage(["inputTokens":10,"cachedTokens":0], provider:"openai-responses"))
+        check(combined.cached == 1600 && combined.writes == nil && combined.ordinary == nil &&
+              combined.summary?.contains(L("Cache writes")) == false, "missing writes are not zero")
         let split = ReportedUsage(["cachedTokens":32,"cacheMissTokens":68],provider:"deepseek")
         check(split.input == 100 && split.cached == 32 && split.miss == 68, "real split")
         let inconsistent = ReportedUsage(["cachedTokens":33,"cacheMissTokens":68,"inputTokens":100],provider:"deepseek")

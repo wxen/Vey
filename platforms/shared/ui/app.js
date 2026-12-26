@@ -1326,7 +1326,21 @@ function contextButton(message) {
     "aria-label":t("reviewNotes")+" · "+refs.length,onclick:safe(()=>openNoteContext(message))},
     icon("memory",15),dom("span",{},caption));
 }
-const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheMissTokens","cacheWriteTokens","reasoningTokens"];
+const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheMissTokens","cacheWriteTokens",
+  "cacheWrite30mTokens","cacheWrite12hTokens","uncachedInputTokens","reasoningTokens"];
+function cacheOverview(raw) {
+  const u=publicUsage(raw),read=u.cachedTokens,input=u.inputTokens;
+  if(read===undefined||input===undefined||read>input||input<=0)return null;
+  const rate=100*read/input;
+  const percent=read===0?"0":read===input?"100":rate<0.1?"<0.1":rate>99.9?">99.9":rate.toFixed(1);
+  const fields=[t("researchHits")+" "+tokenCount(read)+" / "+tokenCount(input)+" ("+percent+"%)"];
+  if(u.cacheWriteTokens!==undefined&&u.cacheWriteTokens<=input-read){
+    fields.push(t("writtenInput")+" "+tokenCount(u.cacheWriteTokens));
+    if(u.uncachedInputTokens===input-read-u.cacheWriteTokens)
+      fields.push(t("ordinaryInput")+" "+tokenCount(u.uncachedInputTokens));
+  }
+  return dom("p",{class:"cache-overview"},fields.join(" · "));
+}
 function publicUsage(usage) {
   const clean={};
   for(const name of usageKeys) {
@@ -2180,6 +2194,7 @@ function turn(message,position) {
   }
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
     details(message),effortCard(message.info.effort,message.info.depth),
+    cacheOverview(message.info.usage),
     dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2)),
     ...(publicInfo(message.info,0,false).usageByRound||[]).map((values,i)=>
       dom("p",{},t("modelReceipt")+" "+(i+1)+" · "+

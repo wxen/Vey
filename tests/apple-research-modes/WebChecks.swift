@@ -32,7 +32,7 @@ private actor WebLog {
         case .delta(let text) where text.contains(where: { !$0.isWhitespace }): milestones.append("reply")
         case .notice(let text): notices.append(text)
         case .detail(let text): details.append(text)
-        case .usage(let input,let output,let cached): tokens.append([input,output,cached])
+        case .usage(let usage): tokens.append([usage.input,usage.output,usage.cached])
         default: break
         }
     }

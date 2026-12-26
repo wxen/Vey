@@ -2989,12 +2989,24 @@ struct Task {
             // once per complete model response and omit unreported fields.
             Json reported=Json::object();
             for(const auto name:{"inputTokens","outputTokens","totalTokens","cachedTokens","cacheMissTokens",
-                                 "cacheWriteTokens","reasoningTokens"}) {
+                                 "cacheWriteTokens","cacheWrite30mTokens","cacheWrite12hTokens",
+                                 "uncachedInputTokens","reasoningTokens"}) {
                 if(!roundUsage.contains(name))continue;
                 const auto& amount=roundUsage.at(name);
                 if(!amount.is_number_integer() || amount<0 || amount>9007199254740991LL)continue;
                 const auto delta=amount.get<int64_t>();
                 reported[name]=delta;
+            }
+            // Messages reports the ordinary input separately from reads and writes.
+            // Responses already includes all three classes in its total.
+            if(mode=="anthropic" && reported.contains("inputTokens")) {
+                const auto regular=reported.at("inputTokens").get<int64_t>();
+                reported["uncachedInputTokens"]=regular;
+                const auto read=reported.value("cachedTokens",int64_t(-1));
+                const auto write=reported.value("cacheWriteTokens",int64_t(-1));
+                if(read>=0 && write>=0 && regular+read+write<=9007199254740991LL)
+                    reported["inputTokens"]=regular+read+write;
+                else if(read>=0 || write>=0)reported.erase("inputTokens");
             }
             if(mode=="deepseek" && reported.contains("inputTokens")) {
                 const auto inputCount=reported.at("inputTokens").get<int64_t>();

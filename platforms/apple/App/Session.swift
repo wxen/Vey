@@ -644,8 +644,7 @@ final class Session {
             responseModel = value
             record(value)
         case .detail(let value): record(value)
-        case .usage(let input, let output, let cached):
-            metrics.add(input: input, output: output, cached: cached)
+        case .usage(let usage): metrics.add(usage)
         case .media(let file, let kind): generated.append((file, kind))
         case .initialNotes(let references):
             if !current.privateMode { initialNotes = references }

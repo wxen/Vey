@@ -486,7 +486,7 @@ struct Agent: Sendable {
                         if sustained != nil { hasStarted = true }
                         if prefs.diagnostics && !turn.conversation.privateMode {
                             await events(.detail(answer.timing.details))
-                            if route.provider == "deepseek" {
+                            if ["deepseek", "openai-responses", "anthropic"].contains(route.provider) {
                                 await events(.detail(u.receipt(round: sustained?.requests ?? (round + 1))))
                             }
                             if let settings = answer.effortReceipt {
@@ -495,7 +495,7 @@ struct Agent: Sendable {
                                 await events(.detail(L("API effort") + " · " + field + value))
                             }
                         }
-                        await events(.usage(u.input, u.output, u.cached))
+                        await events(.usage(u))
                         try Task.checkCancellation()
                         guard carry.utf8.count + answer.text.utf8.count <= 1048576 else { throw NetworkFault.tooLarge }
                         if answer.resumable {

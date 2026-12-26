@@ -9,7 +9,7 @@ struct Decision: Identifiable, Sendable {
     var capacityChange = false
 }
 enum TurnEvent: Sendable {
-    case phase(String), delta(String), notice(String), route(String), detail(String), usage(Int?, Int?, Int?)
+    case phase(String), delta(String), notice(String), route(String), detail(String), usage(ReportedUsage)
     case media(String, String)
     case web(WebProgress)
     case review(ActivityReview), caption(String, String)

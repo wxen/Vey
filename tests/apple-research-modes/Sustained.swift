@@ -25,7 +25,7 @@ actor LongFixture {
     func record(_ event: TurnEvent) {
         switch event {
         case .delta(let value): text += value
-        case .usage(_, let value, _): output.append(value)
+        case .usage(let value): output.append(value.output)
         case .phase(let value):
             if value == L("Continuing the same provider response") { progress += 1 }
             notices.append(value)

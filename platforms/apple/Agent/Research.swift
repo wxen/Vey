@@ -233,7 +233,7 @@ struct Research {
                             messages: [["role": "user", "content": body]],
                             effort: worker.mode.effort, limit: worker.requestedOutput, researchWorker: true,
                             validate: validate,
-                            onUsage: { input, output, cached in await events(.usage(input, output, cached)) })
+                            onUsage: { await events(.usage($0)) })
                         return ["id": id, "text": text]
                     } catch is CancellationError { throw CancellationError() }
                     catch VeyFault.native("memory_changed") { throw VeyFault.native("memory_changed") }

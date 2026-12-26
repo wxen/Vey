@@ -24,6 +24,10 @@ struct ReportedUsage: Sendable {
     let reasoning: Int?
     let cached: Int?
     let miss: Int?
+    let writes: Int?
+    let ordinary: Int?
+    let write30m: Int?
+    let write12h: Int?
 
     init(_ usage: Object, provider: String) {
         func read(_ name: String) -> Int? {
@@ -52,6 +56,26 @@ struct ReportedUsage: Sendable {
         }
         if let hits = hit, let total, hits > total { hit = nil }
         if let misses = missed, let total, misses > total { missed = nil }
+        var written: Int?
+        var regular: Int?
+        var short: Int?
+        var long: Int?
+        if provider == "openai-responses", let all = total, let cost = read("cacheWriteTokens"),
+            cost <= all, (hit ?? 0) <= all - cost {
+            written = cost
+            if let hit { regular = all - cost - hit }
+            if let a = read("cacheWrite30mTokens"), let b = read("cacheWrite12hTokens"), sum(a, b) == cost {
+                short = a
+                long = b
+            }
+        } else if provider == "anthropic" {
+            written = read("cacheWriteTokens")
+            regular = read("inputTokens")
+        }
+        writes = written
+        ordinary = regular
+        write30m = short
+        write12h = long
         input = total
         output = read("outputTokens")
         reasoning = read("reasoningTokens")
@@ -69,11 +93,24 @@ struct ReportedUsage: Sendable {
     /// Public counters only. Missing readings must not imply a zero hit rate.
     func receipt(round: Int) -> String {
         let absent = L("Not reported")
-        return [L("Model request") + " " + String(round),
-                L("Input tokens") + " " + (input.map(String.init) ?? absent),
-                L("Output tokens") + " " + (output.map(String.init) ?? absent),
-                L("Cached") + " " + (cached.map(String.init) ?? absent),
-                L("Cache misses") + " " + (miss.map(String.init) ?? absent)].joined(separator: " · ")
+        var fields = [
+            L("Model request") + " " + String(round),
+            L("Input tokens") + " " + (input.map(String.init) ?? absent),
+            L("Output tokens") + " " + (output.map(String.init) ?? absent),
+            L("Cached") + " " + (cached.map(String.init) ?? absent),
+        ]
+        if let writes {
+            fields.append(L("Cache writes") + " " + String(writes))
+            if let write30m, let write12h {
+                fields.append(L("30 min writes") + " " + String(write30m))
+                fields.append(L("12 h writes") + " " + String(write12h))
+            }
+        }
+        if let ordinary { fields.append(L("Ordinary input") + " " + String(ordinary)) }
+        if miss != nil || writes == nil {
+            fields.append(L("Cache misses") + " " + (miss.map(String.init) ?? absent))
+        }
+        return fields.joined(separator: " · ")
     }
 }
 
@@ -329,14 +366,14 @@ enum ChatTransport {
         _ service: Service, prefs: Preferences, system: String, messages: [Object],
         effort: String = "low", limit: Int = 768, researchWorker: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
-        onUsage: @Sendable (Int?, Int?, Int?) async -> Void = { _, _, _ in }
+        onUsage: @Sendable (ReportedUsage) async -> Void = { _ in }
     ) async throws -> String {
         let route = try prefs.route(service)
         let reply = try await receive(
             Exchange(), route: route, service: service, system: system, messages: messages,
             tools: [], effort: effort, stream: false, budget: limit, researchWorker: researchWorker, validate: validate)
         let usage = ReportedUsage(reply.usage, provider: route.provider)
-        await onUsage(usage.input, usage.output, usage.cached)
+        await onUsage(usage)
         if researchWorker {
             if reply.refused { throw VeyFault.native("provider_refused") }
             if reply.outputLimitReached { throw VeyFault.native("worker_length") }

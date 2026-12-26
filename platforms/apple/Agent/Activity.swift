@@ -141,7 +141,17 @@ struct TurnUsage: Sendable {
     private(set) var output: Int? = 0
     private(set) var cached: Int? = 0
 
-    mutating func add(input: Int?, output: Int?, cached: Int?) {
+    private(set) var writes: Int? = 0
+    private(set) var ordinary: Int? = 0
+    private(set) var write30m: Int? = 0
+    private(set) var write12h: Int? = 0
+
+    mutating func add(_ value: ReportedUsage) {
+        add(input: value.input, output: value.output, cached: value.cached,
+            writes: value.writes, ordinary: value.ordinary, write30m: value.write30m, write12h: value.write12h)
+    }
+    mutating func add(input: Int?, output: Int?, cached: Int?, writes: Int? = nil, ordinary: Int? = nil,
+                      write30m: Int? = nil, write12h: Int? = nil) {
         func sum(_ current: Int?, _ part: Int?) -> Int? {
             guard let current, let part, part >= 0 else { return nil }
             let (total, overflow) = current.addingReportingOverflow(part)
@@ -151,6 +161,10 @@ struct TurnUsage: Sendable {
         self.input = sum(self.input, input)
         self.output = sum(self.output, output)
         self.cached = sum(self.cached, cached)
+        self.writes = sum(self.writes, writes)
+        self.ordinary = sum(self.ordinary, ordinary)
+        self.write30m = sum(self.write30m, write30m)
+        self.write12h = sum(self.write12h, write12h)
     }
 
     var summary: String? {
@@ -170,7 +184,17 @@ struct TurnUsage: Sendable {
             else { percent = String(format: "%.1f", rate) }
             read += " (\(percent)%)"
         }
-        return "↑ \(up)  ↓ \(down)  " + L("Cached") + " " + read
+        var lines = ["↑ \(up)  ↓ \(down)  " + L("Cached") + " " + read]
+        if let writes {
+            var write = L("Cache writes") + " " + String(writes)
+            if writes > 0, let write30m, let write12h {
+                write += " · " + L("30 min writes") + " " + String(write30m)
+                    + " · " + L("12 h writes") + " " + String(write12h)
+            }
+            lines.append(write)
+        }
+        if let ordinary { lines.append(L("Ordinary input") + " " + String(ordinary)) }
+        return lines.joined(separator: "\n")
     }
 }
 

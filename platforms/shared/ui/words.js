@@ -483,6 +483,8 @@ const lexicon = {
   researchReduced: ["Some materials were shortened or omitted.", "部分材料已缩短或省略。", "一部の資料を短縮または省略しました。"],
   researchPartialScan: ["Only part of the label list was checked.", "仅核对了部分标签。", "ラベルの一部のみ確認しました。"],
   researchDirect: ["The main model will answer using the destinations shown above. Tool calls and retries can add requests and cost.", "本次由主模型直接回答，发送目标以上方所列为准。工具调用和重试可能增加请求数和费用。", "上に示した送信先でメインモデルが直接回答します。ツールの利用や再試行でリクエスト数や料金が増える場合があります。"],
+  writtenInput: ["Cache writes", "缓存写入", "キャッシュ書き込み"],
+  ordinaryInput: ["Ordinary input", "普通输入", "通常入力"],
   researchHits: ["Cached input tokens", "缓存命中输入 Token", "キャッシュヒット入力トークン"],
   researchMisses: ["Cache miss tokens", "缓存未命中 Token", "キャッシュミスのトークン"],
   researchNote: ["Auto uses the main model alone or adds two or three analyses. Choose a number to set the count yourself. Each analysis receives the question and attached text.", "自动模式可由主模型直接回答，或增加两项或三项独立分析。选择数字可指定分析次数。每项分析都会收到问题和附加文本。", "自動ではメインモデルだけで回答するか、分析を 2 件または 3 件追加します。件数は手動でも選べます。各分析に質問と添付テキストが渡ります。"],
