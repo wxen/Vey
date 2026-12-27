@@ -6,11 +6,16 @@ const {setup}=require("../../shared/tests/context.cjs");
 const files={en:"PRIVACY.md",zh:"PRIVACY.zh-CN.md",ja:"PRIVACY.ja.md"};
 const policy=code=>fs.readFileSync(path.resolve(__dirname,"../../..",files[code]),"utf8");
 
-async function check(lang) {
+async function check(lang,confirmEvery) {
   const windows=setup("windows",lang);
   windows.api.settings();
   assert(!windows.panel.textContent.includes(windows.t("privacyPolicy")));
-  const {api,panel,bridge,requests,button,t}=setup("android",lang);
+  const {api,panel,bridge,requests,button,t}=setup("android",lang,{prefs:{confirmEvery}});
+  // A reader must be able to find the real review switch in each locale.
+  const own=policy(Object.keys(files)[lang]);
+  for(const key of ["sendPrivacy","confirmEvery","reportAI"])assert(own.includes(t(key)),key);
+  assert(own.includes("DeepSeek"));
+  if(lang===0)assert(own.includes("## Android AI reports and deletion"));
   const before=JSON.stringify(api.scope().preferences);
   api.settings();
   const start=requests.length;
@@ -46,6 +51,6 @@ async function check(lang) {
   assert.equal(panel.attrs["aria-label"],t("settings"));
 }
 (async()=>{
-  for(let lang=0;lang<3;lang++)await check(lang);
+  for(let lang=0;lang<3;lang++)for(const strict of [false,true])await check(lang,strict);
   console.log("Offline Android policy, language switching and Windows isolation passed.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
