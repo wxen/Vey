@@ -162,6 +162,10 @@ async function memoryFlow(platform,lang) {
   }
   await button("diagnostics",row).click();
   check(panel.textContent.includes(t("notesSupplied"))&&!hidden.test(panel.textContent),"diagnostic count only");
+  check(first.reply.value.toolActivity?.offered===first.sent.tools.length&&
+    panel.textContent.includes(t("toolsInFirstRequest"))&&panel.textContent.includes(t("toolCallsProposed")+"0")&&
+    panel.textContent.includes(t("toolCallsStarted")+"0")&&!panel.textContent.includes(t("toolStartNote")),
+    "live first menu and confirmed zero calls");
   api.closePanel();await badge.click();
   check(panel.open&&panel.attrs["aria-label"]===t("contextNotes")&&panel.textContent.includes(headline)&&
     !panel.textContent.includes("NoteBody")&&!panel.textContent.includes(noteId),"titles on demand");
@@ -216,6 +220,7 @@ async function memoryFlow(platform,lang) {
 }
 async function legacyFlow(platform,lang) {
   const earlier={role:"assistant",text:"Visible answer",model:"Local",info:{
+    calls:7,toolCount:12,toolActivity:{offered:4,proposed:9,started:3},
     memories:[noteId,"deleted","restricted","repeat"],depth:"InvalidMetric",
     estimated:"InvalidMetric",usage:{inputTokens:7,outputTokens:noteId,raw:"NoteBody"},rounds:2,
     usageByRound:[{cachedTokens:0,raw:"NoteBody",secret:noteId},{cachedTokens:noteId}]}};
@@ -227,6 +232,8 @@ async function legacyFlow(platform,lang) {
   check(!hidden.test(row.textContent),"legacy reference does not leak");
   await button("diagnostics",row).click();
   check(!hidden.test(panel.textContent)&&panel.textContent.includes("inputTokens"),"legacy diagnostics numeric allowlist");
+  check(!panel.textContent.includes(t("toolsInFirstRequest"))&&!panel.textContent.includes(t("toolCallsStarted")),
+    "saved legacy counts cannot become live activity");
   check(panel.textContent.includes(t("modelReceipt")+" 1")&&panel.textContent.includes("cachedTokens 0")
     &&panel.textContent.includes(t("modelReceipt")+" 2")&&panel.textContent.includes(t("noMetrics")),
     "per-response zero, absent report, numeric allowlist");
@@ -249,6 +256,36 @@ async function legacyFlow(platform,lang) {
   check(api.initialNotes({role:"assistant",info:{memoryCount:0}}).length===0&&
     api.initialNotes({role:"assistant",info:{}})===null,"recorded zero differs from unknown");
 }
+async function activityFlow(platform) {
+  const {api,ids,bridge,store,requests,button,panel,decide,t}=setup(platform,0,{prefs:{metrics:true}});
+  const valid={offered:4,proposed:3,started:1};
+  for(const [i,extra] of [{toolActivity:{...valid,name:"PrivateMarker",arguments:"PrivateMarker"}},
+      {},{toolActivity:{offered:1,proposed:1}},{toolActivity:{...valid,proposed:0}},
+      {toolActivity:{...valid,started:-1}},{toolActivity:{...valid,offered:129}},
+      {toolActivity:{...valid,started:"1"}},{toolActivity:{...valid,proposed:1.5}},
+      {toolActivity:valid,partial:true},{toolActivity:valid,refused:true}].entries()) {
+    bridge.chat=(_q,done,emit)=>{
+      emit("tool","PrivateMarker");
+      done({text:"I used 99 tools",info:{toolCount:7,calls:6,toolActivity:valid},...extra});
+    };
+    ids.draft.value="Activity "+i;
+    const send=api.sendMessage();await decide();await send;
+    const state=api.scope().state,reply=state.messages.at(-1);
+    const row=api.turn(reply,state.messages.length-1);
+    check(row.textContent.includes(t("toolCallsStarted")+" · 1")===(i===0),"only recorded starts in optional metrics");
+    await button("diagnostics",row).click();
+    check(!panel.textContent.includes("PrivateMarker")&&
+      panel.textContent.includes(t("toolsInFirstRequest"))===(i===0)&&
+      panel.textContent.includes(t("toolCallsProposed"))===(i===0)&&
+      panel.textContent.includes(t("toolCallsStarted"))===(i===0),"no guess for invalid or absent counts");
+    api.closePanel();
+  }
+  const state=api.scope().state;
+  check(!/toolActivity|PrivateMarker/.test(JSON.stringify({state,store,requests})+api.markdown(state)),
+    "activity and unrecognized fields excluded from storage, export, and replay");
+  await button("diagnostics",api.turn(state.messages[1],1)).click();
+  check(panel.textContent.includes(t("toolCallsProposed")+"3"),"newer replies never replace the original counts");
+}
 async function privateFlow(platform,lang) {
   const {api,ids,t,requests,decide,transport}=setup(platform,lang,
     {thread:{temporary:true},notes:[seedNote()],prefs:{olderEvidence:true}});
@@ -260,7 +297,7 @@ async function privateFlow(platform,lang) {
   const q=requests.find(q=>q.op==="chat"),reply=api.scope().state.messages[1];
   check(q.temporary&&!q.memories.length&&!q.recoverHistory&&!q.historyEvidence.length&&
     !requests.some(q=>q.op==="write"),"temporary no persistence or retrieval");
-  check(!reply.initialContext&&!("memoryCount" in reply.info)&&
+  check(!reply.initialContext&&!transport[0].reply.value.toolActivity&&!("memoryCount" in reply.info)&&
     !hidden.test(JSON.stringify(transport))&&!api.contextButton({role:"assistant",info:{memories:[noteId]}}),
     "temporary no private metadata");
 }
@@ -962,7 +999,10 @@ async function runFlow(flow,...args) {
 async function main() {
   const keys=Array.from(read("words").matchAll(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*\[/gm),x=>x[1]);
   check(new Set(keys).size===keys.length,"no duplicated strings");
-  for(const host of ["android","windows"])await runFlow(navigationRace,host);
+  for(const host of ["android","windows"]) {
+    await runFlow(navigationRace,host);
+    await runFlow(activityFlow,host);
+  }
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);

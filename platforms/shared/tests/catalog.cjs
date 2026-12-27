@@ -399,7 +399,13 @@ async function localConnection(platform,lang) {
   let sending=api.sendMessage();await decide("send",inspect);await sending;
   const local=api.scope().state;
   check(local.localOnly&&local.messages.at(-1).text==="OK"&&!requests.filter(q=>q.op==="chat").some(q=>q.publicReads),"local thread and one-time approval");
-  check((await run("read",{record:"thread-current"})).localOnly,"local flag persisted on device");
+  const saved=await run("read",{record:"thread-current"});
+  check(saved.localOnly&&!JSON.stringify(saved).includes("toolActivity"),"local flag persists without live tool counts");
+  await app.button("diagnostics",api.turn(local.messages.at(-1),1)).click();
+  check(panel.textContent.includes(t("toolsInFirstRequest")+"2")&&panel.textContent.includes(t("toolCallsProposed")+"0")&&
+    panel.textContent.includes(t("toolCallsStarted")+"0")&&!panel.textContent.includes(credential),
+    "the bundled local model gets both local tools and proposes neither");
+  api.closePanel();
   check(!find(api.turn(local.messages.at(-1),1),"speak",t),"no implicit TTS for local history");
   const transfer=ctx.VeyTransferUI.projection({thread:local,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
   check(!transfer.profile.chat&&transfer.excluded.includes("localTransfer"),"local chat cannot silently lose its boundary");
@@ -423,6 +429,9 @@ async function localConnection(platform,lang) {
     check(!dialog.walk().some(e=>e.type==="checkbox")&&!dialog.textContent.includes(t("researchSearch")),
       "research cannot opt into external search");
   });await sending;
+  await app.button("diagnostics",api.turn(local.messages.at(-1),3)).click();
+  check(!panel.textContent.includes(t("toolsInFirstRequest")),"research never presents one worker's menu as a turn total");
+  api.closePanel();
   const sent=await trace();
   check(sent.length===5&&sent.every(r=>r.local&&r.url===root+"/chat/completions"&&r.method==="POST"),
     "single and multi-pass local dispatch only");

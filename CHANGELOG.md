@@ -5,6 +5,9 @@
 - Keep an Android or Windows reply in its original conversation even when a thread read finishes while the next request is starting. A late read no longer replaces a new draft or a more recent selection.
 - Keep the typed question separate from attached text on edit and retry, including after a language change. Ask for a fresh attachment if an older record has no reliable boundary.
 - Let supported Chat Completions and Responses services finish once after proposing only unavailable tools. Keep disabled tools disabled and use the existing turn limits and recipient.
+- In reply details, distinguish tools offered to the model from proposals and actual starts. Keep these counts in memory and skip the readout when the client lacks evidence.
+- Guard Apple notebook and document edits against newer local edits and received changes. Keep an unsaved draft open if another writer changed or deleted its entry. Prevent simultaneous automatic saves from duplicating the same note across database connections.
+- Treat new Nearby messages as imported history, so prior text from a different device cannot silently control memory on a local follow-up. Preserve the origin of existing local messages when synchronizing a star.
 
 ## 1.6.1
 

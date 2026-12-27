@@ -866,6 +866,7 @@ struct Task {
     Json sustained,settingsReceipt;
     Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
     int modelRequests=0,toolBatches=0,resumes=0,completedCalls=0;
+    size_t startedCalls=0;
     int64_t spent=0;
     bool modelDirect=false;
     uint64_t webTurn=0;
@@ -967,7 +968,8 @@ struct Task {
         ++used;
         return true;
     }
-    Response transfer(const Route& route, Request req, size_t limit, const Sink& receive) {
+    Response transfer(const Route& route, Request req, size_t limit, const Sink& receive,
+                      bool toolCall=false) {
         live();
         req.id = requestId;
         check(req.method == "POST" || req.method == "GET", "network");
@@ -1035,6 +1037,12 @@ struct Task {
                 req.timeoutMillis=static_cast<int>(std::min<int64_t>(left,req.modelRequest?7200000:300000));
                 if(req.modelRequest)++modelRequests;
             }
+            // Count a tool only after approval and the last live/budget
+            // checks. A direct retry is still the same tool invocation.
+            if(toolCall) {
+                ++startedCalls;
+                toolCall=false;
+            }
             return host.request(req,sink,work->cancelled);
         };
         auto reply = dispatch();
@@ -1071,12 +1079,13 @@ struct Task {
         return reply;
     }
 
-    Bytes buffer(const Route& route, Request req, size_t limit = 1024*1024, Response* metadata = nullptr) {
+    Bytes buffer(const Route& route, Request req, size_t limit = 1024*1024, Response* metadata = nullptr,
+                 bool toolCall=false) {
         Bytes bytes;
         auto reply = transfer(route,std::move(req),limit,[&](std::string_view chunk){
             bytes.append(chunk);
             return true;
-        });
+        },toolCall);
         if (metadata) *metadata = reply;
         return bytes;
     }
@@ -1257,7 +1266,7 @@ struct Task {
         if (!token.empty()) headers["Authorization"] = "Bearer " + token;
         Response meta;
         auto bytes = buffer(peer.route,{"","POST",s.at("baseURL"),headers,call.at("body").dump(),{}},
-                            2*1024*1024,&meta);
+                            2*1024*1024,&meta,method=="tools/call");
         if (notification) return Json::object();
         auto result = tool({{"op","reply"},{"method",method},{"version",peer.version},
                             {"id",peer.serial},{"data",bytes}});
@@ -2680,7 +2689,7 @@ struct Task {
             progress("webStatus",std::move(status));
         }
         auto raw=buffer(target,{"",spec.at("method"),spec.at("url"),spec.at("headers"),
-            get?std::string{}:spec.at("body").dump(),{}},(legacy?4:2)*1024*1024);
+            get?std::string{}:spec.at("body").dump(),{}},(legacy?4:2)*1024*1024,nullptr,true);
         Json data;
         if(legacy)data=decode(raw,"provider");
         else {
@@ -3023,6 +3032,7 @@ struct Task {
         std::set<std::string> issued;
         Json usage = Json::object(), usageByRound = Json::array();
         int callsMade = 0;
+        size_t firstTools=0,proposedCalls=0;
         // Keep tool continuations on the approved destination. Charge only
         // the appended messages so image bytes and the original transcript
         // are never counted twice.
@@ -3090,6 +3100,9 @@ struct Task {
             applyLimits(parameters,s,worker?workerMode:"");
             const auto requestedEffort=parameters.value("effort","");
             auto request = codec(parameters);
+            // The codec wraps the final per-function menu differently for
+            // each provider (Gemini groups it under functionDeclarations).
+            if(round==0)firstTools=parameters.at("tools").size();
             const bool supported=extended&&mode=="anthropic"&&officialAPI(s)&&
                 parameters.value("resumable",false)&&request.value("resumptionSupported",false);
             if(round==0)beta=supported;
@@ -3209,6 +3222,7 @@ struct Task {
                     if(!worker)webOutcome(name,results.at(key),!readId.empty());
                 } else {
                     check(!valid.value("partial",false), "tool");
+                    ++startedCalls;
                     results[key] = localCall(name,args);
                 }
             };
@@ -3414,6 +3428,12 @@ struct Task {
                 info["rounds"] = round+1;
                 info["calls"] = callsMade;
                 Json reply{{"text",std::move(text)},{"info",std::move(info)}};
+                // A live reply only. Keep this out of saved info, provider
+                // messages, permission decisions and continuation budgets.
+                if(!isolated&&!research&&!access.contains("researchPlan")&&!access.contains("noRecord")&&
+                   !access.contains("currentOnly")&&(!input.contains("private")||input.at("private")==false)&&
+                   (!input.contains("privateMode")||input.at("privateMode")==false))
+                    reply["toolActivity"]={{"offered",firstTools},{"proposed",proposedCalls},{"started",startedCalls}};
                 // Only a completed follow-up round can deliver a material
                 // receipt. No excerpts are placed in progress or diagnostics.
                 if(worker&&!temporary&&!searchId.empty()) {
@@ -3436,6 +3456,9 @@ struct Task {
                 }
                 return reply;
             }
+            // Count the decoded batch once, including unoffered calls and
+            // denials. An incremental local execution may already be cached.
+            proposedCalls+=calls.size();
             // Validate the entire assistant call before seeking permission
             // or running a tool.
             check(!terminal,extended?"sustained_limit":"loop");

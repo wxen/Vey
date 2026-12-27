@@ -39,6 +39,18 @@ Open the reply’s **Message actions → Details** on Apple devices. The input c
 
 Open **Tools** beside the composer to inspect the configured menu. Compatible models can combine calculations, searches and public page reads in ordinary chat. Keep the services enabled and check the individual tool switches. A request to exclude a capability for one message can narrow the menu.
 
+For an eligible, completed chat, open **Message actions → Details** on Apple devices or the reply diagnostics on Android and Windows. The development branch shows three numbers from the client.
+
+| Reading | Meaning |
+| --- | --- |
+| Tools in the first request | Tool definitions supplied to the first model request, after applying this turn's settings and limits. |
+| Tool calls proposed | Requests decoded from the model during the reply. A proposal can name an unavailable tool. |
+| Tool calls started | Calls that entered the local handler or began an approved request. A started call can still fail or return no useful information. |
+
+A reply showing 2, 1 and 1 might be a calculator call with two tools available. With the calculator disabled, a proposal for that unavailable operation can instead leave the started count at zero. These numbers refer only to Vey tools. They cannot establish what a provider did on its own servers.
+
+The numbers stay in memory. On Apple devices the latest eligible exchange must still match the conversation, message content and model recipient. Additional context, including attached material or selected notes, can make that receipt unavailable. On Android and Windows leaving the conversation clears the live counts. Temporary chats, separate research runs, interrupted responses and restored history have no such summary. Missing data is not evidence of zero calls. Opening details never dispatches a tool.
+
 On Apple devices, expand **Activity** below a reply. A completed search can produce excerpts without a separate page read. A page read can return a partial document. Only a limited set of verified public site names can appear with the latest reply. A listed site does not guarantee that every line was read or that a particular claim was supported.
 
 The next message can carry a small in-memory record of supported tool outcomes for the same conversation and recipient. Vey excludes raw arguments, source paths and tool response bodies. Cutting the previous exchange out of context, changing the recipient or leaving the chat invalidates the corresponding evidence. A missing receipt cannot prove that a tool was never used.

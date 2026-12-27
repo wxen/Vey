@@ -88,6 +88,11 @@ Response callTool(const Sink& sink,std::string name,Json params,std::string call
     return {200,0,{},{}};
 }
 
+void activity(const Json& result,size_t offered,size_t proposed,size_t started) {
+    const Json expected{{"offered",offered},{"proposed",proposed},{"started",started}};
+    assert(result.at("toolActivity")==expected&&!result.at("info").contains("toolActivity"));
+}
+
 void modelEndpointsAndStreamBursts() {
     // Users can paste a complete official URL. Append operation paths once.
     struct Entry {std::string provider,entered,root,suffix;};
@@ -352,6 +357,54 @@ void localLoop() {
     };
     auto r=m.call(chat());
     assert(turns==2 && r.at("text")=="42" && r["info"]["calls"]==1);
+    activity(r,Json::parse(m.requests.front().body).at("tools").size(),1,1);
+}
+void activityScope() {
+    Mock m;
+    auto service=demoService();
+    service["stream"]=false;
+    m.call({{"op","service.save"},{"value",service}});
+    m.transport=[](const Request& req,const Sink& sink) {
+        assert(req.modelRequest&&req.body.find("toolActivity")==std::string::npos);
+        // Neither text nor an invented provider field is a host receipt.
+        sink(R"({"choices":[{"message":{"role":"assistant","content":"I ran 9 tools"},"finish_reason":"stop"}],"toolActivity":{"offered":9,"proposed":9,"started":9}})");
+        return Response{200,0,{},{}};
+    };
+    auto q=chat();
+    q["tools"]=false;
+    activity(m.call(q),0,0,0);
+    assert(!Json::parse(m.requests.back().body).contains("tools"));
+    for(auto field:{"temporary","private","privateMode","research","researchPlan"}) {
+        auto hidden=chat();
+        hidden[field]=true;
+        assert(!m.call(hidden).contains("toolActivity"));
+    }
+    q["privateMode"]=nullptr;
+    const auto uncertain=m.call(q);
+    assert(uncertain.at("text")=="I ran 9 tools"&&!uncertain.contains("toolActivity"));
+    q=chat();
+    for(auto text:{"Use only what I wrote in this message.","Do not remember this."}) {
+        q["messages"][0]["content"]=text;
+        assert(!m.call(q).contains("toolActivity"));
+    }
+    service.update({{"id","local"},{"baseURL","https://127.0.0.1:19648/v1"},{"apiKey","local-synthetic-token"}});
+    m.call({{"op","service.save"},{"value",service}});
+    q=chat();
+    q["serviceId"]="local";
+    q["approvedLocal"]=true;
+    activity(m.call(q),2,0,0);
+    assert(m.requests.back().localChat&&Json::parse(m.requests.back().body).at("tools").size()==2);
+    service.update({{"id","model"},{"provider","google"},{"baseURL","https://generativelanguage.googleapis.com/v1beta"},
+                    {"apiKey","syntheticSecret"},{"model","gemini-2.5-flash"}});
+    m.call({{"op","service.save"},{"value",service}});
+    m.transport=[](const Request& req,const Sink& sink) {
+        const auto menu=Json::parse(req.body).at("tools");
+        assert(menu.size()==1&&menu.front().at("functionDeclarations").size()==2);
+        sink(R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"OK"}]}}]})");
+        return Response{200,0,{},{}};
+    };
+    activity(m.call(chat()),2,0,0);
+    for(const auto& e:m.events)assert(e.dump().find("toolActivity")==std::string::npos);
 }
 void unavailableProposal() {
     for(bool late:{false,true}) {
@@ -377,6 +430,7 @@ void unavailableProposal() {
         };
         const auto response=m.call(question,late?"loop":"");
         if(!late)assert(response.at("text")=="Available answer"&&response.at("info").at("calls")==0);
+        if(!late)activity(response,Json::parse(m.requests.front().body).at("tools").size(),1,0);
         assert(count==2);
         for(const auto& e:m.events)assert(e.at("event")!="permission"&&e.at("event")!="tool");
     }
@@ -439,6 +493,7 @@ void configuredUnavailableProposal() {
         };
         auto answer=m.call(q,late?"loop":"");
         if(!late)assert(answer.at("text")=="Done"&&answer.at("info").at("calls")==0&&answer.at("info").at("rounds")==2);
+        if(!late)activity(answer,1,1,0);
         assert(m.requests.size()==2);
         for(const auto& e:m.events)assert(e.at("event")!="permission"&&e.at("event")!="tool"&&
             e.dump().find("opaque-test")==std::string::npos);
@@ -514,6 +569,7 @@ void expressionLoop() {
         };
         auto ans=m.call(chat());
         assert(rounds==2 && ans.at("text")=="Done");
+        activity(ans,2,1,1); // The calculator ran even for an invalid expression.
     }
 }
 void externalLoop(bool allow) {
@@ -546,7 +602,9 @@ void externalLoop(bool allow) {
     };
     auto payload=chat();
     payload["mcpId"]="extra";
-    m.call(payload);
+    const auto reply=m.call(payload);
+    assert(reply.at("info").at("calls")==1);
+    activity(reply,3,1,allow?1:0);
     assert(turns==2 && dispatched==(allow ? 1 : 0));
 }
 // Synthetic marker stream, only for testing the post-encoder boundary.
@@ -1620,6 +1678,7 @@ void combinedTools() {
         };
         const auto reply=m.call(request);
         assert(reply.at("text")=="Done"&&!reply.contains("researchMaterials"));
+        assert(!reply.contains("toolActivity"));
         assert(reply.at("info").at("usage").empty());
         if(temporary)assert(!reply.at("info").contains("usageByRound"));
         else {
@@ -1808,6 +1867,7 @@ void deepSeekWeb() {
         assert(searches==1&&reads==(mode=="correct")&&prompts(m)==0);
         assert(models==(bad?2:mode=="revoked"?3:4));
         if(!bad&&mode!="revoked")assert(reply.at("text")=="Done.");
+        if(!bad&&mode!="revoked")activity(reply,4,3,1+reads);
         end(m,q);
     }
     // URL-only branches never publish labels. Test the wire after a public
@@ -2124,7 +2184,9 @@ void deepSeekWeb() {
             }
             return plain(sink,"Done.");
         };
-        assert(m.call(q).at("text")=="Done."&&contacts==(mode=="guess"?2:0)&&prompts(m)==(mode!="guess"));
+        const auto reply=m.call(q);
+        assert(reply.at("text")=="Done."&&contacts==(mode=="guess"?2:0)&&prompts(m)==(mode!="guess"));
+        activity(reply,mode=="read-only"?3:4,mode=="guess"?3:1,contacts);
         assert(stages(m)==(mode=="guess"?Json::array({pageSkipped,searching,found,reading,received}):Json::array({pageSkipped})));
         end(m,q);
     }
@@ -2158,7 +2220,9 @@ void deepSeekWeb() {
             sink(Json{{"choices",Json::array({{{"message",msg},{"finish_reason","tool_calls"}}})}}.dump());
             return Response{200,0,{},{}};
         };
-        assert(m.call(q).at("text")=="Done."&&searches==2&&pages==2&&prompts(m)==0);
+        const auto reply=m.call(q);
+        assert(reply.at("text")=="Done."&&searches==2&&pages==2&&prompts(m)==0);
+        activity(reply,4,6,4); // The final two proposals hit the per-turn web limit.
         assert(stages(m)==Json::array({searching,found,reading,received,searching,found,reading,received,
                                       searchSkipped,pageSkipped}));
         end(m,q);
@@ -2478,6 +2542,7 @@ void terminalEvidence() {
         auto reply=m.call(q,extraCall?"loop":"");
         if(!extraCall) {
             assert(reply.at("info").at("rounds")==6&&reply.at("info").at("calls")==5);
+            activity(reply,menu.size(),5,5);
             assert(reply.at("text")==Json(streaming?"Good 晚上":"Done."));
         }
         assert(round==6&&lookups==(official?2:0));
@@ -2948,7 +3013,9 @@ void separateLookups() {
             r.body.find("user_declined")!=std::string::npos);
         return plain(sink,"OK");
     };
-    assert(m.call(q).at("info").at("calls")==2&&m.requests.size()==3);
+    const auto reply=m.call(q);
+    assert(reply.at("info").at("calls")==2&&m.requests.size()==3);
+    activity(reply,2,2,1);
 }
 
 void webInterruptions() {
@@ -3019,7 +3086,8 @@ void webInterruptions() {
             {"cancel","cancelled"},{"revision","consent"},{"notes","memory_revoked"},{"429","http"},
             {"redirect","http"},{"duplicate","web_failed"},{"nul","web_failed"},{"failed","web_failed"},{"different","web_failed"},{"large","large"},
             {"407","proxy_auth"},{"tls","tls"},{"transport-cancel","cancelled"}};
-        m.call(q,errors.count(mode)?errors.at(mode):"");
+        const auto reply=m.call(q,errors.count(mode)?errors.at(mode):"");
+        if(retry||mode=="deny")activity(reply,4,1,retry?1:0);
         const bool stop=mode=="deny"||mode=="cancel"||mode=="revision"||mode=="notes";
         assert(prompts==1&&contacts==(stop?0:retry?2:1)&&turns==(retry||mode=="deny"?2:1));
         for(const auto& e:m.events) {
@@ -3344,13 +3412,15 @@ void outputCaps() {
         };
         const auto result=m.call(q);
         assert(result.at("text")=="OK"&&result.at("info").at("reserve")==cap);
+        activity(result,0,0,0);
         const auto worker=m.call({{"op","effort.preview"},{"serviceId","model"},
             {"revision",revision},{"researchWorker",true},{"depth","high"}}).at("standard");
         assert(worker.at("outputLimit")==cap);
         q.erase("approvedContext");q["research"]=true;q["researchWorker"]=true;
         q["workerMode"]="standard";
         q["approvedWorker"]={{"mode","standard"},{"count",1},{"settings",worker}};
-        assert(m.call(q).at("text")=="OK");
+        const auto workerReply=m.call(q);
+        assert(workerReply.at("text")=="OK"&&!workerReply.contains("toolActivity"));
         assert(m.requests.size()==2);
     }
     std::cout<<"Ordinary and reviewed worker output caps matched all five wire formats.\n";
@@ -4299,6 +4369,7 @@ void contentChecks() {
 }
 
 int main() {
+    activityScope();
     modelEndpointsAndStreamBursts();
     contentChecks();
     unavailableProposal();

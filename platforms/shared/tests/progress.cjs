@@ -23,7 +23,7 @@ const search=(query,links)=>[tool(query[0],"web_search",{query}),
   {to:"search",body:{results:links.map(url=>({url,content:"PrivateMarker"}))}}];
 const read=url=>[tool("read","page_read",{url}),{to:"read",body:{results:[{url,raw_content:"PrivateMarker"}]}}];
 async function scenario(platform,lang,mode) {
-  const {api,bridge,ids,store,t,requests}=start(platform,lang,mode==="single"?"guided":"native");
+  const {api,bridge,ids,store,t,requests,button,panel}=start(platform,lang,mode==="single"?"guided":"native");
   const packets=[],expected=[];
   const failure=({timeout:"timeout",unavailable:"web_failed"})[mode];
   const found=(query,links)=>{
@@ -31,11 +31,12 @@ async function scenario(platform,lang,mode) {
     expected.push([{stage:"searching"},"searchingWeb"],
       [{stage:"results",count:links.length},links.length===0?"searchEmpty":links.length===1?"searchOne":"searchCount"]);
   };
-  if(mode==="direct")ids.draft.value="Read "+link;
+  if(mode==="unoffered")packets.push(tool("denied","calculate",{expression:"PrivateMarker"}));
+  else if(mode==="direct")ids.draft.value="Read "+link;
   else if(mode==="partial")found("library hours",[other,link,other+"/a",other+"/b",other+"/c"]);
   else found("library hours",mode==="empty"?[]:mode==="single"?[link]:[other,link]);
   if(mode==="previous")found("opening hours",[other]);
-  if(mode!=="empty") {
+  if(mode!=="empty"&&mode!=="unoffered") {
     packets.push(...read(link));
     const count=mode==="direct"||mode==="previous"?0:mode==="single"?1:mode==="partial"?5:2;
     expected.push([{stage:"reading",...(count?{count}:{})},count===0?"readingPage":count===1?"readingResult":"readingOneResult"]);
@@ -62,7 +63,7 @@ async function scenario(platform,lang,mode) {
         assert.notEqual(displayed,key);
         if(["results","pageReceived"].includes(value.stage))outcome=displayed;
       }
-      if(event==="step"&&value==="continue") {
+      if(event==="step"&&value==="continue"&&mode!=="unoffered") {
         assert(outcome);
         assert.equal(displayed,outcome+" · "+t("requesting"));
         outcome="";
@@ -80,7 +81,34 @@ async function scenario(platform,lang,mode) {
   if(failure)assert.equal(result.failure?.error,failure);
   else assert.equal(result.text,"Complete.");
   assert.equal(!!result.webPartial,mode==="partial");
-  assert.doesNotMatch(JSON.stringify(store),/webStatus|PrivateMarker|pageReceived/);
+  assert.doesNotMatch(JSON.stringify(store),/webStatus|PrivateMarker|pageReceived|toolActivity|proposed|started/);
+  if(failure)return;
+  const row=api.turn(result,1),before=requests.length;
+  assert(!row.textContent.includes(t("toolCallsStarted")));
+  await button("diagnostics",row).click();
+  assert.equal(requests.length,before);
+  const labels=["toolsInFirstRequest","toolCallsProposed","toolCallsStarted"];
+  if(lang===0)assert.deepEqual(labels.map(t),["Tools in the first request","Tool calls proposed","Tool calls started"]);
+  assert.doesNotMatch(panel.textContent,/https:|calculate|web_search|page_read|PrivateMarker|raw_content/);
+  const starts=packets.filter(p=>p.to!=="model").length;
+  const counts=[2,mode==="unoffered"?1:starts,starts];
+  for(const [i,key] of labels.entries()) {
+    assert.notEqual(key,t(key));
+    const label=panel.walk().find(e=>e.kind==="span"&&e.textContent===t(key));
+    assert.equal(label?.parentNode.querySelector("strong")?.textContent,mode==="partial"?undefined:String(counts[i]));
+  }
+  assert.equal(panel.textContent.includes(t("toolStartNote")),mode!=="partial"&&starts>0);
+  if(mode==="unoffered")assert.equal(result.info.calls,0);
+  api.closePanel();
+  api.scope().preferences.metrics=true;
+  const metrics=api.turn(result,1).textContent;
+  assert(!metrics.includes(t("toolsInFirstRequest"))&&!metrics.includes(t("toolCallsProposed")));
+  assert.equal(metrics.includes(t("toolCallsStarted")+" · "+starts),mode!=="partial");
+  if(mode==="matched") {
+    await api.branch(1);
+    await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
+    assert(!panel.textContent.includes(t("toolCallsStarted")),"branch reuses message objects, never the live counts");
+  }
 }
 async function pendingFrame(platform,lang) {
   const {api,ctx,bridge,ids,t}=start(platform,lang);
@@ -247,7 +275,7 @@ async function checkSavedRoute(platform,lang) {
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
     await checkSavedRoute(platform,lang);
-    for(const mode of ["matched","single","partial","direct","previous","empty","timeout","unavailable"])
+    for(const mode of ["matched","single","partial","direct","previous","empty","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);

@@ -1427,6 +1427,28 @@ function attachReceipt(reply,result,request) {
   reply.info.memoryCount=refs.length;
   if(refs.length)reply.initialContext={version:1,notes:refs};
 }
+// Only the live native result can supply these counts. Never reconstruct
+// them from saved info.calls, progress events or the assistant's text.
+let toolActivity=new WeakMap();
+function keepToolActivity(reply,result,request) {
+  const scope=request.approvedContext?.toolScope;
+  if(state.temporary||state.private||state.privateMode||state.offlineDemo||
+     request.temporary||request.private||request.privateMode||request.research||request.researchWorker||
+     request.researchPlan||scope?.noRecord||scope?.currentOnly||reply.partial||reply.webPartial||
+     typeof reply.text!=="string"||!reply.text.trim())return;
+  const {offered,proposed,started}=result.toolActivity||{};
+  if(![offered,proposed,started].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=128)||
+     started>proposed||(!offered&&started))return;
+  toolActivity.set(reply,{offered,proposed,started});
+}
+function toolActivityCard(message) {
+  const counts=toolActivity.get(message);
+  if(!counts)return null;
+  const row=(key,n)=>dom("div",{class:"row"},dom("span",{},t(key)),dom("strong",{},String(n)));
+  return dom("section",{class:"card"},row("toolsInFirstRequest",counts.offered),
+    row("toolCallsProposed",counts.proposed),row("toolCallsStarted",counts.started),
+    counts.started?muted("toolStartNote"):null);
+}
 function hasPrivateContext(message) {
   return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
 }
@@ -1797,6 +1819,7 @@ async function canLeave(current) {
 }
 function switchThread(next,draft="") {
   stopSpeaking();
+  toolActivity=new WeakMap();
   researchRuns.clear();clearResearch();
   state=next;
   closePanel();
@@ -2227,13 +2250,14 @@ function markdownView(text) {
   }
   return root;
 }
-function details(message) {
+function details(message,inline=false) {
   const info=publicInfo(message.info,Number.isFinite(message.info?.ms)?message.info.ms:0,false);
   const refs=initialNotes(message);
   const depth=info.effort?t("effortSent")+" · "+t(effortLevels[info.effort.appliedEffort]):
     t("effortResolved")+" · "+t(info.depth);
   const values=[depth,(info.estimated||0)+" "+t("tokens"),(info.omitted||0)+" "+t("omitted"),
-    (info.calls||0)+" "+t("toolCalls"),(info.ms/1000).toFixed(1)+" "+t("seconds")];
+    (info.ms/1000).toFixed(1)+" "+t("seconds")];
+  if(inline&&toolActivity.has(message))values.push(t("toolCallsStarted")+" · "+toolActivity.get(message).started);
   if(info.window)values.push(windowLabel({contextWindow:info.window}),t("inputBudget")+" "+tokenCount(info.inputBudget||0),
     t("contextReserve")+" "+tokenCount(info.reserve||0));
   if(info.switched)values.push(t("contextOnce"));
@@ -2282,7 +2306,7 @@ function turn(message,position) {
     controls.append(ico("flag",t("reportAI"),reportAI));
   }
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
-    details(message),effortCard(message.info.effort,message.info.depth),
+    details(message),toolActivityCard(message),effortCard(message.info.effort,message.info.depth),
     cacheOverview(message.info.usage),
     dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2)),
     ...(publicInfo(message.info,0,false).usageByRound||[]).map((values,i)=>
@@ -2290,7 +2314,7 @@ function turn(message,position) {
         (Object.entries(values).map(([key,n])=>key+" "+tokenCount(n)).join(" · ")||t("noMetrics"))))
   ])));
   content.append(controls);
-  if(message.info && preferences.metrics)content.append(details(message));
+  if(message.info && preferences.metrics)content.append(details(message,true));
   return content;
 }
 // Keep the reading position local to this transcript. Only an explicit
@@ -3822,6 +3846,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.webPartial)reply.webPartial=true;
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
+    if(readReady&&!plan)keepToolActivity(reply,result,request);
     if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete thread.historyRoute;
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";
