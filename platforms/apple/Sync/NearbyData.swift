@@ -337,9 +337,10 @@ extension LocalStore {
             guard combinedCount <= NearbyRules.messageLimit else { throw NearbyFault.tooLarge }
             try add("thread", id, "", chat.stamp, thread.updated, thread)
             for item in chat.messages {
+                // Received text is history. A star update keeps the existing row's local provenance.
                 var message = Message(
                     id: grant.copy ? uuid() : item.id, role: item.role,
-                    text: item.text, time: item.time, starred: item.starred)
+                    text: item.text, time: item.time, starred: item.starred, importedHistory: true)
                 if let old = existingMessages[message.id] {
                     guard old.time == item.time, old.text == item.text, old.role == item.role else {
                         throw NearbyFault.collision

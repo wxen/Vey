@@ -214,6 +214,7 @@ struct SyncTests {
             "imported notes require activation")
         let messages = try await receiver.transcript(thread.id)
         try check(messages.count == 2 && messages.last?.sender == nil, "only visible text")
+        try check(messages.allSatisfy { $0.importedHistory == true }, "received turns are imported history")
         var destinationPrefs = Preferences()
         destinationPrefs.customPrompt = "local only"
         let oldServices = destinationPrefs.services
@@ -232,6 +233,24 @@ struct SyncTests {
         try check(copy.threadID != nil && copy.threadID != thread.id, "copy has independent ID")
         let copyMessages = try await receiver.transcript(copy.threadID!)
         try check(copyMessages.first?.id != q.id, "copied message ID remapped")
+        try check(
+            copyMessages.count == 2 && copyMessages.allSatisfy { $0.importedHistory == true },
+            "copies retain imported provenance")
+
+        // A peer can star a locally authored exchange. Keep its original instruction
+        // eligibility and private metadata even when the peer's newer stamp wins.
+        var starred = selectedChat
+        starred.chat?.messages = selectedChat.chat!.messages.map {
+            NearbyMessage(id: $0.id, stamp: $0.stamp + 1_000, time: $0.time, role: $0.role,
+                          text: $0.text, starred: true)
+        }
+        _ = try await original.nearbyImport(
+            starred, offer: offer, grant: NearbyGrant(chat: true), delta: false,
+            peerKey: pair.secondID.publicKey)
+        let merged = try await original.transcript(thread.id)
+        var local = [q, a]
+        for i in local.indices { local[i].starred = true }
+        try check(merged == local + [partial], "same-ID updates preserve locally authored turns")
 
         var forged = selectedChat
         forged.chat?.messages[0] = NearbyMessage(
@@ -271,6 +290,7 @@ struct SyncTests {
             peerKey: pair.firstID.publicKey)
         let next = try await receiver.transcript(thread.id)
         try check(next.count == 3 && next.last?.text == follow.text, "incremental update stored")
+        try check(next.allSatisfy { $0.importedHistory == true }, "live turns are imported history")
 
         var privateChat = Conversation(title: "Private", privateMode: true)
         try await original.persist(privateChat, messages: [Message(role: "user", text: "Local")])
