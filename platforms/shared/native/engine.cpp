@@ -3038,6 +3038,12 @@ struct Task {
         };
         const auto modelBase=chatBase(s);
         const bool officialDeepSeek=mode=="deepseek"&&(modelBase==deepSeekRoot||modelBase==deepSeekRoot+"/v1");
+        const auto& bindings=selected.at("bindings");
+        const auto unoffered=[&](const Json& call) {
+            return !bindings.contains(call.at("name").get_ref<const std::string&>());
+        };
+        const bool canDecline=!worker&&!loop&&!schemas.empty()&&
+            (officialDeepSeek||mode=="openai"||mode=="openai-responses");
         // Never carry a source service's choice to another context route.
         const auto cache=source==target&&!extended&&token.empty()?messageCache(s,input,access):std::string{};
         const bool messageRun=extended&&mode=="anthropic";
@@ -3138,8 +3144,7 @@ struct Task {
             auto execute = [&](const Json& call, bool early) {
                 const auto key = field(call,"id",256);
                 if (results.count(key)) return;
-                if(officialDeepSeek&&!worker&&!terminal&&!schemas.empty()&&
-                   !selected.at("bindings").contains(call.at("name").get_ref<const std::string&>())) {
+                if(canDecline&&!terminal&&(officialDeepSeek||closeUnavailable)&&unoffered(call)) {
                     // Never resolve an unoffered name or promote it to an
                     // operation. Return a fixed result after batch validation.
                     if(early)return;
@@ -3251,6 +3256,11 @@ struct Task {
                     screenValues(call.at("arguments"),"restricted_reply");
                     calls.push_back(call);
                 }
+                // Decide from the complete batch before incremental validation.
+                // Chat and Responses can return matched denials in one answer-only
+                // round. Keep their existing validation for mixed proposals.
+                if(canDecline&&!done&&fragment.value("done",false)&&!calls.empty())
+                    closeUnavailable=std::all_of(calls.begin(),calls.end(),unoffered);
                 // A provider may emit a complete call before a later length
                 // stop. Wait for its terminal event before any early local
                 // execution, even if trailing usage frames are still due.
@@ -3441,7 +3451,6 @@ struct Task {
             check(next.value("action","") == "tools", "loop");
             // Only native public queries can share a batch with fitted
             // pages. All other proposals retain the original per-result gate.
-            const auto& bindings=selected.at("bindings");
             const bool hasPage=!readId.empty()&&
                 std::any_of(calls.begin(),calls.end(),[](const Json& call){return call.at("name")=="page_read";});
             const bool allowSearch=!research&&!temporary&&!publicQuestion.empty()&&!searchId.empty();
@@ -3535,12 +3544,6 @@ struct Task {
             });
             stalledWebRounds=stalledWeb?stalledWebRounds+1:0;
             closeWeb=tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
-            // An entirely unbound batch has no actionable branch. A single
-            // answer-only request can use the original evidence and denial.
-            closeUnavailable=officialDeepSeek&&!worker&&!schemas.empty()&&
-                std::all_of(calls.begin(),calls.end(),[&](const Json& call){
-                    return !selected.at("bindings").contains(call.at("name").get_ref<const std::string&>());
-                });
             if(referenceReader&&reviewedSearch) {
                 // Validate the entire batch against the menu it received.
                 // A reviewed search cannot grant a reference, so the next

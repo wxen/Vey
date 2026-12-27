@@ -382,6 +382,110 @@ void unavailableProposal() {
     }
     std::cout<<"Unbound proposal handled locally, no tool, permission or terminal replay.\n";
 }
+void configuredUnavailableProposal() {
+    for(bool streaming:{false,true})for(const std::string route:{"chat","responses","direct"})
+    for(bool late:{false,true}) {
+        Mock m;
+        const bool responses=route!="chat",direct=route=="direct";
+        auto service=demoService(),q=chat();
+        service["stream"]=streaming;
+        if(responses)service.update({{"provider","openai-responses"},{"model","gpt-6.3-astra"}});
+        if(direct)service["baseURL"]="https://api.openai.com/v1";
+        auto revision=m.call({{"op","service.save"},{"value",service}}).at("revision");
+        m.data["data-prefs"]=Json{{"disabledChatTools",{"calculate"}}}.dump();
+        q["incremental"]=true;
+        auto preview=q;
+        preview.update({{"op","context.preview"},{"revision",revision}});
+        q["approvedContext"]=m.call(preview);
+        Json menu;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            const bool first=m.requests.size()==1;
+            assert(req.modelRequest&&m.requests.size()<=2&&req.url==m.requests.front().url);
+            if(first) {
+                menu=body.at("tools");
+                assert(menu.size()==1&&menu.dump().find("local_time")!=std::string::npos);
+            } else {
+                if(direct)assert(body.at("tools")==menu&&body.at("tool_choice")=="none");
+                else assert(!body.contains("tools")&&!body.contains("tool_choice"));
+                const auto& last=body.at(responses?"input":"messages").back();
+                assert(last.at(responses?"call_id":"tool_call_id")=="disabled");
+                const auto result=Json::parse(last.at(responses?"output":"content").get<std::string>());
+                assert(result.at("error")=="tool_unavailable"&&!result.contains("result"));
+                assert(result.dump().find("6*7")==std::string::npos);
+                if(responses)assert(req.body.find("opaque-test")!=std::string::npos);
+            }
+            const bool call=first||late;
+            const auto id=first?"disabled":"late",name=first?"calculate":"local_time";
+            const auto args=first?R"({"expression":"6*7"})":"{}";
+            Json packet;
+            if(responses) {
+                packet["status"]="completed";
+                if(call)packet["output"]=Json::array({
+                    {{"type","function_call"},{"call_id",id},{"name",name},{"arguments",args}},
+                    {{"type","reasoning"},{"encrypted_content","opaque-test"}}});
+                else packet["output_text"]="Done";
+                if(streaming)packet={{"type","response.completed"},{"response",packet}};
+            } else {
+                Json msg{{"role","assistant"},{"content",call?"":"Done"}};
+                if(call)msg["tool_calls"]=Json::array({{{"id",id},{"type","function"},
+                    {"function",{{"name",name},{"arguments",args}}}}});
+                packet["choices"]=Json::array({{{streaming?"delta":"message",msg},{"finish_reason",call?"tool_calls":"stop"}}});
+            }
+            auto bytes=packet.dump();
+            if(streaming)bytes="data: "+bytes+"\n\n"+(responses?"":"data: [DONE]\n\n");
+            for(size_t i=0;i<bytes.size();i+=11)if(!sink(std::string_view(bytes).substr(i,11)))break;
+            return Response{200,0,{},{}};
+        };
+        auto answer=m.call(q,late?"loop":"");
+        if(!late)assert(answer.at("text")=="Done"&&answer.at("info").at("calls")==0&&answer.at("info").at("rounds")==2);
+        assert(m.requests.size()==2);
+        for(const auto& e:m.events)assert(e.at("event")!="permission"&&e.at("event")!="tool"&&
+            e.dump().find("opaque-test")==std::string::npos);
+    }
+    std::cout<<"Disabled tool proposals on Chat and Responses, JSON/SSE and terminal denial passed.\n";
+}
+void unavailableBoundaries() {
+    for(const std::string mode:{"empty","local","worker","malformed","invalid","mixed","duplicate","repeat","cancel"}) {
+        Mock m;
+        auto service=demoService(),q=chat();
+        service["stream"]=false;
+        if(mode=="local") {
+            service["baseURL"]="https://127.0.0.1:19648/v1";
+            q["approvedLocal"]=true;
+        }
+        if(mode=="worker")q.update({{"research",true},{"researchWorker",true}});
+        if(mode=="empty")q["tools"]=false;
+        m.call({{"op","service.save"},{"value",service}});
+        q["disabledChatTools"]={"calculate"};
+        m.transport=[&](const Request& req,const Sink& sink) {
+            assert(req.modelRequest&&m.requests.size()==1);
+            auto body=Json::parse(req.body);
+            assert(body.contains("tools")==(mode!="empty"));
+            Json proposal={{"id","one"},{"type","function"},
+                {"function",{{"name","calculate"},{"arguments",R"({"expression":"6*7"})"}}}};
+            if(mode=="malformed")proposal["function"]["arguments"]="{";
+            if(mode=="invalid")proposal["function"]["name"]="local_time";
+            Json calls=Json::array({proposal});
+            if(mode=="duplicate")calls.push_back(proposal);
+            if(mode=="mixed"||mode=="repeat") {
+                proposal["id"]="two";
+                if(mode=="mixed")proposal["function"]={{"name","local_time"},{"arguments","{}"}};
+                calls.push_back(proposal);
+                if(mode=="repeat"){proposal["id"]="three";calls.push_back(proposal);}
+            }
+            Json message={{"role","assistant"},{"content",""},{"tool_calls",calls}};
+            sink(Json{{"choices",Json::array({{{"message",message},{"finish_reason","tool_calls"}}})}}.dump());
+            if(mode=="cancel")cancel(req.id);
+            return Response{200,0,{},{}};
+        };
+        m.call(q,mode=="malformed"||mode=="duplicate"?"provider":
+                 mode=="repeat"?"loop":mode=="cancel"?"cancelled":"tool");
+        assert(m.requests.size()==1);
+        for(const auto& e:m.events)assert(e.at("event")!="permission"&&e.at("event")!="tool");
+    }
+    std::cout<<"Unbound tool menu, route, argument, duplicate, repeat and cancellation boundaries passed.\n";
+}
 void expressionLoop() {
     for(bool malformed:{false,true}) {
         Mock m;
@@ -4198,6 +4302,8 @@ int main() {
     modelEndpointsAndStreamBursts();
     contentChecks();
     unavailableProposal();
+    configuredUnavailableProposal();
+    unavailableBoundaries();
     leadingSpace();
     visibleOutcomes();
     continuationLimits();
