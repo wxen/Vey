@@ -30,7 +30,7 @@ async function change(box,value) {
 }
 const toggle=(app,key)=>app.panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(app.t(key))).querySelector("input");
 async function settings(platform,lang) {
-  const app=start(platform,lang);
+  const app=start(platform,lang,{modelVersion:0});
   const {api,t,ids,bridge,panel}=app;
   check(api.reason({error:"http",status:429})===t("errorRate")+" 429","HTTP rate limit explanation");
   check(api.reason({error:"http",status:404})===t("errorHttp")+" 404","separate HTTP errors");
@@ -41,7 +41,8 @@ async function settings(platform,lang) {
   api.tools();
   const search=field(app,"webSearch"),reader=field(app,"pageRead");
   const values=box=>box.children.map(c=>c.value).join(",");
-  check(values(search)===",exa,paid,trial,brave,custom"&&values(reader)===",exa,paid,trial","each supported service once");
+  check(values(search)===",exa,paid,trial,brave,custom"&&values(reader)===",exa,paid,trial,+direct",
+    "each supported service once, with a direct choice only for reading");
   check(search.textContent.includes(t("webTemporary"))&&reader.textContent.includes(t("webTrial"))&&
     panel.textContent.includes(t("webBraveNote"))&&panel.textContent.includes(t("webOptions")),"sensitive route labels");
   const first=api.permissionKey(api.service());
@@ -277,6 +278,12 @@ async function deepSeek(platform,lang,mode) {
     api.closePanel();
   }
   use(selected);
+  const device=mode==="device",workers=mode==="auto"||device;
+  if(device) {
+    api.tools();
+    await change(field(app,"pageRead"),"+direct");
+    api.closePanel();
+  }
   const opening=api.chooseResearch();await decide("yes",dialog=>{
     const count=dialog.querySelector("select");
     count.value="3";count.events.change({});
@@ -307,11 +314,11 @@ async function deepSeek(platform,lang,mode) {
   if(mode==="off")await change(picker,"");
   await decide("send");await turn;await tick();
   const calls=requests.filter(q=>q.op==="chat"),begins=requests.filter(q=>q.op==="web.begin");
-  check(begins.length===1&&begins[0].workers===(mode==="auto")&&begins[0].search&&begins[0].read&&
+  check(begins.length===1&&begins[0].workers===workers&&begins[0].search&&begins[0].read===!device&&
     calls.length===4&&calls.every(q=>q.webTurn===71)&&requests.filter(q=>q.op==="web.end"&&q.webTurn===71).length===1,
     "one budget across reviewers and synthesis");
-  check(calls.slice(0,3).every(q=>q.researchWorker&&!q.readId&&q.searchId===(mode==="auto"?selected.id:"")&&
-    q.approvedResearchSearch===q.searchId)&&calls[3].searchId===selected.id&&calls[3].readId===selected.id,
+  check(calls.slice(0,3).every(q=>q.researchWorker&&!q.readId&&q.searchId===(workers?selected.id:"")&&
+    q.approvedResearchSearch===q.searchId)&&calls[3].searchId===selected.id&&calls[3].readId===(device?"+direct":selected.id),
     "reviewer opt-out preserves main tools, workers never read pages");
   check((calls[3].committedSources||[]).join(",")===(mode==="auto"?"S1":"")&&
     !JSON.stringify(calls[3]).includes("example.com/docs"),"only accepted and merged source labels go to native synthesis");
@@ -508,13 +515,210 @@ async function interruptedModelEditor(platform,lang) {
   check(unchanged()&&api.scope().config.revision===10&&!api.scope().config.services.some(s=>s.id===other.id)&&
     store.prefs.model===model.id,"older save cannot revive a removed recipient");
 }
+// Load the production startup path. No service catalog, provider or device is reached.
+async function setupReader(platform,lang,stored={},config={services:[],proxies:[]}) {
+  const app=setup(platform,lang);
+  const {api,bridge,store}=app;
+  bridge.ready=(_,reply)=>reply({platform,locale:["en-US","zh-CN","ja-JP"][lang]});
+  bridge.config=(_,reply)=>reply(JSON.parse(JSON.stringify(config)));
+  Object.assign(store,stored);
+  await api.reopen();
+  return app;
+}
+async function deviceSettings(platform,lang) {
+  const app=await setupReader(platform,lang);
+  const {api,t,ids,store,requests,bridge,panel}=app;
+  const showsReader=(view=app)=>!!view.ids.modes.textContent.includes(view.t("sourceReader"));
+  const prefs=()=>api.scope().preferences;
+  check(!showsReader()&&!store.prefs&&prefs().devicePage==="auto","empty profile has no route or unsolicited write");
+  api.serviceEditor({},api.closePanel);
+  field(app,"modelId").value=model.model;
+  field(app,"url").value=model.baseURL;
+  let selected;
+  bridge["service.save"]=(q,reply)=>{
+    selected={...model,id:q.value.id,routeVersion:6};
+    reply({revision:6,services:[selected],proxies:[]});
+  };
+  await panel.querySelector("form").events.submit({preventDefault(){}});
+  check(store.prefs.devicePage==="auto"&&!store.prefs.readId&&!("readVersion"in store.prefs)&&
+    store.prefs.model===selected.id&&store.prefs.modelVersion===6,"new service persists automatic reading");
+  check(showsReader()&&!ids.modes.textContent.includes(t("webSearch")),"a device reader is not a search service");
+  check(api.scope().config.services.length===1&&!JSON.stringify(store).includes("+direct"),
+    "the virtual operation never becomes a stored service");
+  const directModel={revision:6,services:[selected],proxies:[]};
+  const reload=await setupReader(platform,lang,{prefs:store.prefs},directModel);
+  check(showsReader(reload),"automatic availability survives restart");
+  const before=requests.length;
+  ids.draft.value="Draft stays on this device";
+  await ids.modes.querySelector(".source-summary").click();
+  check(panel.textContent.includes(t("deviceReader"))&&panel.textContent.includes(t("deviceReaderNote"))&&
+    panel.walk().filter(e=>e.attrs["data-tool"]==="page_read").length===1,"device reader in ordinary tools");
+  check(!panel.textContent.includes("undefined")&&!panel.textContent.includes("+direct")&&before===requests.length,
+    "opening a summary has no endpoint, activation or discovery side effect");
+  await app.button("manageTools").click();
+  const menu=field(app,"pageRead");
+  check(menu.value==="+auto"&&menu.children.some(v=>v.value==="+direct")&&
+    !field(app,"webSearch").children.some(v=>v.value==="+direct"),"reading choices distinct from search");
+  await change(menu,"");
+  check(!showsReader()&&!prefs().readId&&prefs().readVersion===0&&!prefs().devicePage,
+    "Off suppresses automatic reading");
+  check(!showsReader(await setupReader(platform,lang,{prefs:store.prefs},directModel)),"Off remains off across restart");
+  await change(menu,"+direct");
+  check(showsReader()&&store.prefs.devicePage==="direct"&&store.prefs.readId===""&&store.prefs.readVersion===0,
+    "explicit direct mode recorded without service binding");
+  check(showsReader(await setupReader(platform,lang,{prefs:store.prefs},directModel)),"explicit direct mode survives restart");
+  const noDirect=()=>{
+    api.tools();
+    const available=field(app,"pageRead").children.some(v=>v.value==="+direct");
+    api.closePanel();
+    return !showsReader()&&!available;
+  };
+  api.closePanel();
+  for(const edit of [{proxyId:"p"},{fallback:true},{localOnly:true,hasKey:true},{routeVersion:7},
+    {baseURL:"https://api.openai.com/v1",hasKey:false},{enabled:false},{disabled:true}]) {
+    api.setConfig({...directModel,services:[{...selected,...edit}],proxies:[{id:"p",name:"Relay"}]});
+    check(noDirect(),"ineligible model does not expose direct reading");
+  }
+  api.setConfig(directModel);
+  api.scope().state.localOnly=true;api.renderControls();
+  check(noDirect(),"no remote tools in device-only conversations");
+  api.scope().state.localOnly=false;api.renderControls();
+  check(showsReader()&&ids.draft.value==="Draft stays on this device","restored route leaves the draft intact");
+  api.tools();
+  await change(field(app,"pageRead"),"+auto");
+  check(prefs().devicePage==="auto"&&!("readVersion"in prefs()),"automatic mode can be restored");
+  api.closePanel();
+  for(const connector of [exa,trial,brave,{...exa,hasKey:false}]) {
+    api.setConfig({...directModel,services:[selected,connector]});
+    check(!showsReader(),"saved provider, even unavailable, prevents implicit direct use");
+  }
+  api.setConfig({...directModel,services:[selected,trial]});
+  api.tools();
+  await change(field(app,"pageRead"),trial.id);
+  check(prefs().readId===trial.id&&!prefs().devicePage,"hosted selection replaces automatic device preference");
+  api.closePanel();api.setConfig(directModel);
+  check(!showsReader()&&!prefs().readId&&prefs().readVersion===0,"deleted connector never falls back to direct");
+  api.tools();
+  const stale=field(app,"pageRead");
+  api.closePanel();api.tools();
+  await change(stale,"+direct");
+  check(!showsReader()&&!prefs().devicePage,"a removed picker cannot activate device access");
+  bridge.write=(_,reply)=>reply(null,"vault");
+  await change(field(app,"pageRead"),"+direct");
+  check(!showsReader()&&!prefs().devicePage&&field(app,"pageRead").value==="","failed direct save leaves no active grant");
+  let release;
+  bridge.write=(q,reply)=>{
+    if(q.value.devicePage)release=()=>{store.prefs=q.value;reply(true);};
+    else {store.prefs=q.value;reply(true);}
+  };
+  const waiting=field(app,"pageRead"),activating=change(waiting,"+direct");
+  await tick();
+  check(!showsReader()&&waiting.disabled&&typeof release==="function","no premature activation during protected save");
+  api.closePanel();release();await activating;
+  check(!showsReader()&&!prefs().devicePage&&!store.prefs.devicePage&&store.prefs.readVersion===0,
+    "closing the panel during activation restores the old reader on disk");
+  api.setConfig({...directModel,services:[selected,trial]});api.tools();
+  const hosted=field(app,"pageRead");
+  await change(hosted,trial.id);
+  bridge.write=(_,reply)=>reply(null,"vault");
+  await change(hosted,"+direct");
+  check(prefs().readId===trial.id&&hosted.value===trial.id&&store.prefs.readId===trial.id,
+    "a failed switch never silently replaces the chosen service");
+  api.closePanel();
+  for(const saved of [{prefs:{}},{index:{items:[]}},{memory:[]}]) {
+    const prior=await setupReader(platform,lang,saved);
+    check(!("devicePage"in prior.api.scope().preferences),"stored data cannot be a fresh install");
+  }
+  const legacy=await setupReader(platform,lang,{},directModel);
+  check(!("devicePage"in legacy.api.scope().preferences)&&!showsReader(legacy),
+    "an old catalog alone never opts into direct reading");
+  await legacy.api.selectModel();
+  await legacy.panel.walk().find(e=>e.kind==="button"&&e.textContent.includes(selected.name)).click();
+  check(!showsReader(legacy),"selecting a legacy model keeps its old reader scope");
+  legacy.api.tools();
+  await change(field(legacy,"pageRead"),"+direct");
+  check(showsReader(legacy),"manual activation works for legacy profiles");
+  const unbound=await setupReader(platform,lang,{prefs:{model:model.id,devicePage:"auto"}},
+    {revision:1,services:[model],proxies:[]});
+  unbound.api.tools();
+  check(!showsReader(unbound)&&unbound.panel.textContent.includes(t("selectAgain"))&&
+    !field(unbound,"pageRead").children.some(e=>e.value==="+direct"),
+    "a legacy selection missing its saved route version cannot authorize device access");
+}
+async function deviceTurn(platform,lang,mode) {
+  const scoped=mode==="current",switched=mode==="switch",strict=mode==="strict",temporary=mode==="private";
+  const custom=mode==="search",deep=mode==="deepseek";
+  const primary={...model,provider:deep?"deepseek":"openai",hasKey:true,
+    baseURL:deep?"https://api.deepseek.com":"https://model.example/v1",contextWindow:8192};
+  const longer={...model,id:"wide",name:"Wider",baseURL:"https://other.example/v1",contextWindow:65536};
+  const mcp={id:"ext",name:"External",provider:"mcp",baseURL:"https://server.invalid/v1"};
+  const app=setup(platform,lang,{prefs:{notes:mode==="notes",tools:false,confirmEvery:strict,
+    devicePage:"direct",readVersion:0,modelVersion:0,searchId:custom?trial.id:"",routeLonger:switched,
+    mcpId:mode==="mcp"?mcp.id:""},thread:{temporary,private:mode==="oldPrivate",privateMode:mode==="privateMode"},
+    notes:mode==="notes"?[{id:"note",text:"Local test",updated:2,pinned:true,enabled:true}]:[]});
+  const {api,ids,bridge,t,confirm,decide,requests,store}=app;
+  const endpoint="https://example.com",url=endpoint+"/public/report";
+  api.setConfig({...profile,services:[primary,longer,...(custom?[trial]:mode==="mcp"?[mcp]:[])]});
+  ids.draft.value=mode==="sensitive"?"Account OTP 123456":scoped?"Use only this message.":"Read "+url;
+  const asks=["strict","private","oldPrivate","privateMode","sensitive","mcp","notes","switch"].includes(mode);
+  bridge["context.preview"]=(q,done)=>{
+    check(q.readId==="+direct"&&q.serviceId===primary.id&&!("devicePage"in q)&&!("readVersion"in q),
+      "only a virtual ID enters local preflight");
+    done({source:primary.id,id:switched?longer.id:primary.id,switched,estimated:200,input_budget:16384,
+      usesNotes:mode==="notes",toolScope:{tools:false,web:!scoped,readId:switched||scoped?"":"+direct",
+        searchId:q.searchId,mcpId:q.mcpId,currentOnly:scoped,noMemory:scoped,noRecord:scoped}});
+  };
+  bridge["web.begin"]=(q,done)=>{
+    check(deep&&q.search&&!q.read&&!q.workers,"a device reader does not draw on the paid page allowance");done(7);
+  };
+  bridge["web.end"]=(_,done)=>done(true);
+  let pending;
+  bridge.chat=(q,done,emit)=>{
+    check(q.readId===(switched||scoped?"":"+direct")&&q.readId===q.approvedContext.toolScope.readId,
+      "only the approved reader reaches the model");
+    check(q.searchId===(custom?trial.id:deep?primary.id:"")&&!!q.webTurn===deep,
+      "reading is independent from the current search service");
+    check(q.publicReads===(!asks&&!scoped),"strict, protected, isolated or switched context cannot auto-read");
+    if(strict||temporary) {
+      pending={id:q.id,done};
+      emit("permission",{challenge:"device-read",tool:"page_read",arguments:{url},
+        web:{model:primary,service:{name:"example.com",baseURL:endpoint,provider:"device-page",model:"",fallback:false}}});
+      return;
+    }
+    done({text:"Complete.",info:{}});
+  };
+  bridge.answer=(q,done)=>{
+    check(q.target===pending.id&&q.challenge==="device-read"&&!q.allow,
+      "decline applies only to the current source challenge");
+    done(true);pending.done({text:"Skipped.",info:{}});
+  };
+  const send=api.sendMessage();
+  if(asks)await decide("send",dialog=>{
+    check(dialog.textContent.includes(t("deviceReaderNote"))===!switched,"disclose device access only on the selected route");
+    check(!dialog.textContent.includes("+direct")&&!dialog.textContent.includes("undefined"),"internal markers stay private");
+  });
+  if(strict||temporary)await decide("deny",dialog=>{
+    for(const label of [t("deviceReader"),t("deviceReaderNote"),url,t("webReturn"),new URL(primary.baseURL).host])
+      check(dialog.textContent.includes(label),"direct permission names the website and model");
+    check(!dialog.textContent.includes(t("webReadNote"))&&!dialog.textContent.includes("+direct"),
+      "no hosted-service notice or virtual ID");
+  });
+  await send;await tick();
+  check(!confirm.open&&requests.filter(q=>q.op==="chat").length===1&&
+    requests.filter(q=>q.op==="answer").length===(strict||temporary?1:0),"single dispatch and prompt lifecycle");
+  check(!JSON.stringify(store).includes("+direct")&&!JSON.stringify(store).includes("device-page"),
+    "a thread contains no built-in reader descriptor");
+}
 async function main() {
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await deviceSettings(platform,lang);
+    for(const mode of ["plain","current","strict","private","oldPrivate","privateMode","sensitive","notes","mcp","switch","search","deepseek"])
+      await deviceTurn(platform,lang,mode);
     await modelEditor(platform,lang);
     await interruptedModelEditor(platform,lang);
     await chatOverview(platform,lang);
     await settings(platform,lang);
-    for(const mode of ["auto","off","strict"])await deepSeek(platform,lang,mode);
+    for(const mode of ["auto","off","strict","device"])await deepSeek(platform,lang,mode);
     for(const temporary of [true,false])await approval(platform,lang,temporary);
     for(const mode of ["cancel","timeout","revision"])await interrupted(platform,lang,mode);
     for(const mode of ["off","unchecked","paid","trial","removed"])await research(platform,lang,mode);

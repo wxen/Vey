@@ -59,6 +59,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: javac -version
+      - run: python3 -IB platforms/android/tests/public-page.py
+      - run: sh platforms/windows/tests/public-page.sh
       - run: sh platforms/shared/tests/transfer.sh
       - run: python3 platforms/android/tests/launcher.py
       - run: sh platforms/android/tests/play.sh

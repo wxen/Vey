@@ -15,6 +15,7 @@ These controls apply to Vey 1.6.1. Older builds can use different defaults. [API
 | Tavily keyless trial | Basic Search subject to limits | Basic Extract subject to limits | Yes, subject to the current review policy |
 | Brave Search | Temporary chats only | No | No |
 | Built-in Apple tools | DuckDuckGo HTML when enabled | Device contacts the website | A tool in synthesis when eligible |
+| Built-in Android and Windows reader, development branch | No | Public HTTPS HTML and plain text | No |
 | Same-device model conversation | No | No | No |
 
 The clients register at most one canonical `web_search` and one `page_read`. Both names are reserved even when an operation is disabled. A custom MCP tool with a different name is a separate capability and can still require its own permission. Source availability does not force a model to call a tool.
@@ -62,6 +63,20 @@ Use **Settings → Tools** to choose a connector or turn off each operation. Eli
 
 If you add a key to an existing official DeepSeek profile in the Android or Windows development build, choose **Save and use**. Plain **Save** preserves the earlier selection. You can reselect the edited model to activate its eligible tools later. A review for one send never selects the changed route permanently.
 
+### Read on this device
+
+In Android and Windows builds after 1.6.1, paste a public HTTPS article link into an ordinary conversation. The model can ask to read that precise link. On a fresh setup with an eligible directly connected model and no saved web service, **Auto** offers the built-in reader. Official DeepSeek Search and Fetch take precedence. Creating a new conversation never resets a previous preference. Existing profiles can choose **Settings → Tools → Read a web page → Read on this device**. Choosing **Off** removes the tool.
+
+This choice is independent of search. To combine a configured search service with local reading, keep the search selection and explicitly select the device reader. If using official DeepSeek search, only the search uses its tool API. Excerpts sent back to the model may count as input. Direct reading needs internet access. It does not provide a search index or use a browser login. The site receives a GET request from the device without a model key or cookies.
+
+The device reader accepts up to two distinct public page attempts per reply. Use an exact HTTPS link from the typed question or a previous search result delivered to the main model in the same turn. A guessed link, a worker report and a link generated alongside a search do not qualify. The client does not follow redirects. Use simple URLs without a port, query, fragment, encoded path or credentials. The connector does not activate on local-only chats, a model with a proxy or direct fallback, an unavailable model route or a one-turn switch. Vey will not use direct requests to get around a failed hosted read.
+
+This reader supports complete UTF-8 or ASCII HTML and plain text responses up to 1,400,000 bytes. It requests at most 20 seconds per read, extracts at most 12,000 UTF-8 bytes before the turn budget is applied and marks excerpts. JavaScript, PDF and other file formats are outside this path. A failed read reports unavailable evidence to the model. An HTTP success alone cannot confirm a specific claim.
+
+Use strict confirmation if you want to inspect the website, exact link and model before each page request. A temporary chat or a turn carrying notes or extra private context retains its own review. Review of an individual destination does not grant automatic permission for a later address.
+
+The transport checks the address before connecting. It uses the OS resolver and refuses non-public destinations according to the [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml) special-purpose registries. Some networks use local address translation for public sites. That can make direct reading unavailable. On Windows, [the socket callback](https://curl.se/libcurl/c/CURLOPT_OPENSOCKETFUNCTION.html) sees the address selected by libcurl. On Android the host checks and uses the same resolved address. The ordinary provider and proxy paths remain separate.
+
 ## What to check before sending
 
 A provider can see your query or link. The selected model may receive titles, dates, addresses and excerpts. Queries derived from a message, an attached file or a private note can reveal its contents. Brave uses a GET request whose URL contains the encoded query. Keep the approved destination and its logging practices in mind. A model response can repeat an excerpt even when raw tool output is not retained.
@@ -69,6 +84,10 @@ A provider can see your query or link. The selected model may receive titles, da
 Use a short public HTTPS link without a query string, fragment, custom port, private token or escaped path for a third-party read. A request is bound to a single link. A changed URL or reported extraction failure can yield no usable page, even if the HTTP response was successful. A page reader is not a crawler. Search and reading do not sign in to websites using your browser cookies. Some interactive pages contain no usable text.
 
 Hosted responses can be shortened. The clients display partial results and reject failed or unrecognized reads. Vey never switches a keyless trial to a paid key to avoid a limit. The [Tavily guide](https://docs.tavily.com/documentation/keyless) documents the trial. On 24 December 2026, a single public documentation query returned HTTP 429 before extraction was attempted. The service can impose limits at any time.
+
+### Offline transport checks
+
+Use `python3 -IB platforms/android/tests/public-page.py` with a JDK and C++17 on macOS or Linux. Use `sh platforms/windows/tests/public-page.sh` with a current libcurl development package to check the shared policy, media handling and socket callbacks. Both runners use synthetic data. The shared engine and renderer tests cover the menu, ordinary and strict consent, restart, host routing and the returned text.
 
 ## Verification
 

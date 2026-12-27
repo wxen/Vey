@@ -3,6 +3,7 @@
 // No model or registry credential is needed to exercise any provider shape.
 #include "../native/engine.h"
 #include "../native/catalog.h"
+#include "../native/public-page.h"
 #include <cassert>
 #include <iostream>
 #include <map>
@@ -118,7 +119,9 @@ struct Fixture final:Host {
     Response request(const Request& request,const Sink& sink,const std::atomic_bool& cancelled) override {
         assert(!cancelled);
         const auto& url=request.url;
-        if(request.localChat) {
+        if(request.publicPage) {
+            assert(page::permitted(request)&&url=="https://example.com/public/report"&&feeds.contains(url));
+        } else if(request.localChat) {
             assert(request.headers.contains("Authorization")&&request.proxy.empty()&&request.method=="POST");
             assert(url==(windows?"http://127.0.0.1:19648/v1/chat/completions":
                     "https://127.0.0.1:19648/v1/chat/completions"));
@@ -153,7 +156,9 @@ struct Fixture final:Host {
             if(feed.is_array())feed.erase(0);
             auto status=item.value("status",200);
             if(status==200)sink(item.at("raw").get<std::string>());
-            return {status,0,{},{}};
+            Response response{status,0,{},{}};
+            if(request.publicPage)response.pageMime="text/html";
+            return response;
         }
         if(request.method=="GET") {
             if(url=="https://raw.githubusercontent.com/wxen/vey-plugins/main/index.json"||

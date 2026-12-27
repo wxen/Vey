@@ -100,7 +100,13 @@ const compatibilityErrors={
   effort_logprobs:"effortSampling",unsupported_pro:"effortIncompatible",adaptive_required:"effortAdaptive",
   unsupported_forced_tool:"effortForced",invalid_output_limit:"effortInvalidLimit",incompatible_settings:"effortIncompatible"
 };
+const pageErrors = {
+  page_destination:"pageDestination",page_type:"pageType",page_source:"pageSource",
+  page_unreadable:"pageUnreadable",page_limit:"pageLimit",page_dns:"pageDNS",page_tls:"pageTLS",
+  page_network:"pageNetwork",page_timeout:"pageTimeout",page_http:"pageHTTP"
+};
 const errorMap = {
+  ...pageErrors,
   configured_limit:"configuredLimit",sustained_limit:"sustainedLimit",sustained_usage:"sustainedUsage",
   ...compatibilityErrors,
   restricted_request:"restrictedRequest",restricted_reply:"restrictedReply",
@@ -151,6 +157,8 @@ const heading=key=>dom("div",{class:"section-title"},t(key));
 const brand=()=>dom("img",{src:"mark.png",class:"brand",alt:""});
 const wordmark=()=>dom("span",{class:"wordmark"},"Vey");
 const webProviders=["exa","tavily","brave"];
+// A local capability has no service record, credential or reusable host URL.
+const deviceReader=Object.freeze({id:"+direct"});
 const connectors=["mcp",...webProviders];
 const models=()=>config.services.filter(s=>s.provider!=="registry"&&!connectors.includes(s.provider));
 const service=()=>models().find(s=>s.id===preferences.model) || models()[0];
@@ -330,6 +338,11 @@ async function initialize(send) {
     const records=await Promise.all([rpc("config"),readRecord("prefs"),readRecord("index"),readRecord("memory")]);
     config=records[0];
     preferences=savedPreferences(records[1]);
+    // An old installation with no reader selection must keep its old behavior.
+    // The next deliberate save (including the first model) persists this default.
+    if(records.slice(1).every(row=>row===null)&&!config.revision&&
+        !config.services.length&&!config.proxies.length&&!config.installations?.length&&
+        !config.publicCatalogs?.length)preferences.devicePage="auto";
     index=records[2]||index;
     notes=records[3]||[];
     normalize();
@@ -512,10 +525,26 @@ function deepSeekWeb() {
   return ["","/v1","/chat/completions","/v1/chat/completions"].some(
     path=>model.baseURL===formats.deepseek[1]+path)?model:null;
 }
+function permitsDeviceReader() {
+  const model=service();
+  return !state?.offlineDemo&&!state?.localOnly&&Number.isSafeInteger(preferences.modelVersion)&&
+    usableChatModel(model)&&!model.localOnly&&!model.keyless&&!model.proxyId&&!model.fallback&&
+    currentDestination("model",model);
+}
+const noSavedWebService=()=>!config.services.some(s=>webProviders.includes(s.provider));
 function webChoice(pref) {
   if(preferences[pref])return config.services.find(s=>s.id===preferences[pref]&&eligibleWeb(s,pref));
-  // Explicit Off writes a zero version. An untouched choice has no version.
-  return known(preferences,pref==="searchId"?"searchVersion":"readVersion")?null:deepSeekWeb();
+  // Explicit Off writes a zero version. Untouched automatic choices have
+  // no version and retain priority for the official DeepSeek binding.
+  const bound=known(preferences,pref==="searchId"?"searchVersion":"readVersion");
+  if(!bound) {
+    const automatic=deepSeekWeb();
+    if(automatic)return automatic;
+  }
+  if(pref!=="readId"||preferences.readId!=="")return null;
+  const active=preferences.devicePage==="direct"&&preferences.readVersion===0||
+    preferences.devicePage==="auto"&&!bound&&noSavedWebService();
+  return active&&permitsDeviceReader()?deviceReader:null;
 }
 function activeSearch() {
   const selected=webChoice("searchId");
@@ -1164,7 +1193,7 @@ function chatTools(up=null) {
   const {calculate,clock,search,reader,mcp,any}=chatCapabilities();
   if(!any) {if(up)up();else closePanel();return;}
   const rows=[];
-  const destination=s=>dom("p",{dir:"auto"},displayWeb(s.name)+" · "+recipient(s));
+  const destination=s=>dom("p",{dir:"auto"},s===deviceReader?t("deviceReader"):displayWeb(s.name)+" · "+recipient(s));
   const row=(name,sym,key,source)=>dom("li",{"data-tool":name},
     icon(sym),dom("div",{},t(key),source?destination(source):null));
   if(calculate)rows.push(row("calculate","calculator","chatCalculate"));
@@ -1174,6 +1203,7 @@ function chatTools(up=null) {
   page(t("chatTools"),[
     rows.length?muted("chatToolsNote"):null,
     rows.length?dom("ul",{class:"chat-tool-list"},...rows):null,
+    reader===deviceReader?muted("deviceReaderNote"):null,
     mcp?dom("section",{class:"chat-connector"},dom("h3",{},icon("plug",17),t("selectedMcp")),
       destination(mcp),muted("connectorConsent")):null,
     action(t("manageTools"),()=>tools(()=>chatTools(up)),"secondary stretch manage-tools","sliders")
@@ -1182,17 +1212,58 @@ function chatTools(up=null) {
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
+  const ticket=panelRevision+1;
+  const direct=permitsDeviceReader();
   const selected=service();
-  const reselect=selected&&selected.id===preferences.model&&!currentDestination("model",selected)&&
+  const reselect=selected&&selected.id===preferences.model&&
+    (!currentDestination("model",selected)||!Number.isSafeInteger(preferences.modelVersion))&&
     usableChatModel(selected)&&!state.localOnly&&!state.offlineDemo;
+  // Enabling a direct website request must survive the protected write.
+  // A failed or interrupted activation keeps the previous reader selection.
+  async function enableDeviceReader(mode) {
+    const active=()=>panel.open&&ticket===panelRevision&&service()===selected&&
+      permitsDeviceReader()&&(mode==="direct"||(!deepSeekWeb()&&noSavedWebService()));
+    const task=pendingWrites.then(async()=>{
+      if(!active())throw {error:"consent"};
+      const next={...preferences,readId:"",readVersion:0,devicePage:mode};
+      if(mode==="auto")delete next.readVersion;
+      await recordRPC("write",{record:"prefs",value:next});
+      if(!active()||pendingWrites!==settled) {
+        await recordRPC("write",{record:"prefs",value:preferences});
+        return;
+      }
+      selectDestination("read");
+      preferences.devicePage=mode;
+      if(mode==="auto")delete preferences.readVersion;
+    });
+    const settled=task.catch(()=>{});
+    pendingWrites=settled;
+    return task;
+  }
   const selector=(name,pref)=>{
     const mcp=pref==="mcpId";
     const role=pref==="searchId"?"search":"read";
     const entries=[["",t("offline")],...config.services.filter(s=>mcp?s.provider==="mcp":eligibleWeb(s,pref))
       .map(s=>[s.id,mcp?s.name:webLabel(s)])];
     if(!mcp&&automatic)entries.push(["+deepseek",t("auto")+" · DeepSeek"]);
-    const value=!mcp&&automatic&&webChoice(pref)===automatic?"+deepseek":preferences[pref];
-    const control=select(entries,value,async value=>{
+    const page=pref==="readId";
+    if(page&&direct) {
+      if(!automatic&&noSavedWebService())entries.push(["+auto",t("auto")+" · "+t("deviceReader")]);
+      entries.push([deviceReader.id,t("deviceReader")]);
+    }
+    const choice=()=>{
+      const route=mcp?null:webChoice(pref);
+      if(route===deviceReader)return preferences.devicePage==="auto"?"+auto":deviceReader.id;
+      return automatic&&route===automatic?"+deepseek":preferences[pref];
+    };
+    const control=select(entries,choice(),async value=>{
+      if(!panel.open||ticket!==panelRevision||control.disabled||!entries.some(([key])=>key===value))return;
+      if(page&&(value==="+auto"||value===deviceReader.id)) {
+        control.disabled=true;
+        try {await enableDeviceReader(value==="+auto"?"auto":"direct");}
+        finally {control.disabled=false;control.value=choice();renderControls();}
+        return;
+      }
       if(mcp) {preferences[pref]=value;invalidateApprovals();}
       else {
         selectDestination(role,config.services.find(s=>s.id===value));
@@ -1221,7 +1292,8 @@ function tools(up=settings) {
     switchPref("incremental","incrementalNote"),
     heading("connectors"),capability("chatMcp","mcp"),server,selector("webSearch","searchId"),
     config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
-    selector("pageRead","readId"),automatic?muted("deepSeekWeb"):null,muted("webOptions"),
+    selector("pageRead","readId"),direct?muted("deviceReaderNote"):null,
+    automatic?muted("deepSeekWeb"):null,muted("webOptions"),
     action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plus")
   ],up);
 }
@@ -1615,16 +1687,27 @@ function attachReceipt(reply,result,request) {
 // Only the live native result can supply these counts. Never reconstruct
 // them from saved info.calls, progress events or the assistant's text.
 let toolActivity=new WeakMap();
-function keepToolActivity(reply,result,request) {
+function pageIssueText(issue) {
+  if(!issue||!known(pageErrors,issue.reason))return "";
+  const status=issue.reason==="page_http"&&Number.isInteger(issue.status)&&issue.status>=300&&issue.status<=599
+    ?" · HTTP "+issue.status:"";
+  return t(pageErrors[issue.reason])+status;
+}
+// An excerpt can be partial even when the answer and counters are complete.
+// The status belongs only to the current in-memory reply.
+function keepToolActivity(reply,result,request,issue) {
   const scope=request.approvedContext?.toolScope;
   if(state.temporary||state.private||state.privateMode||state.offlineDemo||
      request.temporary||request.private||request.privateMode||request.research||request.researchWorker||
-     request.researchPlan||scope?.noRecord||scope?.currentOnly||reply.partial||reply.webPartial||
+     request.researchPlan||scope?.noRecord||scope?.currentOnly||reply.partial||
      typeof reply.text!=="string"||!reply.text.trim())return;
   const {offered,proposed,started}=result.toolActivity||{};
   if(![offered,proposed,started].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=128)||
      started>proposed||(!offered&&started))return;
-  toolActivity.set(reply,{offered,proposed,started});
+  const counts={offered,proposed,started};
+  if(issue&&proposed&&scope?.readId===deviceReader.id&&request.readId===deviceReader.id)
+    counts.pageIssue=issue;
+  toolActivity.set(reply,counts);
 }
 function toolActivityCard(message) {
   const counts=toolActivity.get(message);
@@ -1632,7 +1715,8 @@ function toolActivityCard(message) {
   const row=(key,n)=>dom("div",{class:"row"},dom("span",{},t(key)),dom("strong",{},String(n)));
   return dom("section",{class:"card"},row("toolsInFirstRequest",counts.offered),
     row("toolCallsProposed",counts.proposed),row("toolCallsStarted",counts.started),
-    counts.started?muted("toolStartNote"):null);
+    counts.started?muted("toolStartNote"):null,
+    counts.pageIssue?dom("p",{class:"muted"},pageIssueText(counts.pageIssue)):null);
 }
 function hasPrivateContext(message) {
   return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
@@ -2563,6 +2647,8 @@ function turn(message,position) {
     content.append(action(t("model"),selectModel,"secondary","model"));
   if(message.partial)content.append(muted(message.workerLimitFallback?"workerLimitFallback":"partial"));
   if(message.webPartial===true)content.append(muted("webPartial"));
+  const issue=toolActivity.get(message)?.pageIssue;
+  if(issue)content.append(dom("p",{class:"muted"},pageIssueText(issue)));
   const controls=dom("div",{class:"turn-actions"});
   if(message.text) controls.append(ico("copy",t("copy"),async()=>{
     if(state.offlineDemo&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("copy")))return;
@@ -2697,12 +2783,14 @@ function routeVersion(model) {
 }
 function selectDestination(name,item) {
   if(name==="model")stopSpeaking();
+  if(name==="read")delete preferences.devicePage;
   preferences[name==="model"?"model":name+"Id"]=item?.id||"";
   preferences[name+"Version"]=item?routeVersion(item):0;
   if(name==="model"&&preferences.noteRoute&&!acceptsNotes(item))clearNoteRoute();
   invalidateApprovals();
 }
 function currentDestination(name,item) {
+  if(item===deviceReader)return name==="read"&&webChoice("readId")===deviceReader;
   const version=routeVersion(item);
   return version>=0&&item.id===preferences[name==="model"?"model":name+"Id"]&&
     version===(preferences[name+"Version"]??0);
@@ -2721,7 +2809,8 @@ function sameHistoryDestination(model) {
 const noteHistory=m=>!!(m.info?.memoryCount||m.initialContext?.notes?.length||m.info?.memories?.length);
 function ordinaryText(model,context,replay,allowNotes=false) {
   if(preferences.confirmEvery!==false||!currentDestination("model",model)||!context.toolScope||
-    state.temporary||state.localOnly||state.offlineDemo||model.localOnly||model.fallback||selectedImage||selectedFile||
+    state.temporary||state.private||state.privateMode||state.localOnly||state.offlineDemo||
+    model.localOnly||model.fallback||selectedImage||selectedFile||
     context.toolScope.mcpId||(!context.toolScope.currentOnly&&sensitiveText(preferences.instructions))||
     context.switched||context.estimated>256000)return false;
   // Local truncation cannot change a previously reviewed recipient. The
@@ -2729,7 +2818,7 @@ function ordinaryText(model,context,replay,allowNotes=false) {
   if((context.needs_compaction||context.offset)&&!sameHistoryDestination(model))return false;
   for(const name of ["search","read"]) {
     const id=context.toolScope[name+"Id"];
-    const item=id&&config.services.find(item=>item.id===id);
+    const item=id===deviceReader.id?deviceReader:id&&config.services.find(item=>item.id===id);
     if(id&&(!item||item.fallback||(item===model?webChoice(name+"Id")!==model:!currentDestination(name,item))))return false;
   }
   // A note permission covers valid note receipts only. Recovered excerpts,
@@ -2743,7 +2832,7 @@ function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
     preferences.notes&&!!permitsNotes(state),preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
     preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description,
-    preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion,
+    preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion,preferences.devicePage,
     preferences.noteRoute?.id,preferences.noteRoute?.version,
     preferences.disabledChatTools,preferences.sustainedTokens,preferences.sustainedMinutes,preferences.sustainedRounds]);
 }
@@ -2800,6 +2889,7 @@ function disclosure(model,plan=null,context=null,ordinary=false) {
   if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
   if((scopeForTurn?.tools??(options.calculate||options.clock))||routes.length>1||search||reader)scope.push(t("toolData"));
   return [muted(model.localOnly?"localRisk":"sendNotice"),...details,...contextReview(model,context),
+    reader===deviceReader?muted("deviceReaderNote"):null,
     model.localOnly?muted("localBoundary"):null,
     model.localOnly&&model.baseURL.startsWith("http://")?muted("localPlain"):null,
     dom("p",{class:"scope"},scope.join(" · ")),
@@ -3469,15 +3559,16 @@ async function stopRunning() {
 // Escape directional formatting controls so the review cannot hide a suffix.
 function webPermission(value) {
   const {service,model}=value.web,read=value.tool==="page_read";
+  const device=read&&service.provider==="device-page";
   const card=(s,label)=>dom("div",{class:"recipient"},
     dom("strong",{},t(label)),dom("p",{dir:"ltr"},s.baseURL),
-    dom("p",{},[displayWeb(s.name),displayWeb(s.model||formats[s.provider]?.[0]||""),s===service?webAccess(s):""]
+    device&&s===service?null:dom("p",{},[displayWeb(s.name),displayWeb(s.model||formats[s.provider]?.[0]||""),s===service?webAccess(s):""]
       .filter(Boolean).join(" · ")),
     dom("p",{},s.proxyHost?[t("proxy"),displayWeb(s.proxyName),s.proxyHost].join(" · "):t("direct")),
     s.fallback?dom("p",{class:"error"},t("fallbackNote")):null);
-  return [card(service,read?"pageRead":"webSearch"),
+  return [card(service,device?"deviceReader":read?"pageRead":"webSearch"),
     dom("pre",{dir:"ltr",class:"web-arguments"},displayWeb(JSON.stringify(value.arguments,null,2))),
-    read?muted("webReadNote"):null,service.provider==="brave"?muted("webBraveNote"):null,
+    read?muted(device?"deviceReaderNote":"webReadNote"):null,service.provider==="brave"?muted("webBraveNote"):null,
     card(model,"webReturn"),muted("webPrivacy")];
 }
 function clearStreamText(task) {
@@ -3580,6 +3671,17 @@ function streamEvent(task,worker=false,stage=null) {
       }
       if(operation==="results"&&valid)text=t(count===0?"searchEmpty":count===1?"searchOne":"searchCount").replace("{n}",count);
       if(operation==="pageReceived"||operation==="pageSkipped"||operation==="searchSkipped")text=t(operation);
+      if(operation==="pageReceived")task.pageIssue=null;
+      if(operation==="pageSkipped") {
+        task.pageIssue=null;
+        if(known(pageErrors,value.reason)) {
+          const issue={reason:value.reason};
+          if(issue.reason==="page_http"&&Number.isInteger(value.status)&&value.status>=300&&value.status<=599)
+            issue.status=value.status;
+          task.pageIssue=issue;
+          text=pageIssueText(issue);
+        }
+      }
       if(!text)return;
       webOutcome=operation==="searching"||operation==="reading"?"":text;
       status(text);
@@ -3867,7 +3969,7 @@ async function runResearch(task,request,plan) {
     task.partial=merged.failed.length!==0;
     // Only native source labels accepted by the renderer and successfully
     // merged can authorize a same-turn read. No URL is copied from prose.
-    if(request.webTurn&&request.publicReads&&request.readId&&Array.isArray(merged.source_ids))
+    if(request.webTurn&&request.publicReads&&request.readId===request.serviceId&&Array.isArray(merged.source_ids))
       request.committedSources=[...run.materials.keys()].filter(id=>merged.source_ids.includes("["+id+"]"));
     if(!request.approvedMainTools?.noMemory)request.retrievalQuery=historyQuery(query);
     const cite=run.materials.size?"Cite only listed [S#] source labels. Never invent labels.":"";
@@ -3998,6 +4100,8 @@ async function sendMessage() {
         !(model.contextWindow>primary.contextWindow)))||
       (model.proxyId&&!config.proxies.some(p=>p.id===model.proxyId)))throw {error:"consent"};
     const access=context.toolScope;
+    if(preview.readId===deviceReader.id&&(!access||(context.switched&&access.readId)))
+      throw {error:"consent"};
     const currentOnly=access?.currentOnly===true,noMemory=access?.noMemory===true;
     if((plan&&plan.currentOnly!==currentOnly)||(noMemory&&usesNotes===true))throw {error:"consent"};
     if(currentOnly) {
@@ -4153,7 +4257,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.webPartial)reply.webPartial=true;
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
-    if(readReady&&!plan)keepToolActivity(reply,result,request);
+    if(readReady&&!plan)keepToolActivity(reply,result,request,task.pageIssue);
     if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete thread.historyRoute;
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";

@@ -518,6 +518,8 @@ void messageCaching() {
         auto q=chat();
         q["interactiveChat"]=true;
         q.update(extra);
+        if(q.contains("memories"))
+            q["memoryRevision"]=m.call({{"op","read"},{"record","memory"},{"withRevision",true}}).at("revision");
         Json body;
         m.transport=[&](const Request& req,const Sink& sink) {
             assert(req.modelRequest && body.is_null());
@@ -554,7 +556,7 @@ void messageCaching() {
             assert(kind(wire(official,model,policy,{{key,true}}))=="off");
         assert(kind(wire(official,model,policy,{{"interactiveChat",false}}))=="off");
     }
-    Json evidence{{"memoryRevision",0},{"memories",Json::array({{{"id","n"},{"text","NOTE_MARKER"},{"pinned",true}}})},
+    Json evidence{{"memories",Json::array({{{"id","n"},{"text","NOTE_MARKER"},{"pinned",true}}})},
                   {"recoverHistory",true},{"historyOffset",2},
                   {"historyEvidence",Json::array({{{"index",0},{"user","OLD_MARKER"},{"assistant","Earlier answer"}}})}};
     auto cached=wire(official,model,"auto",evidence);
@@ -1152,7 +1154,7 @@ void memoryContext() {
     auto payload=chat();
     Json included{{"id","local-only-id"},{"text","NoteBodyMarker"},{"updated",123},{"pinned",true}};
     Json blocked{{"id","blocked_record"},{"text","DoNotSend"},{"pinned",true}};
-    payload["memoryRevision"]=0;
+    payload["memoryRevision"]=m.call({{"op","read"},{"record","memory"},{"withRevision",true}}).at("revision");
     auto& memory=payload["memories"]=Json::array({included});
     for(const auto flag:{"private","privateMode","temporary","restricted","disabled","expired","deleted"}) {
         auto entry=blocked;
@@ -4701,7 +4703,245 @@ void streamingUsageContracts() {
     std::cout<<"Local sample usage, split tails, absent counts and untouched custom models passed.\n";
 }
 
+// The virtual page reader must be backed by saved preferences. These fixtures
+// never open sockets. Only the ordinary scripted model and checked GET exist.
+static void deviceReaderContracts() {
+    const std::string article="https://www.example.org/reports/annual";
+    auto exercise=[&](std::string which) {
+        Mock m;
+        auto model=demoService();
+        model["stream"]=false;
+        const auto cfg=m.call({{"op","service.save"},{"value",model}});
+        const int revision=cfg.at("revision");
+        const bool strict=which=="strict"||which=="decline";
+        const bool explicitChoice=which=="manual"||which=="private"||strict;
+        Json prefs{{"model","model"},{"modelVersion",cfg.at("services").front().at("routeVersion")},
+                   {"readId",""},{"devicePage",explicitChoice?"direct":"auto"},{"confirmEvery",strict}};
+        if(explicitChoice)prefs["readVersion"]=0;
+        if(which=="legacy")prefs.erase("devicePage");
+        if(which=="off")prefs["readVersion"]=0;
+        if(which=="stale")prefs["modelVersion"]=-1;
+        m.call({{"op","write"},{"record","prefs"},{"value",prefs}});
+        const auto question=which=="unknown"?"Can you explain this?":
+            which=="offline"?"Do not use any tools. Read "+article:
+            which=="period"?"Read "+article+".":which=="short"?"请看看"+article+"。":"Read "+article;
+        auto preview=chat();
+        preview.update({{"op","context.preview"},{"revision",revision},{"toolQuery",question},
+                        {"readId","+direct"},{"temporary",which=="private"}});
+        preview["messages"].back()["content"]=question;
+        if(which=="legacy"||which=="stale"||which=="off") {
+            m.call(preview,"consent");
+            assert(m.requests.empty());
+            return;
+        }
+        auto context=m.call(preview);
+        assert(m.requests.empty());
+        if(which=="offline") {assert(context["toolScope"]["readId"]=="");return;}
+        assert(context.at("toolScope").at("readId")=="+direct");
+        auto request=preview;
+        request.update({{"op","chat"},{"approvedContext",context},{"approvedService","model"},
+            {"approvedRevision",revision},{"publicReads",true},
+            {"capabilityRevision",context.at("toolScope").at("capabilityRevision")}});
+        if(which=="edited") {
+            prefs.erase("devicePage");
+            prefs["readVersion"]=0;
+            m.call({{"op","write"},{"record","prefs"},{"value",prefs}});
+            m.call(request,"consent");assert(m.requests.empty());return;
+        }
+        m.grant=which!="decline";
+        int models=0,gets=0;
+        const std::string url=which=="mismatch"?article+"-other":article;
+        m.transport=[&](const Request& req,const Sink& sink) -> Response {
+            if(req.modelRequest) {
+                const auto body=Json::parse(req.body);
+                assert(!req.publicPage&&body.dump().find("+direct")==std::string::npos);
+                if(++models==1) {
+                    const auto& menu=body.at("tools");
+                    assert(std::count_if(menu.begin(),menu.end(),[](const Json& d){
+                        return d.at("function").at("name")=="page_read";
+                    })==1);
+                    return callTool(sink,"page_read",{{"url",url}});
+                }
+                assert(models==2);
+                const auto& last=body.at("messages").back();
+                assert(last.at("role")=="tool");
+                auto reply=Json::parse(last.at("content").get<std::string>());
+                const std::map<std::string,std::string> errors={
+                    {"decline","user_declined"},{"unknown","page_source"},{"mismatch","page_source"},
+                    {"redirect","page_unreadable"},{"blocked","page_destination"},{"bad-type","page_type"},
+                    {"pdf","page_type"},{"bad-encoding","page_type"},{"too-big","page_limit"},
+                    {"empty","page_unreadable"},{"hidden","page_unreadable"},{"check","page_unreadable"},
+                    {"lost","page_unreadable"},{"tls","page_unreadable"},{"network","page_unreadable"},
+                    {"timeout","page_unreadable"},{"rate-limit","page_unreadable"}};
+                if(errors.count(which)) {
+                    assert(reply.at("error")==errors.at(which)&&!reply.contains("results"));
+                    if(which=="lost")assert(reply.at("cause")=="page_dns"&&!reply.contains("status"));
+                    if(which=="tls"||which=="timeout"||which=="network")
+                        assert(reply.at("cause")=="page_"+which&&!reply.contains("status"));
+                    if(which=="redirect"||which=="rate-limit")
+                        assert(reply.at("cause")=="page_http"&&reply.at("status")== (which=="redirect"?302:429));
+                } else {
+                    const auto& hit=reply.at("results").front();
+                    assert(hit.at("url")==article&&!reply.at("failedCount").get<int>());
+                    if(which=="text")assert(hit.at("text")=="Plain <stone> & pencil");
+                    else if(which=="long") {
+                        assert(reply.at("truncated")==true&&hit.at("text").get<std::string>().size()<=12000);
+                    } else assert(hit.at("text")=="The hall opens at 9.");
+                    assert(reply.dump().find("privateMenu")==std::string::npos);
+                }
+                return plain(sink,"Done.");
+            }
+            ++gets;
+            assert(req.publicPage&&req.proxy.empty()&&!req.localChat&&!req.modelDiscovery);
+            assert(req.method=="GET"&&req.url==article&&req.body.empty());
+            assert(req.headers.size()==1&&req.headers.at("Accept")=="text/html,text/plain");
+            assert(req.timeoutMillis>0&&req.timeoutMillis<=20000);
+            Response result;result.status=200;result.pageMime="text/html";
+            if(which=="blocked") {result.status=0;result.error="page_destination";}
+            else if(which=="redirect")result.status=302;
+            else if(which=="bad-type")result.error="page_type";
+            else if(which=="lost") {result.status=0;result.error="dns";}
+            else if(which=="tls"||which=="network"||which=="timeout"){result.status=0;result.error=which;}
+            else if(which=="rate-limit")result.status=429;
+            else if(which=="too-big")result.error="large";
+            else if(which=="bad-encoding")sink(std::string(2,char(0xff)));
+            else if(which=="pdf")sink("%PDF-1.3");
+            else if(which=="text"){result.pageMime="text/plain";sink("Plain <stone> & pencil");}
+            else if(which=="long"){result.pageMime="text/plain";sink(std::string(11998,'a')+"中文");}
+            else if(which=="hidden")sink("<p>\xe2\x80\x8b</p>");
+            else if(which=="check")sink("<head><title>Checking your browser - reCAPTCHA</title></head>"
+                "<body>Checking your browser before accessing www.example.org ... "
+                "Click here if you are not automatically redirected after 5 seconds.</body>");
+            else if(which=="empty")sink("<nav>privateMenu</nav>");
+            else {
+                sink("<svg><path stroke='green'' /></svg><script>privateMenu</script><p>The hall ");
+                sink("opens at 9.</p>");
+            }
+            return result;
+        };
+        auto result=m.call(request);
+        assert(result.at("text")=="Done."&&models==2);
+        assert(gets==(which=="unknown"||which=="mismatch"||which=="decline"?0:1));
+        int approvals=0;
+        for(const auto& e:m.events) {
+            if(e.at("event")=="permission") {
+                ++approvals;
+                const auto& web=e.at("value").at("web");
+                assert(web.at("service").at("baseURL")=="https://www.example.org");
+                assert(web.at("service").at("provider")=="device-page");
+                assert(web.at("model").at("baseURL")==model.at("baseURL"));
+                assert(e.at("value").at("arguments").at("url")==article);
+            } else {
+                assert(e.dump().find(article)==std::string::npos);
+                if(e.at("event")=="webStatus"&&e.at("value").at("stage")=="pageSkipped") {
+                    const auto& update=e.at("value");
+                    if(which=="lost")assert(update.at("reason")=="page_dns");
+                    if(which=="rate-limit")assert(update.at("reason")=="page_http"&&update.at("status")==429);
+                }
+            }
+        }
+        assert(approvals==(strict||which=="private"?1:0));
+        if(which!="private")activity(result,3,1,gets);
+    };
+    for(const auto* item:{"default","manual","text","long","short","unknown","mismatch","strict","decline",
+                          "private","redirect","blocked","bad-type","pdf","bad-encoding","too-big","empty","lost",
+                          "legacy","off","stale","edited","offline","period","hidden","check",
+                          "tls","network","timeout","rate-limit"})exercise(item);
+    std::cout<<"Device page provenance, consent, direct reads, HTML, UTF-8 and partial status passed.\n";
+}
+
+static void deviceReaderLimits() {
+    const std::string root="https://www.example.org/chapters/";
+    for(const std::string test:{"batch","edited","cancelled","pinned","key-required","unknown-model",
+                                "with-proxy","fallback","saved-search","deepseek","invalid-receipt","web-worker"}) {
+        Mock m;
+        auto model=demoService();
+        model["stream"]=false;
+        auto save=[&](Json value){return m.call({{"op","service.save"},{"value",std::move(value)}});};
+        if(test=="with-proxy"||test=="fallback") {
+            m.call({{"op","proxy.save"},{"value",{{"id","route"},{"name","Route"},
+                   {"url","https://userX:onlyForMock@proxy.example:443"}}}});
+            model["proxyId"]="route";model["fallback"]=test=="fallback";
+        }
+        if(test=="key-required"){model["apiKey"]="";model["baseURL"]="https://api.openai.com/v1";}
+        if(test=="deepseek")model.update({{"baseURL","https://api.deepseek.com/v1"},{"provider","deepseek"}});
+        auto cfg=save(model);
+        if(test=="saved-search")cfg=save({{"id","trial"},{"name","Trial"},{"provider","tavily"},
+             {"baseURL","https://api.tavily.com"},{"keyless",true},{"apiKey",""}});
+        const auto rev=cfg.at("revision");
+        Json prefs={{"model","model"},{"modelVersion",cfg.at("services").front().at("routeVersion")},
+                    {"readId",""},{"devicePage","auto"},{"confirmEvery",test=="edited"}};
+        if(test=="pinned")prefs["readId"]="old";
+        if(test=="unknown-model")prefs.erase("modelVersion");
+        m.call({{"op","write"},{"record","prefs"},{"value",prefs}});
+        auto q=chat();
+        const auto question="Read "+root+"first "+root+"next "+root+"last";
+        q.update({{"op","context.preview"},{"revision",rev},{"readId","+direct"},{"toolQuery",question}});
+        q["messages"].front()["content"]=question;
+        if(test=="web-worker"){q["research"]=true;q["researchWorker"]=true;}
+        if(test!="batch"&&test!="edited"&&test!="cancelled"&&test!="invalid-receipt") {
+            m.call(q,"consent");
+            assert(m.requests.empty());
+            continue;
+        }
+        const auto view=m.call(q);
+        q.update({{"op","chat"},{"approvedService","model"},{"approvedRevision",rev},
+            {"approvedContext",view},{"publicReads",true},{"capabilityRevision",view.at("toolScope").at("capabilityRevision")}});
+        if(test=="invalid-receipt") {
+            q.erase("approvedContext");
+            m.call(q,"consent");
+            assert(m.requests.empty());
+            continue;
+        }
+        int rounds=0,pages=0;
+        m.grant=true;
+        if(test=="edited")m.pendingApproval=[&] (const Json&){
+            prefs.erase("devicePage");prefs["readVersion"]=0;
+            m.call({{"op","write"},{"record","prefs"},{"value",prefs}});
+        };
+        if(test=="cancelled")m.onWebStatus=[&](const Json& status){
+            if(status.at("stage")=="reading")cancel("test-"+std::to_string(m.sequence));
+        };
+        m.transport=[&](const Request& req,const Sink& sink)->Response{
+            if(req.modelRequest) {
+                if(++rounds==1){
+                    Json calls=Json::array();
+                    for(auto path:{"first","first","next","last"}) {
+                        Json args={{"url",root+path}};
+                        Json fn={{"name","page_read"},{"arguments",args.dump()}};
+                        calls.push_back({{"id","turn-"+std::to_string(calls.size())},{"type","function"},{"function",fn}});
+                        if(test!="batch")break;
+                    }
+                    Json content={{"role","assistant"},{"content",""},{"tool_calls",calls}};
+                    sink(Json{{"choices",Json::array({{{"message",content},{"finish_reason","tool_calls"}}})}}.dump());
+                    return {200,0,{},{}};
+                }
+                assert(rounds==2&&pages==2);
+                const auto rows=Json::parse(req.body).at("messages");
+                assert(rows.size()>=4);
+                for(size_t i=0;i<4;++i) {
+                    const auto& row=rows[rows.size()-4+i];
+                    assert(row.at("tool_call_id")=="turn-"+std::to_string(i));
+                    const auto result=Json::parse(row.at("content").get<std::string>());
+                    if(i==0||i==2)assert(result.at("results").front().at("text")=="Page");
+                    else assert(result.at("error")=="page_limit");
+                }
+                return plain(sink,"Done.");
+            }
+            assert(req.publicPage&&req.url==root+(pages==0?"first":"next")&&++pages<=2);
+            sink("Page");
+            Response result;result.status=200;result.pageMime="text/plain";return result;
+        };
+        const auto output=m.call(q,test=="edited"?"consent":test=="cancelled"?"cancelled":"");
+        if(test=="batch"){assert(output.at("text")=="Done."&&pages==2&&rounds==2);activity(output,3,4,2);}
+        else assert(pages==0&&rounds==1);
+    }
+    std::cout<<"Direct reader disabled routes, revocation, cancellation and two distinct page slots passed.\n";
+}
+
 int main() {
+    deviceReaderLimits();
+    deviceReaderContracts();
     streamingUsageContracts();
     replyDiagnostics();
     replyDiagnosticFailures();

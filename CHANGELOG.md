@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reduce the cost of ranking large collections of notes with the updated Agents SDK. Preserve the matching criteria, order and selected note text.
+- Distinguish DNS, connection, TLS, timeout, HTTP and extraction failures for the Android and Windows device reader. Keep live tool counts for a completed reply even when a source excerpt was shortened.
+- Read public HTTPS articles on the device in Android and Windows chat. New direct profiles offer it without a reader account. Keep existing settings, hosted routes, model proxies and explicit opt-outs intact. Require an exact public URL from the question or a delivered search result.
 - Let Android and Windows users allow relevant notes for one selected model and route in ordinary chat. The separate switch starts off, clears on route changes and never authorizes a web lookup.
 - Request final streaming usage on the bundled local text sample at its standard endpoint and in ordinary OpenAI Chat Completions on the official endpoint. Leave other gateways unchanged.
 - Preserve text following an icon with a stray quote in its attributes, script comparisons or a nested navigation section. Flag unfinished HTML as partial. Update the vendored MCP Tools SDK to c99744e.

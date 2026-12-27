@@ -17,6 +17,7 @@ Mac and iPad (10th generation), captured on real devices in English. Android exa
 
 The 1.6.1 downloads predate these changes.
 
+- Android and Windows can [read public pages directly](docs/web-routing.md#read-on-this-device). Paste a public HTTPS article into ordinary chat. A new eligible direct profile needs no reader key. For an existing installation, choose **Tools → Read a web page → Read on this device**.
 - After changing a model, key or proxy on Android or Windows, choose **Save and use** to select that route. A conversation with history still asks once before sending it to a changed recipient.
 - Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
 - On Android and Windows, **Memory → Allow notes for this model** can prevent repeated prompts for the same model and route. This option starts off. It does not grant access to other services.

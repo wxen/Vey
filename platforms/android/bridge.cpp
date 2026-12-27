@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../shared/native/engine.h"
+#include "../shared/native/public-page.h"
 #include <jni.h>
 #include <stdexcept>
 
@@ -93,21 +94,50 @@ public:
     bool offlineDemo() const override {return true;}
     bool offlineCalculator() const override {return true;}
     Response request(const Request& r, const Sink& receive, const std::atomic_bool& cancelled) override {
+        if (r.publicPage && !page::permitted(r)) return {0,0,"page_destination",{}};
         Frame frame(env);
         Json req{{"id",r.id},{"method",r.method},{"url",r.url},{"headers",r.headers},
                  {"body",r.body},{"proxy",r.proxy},{"localChat",r.localChat},{"modelRequest",r.modelRequest},
                  {"modelDiscovery",r.modelDiscovery}};
         if(r.timeoutMillis>0)req["timeoutMillis"]=r.timeoutMillis;
-        Slice stream{receive,cancelled};
+        if(r.publicPage)req["publicPage"]=true;
+        page::Payload pageData;
+        const Sink buffer=[&](std::string_view chunk){return !cancelled&&pageData.append(chunk);};
+        Slice stream{r.publicPage ? buffer : receive,cancelled};
         auto reply = env->CallObjectMethod(bridge,method("exchange","([BJ)[B"),
                                            makeBytes(env,req.dump()),reinterpret_cast<jlong>(&stream));
         check(env);
         auto result = Json::parse(readBytes(env,static_cast<jbyteArray>(reply)));
+        if (r.publicPage) {
+            auto type=page::format(result.value("pageMime",""),"");
+            type.ascii=result.value("pageASCII",false);
+            return pageData.deliver(result.value("status",0),result.value("error",""),type,receive,cancelled);
+        }
         return {result.value("status",0),result.value("proxyStatus",0),
                 result.value("error",""),result.value("session",""),result.value("modelError","")};
     }
 };
 } // namespace
+
+// The app loads this library before constructing its Transport. Share the
+// exact destination and media rules with the Windows implementation.
+extern "C" JNIEXPORT jboolean JNICALL Java_app_wxen_vey_Transport_publicAddress(
+        JNIEnv* env, jclass, jbyteArray raw) {
+    try {
+        const auto value = readBytes(env, raw);
+        return page::publicAddress(reinterpret_cast<const unsigned char*>(value.data()),value.size());
+    } catch (...) {return false;}
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_app_wxen_vey_Transport_publicFormat(
+        JNIEnv* env, jclass, jbyteArray mime, jbyteArray encoding) {
+    try {
+        const auto type = page::format(readBytes(env,mime), readBytes(env,encoding));
+        if (type.mime.empty()) return nullptr;
+        const auto result=std::string(type.mime)+(type.ascii ? ";ascii" : "");
+        return env->NewStringUTF(result.c_str());
+    } catch (...) {return nullptr;}
+}
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_app_wxen_vey_Bridge_run(
         JNIEnv* env, jobject owner, jbyteArray payload) {

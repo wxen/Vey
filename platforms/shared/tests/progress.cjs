@@ -95,21 +95,63 @@ async function scenario(platform,lang,mode) {
   for(const [i,key] of labels.entries()) {
     assert.notEqual(key,t(key));
     const label=panel.walk().find(e=>e.kind==="span"&&e.textContent===t(key));
-    assert.equal(label?.parentNode.querySelector("strong")?.textContent,mode==="partial"?undefined:String(counts[i]));
+    assert.equal(label?.parentNode.querySelector("strong")?.textContent,String(counts[i]));
   }
-  assert.equal(panel.textContent.includes(t("toolStartNote")),mode!=="partial"&&starts>0);
+  assert.equal(panel.textContent.includes(t("toolStartNote")),starts>0);
   if(mode==="unoffered")assert.equal(result.info.calls,0);
   api.closePanel();
   api.scope().preferences.metrics=true;
   const metrics=api.turn(result,1).textContent;
   assert(!metrics.includes(t("toolsInFirstRequest"))&&!metrics.includes(t("toolCallsProposed")));
-  assert.equal(metrics.includes(t("toolCallsStarted")+" · "+starts),mode!=="partial");
+  assert(metrics.includes(t("toolCallsStarted")+" · "+starts));
+  if(mode==="partial")assert(row.textContent.includes(t("webPartial")));
   if(mode==="matched") {
     await api.branch(1);
     await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
     assert(!panel.textContent.includes(t("toolCallsStarted")),"branch reuses message objects, never the live counts");
   }
 }
+async function readFailure(platform,lang) {
+  for(const mode of ["dns","http","recovered","no-counts","incomplete"]) {
+    const {api,t,ids,store,bridge,button,panel}=setup(platform,lang,
+      {prefs:{devicePage:"direct",readVersion:0,modelVersion:0,confirmEvery:false,notes:false}});
+    const scope={tools:true,mcpId:"",searchId:"",readId:"+direct",web:true,capabilityRevision:1};
+    bridge["context.preview"]=(q,done)=>{
+      assert.equal(q.readId,"+direct");
+      done({id:"local",source:"local",switched:false,offset:0,needs_compaction:false,
+        input_budget:16384,estimated:40,toolScope:scope});
+    };
+    const message=mode==="http"?t("pageHTTP")+" · HTTP 429":t("pageDNS");
+    bridge.chat=(q,done,emit)=>{
+      assert.equal(q.readId,"+direct");
+      emit("webStatus",{stage:"pageSkipped",reason:mode==="http"?"page_http":"page_dns",
+        status:mode==="http"?429:"PrivateMarker",url:"PrivateMarker"});
+      assert.equal(ids.progress.textContent,message);
+      if(mode==="recovered")emit("webStatus",{stage:"pageReceived"});
+      emit("delta","Done.");
+      done({text:"Done.",info:{depth:"medium"},incomplete:mode==="incomplete",
+        toolActivity:mode==="no-counts"?undefined:{offered:3,proposed:1,started:1}});
+    };
+    ids.draft.value="Read "+link;
+    await api.sendMessage();
+    const state=api.scope().state,result=state.messages.at(-1);
+    assert.equal(result.text,"Done.");
+    const row=api.turn(result,1),keep=mode==="http"||mode==="dns";
+    assert.equal(row.textContent.includes(message),keep);
+    await button("diagnostics",row).click();
+    assert.equal(panel.textContent.includes(message),keep);
+    assert(!panel.textContent.includes("PrivateMarker"));
+    assert.equal(ids.progress.textContent,"");
+    api.closePanel();
+    assert(!JSON.stringify([store,state]).includes(message));
+    assert.doesNotMatch(JSON.stringify([store,state])+api.markdown(state),/page_(?:dns|http)|PrivateMarker|pageIssue/);
+    if(keep) {
+      await api.freshChat();
+      assert(!api.turn(result,1).textContent.includes(message));
+    }
+  }
+}
+
 async function pendingFrame(platform,lang) {
   const {api,ctx,bridge,ids,t}=start(platform,lang);
   let frame,emit,done;
@@ -124,6 +166,25 @@ async function pendingFrame(platform,lang) {
   emit("webStatus",{stage:"pageSkipped"});
   emit("step","continue");
   assert.equal(ids.progress.textContent,t("pageSkipped")+" · "+t("requesting"));
+  for(const [reason,key] of Object.entries({page_destination:"pageDestination",page_type:"pageType",
+    page_source:"pageSource",page_unreadable:"pageUnreadable",page_limit:"pageLimit",page_dns:"pageDNS",
+    page_network:"pageNetwork",page_http:"pageHTTP",page_tls:"pageTLS",page_timeout:"pageTimeout"})) {
+    emit("webStatus",{stage:"pageSkipped",reason});
+    assert.equal(ids.progress.textContent,t(key));
+    assert.equal(api.reason({error:reason}),t(key));
+    assert.notEqual(t(key),key);
+    emit("step","continue");
+    assert.equal(ids.progress.textContent,t(key)+" · "+t("requesting"));
+  }
+  for(const status of [429,302,0,-1,200,"PrivateMarker",999,500.5]) {
+    emit("webStatus",{stage:"pageSkipped",reason:"page_http",status});
+    const suffix=status===429||status===302?" · HTTP "+status:"";
+    assert.equal(ids.progress.textContent,t("pageHTTP")+suffix);
+  }
+  for(const reason of ["constructor","PrivateMarker","toString",false]) {
+    emit("webStatus",{stage:"pageSkipped",reason});
+    assert.equal(ids.progress.textContent,t("pageSkipped"));
+  }
   emit("tool","PrivateMarker");
   assert.equal(ids.progress.textContent,t("tools"));
   emit("delta"," 　");
@@ -402,6 +463,7 @@ async function checkTestReply(platform,lang) {
     await checkReplyWire(platform,lang);
     for(const mode of ["matched","single","partial","direct","previous","empty","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
+    await readFailure(platform,lang);
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);
   }

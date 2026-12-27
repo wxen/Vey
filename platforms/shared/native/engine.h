@@ -26,6 +26,8 @@ struct Request {
     // bounded by the remaining wall time of an approved sustained answer.
     int timeoutMillis=0;
     bool modelDiscovery=false;
+    // Only for a credential-free GET of an approved public article.
+    bool publicPage=false;
     bool acceptsModelError() const { return modelRequest || modelDiscovery; }
 };
 
@@ -40,6 +42,8 @@ struct Response {
     // Transient, bounded model rejection body. Never passed to the stream
     // decoder, web view, event log, or saved history.
     Bytes modelError{};
+    // Canonical media type of a complete, validated public page only.
+    std::string pageMime{};
 };
 
 // All methods run on worker threads. request() must call the sink synchronously,

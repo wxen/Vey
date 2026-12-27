@@ -577,6 +577,84 @@ async function completeDeepSeek(platform,lang) {
     assert.equal(await turn("What about spring?"),0);
     assert(budget().search&&!budget().read);
     assert(!(await run("fixture.trace")).at(-1).readerSchema);
+    // The paid search can stay selected when device reading is explicit.
+    // Its search output must reach the model before a URL can be read.
+    await api.freshChat();
+    api.tools();
+    const direct=panel.walk().find(e=>e.attrs["aria-label"]===t("pageRead"));
+    direct.value="+direct";await direct.events.change({});api.closePanel();
+    const search=service.baseURL+"/tools/search",url="https://example.com/public/report";
+    const tool=(name,value)=>({raw:JSON.stringify({choices:[{finish_reason:"tool_calls",message:{
+      role:"assistant",content:"",tool_calls:[{id:name,type:"function",function:{name,arguments:JSON.stringify(value)}}]
+    }}]})});
+    await run("fixture.feed",{feeds:{
+      [chat]:[tool("web_search",{query:"library hours"}),tool("page_read",{url}),done],
+      [search]:{raw:JSON.stringify({type:"text",results:[{url,snippet:"Opening hours"}]})},
+      [url]:{raw:"<article>Weekend hours differ.</article>"}
+    }});
+    assert.equal(await turn("Find the library hours."),0);
+    const trail=(await run("fixture.trace")).slice(-5);
+    assert.deepEqual(trail.map(v=>v.url),[chat,search,chat,url,chat]);
+    assert.deepEqual(trail[0].readerSchema.required,["url"]);
+    assert.equal(trail[3].method,"GET");
+    assert(budget().search&&!budget().read);
+  } finally {await host.close();}
+}
+async function deviceReaderRoute(platform,lang) {
+  const first=await launch(platform,{},false,lang);
+  let host=first;
+  const url="https://example.com/public/report",address=config.baseURL+"/chat/completions";
+  const modelReply=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
+  const read=modelReply({role:"assistant",content:"",tool_calls:[{id:"read-on-device",type:"function",
+    function:{name:"page_read",arguments:JSON.stringify({url})}}]},"tool_calls");
+  const done=modelReply({role:"assistant",content:"OK"},"stop");
+  const picker=async value=>{
+    const {api,panel,t}=host.app;
+    api.tools();
+    const reader=panel.walk().find(e=>e.attrs["aria-label"]===t("pageRead"));
+    assert(reader.children.some(e=>e.value===value));
+    reader.value=value;await reader.events.change({});
+    api.closePanel();
+  };
+  const request=()=>host.app.requests.filter(q=>q.op==="chat").at(-1);
+  try {
+    const {api,panel}=first.app;
+    assert.equal(api.scope().preferences.devicePage,"auto");
+    assert.equal(await first.run("read",{record:"prefs"}),null);
+    api.serviceEditor({...config,id:""},api.closePanel);
+    await panel.querySelector("form").events.submit({preventDefault(){}});
+    const saved=await first.run("read",{record:"prefs"});
+    assert.equal(saved.devicePage,"auto");assert.equal(saved.readId,"");
+    assert(!("readVersion"in saved)&&!panel.open);
+    assert.equal((await first.run("config")).services.length,1);
+    const feeds={[address]:[read,done],[url]:{raw:"<main><p>Public fixture text.</p></main>"}};
+    await first.run("fixture.feed",{feeds});
+    assert.equal(await first.turn("Read "+url),0);
+    assert.equal(request().readId,"+direct");
+    assert.equal(request().approvedContext.toolScope.readId,"+direct");
+    assert(request().publicReads&&!request().searchId&&!request().webTurn);
+    assert.deepEqual((await first.run("fixture.trace")).map(row=>[row.method,row.url]),
+      [["POST",address],["GET",url],["POST",address]]);
+    assert(!first.app.requests.some(q=>q.op==="answer"));
+    await picker("");
+    await first.run("fixture.feed",{feeds:{[address]:done}});
+    assert.equal(await first.turn("Read "+url+" again."),0);
+    assert.equal(request().readId,"");assert(!request().publicReads);
+    assert.equal((await first.run("fixture.trace")).length,4);
+    await picker("+direct");
+    const snapshot=await first.snapshot();
+    assert.equal(snapshot["data-prefs"].devicePage,"direct");
+    assert.equal(snapshot["data-prefs"].readVersion,0);
+    assert(!JSON.stringify(snapshot["data-prefs"]).includes(url));
+    await first.close();
+    host=await launch(platform,snapshot,false,lang);
+    await host.app.api.freshChat();
+    const strict=host.app.api.scope().preferences;
+    strict.confirmEvery=true;
+    await host.run("write",{record:"prefs",value:strict});
+    assert.equal(await host.turn("Read "+url,false),1);
+    assert.equal((await host.run("fixture.trace")).length,0);
+    assert(!host.app.requests.some(q=>q.op==="chat"));
   } finally {await host.close();}
 }
 async function editModelRoute(platform,lang) {
@@ -997,6 +1075,7 @@ async function capabilitySettings(platform,lang) {
     if(!old)for(let lang=0;lang<3;lang++) {
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
+      await deviceReaderRoute(platform,lang);
       await editModelRoute(platform,lang);
       await composerSettings(platform,lang);
       await capabilitySettings(platform,lang);
