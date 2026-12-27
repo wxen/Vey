@@ -18,6 +18,14 @@ On Apple devices choose **Saved notes included** beneath the reply. On Android a
 
 To undo the choice, reopen that list or open the notebook while viewing the affected conversation. Look for **Allow in this chat**. Changing note use does not run a new model request. Finish or stop a running answer first. A temporary chat or an unrelated draft cannot change the saved conversation’s choices.
 
+## Allow relevant notes on one model
+
+On Android and Windows, open **Memory**, enable **Use relevant notes across chats**, then check the displayed model and host. For an eligible selected route, **Allow notes for this model** lets ordinary messages include relevant notes and the visible replies that used them without a separate model review each time. It starts off on both new and existing installations.
+
+This local permission belongs to the selected service and its route version. Changing the selection or its route, disabling memory, stopping automatic sending or switching on strict review clears it. A one-time approval never enables it. The app saves the permission only on this device. A persistent write failure can prevent a preference change from surviving a restart.
+
+A sensitive match, a recovered excerpt, an attachment, a temporary chat, a different recipient or a research plan still has separate checks. A turn involving the saved notes or their previous replies cannot silently pass their contents to a search engine or page reader. The note setting leaves those tools available with their own review. Disabling one note in this chat still takes precedence. A lookup that selected nothing in preflight stays empty at handoff.
+
 ## What remains
 
 Existing messages, summaries and copies of the note can still include the same words. Editing the original note preserves its identity. A second note with the same text has a different identity. Removing a match also leaves room for other relevant or distracting entries. Review the next reply’s list if the subject changes.

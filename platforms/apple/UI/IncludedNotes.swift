@@ -27,8 +27,11 @@ struct IncludedNotes: View {
                         L(
                             "These notes were included in the initial request. This list shows their current contents. A later tool lookup can return other notes."
                         ))
-                    Text(L("This choice applies to future note lookups in this chat and new branches on this device. Earlier messages may still contain the text."))
-                    Text(L("Disabling a note affects all chats."))
+                } footer: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L("This choice applies to future note lookups in this chat and new branches on this device. Earlier messages may still contain the text."))
+                        Text(L("Disabling a note affects all chats."))
+                    }
                 }.font(.callout).foregroundStyle(.secondary)
                 if loading {
                     ProgressView()

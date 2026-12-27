@@ -19,6 +19,7 @@ The 1.6.1 downloads predate these changes.
 
 - After changing a model, key or proxy on Android or Windows, choose **Save and use** to select that route. A conversation with history still asks once before sending it to a changed recipient.
 - Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
+- On Android and Windows, **Memory → Allow notes for this model** can prevent repeated prompts for the same model and route. This option starts off. It does not grant access to other services.
 - [Reply details](docs/chat-diagnostics.md) distinguish tools offered, calls proposed and calls started. Android and Windows can now test a saved model with a short sample. The provider may charge for the request.
 - On Apple devices the built-in reader can [extract text from a public PDF](docs/web-routing.md) and flag incomplete pages. Editing a saved note checks for newer changes first.
 

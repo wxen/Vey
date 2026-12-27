@@ -1081,18 +1081,74 @@ S entity(const S &name) {
     return out;
 }
 
-// A bounded text extractor, not an HTML sanitizer or a scripting environment.
+bool html_space(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+}
+
+struct TagEnd {
+    size_t next = S::npos;
+    bool self_closing = false;
+};
+
+// A quote starts a quoted value only after an equals sign. A stray
+// duplicate quote, or an apostrophe in a bare value, cannot consume later
+// tags. A real quoted value may contain either angle bracket.
+TagEnd tag_end(const S &html, size_t start) {
+    enum class State { before_name, name, after_name, before_value, bare };
+    State state = State::before_name;
+    bool slash = false;
+    for (size_t p = start; p < html.size(); ++p) {
+        const char c = html[p];
+        if (c == '>') return {p + 1, slash};
+        slash = false;
+        if (html_space(c)) {
+            if (state == State::name) state = State::after_name;
+            if (state == State::bare) state = State::before_name;
+        } else if (state == State::before_value) {
+            if (c == '"' || c == '\'') {
+                p = html.find(c, p + 1);
+                if (p == S::npos) return {};
+                state = State::before_name;
+            } else {
+                state = State::bare;
+            }
+        } else if (state != State::bare) {
+            if (c == '/') {
+                slash = true;
+                state = State::before_name;
+            } else if (c == '=' && state != State::before_name) {
+                state = State::before_value;
+            } else {
+                state = State::name;
+            }
+        }
+    }
+    return {};
+}
+
+// Compare only possible end tags. Treating a comparison operator or a
+// fragment in a script or stylesheet as markup can hide the rest of a page.
+size_t raw_end(const S &html, size_t start, const S &name) {
+    for (size_t p = start; (p = html.find("</", p)) != S::npos; p += 2) {
+        const size_t end = p + 2 + name.size();
+        if (end >= html.size()) break;
+        if ((html[end] == '>' || html[end] == '/' || html_space(html[end])) &&
+            lower(html.substr(p + 2, name.size())) == name)
+            return tag_end(html, end).next;
+    }
+    return S::npos;
+}
+
+// Extract bounded plain text without running scripts or building a DOM.
 J readable(const S &html, size_t limit) {
     S out, skip;
+    size_t depth = 0;
     bool spacing = false, line = false;
     size_t i = 0;
     while (i < html.size() && out.size() <= limit) {
         if (html.compare(i, 4, "<!--") == 0) {
             auto end = html.find("-->", i + 4);
-            if (end == S::npos) {
-                i = html.size();
-                break;
-            }
+            if (end == S::npos) break;
             i = end + 3;
             continue;
         }
@@ -1108,27 +1164,27 @@ J readable(const S &html, size_t limit) {
                 ++p;
             if (p > start) {
                 S name = lower(html.substr(start, std::min<size_t>(80, p - start)));
-                char quote = 0;
-                for (; p < html.size(); ++p) {
-                    if (quote) {
-                        if (html[p] == quote) quote = 0;
-                    } else if (html[p] == '"' || html[p] == '\'')
-                        quote = html[p];
-                    else if (html[p] == '>')
-                        break;
-                }
-                if (p == html.size()) {
-                    i = p;
-                    break;
-                }
-                i = p + 1;
-                if (!skip.empty()) {
-                    if (closing && name == skip) skip.clear();
+                const auto end = tag_end(html, p);
+                if (end.next == S::npos) break;
+                if (!closing && (name == "script" || name == "style")) {
+                    const auto after = raw_end(html, end.next, name);
+                    if (after == S::npos) break;
+                    i = after;
                     continue;
                 }
-                if (!closing && one_of(name, {"script", "style", "head", "noscript", "template", "svg",
-                                              "nav", "footer"}))
+                i = end.next;
+                if (!closing && name == "svg" && end.self_closing) continue;
+                if (!skip.empty()) {
+                    if (name == skip) {
+                        if (!closing) ++depth;
+                        else if (--depth == 0) skip.clear();
+                    }
+                    continue;
+                }
+                if (!closing && one_of(name, {"head", "noscript", "template", "svg", "nav", "footer"})) {
                     skip = name;
+                    depth = 1;
+                }
                 if (one_of(name,
                            {"address", "article", "aside",   "blockquote", "br", "div", "h1",   "h2",
                             "h3",      "h4",      "h5",      "h6",         "hr", "li",  "main", "ol",
@@ -1167,7 +1223,7 @@ J readable(const S &html, size_t limit) {
         while (i < html.size() && (static_cast<unsigned char>(html[i]) & 0xc0) == 0x80)
             out += html[i++];
     }
-    return {{"text", clip(out, limit)}, {"truncated", out.size() > limit || i < html.size()}};
+    return {{"text", clip(out, limit)}, {"truncated", out.size() > limit || i < html.size() || !skip.empty()}};
 }
 
 J find_text(const J &args, size_t limit) {

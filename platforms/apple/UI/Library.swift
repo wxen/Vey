@@ -179,7 +179,8 @@ struct Notebook: View {
                     let ignoredHere = local.flatMap {
                         muted.contains(v.id) && (v.scope.isEmpty || v.scope == $0.thread) ? $0 : nil
                     }
-                    HStack {
+                    let actionSize: CGFloat = Platform.desktop ? 30 : 44
+                    HStack(spacing: 6) {
                         Button {
                             draft = Draft(item: v, existing: true)
                         } label: {
@@ -212,7 +213,7 @@ struct Notebook: View {
                                 Task { await restore(v, in: local) }
                             } label: {
                                 Image(systemName: "arrow.uturn.backward.circle")
-                                    .frame(minWidth: 32, minHeight: 36).contentShape(Rectangle())
+                                    .frame(width: actionSize, height: actionSize).contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
                             .disabled(active || !app.canChangeChatNoteUse)
@@ -224,6 +225,7 @@ struct Notebook: View {
                             remove = v
                         } label: {
                             Image(systemName: "trash")
+                                .frame(width: actionSize, height: actionSize).contentShape(Rectangle())
                         }.buttonStyle(.borderless).disabled(active).accessibilityLabel(L("Delete"))
                     }
                 }

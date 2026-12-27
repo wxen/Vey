@@ -52,6 +52,10 @@ The existing download limit is 1,400,000 bytes. The reader examines up to 32 pag
 
 The connector selected for hosted reading retains its own file format limits. Direct reading will not silently replace it.
 
+### A successful response can omit the article
+
+On the development branch, the Apple built-in reader handles a duplicate quote in an icon attribute, comparison operators in a script and nested navigation without losing later article text. Unfinished markup can leave the earlier text available as a partial result. Neither a successful status code nor the absence of a truncation marker guarantees that a requested fact was present. The [local MCP Tools operation](https://github.com/wxen/mcp-tools-sdk/blob/main/docs/integration.md#local-execution) consumes supplied text and never opens another address.
+
 ## Windows and Android
 
 Use **Settings → Tools** to choose a connector or turn off each operation. Eligible DeepSeek accounts offer automatic lookup without saving a second key. A plan can opt out of reviewer searches. See the [shared client instructions](../platforms/shared/README.md) for per-operation limits and what a user can inspect before allowing a request.

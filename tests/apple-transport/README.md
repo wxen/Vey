@@ -6,6 +6,8 @@ Run from a checkout with the vendored SDKs, Xcode command line tools and Python 
 python3 -B tests/apple-transport/run.py
 ```
 
+The usage checks distinguish the official OpenAI and DeepSeek roots, the bundled local text sample on its default address and custom endpoints. An arbitrary loopback URL, changed port or different local model must not inherit the sample's streaming options. An actual zero, an absent report and a trailing usage event have separate checks.
+
 Add `--require-cache-split` when the provider SDK exposes `cacheMissTokens` and prioritizes an explicit provider split over a compatibility alias. The basic checks run on the earlier decoder as well.
 
 To reproduce the connection comparison, use the original source from the base commit.

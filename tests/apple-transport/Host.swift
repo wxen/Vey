@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 
-struct Service { var extra = "" }
+struct Service { var extra = ""; var isLocalConnector = false }
 struct Preferences {
     let fixture: ServiceRoute
     func route(_ service: Service) throws -> ServiceRoute { fixture }

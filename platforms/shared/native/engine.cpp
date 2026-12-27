@@ -293,6 +293,7 @@ Json controls(const Json& prefs) {
             "searchId","searchVersion","readId","readVersion","confirmEvery","sustainedTokens",
             "sustainedMinutes","sustainedRounds","depth","budget","routeLonger","incremental"})
         if(prefs.contains(key))values[key]=prefs.at(key);
+    if(prefs.contains("noteRoute")&&prefs.value("notes",false))values["noteRoute"]=prefs.at("noteRoute");
     // Saving an unrelated field can materialize the legacy joint switch.
     // Preserve the distinction between explicit web Off and an unset route.
     if(values.at("tools")==false&&values.at("disabledChatTools").empty())
@@ -906,6 +907,7 @@ struct Task {
     int64_t webRevision=-1;
     int64_t replyRevision=-1;
     int64_t selectedRevision=-1;
+    int64_t noteRouteVersion=-1;
     Json sustained,settingsReceipt;
     Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
     int modelRequests=0,toolBatches=0,resumes=0,completedCalls=0;
@@ -1624,8 +1626,19 @@ struct Task {
                     versions[key]=stamp.get<int64_t>();
             }
             out.push_back(item);
+            out.back().erase("review");
         }
         return out;
+    }
+
+    // An unrelated sensitive note must not trigger review. Only return the
+    // boolean, never the matched identifiers, in the preflight response.
+    static bool reviewNotes(const Json& input,const Json& selected) {
+        if(selected.empty())return false;
+        const auto ids=selected.get<std::set<std::string>>();
+        for(const auto& entry:input.at("memories"))
+            if(entry.is_object()&&entry.value("review",false)&&ids.count(entry.value("id","")))return true;
+        return false;
     }
 
     // Keep local references separate from diagnostics. Only the SDK's final
@@ -2000,6 +2013,18 @@ struct Task {
         const auto raw=host.read("data-prefs");
         const auto prefs=raw.empty()?Json::object():decode(raw,"vault");
         check(prefs.is_object(),"vault");
+        if(input.value("automaticNotes",false)) {
+            check(input.value("op","")=="chat"&&input.contains("capabilityRevision")&&
+                input.contains("approvedContext")&&prefs.value("notes",false)&&!prefs.value("confirmEvery",false)&&
+                prefs.contains("noteRoute")&&prefs.at("noteRoute").is_object(),"consent");
+            const auto& permission=prefs.at("noteRoute");
+            const auto source=id(input,"serviceId");
+            noteRouteVersion=permission.value("version",int64_t(-1));
+            check(noteRouteVersion>=0&&permission.value("id","")==source&&prefs.value("model","")==source&&
+                prefs.value("modelVersion",int64_t(-1))==noteRouteVersion,"consent");
+            check(input.contains("memoryRevision")&&input.at("memoryRevision")==memoryRevision.load(),"memory_revoked");
+            authorizedMemory=memoryRevision.load();
+        }
         sustained=sustainedOptions(input);
         if(!sustained.is_null()) {
             check(!input.value("researchWorker",false)&&sustained==sustainedOptions(prefs),"consent");
@@ -2247,7 +2272,9 @@ struct Task {
                 if(!primaryGrant.is_null())draft["depth"]=result.at("depth");
                 draft["budget"]=room;
                 draft["memories"]=eligibleNotes(input,versions);
-                result["usesNotes"]=!agent(draft).at("used_memories").empty();
+                const auto used=agent(draft).at("used_memories");
+                result["usesNotes"]=!used.empty();
+                if(input.value("checkNoteReview",false))result["reviewNotes"]=reviewNotes(input,used);
             }
         }
         if(result.at("needs_compaction")==true) {
@@ -3068,6 +3095,17 @@ struct Task {
             check(mode=="deepseek"&&source==target&&(searchId.empty()||searchId==target)&&
                   (readId.empty()||readId==target),"consent");
         const bool temporary=input.value("temporary",false);
+        const bool automaticNotes=input.value("automaticNotes",false);
+        if(automaticNotes) {
+            // A remembered chat destination cannot automate other recipients,
+            // researcher calls, recovered excerpts, or a one-turn reroute.
+            check(!research&&!input.value("researchPlan",false)&&!temporary&&!loop&&source==target&&
+                !s.value("fallback",false)&&routeVersion(route)==noteRouteVersion&&
+                !input.value("private",false)&&!input.value("privateMode",false)&&token.empty()&&
+                !access.value("noMemory",false)&&mcp.empty()&&!input.value("publicReads",false)&&
+                !input.value("recoverHistory",false)&&input.value("historyEvidence",Json::array()).empty()&&
+                input.contains("memories")&&input.at("memories").is_array(),"consent");
+        }
         ResearchMaterials materials;
         if(worker) {
             materials.start=input.value("reviewPosition",size_t(1));
@@ -3179,10 +3217,13 @@ struct Task {
         check(inputLimit>=128+schemaCharge,"context");
         requested["budget"]=inputLimit-schemaCharge;
         requested["memories"]=isolated?Json::array():eligibleNotes(input,versions);
+        if(automaticNotes)check(requested.at("memories").size()==input.at("memories").size(),"memory_revoked");
         if (input.value("research",false) && !input.value("retrievalQuery","").empty())
             requested["retrieval_query"]=input.at("retrievalQuery");
         auto plan = isolated?agent(requested):prepareConversation(std::move(requested),input);
         auto references=isolated?Json::array():initialNotes(plan,versions);
+        if(automaticNotes)check(references.empty()==input.at("memories").empty()&&
+            !reviewNotes(input,plan.at("used_memories"))&&plan.value("recovered_turns",Json::array()).empty(),"consent");
         trackNotes(input,references);
         // The preference alone is not a recovered excerpt. Check the final
         // prepared context before any automatic public lookup is possible.
@@ -3283,7 +3324,10 @@ struct Task {
             if(mode=="openai-responses" && officialAPI(s))parameters["developerPrefix"]=true;
             // Request a final usage frame rather than interpreting its absence as zero.
             // Compatible gateways choose their own streaming options.
-            if(stream&&(officialDeepSeek||(extended&&mode=="openai"&&officialAPI(s))))parameters["includeUsage"]=true;
+            const bool sampleUsage=loop&&localText(s.value("binding",Json()))&&
+                s.at("model")=="vey-local"&&modelBase=="http://127.0.0.1:19648/v1";
+            if(stream&&(officialDeepSeek||(mode=="openai"&&(officialAPI(s)||sampleUsage))))
+                parameters["includeUsage"]=true;
             applyAllowance(parameters,grant);
             if(resuming) {
                 check(messageRun&&continuationBytes<=static_cast<size_t>(inputLimit)-charged,"context");

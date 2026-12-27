@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let Android and Windows users allow relevant notes for one selected model and route in ordinary chat. The separate switch starts off, clears on route changes and never authorizes a web lookup.
+- Request final streaming usage on the bundled local text sample at its standard endpoint and in ordinary OpenAI Chat Completions on the official endpoint. Leave other gateways unchanged.
+- Preserve text following an icon with a stray quote in its attributes, script comparisons or a nested navigation section. Flag unfinished HTML as partial. Update the vendored MCP Tools SDK to c99744e.
+- Separate Restore and Delete in the Apple notebook with full-size touch targets on iPhone and iPad.
 - Offer **Save and use** for an edited model on Android and Windows. Explicitly selecting the saved route restores eligible tools without repeated confirmations on ordinary messages. Previously saved history still needs review before changing recipients.
 - Exclude an individual saved note from future recall in a conversation. Restore it from the note list or the notebook. A new local branch inherits the choice once. The original note and other conversations stay intact.
 - Keep ordinary Apple chat sends intact when the keyboard commits only leading or trailing whitespace. A change to the outgoing bytes keeps the revised draft and shows an inline message. Reviewed sends still require an exact match.

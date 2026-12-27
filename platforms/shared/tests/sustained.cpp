@@ -633,7 +633,8 @@ void cancellationAndDefaults() {
         auto q=m.ready();
         m.next=[&](const Request& req,const Sink& sink) {
             auto body=Json::parse(req.body);
-            assert(body.contains("stream_options")== (official&&enabled));
+            assert(body.contains("stream_options")==official);
+            if(official)assert(body.at("stream_options").at("include_usage")==true);
             assert(body.contains("max_completion_tokens")==enabled);
             if(enabled)assert(body.at("max_completion_tokens")== (official?32768:8192));
             assert(enabled==(req.timeoutMillis>0));

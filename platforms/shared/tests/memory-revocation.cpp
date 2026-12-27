@@ -16,6 +16,8 @@ struct Test final:Host {
     std::string modelURL="https://demo.invalid/v1";
     bool changed=false, toolMade=false, writeFailure=false;
     int serial=0,requests=0,stale=0;
+    bool remembered=false,historyOnly=false;
+    int prompts=0;
     Bytes read(const std::string& name) override{return store[name];}
     void write(const std::string& name,const Bytes& value) override {
         if(writeFailure)throw std::runtime_error("synthetic");
@@ -35,6 +37,11 @@ struct Test final:Host {
         if(changed)return;
         auto now=original;
         if(mutation=="erase")assert(call({{"op","erase"},{"record","memory"}}).at("ok"));
+        else if(mutation=="withdraw") {
+            auto prefs=Json::parse(store.at("data-prefs"));
+            prefs.erase("noteRoute");
+            save("prefs",prefs);
+        }
         else if(mutation=="off")save("prefs",{{"notes",false}});
         else if(mutation=="expire")std::this_thread::sleep_for(std::chrono::milliseconds(180));
         else if(mutation=="delete")save("memory",Json::array());
@@ -49,6 +56,11 @@ struct Test final:Host {
     void emit(const Json& event) override {
         const auto& kind=event.at("event");
         auto value=event.at("value");
+        if(remembered) {
+            const auto text=event.dump();
+            for(auto marker:{"note-1","OLD_MARKER_7","noteRoute","automaticNotes"})
+                assert(text.find(marker)==text.npos);
+        }
         if((point=="prepared"&&kind=="prepared")||
            (point=="dispatch"&&kind=="step"&&value=="request")||
            (point=="continue"&&kind=="step"&&value=="continue")||
@@ -57,7 +69,8 @@ struct Test final:Host {
            (point=="attempt"&&kind=="requestAttempt"))revoke();
         if(kind=="permission") {
             if(point=="permission")revoke();
-            answer(event.at("id"),value.at("challenge"),true);
+            ++prompts;
+            answer(event.at("id"),value.at("challenge"),!remembered);
         }
     }
     Response request(const Request& r,const Sink& sink,const std::atomic_bool&) override {
@@ -74,19 +87,75 @@ struct Test final:Host {
         }
         assert(r.url==modelURL+"/chat/completions");
         ++requests;
+        if(remembered) {
+            for(auto marker:{"note-1","noteRoute","automaticNotes","checkNoteReview","UNRELATED_ENTRY"})
+                assert(r.body.find(marker)==r.body.npos);
+            assert((r.body.find("OLD_MARKER_7")!=r.body.npos)==!historyOnly);
+            if(historyOnly)assert(r.body.find("PREVIOUS_REPLY")!=r.body.npos);
+        }
         if(changed&&r.body.find("OLD_MARKER_7")!=std::string::npos)++stale;
         if(point=="fallback"&&!r.proxy.empty())return {0,407,{},{}};
-        if((point=="tool"||point=="continue"||point=="permission")&&!toolMade) {
+        const bool lookup=point=="web_search"||point=="page_read";
+        if((point=="tool"||point=="continue"||point=="permission"||lookup)&&!toolMade) {
             toolMade=true;
             if(point=="tool")revoke();
             const bool external=point=="permission";
             auto args=external?Json::object():Json{{"expression","6*7"}};
+            if(lookup)args=point=="web_search"?Json{{"query","library hours"}}:Json{{"url","https://example.com/library"}};
             Json fn{{"name",external?"remote__solve":"calculate"},{"arguments",args.dump()}};
+            if(lookup)fn["name"]=point;
             Json action{{"id","qa-tool"},{"type","function"},{"function",fn}};
             Json message{{"role","assistant"},{"content",""},{"tool_calls",Json::array({action})}};
             sink(Json{{"choices",Json::array({{{"message",message},{"finish_reason","tool_calls"}}})}}.dump());
         } else sink(R"({"choices":[{"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}]})");
         return {200,0,{},{}};
+    }
+    Json noteGrant(const std::string& when,bool history) {
+        point=when;remembered=true;historyOnly=history;mutation="withdraw";
+        Json model{{"id","demo"},{"provider","openai"},{"name","Fixture"},{"baseURL",modelURL},
+            {"apiKey",""},{"model","chat-demo"},{"stream",false},{"proxyId",""},{"routeVersion",2}};
+        Json web{{"id","lookup"},{"provider","tavily"},{"name","Lookup"},{"baseURL","https://api.tavily.com"},
+            {"apiKey",""},{"keyless",true},{"proxyId",""},{"routeVersion",3}};
+        if(when=="fallback")model["fallback"]=true;
+        store["services"]=Json{{"revision",3},{"services",Json::array({model,web})},{"proxies",Json::array()}}.dump();
+        Json prefs{{"notes",true},{"model","demo"},{"modelVersion",2},{"confirmEvery",false},
+            {"noteRoute",{{"id","demo"},{"version",2}}},{"searchId","lookup"},{"readId","lookup"},
+            {"searchVersion",3},{"readVersion",3}};
+        if(when=="wrong")prefs["noteRoute"]["id"]="unrelated";
+        if(when=="route")prefs["noteRoute"]["version"]=1;
+        if(when=="strict")prefs["confirmEvery"]=true;
+        if(when=="off")prefs["notes"]=false;
+        save("prefs",prefs);
+        const auto saved=save("memory",Json::array({original}));
+        Json notes=history?Json::array():Json::array({original,{{"id","other"},{"text","UNRELATED_ENTRY"},{"review",true}}});
+        if(when=="sensitive"&&!history)notes[0]["review"]=true;
+        const std::string question=when=="page_read"?"Read https://example.com/library":"Find library hours.";
+        Json rows=Json::array();
+        if(history) {
+            rows.push_back({{"role","user"},{"content","Earlier question."}});
+            rows.push_back({{"role","assistant"},{"content","PREVIOUS_REPLY"}});
+        }
+        rows.push_back({{"role","user"},{"content",question}});
+        Json q{{"op","context.preview"},{"revision",3},{"serviceId","demo"},{"tools",true},
+            {"messages",rows},{"memories",notes},{"checkNoteUse",true},{"checkNoteReview",true},
+            {"searchId","lookup"},{"readId","lookup"},{"toolQuery",question}};
+        const auto preview=call(q);
+        assert(preview.at("ok")&&preview.dump().find("note-1")==std::string::npos);
+        auto plan=preview.at("value");
+        assert(plan.at("usesNotes")==!history&&plan.at("reviewNotes")==(!history&&when=="sensitive"));
+        plan.erase("usesNotes");plan.erase("reviewNotes");
+        q.erase("checkNoteUse");q.erase("checkNoteReview");
+        q.update({{"op","chat"},{"approvedRevision",3},{"approvedService","demo"},
+            {"approvedContext",plan},{"automaticNotes",true},{"memoryRevision",saved.at("revision")},
+            {"capabilityRevision",plan.at("toolScope").at("capabilityRevision")}});
+        if(when=="queued")revoke();
+        if(when=="public")q["publicReads"]=true;
+        if(when=="recover")q["recoverHistory"]=true;
+        if(when=="temporary")q["temporary"]=true;
+        if(when=="research")q["researchPlan"]=true;
+        if(when=="stale")q["memoryRevision"]=-1;
+        if(when=="missing")q.erase("capabilityRevision");
+        return call(q);
     }
     Json exercise(std::string when,std::string change) {
         point=when;mutation=change;
@@ -150,5 +219,24 @@ int main() {
         }
     }
     assert(!leaks&&cases==46);
+    int rememberedCases=0;
+    for(bool history:{false,true}) {
+        for(const std::string point:{"ordinary","web_search","page_read","queued","prepared","dispatch",
+                "continue","tool","strict","off","route","wrong","fallback","temporary","recover",
+                "public","sensitive","research","stale","missing"}) {
+            if(history&&point=="sensitive")continue;
+            Test test;
+            const auto reply=test.noteGrant(point,history);
+            const bool web=point=="web_search"||point=="page_read";
+            if(web||point=="ordinary") {
+                assert(reply.at("ok")&&test.requests==(web?2:1)&&test.prompts==(web?1:0));
+                assert(reply.at("value").contains("initialContext")==!history);
+            } else {
+                assert(!reply.at("ok")&&test.prompts==0&&test.requests==(point=="continue"||point=="tool"?1:0));
+            }
+            ++rememberedCases;
+        }
+    }
+    std::cout<<"Per-model note permission passed "<<rememberedCases<<" positive, history and revocation cases.\n";
     std::cout<<"Note revocation passed at "<<cases<<" dispatch boundaries and four controls.\n";
 }

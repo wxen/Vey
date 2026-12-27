@@ -229,10 +229,18 @@ function revokeActiveNotes() {
   for(const id of running.requests)inbox.get(id)?.prompt?.cancel?.();
   void stopRunning();
 }
-function writeRecord(record,value) {
+function writeRecord(record,value,revoking=false) {
   // Capture now and preserve the order of multi-record snapshots.
   const snapshot = JSON.parse(JSON.stringify(value));
-  const next = pendingWrites.then(()=>recordRPC("write",{record,value:snapshot}));
+  const next = pendingWrites.then(async()=>{
+    try {return await recordRPC("write",{record,value:snapshot});}
+    catch(error) {
+      // A single transient storage error should not restore a withdrawn
+      // choice on restart. Retry only the same local, restrictive snapshot.
+      if(!revoking||record!=="prefs"||snapshot.noteRoute||error?.error!=="vault")throw error;
+      return recordRPC("write",{record,value:snapshot});
+    }
+  });
   pendingWrites=next.catch(report);
   return next;
 }
@@ -279,6 +287,7 @@ function normalize() {
   if(Array.isArray(config.installations)){delete preferences.plugin;delete preferences.repositories;}
   // A display fallback is not an explicit destination selection.
   if(!models().some(s=>s.id===preferences.model))preferences.model="";
+  if(preferences.noteRoute&&!acceptsNotes(service()))clearNoteRoute();
   if(!Number.isInteger(preferences.budget)||preferences.budget<1024||preferences.budget>1048576)
     preferences.budget=defaults.budget;
   preferences.routeLonger=preferences.routeLonger===true;
@@ -441,7 +450,6 @@ function toggle(key,enabled,fn,hint="") {
   return dom("label",{class:"toggle"},dom("div",{},dom("span",{},t(key)),hint?muted(hint):null),box);
 }
 const switchPref=(key,hint="",option=key)=>toggle(key,!!preferences[option],async value=>{
-  if(option==="notes"&&!value)revokeActiveNotes();
   preferences[option]=value;
   applySettings();
   renderControls();
@@ -961,7 +969,9 @@ async function useSavedModel(model,active) {
   const current=()=>active()&&config.services.includes(model)&&routeVersion(model)===version;
   const task=pendingWrites.then(async()=>{
     if(!current())return false;
-    await recordRPC("write",{record:"prefs",value:{...preferences,model:model.id,modelVersion:version}});
+    const next={...preferences,model:model.id,modelVersion:version};
+    if(!acceptsNotes(model,next))delete next.noteRoute;
+    await recordRPC("write",{record:"prefs",value:next});
     // A panel change while storage was writing invalidates this selection.
     // Restore the current choice before any queued operation can observe it.
     if(!current()) {
@@ -997,10 +1007,11 @@ function proxies(up) {
     action(t("addProxy"),()=>proxyEditor({},here),"primary stretch","plus"),
     config.services.some(s=>!s.localOnly)?action(t("routes"),()=>routes(here),"secondary stretch","sliders"):null,
     cards.length?muted("usageNote"):null],up);
-  rpc("config").then(value=>{
+  rpc("config").then(async value=>{
     if (panel.open && panel.querySelector("h2")?.textContent===t("proxies") && JSON.stringify(value)!==JSON.stringify(config)) {
       config=value;
-      here();
+      await refreshNoteRoute();
+      if(panel.open&&panel.querySelector("h2")?.textContent===t("proxies"))here();
     }
   }).catch(report);
 }
@@ -1020,6 +1031,7 @@ function proxyEditor(old,up) {
     if(!await ask(old.name,[muted("deleteNote")],t("delete"),t("cancel"),true)) return;
     if(preferences.registryProxy===old.id) throw {error:"in_use"};
     config=await rpc("proxy.delete",{value:{id:old.id}});
+    await refreshNoteRoute();
     up();
   },"danger")]:[];
   page(old.id?t("edit"):t("addProxy"),[form([
@@ -1027,6 +1039,7 @@ function proxyEditor(old,up) {
   ],async()=>{
     config=await rpc("proxy.save",{value:{id:old.id||uuid(),name:name.value.trim(),url:url.value.trim(),
       limit:Number(count.value),rpm:Number(rpm.value)}});
+    await refreshNoteRoute();
     url.value="";
     up();
     notify(t("saved"));
@@ -1051,6 +1064,7 @@ function routes(up) {
   page(t("routes"),[form([all,list,field(t("proxy"),route),flag],async()=>{
     validation(selected.size>0);
     config=await rpc("routes",{value:{id:"batch",ids:[...selected],proxyId:route.value,fallback}});
+    await refreshNoteRoute();
     up();
   })],up);
 }
@@ -1633,6 +1647,88 @@ async function shareVisible(thread,op) {
   return true;
 }
 
+// This one device-local choice covers only the selected model generation.
+// It grants neither a new recipient for older chats nor access to web tools.
+function noteTarget(model,prefs=preferences) {
+  return prefs.notes===true&&prefs.confirmEvery===false&&!!model&&!model.localOnly&&!model.fallback&&
+    model.id===prefs.model&&prefs.modelVersion===routeVersion(model)&&usableChatModel(model);
+}
+function acceptsNotes(model,prefs=preferences) {
+  const saved=prefs.noteRoute;
+  return !!saved&&noteTarget(model,prefs)&&saved.id===model.id&&saved.version===prefs.modelVersion;
+}
+function clearNoteRoute() {
+  delete preferences.noteRoute;
+  if(running?.automaticNotes)revokeActiveNotes();
+  else invalidateApprovals();
+}
+async function refreshNoteRoute() {
+  if(preferences.noteRoute&&!acceptsNotes(service())) {
+    clearNoteRoute();
+    await writeRecord("prefs",preferences,true);
+  }
+  renderControls();
+}
+function noteSettings() {
+  const ticket=panelRevision+1,container=dom("div"),model=service();
+  const current=()=>panel.open&&ticket===panelRevision;
+  let writing=false;
+  const memory=toggle("notes",preferences.notes,v=>change(false,v),"notesNote");
+  const draw=()=>{
+    const enabled=memory.querySelector("input");
+    enabled.checked=preferences.notes;
+    enabled.disabled=writing;
+    const visible=service()===model&&noteTarget(model)&&!state.localOnly&&permitsNotes(state);
+    container.hidden=!visible;
+    if(!visible){replace(container);return;}
+    const control=toggle("autoNotes",acceptsNotes(model),v=>{
+      if(container.querySelector("input")===control.querySelector("input"))return change(true,v);
+    },"autoNotesNote");
+    control.querySelector("input").disabled=writing;
+    control.querySelector("div").append(dom("p",{dir:"ltr"},recipient(model)+" · "+displayWeb(model.model)));
+    replace(container,control);
+  };
+  async function change(grant,on) {
+    if(writing||!current())return;
+    writing=true;
+    try {
+      if(!on) {
+        // Stop a pending handoff before waiting for protected storage.
+        if(!grant) {
+          preferences.notes=false;
+          delete preferences.noteRoute;
+          revokeActiveNotes();
+        } else clearNoteRoute();
+        draw();
+        await writeRecord("prefs",preferences,true);
+      } else {
+        const valid=()=>current()&&(!grant||(service()===model&&noteTarget(model)&&
+          !state.localOnly&&permitsNotes(state)));
+        if(!valid())throw {error:"consent"};
+        draw();
+        const task=pendingWrites.then(async()=>{
+          if(!valid())return;
+          const patch=grant?{noteRoute:{id:model.id,version:routeVersion(model)}}:{notes:true};
+          await recordRPC("write",{record:"prefs",value:{...preferences,...patch}});
+          if(!valid()) {
+            await recordRPC("write",{record:"prefs",value:preferences});
+            return;
+          }
+          Object.assign(preferences,patch);
+          invalidateApprovals();
+        });
+        pendingWrites=task.catch(()=>{});
+        await task;
+      }
+    } finally {
+      writing=false;
+      if(current())draw();
+      renderControls();
+    }
+  }
+  draw();
+  return [memory,container];
+}
 function memories(up=null) {
   const here=()=>memories(up),local=chatNoteOptions();
   const cards=[];
@@ -1650,7 +1746,7 @@ function memories(up=null) {
       !usableNote(n)?muted("transferNoteOff"):null,excluded?muted("excludedHere"):null,
       noteControls(n,here,displayNoteName(n),excluded?local:null)));
   }
-  page(t("memory"),[switchPref("notes","notesNote"),action(t("addNote"),()=>noteEditor({},here),"primary stretch","plus"),
+  page(t("memory"),[...noteSettings(),action(t("addNote"),()=>noteEditor({},here),"primary stretch","plus"),
        canRestore?muted("chatNoteEffect"):null,cards.length?heading("library"):muted("notesEmpty"),...cards],up,"note-context");
 }
 function noteEditor(old,up) {
@@ -2603,6 +2699,7 @@ function selectDestination(name,item) {
   if(name==="model")stopSpeaking();
   preferences[name==="model"?"model":name+"Id"]=item?.id||"";
   preferences[name+"Version"]=item?routeVersion(item):0;
+  if(name==="model"&&preferences.noteRoute&&!acceptsNotes(item))clearNoteRoute();
   invalidateApprovals();
 }
 function currentDestination(name,item) {
@@ -2621,7 +2718,8 @@ function sameHistoryDestination(model) {
   const version=routeVersion(model);
   return version>=0 && state.historyRoute?.id===model.id && state.historyRoute?.version===version;
 }
-function ordinaryText(model,context,replay) {
+const noteHistory=m=>!!(m.info?.memoryCount||m.initialContext?.notes?.length||m.info?.memories?.length);
+function ordinaryText(model,context,replay,allowNotes=false) {
   if(preferences.confirmEvery!==false||!currentDestination("model",model)||!context.toolScope||
     state.temporary||state.localOnly||state.offlineDemo||model.localOnly||model.fallback||selectedImage||selectedFile||
     context.toolScope.mcpId||(!context.toolScope.currentOnly&&sensitiveText(preferences.instructions))||
@@ -2634,9 +2732,10 @@ function ordinaryText(model,context,replay) {
     const item=id&&config.services.find(item=>item.id===id);
     if(id&&(!item||item.fallback||(item===model?webChoice(name+"Id")!==model:!currentDestination(name,item))))return false;
   }
-  // A prior image's dimensions are not an upload. File text, protected quotations
-  // and actual credentials still require review each time they can leave the app.
-  return !replay.some(m=>m.hasAttachment||m.attachmentExcerpt||m.info?.memoryCount||hasPrivateContext(m)||
+  // A note permission covers valid note receipts only. Recovered excerpts,
+  // malformed receipts, file text and sensitive content keep their own review.
+  return !replay.some(m=>m.hasAttachment||m.attachmentExcerpt||m.info?.recovered||
+    (noteHistory(m)&&(!allowNotes||!initialNotes(m)?.length))||
     (m.role==="user"&&lexicon.attachment.some(label=>m.text.startsWith(label+"\n\n")||
       m.text.includes("\n\n"+label+"\n\n")))||sensitiveText(m.text));
 }
@@ -2645,6 +2744,7 @@ function permissionKey(model) {
     preferences.notes&&!!permitsNotes(state),preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
     preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description,
     preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion,
+    preferences.noteRoute?.id,preferences.noteRoute?.version,
     preferences.disabledChatTools,preferences.sustainedTokens,preferences.sustainedMinutes,preferences.sustainedRounds]);
 }
 function recipient(model) {
@@ -2715,9 +2815,10 @@ async function confirmationPolicy(active) {
   if(active) {
     stopSpeaking();
     preferences.confirmEvery=true;
+    if(preferences.noteRoute)clearNoteRoute();
     if(running?.publicReads)await stopRunning();
   }
-  await writeRecord("prefs",{...preferences,confirmEvery:active});
+  await writeRecord("prefs",{...preferences,confirmEvery:active},active);
   preferences.confirmEvery=active;
 }
 function privacy(up=null) {
@@ -3875,14 +3976,21 @@ async function sendMessage() {
     const revisionAtPreview=memoryRevision;
     const notesForCheck=checkNotes?eligibleNotes():[];
     let candidates=notesForCheck.length?await boundedNotes(notesForCheck,question||text,true):[];
-    const inspect=()=>rpc("context.preview",candidates?.length?{...preview,checkNoteUse:true,memories:candidates}:preview);
+    const noteAccess=!mode&&checkNotes&&permitsNotes(state)&&acceptsNotes(primary);
+    const inspect=()=>{
+      if(!candidates?.length)return rpc("context.preview",preview);
+      // Mark only local candidate objects. A sensitive match must be
+      // reviewed, while an unrelated entry cannot change the decision.
+      if(noteAccess)for(const n of candidates)if(sensitiveText(n.text))n.review=true;
+      return rpc("context.preview",{...preview,checkNoteUse:true,checkNoteReview:noteAccess||undefined,memories:candidates});
+    };
     let decision=await inspect();
     if(candidates===null&&!decision?.toolScope?.noMemory) {
       if(!current()||memoryRevision!==revisionAtPreview)throw {error:"consent"};
       candidates=await boundedNotes(notesForCheck,question||text);
       decision=await inspect();
     }
-    const {usesNotes,...context}=decision||{};
+    const {usesNotes,reviewNotes,...context}=decision||{};
     model=models().find(s=>s.id===context?.id);
     if(!current()||!currentResearchPlan(plan)||!model||context.source!==primary.id||
       !!model.localOnly!==!!primary.localOnly||context.switched!==(primary.id!==model.id)||
@@ -3919,15 +4027,6 @@ async function sendMessage() {
     // A send that deliberately omits old history cannot approve its future
     // replay to a different recipient.
     bindHistory=!changedRecipient||!currentOnly;
-    const ordinary=!reviewHistory&&ordinaryText(model,context,currentOnly?[message]:replay)&&
-      (noMemory||((!candidates?.length||usesNotes===false)&&!(mode&&!mainOnly&&preferences.notes&&eligibleNotes().length)));
-    if(!await approveSend(model,plan,context,ordinary,reviewHistory))return;
-    if(!current()||!currentResearchPlan(plan)||(checkNotes&&memoryRevision!==revisionAtPreview))throw {error:"consent"};
-    // Bind a negative preflight to an empty dispatch. A later ranking must never
-    // add previously unreviewed material to a direct send.
-    const directPlan=ordinary&&mainOnly&&access.researchPlan===true;
-    skipNotes=noMemory||(ordinary&&!mode)||directPlan;
-    if(directPlan)history.recoverHistory=false;
     // Reports, selected notes and later MCP discovery can also displace
     // history. Native preparation checks the actual cutoff before reuse.
     if(history.recoverHistory&&(context.needs_compaction||context.offset||plan||preview.mcpId||
@@ -3936,13 +4035,29 @@ async function sendMessage() {
       const visible=history.historyOffset?visibleTurns(items):history.messages;
       history.historyEvidence=historyMatches(visible,question||text,context.input_budget);
     }
+    const visible=currentOnly?[message]:replay;
+    const noteTurn=usesNotes===true||visible.some(noteHistory);
+    const covered=noteAccess&&noteTurn&&!noMemory&&!reviewHistory&&model===primary&&
+      Number.isSafeInteger(access?.capabilityRevision)&&!history.historyEvidence.length&&
+      (!candidates?.length||(typeof usesNotes==="boolean"&&reviewNotes===false));
+    const ordinary=!reviewHistory&&ordinaryText(model,context,visible,covered)&&
+      (covered||noMemory||((!candidates?.length||usesNotes===false)&&!(mode&&!mainOnly&&preferences.notes&&eligibleNotes().length)));
+    if(!await approveSend(model,plan,context,ordinary,reviewHistory))return;
+    if(!current()||!currentResearchPlan(plan)||(checkNotes&&memoryRevision!==revisionAtPreview))throw {error:"consent"};
+    const automaticNotes=ordinary&&covered;
+    // Keep a negative preflight empty. Reuse the inspected shortlist on a
+    // positive automatic send, including the exact bounded batch ranking.
+    const directPlan=ordinary&&mainOnly&&access.researchPlan===true;
+    skipNotes=noMemory||(ordinary&&!mode)||directPlan||(!mode&&usesNotes===false);
+    if(directPlan||automaticNotes)history.recoverHistory=false;
     request={...preview,...history,sourceService:primary.id,serviceId:model.id,approvedService:model.id,
       interactiveChat:model.provider==="anthropic"&&!mode&&!image&&!file&&!state.temporary&&!context.switched
         ?true:undefined,
       approvedRevision:revision,approvedLocal:!!model.localOnly,approvedImage:image?.token||"",
       approvedContext:parallel?undefined:context,approvedMainTools:parallel?access:undefined,
-      publicReads:ordinary&&!!(preview.searchId||preview.readId||plan?.search),
-      incremental:preferences.incremental,memories:[]};
+      publicReads:ordinary&&!noteTurn&&!!(preview.searchId||preview.readId||plan?.search),
+      ...(automaticNotes?{automaticNotes:true,memoryRevision:revisionAtPreview}:{}),
+      incremental:preferences.incremental,memories:automaticNotes&&usesNotes?candidates:[]};
   }
   finally {confirming=false;autoSize();}
   return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory});
@@ -3960,7 +4075,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     request.sourceService===model.id&&(preserveRoute||entireWindow)?{id:model.id,version}:null;
   const photo=selectedImage;
   selectedImage=null;
-  const task={authorized,destination:model,publicReads:!!request.publicReads,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
+  const task={authorized,destination:model,publicReads:!!request.publicReads,automaticNotes:!!request.automaticNotes,
+    usesNotes:!!request.automaticNotes,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
     outputRun:null,unpainted:"",
     review:plan?.jobs.length?researchRun(plan,!!thread.temporary):null};
   stopSpeaking();
@@ -3994,7 +4110,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       if(result.summary.kind!=="total")reply.demoCount=result.summary.characters;
       return;
     }
-    request.memories=await boundedNotes(allowedNotes,question||text);
+    if(!request.automaticNotes)request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
     if(request.searchId===model.id||request.readId===model.id) {
@@ -4011,6 +4127,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     await pendingWrites;
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
+    if(request.automaticNotes&&(!acceptsNotes(model)||memoryRevision!==request.memoryRevision||
+        request.memories.some(n=>!usableNote(n))))throw {error:"memory_revoked"};
     request.memories=request.memories.filter(n=>usableNote(n));
     if(request.memories.length) {
       request.memoryRevision=noteRevision;

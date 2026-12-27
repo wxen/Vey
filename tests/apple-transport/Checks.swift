@@ -164,6 +164,20 @@ private func check(_ ok: Bool, _ name: String) {
         totals.add(input:1,output:1,cached:1)
         check(totals.cached == nil && totals.input == nil && totals.output == nil,"no integer overflow")
         check(!ChatTransport.labUsage("deepseek", root:"https://custom.invalid"),"custom gateway not opted in")
+        let sample = "http://127.0.0.1:19648/v1"
+        check(ChatTransport.labUsage("openai", root:sample, localSample:true, model:"vey-local"),
+              "Bundled local text session supports the final usage frame")
+        check(!ChatTransport.labUsage("openai", root:sample, model:"vey-local"),
+              "A manually configured endpoint keeps its own options")
+        check(!ChatTransport.labUsage("openai", root:sample, localSample:true, model:"custom"),
+              "Another model keeps its own options")
+        check(!ChatTransport.labUsage("openai", root:"http://127.0.0.1:19649/v1", localSample:true, model:"vey-local"),
+              "A different local server may lack stream options")
+        check(!ChatTransport.labUsage("openai", root:"https://relay.example/v1", localSample:true, model:"vey-local"),
+              "Never infer usage support from the model ID")
+        check(ChatTransport.labUsage("openai", root:"https://api.openai.com/v1"), "Official chat usage")
+        check(!ChatTransport.labUsage("openai-responses", root:"https://api.openai.com/v1"), "Responses has its own usage")
+
         check(ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com"), "explicit official endpoint")
         check(ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com/v1"), "official versioned endpoint")
         check(!ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com/custom"), "unrecognized resource path")

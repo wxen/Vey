@@ -238,8 +238,13 @@ enum ChatTransport {
         provider == "openai-responses" && root == "https://api.openai.com/v1"
     }
 
-    static func labUsage(_ provider: String, root: String) -> Bool {
-        (provider == "openai" && root == "https://api.openai.com/v1")
+    static func labUsage(
+        _ provider: String, root: String, localSample: Bool = false, model: String = ""
+    ) -> Bool {
+        // The bundled adapter supports trailing usage at its default address.
+        // A generic loopback service or a different port may reject the option.
+        (provider == "openai" && localSample && model == "vey-local" && root == "http://127.0.0.1:19648/v1")
+            || (provider == "openai" && root == "https://api.openai.com/v1")
             || (provider == "deepseek" && (root == "https://api.deepseek.com" || root == "https://api.deepseek.com/v1"))
     }
 
@@ -292,7 +297,10 @@ enum ChatTransport {
         if directResponses(route.provider, root: route.baseURL) {
             params["developerPrefix"] = true
         }
-        if stream && labUsage(route.provider, root: route.baseURL) { params["includeUsage"] = true }
+        if stream && labUsage(route.provider, root: route.baseURL,
+                              localSample: service.isLocalConnector, model: route.model) {
+            params["includeUsage"] = true
+        }
         if sustainedSeconds != nil, route.provider == "anthropic" {
             params["resumable"] = true
             if resume { params["resume"] = true }

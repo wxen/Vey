@@ -36,7 +36,7 @@ async function launch(platform,records={},first=true,lang=0) {
     if(first)await run("service.save",{value:first===true?config:first});
     const app=setup(platform,lang);
     const {api,bridge,ids,confirm,panel,t,button}=app;
-    for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","effort.preview","web.begin","web.end"])
+    for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","retrieve","effort.preview","web.begin","web.end"])
       bridge[op]=async(q,reply)=>{const answer=await send(q);reply(answer.value,answer.error);};
     bridge.ready=(_,reply)=>reply({platform,locale:["en-US","zh-CN","ja-JP"][lang]});
     await api.reopen();
@@ -315,6 +315,224 @@ async function restartWithExclusion(platform) {
     next.api.closePanel();
     assert.equal(await host.turn("Use the note again."),1);
     assert.equal(next.requests.filter(q=>q.op==="chat").at(-1).memories[0].id,notes[0].id);
+  } finally {await host.close();}
+}
+async function noteDestination(platform,lang) {
+  const source={id:"opaque-note",text:"QuietOrchid grows by the river.",updated:5,pinned:true};
+  const other={id:"second-note",text:"OTP 664322",updated:6};
+  let host=await launch(platform,{"data-memory":[source,other]},true,lang);
+  const row=key=>host.app.panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(host.app.t(key)));
+  const box=key=>row(key)?.querySelector("input");
+  const toggle=async(key,enabled)=>{
+    const node=box(key);assert(node&&!node.disabled,key);
+    node.checked=enabled;await node.events.change({});
+  };
+  const stored=()=>host.run("read",{record:"prefs"});
+  const request=()=>host.app.requests.filter(q=>q.op==="chat").at(-1);
+  const grant=async()=>{
+    host.app.api.memories();
+    await toggle("autoNotes",true);
+    assert(box("autoNotes").checked);
+    host.app.api.closePanel();
+  };
+  try {
+    await host.choose();
+    const {api,panel,t}=host.app;
+    api.memories();
+    assert(!box("autoNotes"));
+    await toggle("notes",true);
+    assert(!box("autoNotes").checked);
+    assert(row("autoNotes").textContent.includes("selected.invalid")&&row("autoNotes").textContent.includes("sample"));
+    assert(t("autoNotes")!=="autoNotes"&&panel.textContent.includes(t("autoNotesNote")));
+    api.closePanel();
+    assert.equal(await host.turn("Where is the plant?"),1);
+    assert.equal(await host.turn("And now?",false),1,"a one-time transfer cannot grant the route");
+    api.memories();
+    await host.run("fixture.fail");
+    await toggle("autoNotes",true);
+    assert(!box("autoNotes").checked&&!(await stored()).noteRoute,"failed write grants nothing");
+    await toggle("autoNotes",true);
+    const after=await stored();
+    assert.deepEqual(after.noteRoute,{id:config.id,version:after.modelVersion});
+    api.closePanel();
+    assert.equal(await host.turn("What about the river?"),0);
+    assert(request().automaticNotes&&!request().publicReads);
+    const answer=api.scope().state.messages.at(-1);
+    assert.equal(answer.info.memoryCount,1);
+    assert.equal(answer.initialContext.notes[0].id,source.id);
+    await api.freshChat();
+    assert.equal(await host.turn("An ordinary question."),0,"explicit route extends across new chats");
+    const data=await host.snapshot();
+    data["data-memory"]=await host.run("read",{record:"memory"});
+    const portable=host.app.ctx.VeyTransferUI.projection({thread:api.scope().state,notes:[],prefs:after,
+      labels:api.lexicon.attachment});
+    assert(!/noteRoute|automaticNotes|opaque-note|second-note/.test(JSON.stringify([
+      portable.profile,api.markdown(api.scope().state),answer.info,data["data-index"]])));
+    await host.close();host=await launch(platform,data,false,lang);
+    assert.equal(await host.turn("After restart."),0);
+    const app=host.app;
+    assert.equal(await host.turn("My PIN 4321.",false),1,"sensitive text");
+    const original=app.api.scope().state.messages[0];
+    original.hasAttachment=true;
+    assert.equal(await host.turn("Read it again.",false),1,"attachment in history");
+    delete original.hasAttachment;
+    const earlier=app.api.scope().state.messages[1];
+    earlier.info.recovered=1;
+    assert.equal(await host.turn("Review the summary.",false),1,"recovered evidence in history");
+    delete earlier.info.recovered;
+    const receipt=earlier.info.memoryCount;
+    earlier.info.memoryCount=7;
+    assert.equal(await host.turn("Mismatched receipt.",false),1);
+    earlier.info.memoryCount=receipt;
+    await app.api.saveNotes([other]);
+    assert.equal(await host.turn("Explain the seasons."),0,"same chat visible replies may quote older notes");
+    assert(request().automaticNotes&&!request().publicReads);
+    assert.deepEqual(request().memories,[],"a negative preview never reopens the notebook");
+    await app.api.saveNotes([{...other,pinned:true}]);
+    assert.equal(await host.turn("Check again.",false),1,"a sensitive match is reviewed");
+    await app.api.saveNotes([source]);
+    await app.api.freshChat();
+    app.bridge.open=(_,reply)=>reply("Attachment marker");
+    await app.button("attach",app.ids.footnote).click();
+    assert.equal(await host.turn("Open this document.",false),1);
+    await app.ids.attachment.querySelector("button").click();
+    const connected=await host.run("service.save",{value:{id:"mcp",provider:"mcp",name:"Tools",
+      baseURL:"https://tools.invalid"}});
+    app.api.setConfig(connected);
+    app.api.scope().preferences.mcpId="mcp";
+    assert.equal(await host.turn("Use these tools.",false),1,"no discovery implied by saved notes");
+    app.api.scope().preferences.mcpId="";
+    await app.api.freshChat(true);
+    assert.equal(await host.turn("A temporary chat.",false),1);
+    app.api.memories();assert(!box("autoNotes"));app.api.closePanel();
+    await app.api.freshChat();
+    assert.equal(await host.turn("Where is the plant?"),0);
+    app.api.memories();
+    await toggle("notes",false);
+    assert(!box("autoNotes")&&!(await stored()).noteRoute);
+    await toggle("notes",true);
+    assert(!box("autoNotes").checked);
+    app.api.closePanel();
+    assert.equal(await host.turn("Check again.",false),1);
+    await grant();
+    app.api.settings();await app.button("sendPrivacy").click();
+    await app.button("forgetApprovals").click();
+    assert((await stored()).confirmEvery&&!(await stored()).noteRoute);
+    await toggle("confirmEvery",false);
+    app.api.closePanel();
+    assert.equal(await host.turn("Another message.",false),1);
+    await grant();
+    const second={...config,id:"unrelated",name:"Other",baseURL:"https://other.invalid/v1"};
+    app.api.setConfig(await host.run("service.save",{value:second}));
+    await host.choose(second.name);
+    assert(!(await stored()).noteRoute);
+    await host.choose();
+    assert.equal(await host.turn("Back to the same model.",false),1,"changing back does not restore the grant");
+    await grant();
+    app.api.serviceEditor(app.api.service(),app.api.closePanel);
+    const model=app.panel.walk().find(e=>e.attrs["aria-label"]===app.t("modelId"));
+    model.value="changed";model.events.input();
+    await app.panel.querySelector("form").events.submit({preventDefault(){},submitter:app.button("saveAndUse")});
+    assert(!(await stored()).noteRoute,"an edited revision does not inherit the grant");
+    await app.api.freshChat();
+    assert.equal(await host.turn("Try the new model.",false),1);
+    await grant();
+    assert.equal(await host.turn("Something else."),0);
+    app.api.memories();await host.run("fixture.fail");await toggle("autoNotes",false);app.api.closePanel();
+    assert((await stored()).notes&&!(await stored()).noteRoute);
+    assert.equal(await host.turn("Continue.",false),1,"direct revocation protects old visible quotes");
+    console.log(platform+" "+["en","zh","ja"][lang]+" note destination, history, one-time consent, rollback and restart passed.");
+  } finally {await host.close();}
+}
+
+async function longNoteContext(platform) {
+  const records={"data-prefs":{notes:true},"data-memory":[{id:"fern",text:"Quiet Fern",pinned:true}]};
+  const host=await launch(platform,records);
+  try {
+    const {api,panel,t}=host.app;
+    await host.choose();api.memories();
+    const choice=panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(t("autoNotes"))).querySelector("input");
+    choice.checked=true;await choice.events.change({});api.closePanel();
+    assert.equal(await host.turn("Our orchid exhibit."),0);
+    const {state,preferences}=api.scope();
+    for(let i=0;i<40;i++) {
+      state.messages.push({role:"user",text:"Section "+i+" "+("red maple ".repeat(215))},
+        {role:"assistant",text:"Reply "+i+" "+("green willow ".repeat(160))});
+    }
+    const question="What about the orchid exhibit?";
+    assert.equal(await host.turn(question),0);
+    const q=host.app.requests.filter(row=>row.op==="chat").at(-1);
+    assert(q.historyOffset>0&&q.approvedContext.needs_compaction&&q.automaticNotes&&!q.publicReads);
+    preferences.olderEvidence=true;
+    assert.equal(await host.turn(question,false),1,"recovering earlier excerpts needs independent review");
+    preferences.olderEvidence=false;
+    state.messages[0].hasAttachment=true;
+    assert.equal(await host.turn("Continue.",false),1,"omitted attachment still needs review");
+    delete state.messages[0].hasAttachment;
+    state.historyRoute.version++;
+    assert.equal(await host.turn("Keep going.",false),1,"earlier recipient changed");
+    assert.equal(await host.turn("Keep going."),1);
+    assert(!state.historyRoute,"one compacted approval cannot bind omitted rows");
+    assert.equal(await host.turn("More.",false),1);
+  } finally {await host.close();}
+}
+async function largeNoteGrant(platform) {
+  const records={"data-prefs":{notes:true}};
+  const host=await launch(platform,records);
+  try {
+    const {api,panel,t,requests}=host.app;
+    await host.choose();api.memories();
+    const choice=panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(t("autoNotes"))).querySelector("input");
+    choice.checked=true;await choice.events.change({});api.closePanel();
+    const selected={id:"expected",text:"Quiet yellow fern.",pinned:true,updated:3};
+    const omitted={id:"excluded",text:"Unwanted fern.",pinned:true,updated:4};
+    await api.saveNotes([omitted,...Array.from({length:400},(_,i)=>({id:"note-"+i,text:"x".repeat(8190)})),selected]);
+    api.scope().state.excludedNoteIds=[omitted.id];
+    const start=requests.length;
+    assert.equal(await host.turn("Please check the fern."),0);
+    const calls=requests.slice(start).filter(e=>["context.preview","retrieve","chat"].includes(e.op));
+    assert.deepEqual(calls.map(e=>e.op),["context.preview","retrieve","retrieve","context.preview","chat"]);
+    assert.deepEqual(calls.at(-2).memories,calls.at(-1).memories);
+    assert(calls.every(e=>!e.memories?.some(n=>n.id===omitted.id)));
+    const receipt=api.scope().state.messages.at(-1).initialContext;
+    assert.equal(receipt.notes.length,1);assert.equal(receipt.notes[0].id,selected.id);
+    assert.equal((await host.run("fixture.trace")).length,1);
+  } finally {await host.close();}
+}
+async function interruptedNoteGrant(platform) {
+  const note={id:"entry",text:"A quiet detour.",pinned:true};
+  const host=await launch(platform,{"data-prefs":{notes:true},"data-memory":[note]});
+  try {
+    const {api,panel,t,bridge}=host.app;
+    await host.choose();
+    const enable=async()=>{
+      api.memories();
+      const node=panel.walk().find(e=>e.kind==="label"&&e.textContent.startsWith(t("autoNotes"))).querySelector("input");
+      node.checked=true;await node.events.change({});
+    };
+    const write=bridge.write;
+    let finish;
+    bridge.write=(q,reply)=>write(q,(value,error)=>{
+      if(q.record==="prefs"&&q.value.noteRoute)finish=()=>reply(value,error);
+      else reply(value,error);
+    });
+    const delayed=enable();
+    for(let i=0;i<2000&&!finish;i++)await tick();
+    assert(finish&&!api.scope().preferences.noteRoute);
+    api.closePanel();api.tools();const previous=panel.textContent;
+    finish();await delayed;
+    assert.equal(panel.textContent,previous);
+    assert(!api.scope().preferences.noteRoute&&!(await host.run("read",{record:"prefs"})).noteRoute);
+    api.closePanel();bridge.write=write;
+    assert.equal(await host.turn("Continue?",false),1,"dismissal cannot enable the new grant");
+    await enable();api.closePanel();
+    const inspect=bridge["context.preview"];
+    bridge["context.preview"]=(q,reply)=>inspect(q,async(value,error)=>{
+      await api.saveNotes([{...note,text:"A new location.",updated:27}]);
+      reply(value,error);
+    });
+    await assert.rejects(host.turn("Check the location."),e=>e.error==="consent");
+    assert.equal((await host.run("fixture.trace")).length,0,"an edit invalidates a positive preflight");
   } finally {await host.close();}
 }
 async function completeDeepSeek(platform,lang) {
@@ -765,9 +983,13 @@ async function capabilitySettings(platform,lang) {
 (async()=>{
   for(const platform of ["android","windows"]) {
     for(const policy of [null,false,true])await series(platform,policy);
-    if(!old)await restartWithExclusion(platform);
+    if(!old){
+      await restartWithExclusion(platform);await longNoteContext(platform);
+      await largeNoteGrant(platform);await interruptedNoteGrant(platform);
+    }
     if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);await compactHistoryRoutes(platform);}
     if(!old)for(let lang=0;lang<3;lang++) {
+      await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await editModelRoute(platform,lang);
       await composerSettings(platform,lang);

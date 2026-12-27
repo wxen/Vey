@@ -47,6 +47,8 @@ The engine runs on a private Unix-domain socket with a minimal environment. The 
 
 Requests must be complete JSON bodies with a known size up to 512 KiB. Responses are capped at 2 MiB. Plain text and OpenAI function descriptors are supported. Image input, model switching, commands and template replacement are rejected. The smallest of the positive `max_tokens`, `max_completion_tokens` and local output cap wins. A busy request receives HTTP 429. An oversized context may fail.
 
+When using the bundled connector at its default address and model ID, newer clients request a final token report while streaming. The adapter sets `cache_prompt` to false, so a zero cache read is normal. Interrupted streams might have no report. Changing the provider, address or model keeps the server's own behavior.
+
 ## Verification and licenses
 
 ```sh

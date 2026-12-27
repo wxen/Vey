@@ -63,6 +63,15 @@ The [transport](../platforms/apple/Sync/NearbyRadio.swift) uses one foreground [
 
 A single transfer can contain up to 500 text messages and 64 saved memories. A message can contain at most 128 KiB and a note at most 16 KiB. A live grant cannot include notes or preferences. The database merge is transactional. Appearance settings use a separate settings file and are saved after the database step. A settings-write failure can therefore leave imported text records in place. Inspect local copies before retrying an interrupted transfer.
 
+### Reproduce an incoming connection on macOS
+
+Use two devices with Vey in the foreground on the same local network. No model account is needed. On a Mac, open **Vey → Settings** with Command-comma, then find **Nearby devices** in the Workspace section. Turn on **Nearby sharing** and note the name next to **This device**. Follow the same steps on the other device. For this test, choose the first Mac from **Available devices** on the second device.
+
+The first Mac receives the invitation and displays **Connection request**. Decline it to stop there without sharing content. To continue on a first pairing, choose **Compare codes**, check both screens and confirm only if the codes agree. A data transfer needs its own selection and acceptance. Switch off **Nearby sharing** to stop advertising and disconnect.
+
+The Mac sandbox declares [incoming network connections](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.server) for this receiving role. [MCNearbyServiceAdvertiser](https://developer.apple.com/documentation/multipeerconnectivity/mcnearbyserviceadvertiser) advertises the `vey-nearby` service and delivers invitations. The outgoing client entitlement covers the initiating role and connections to configured services. The app includes the local network purpose string and Bonjour declarations. A suite using a loopback session alone cannot verify a local network permission prompt or peer discovery.
+
+
 ## Device acceptance checklist
 
 Use two test installations with synthetic content. Deny then re-enable Local Network access and verify discovery recovers. Confirm a matching code, reject a mismatched code, and verify a remembered device can reconnect. Decline a transfer and inspect the receiver for zero new rows. Repeat with a text chat, a disabled imported memory and an appearance change. Verify the original service selections and credentials remain local. Interrupt live sharing by locking or backgrounding the sender, then reconnect and confirm no further messages arrive without renewed approval. Test one mixed-language scan and one large workbook on the lowest-memory supported device. Record cold and warm latency separately.

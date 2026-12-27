@@ -30,6 +30,14 @@ In Android and Windows development builds, open the saved chat model in **Servic
 
 **Save** keeps the existing selection. Confirming one send covers only that send. An older conversation still needs a review before its history goes to a different recipient. A current-message-only send leaves that history restriction in place. Strict confirmations and other sensitive operations retain their own checks.
 
+## Distinguish an absent report from a cache miss
+
+A streaming service can send the text and report usage in a final event with an empty list of choices. A stopped stream may have delivered the text before those counters arrived. The client does not guess a read ratio or start another request to fill in missing data.
+
+Development builds request this event for ordinary Chat Completions on the [official OpenAI endpoint](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) and the bundled **Vey Local Text** sample with its original name, address and port. Other compatible relays and arbitrary loopback endpoints can reject the option, so they retain their existing settings. The local sample disables prompt reuse. A reported zero is expected there.
+
+If a chat containing notebook references repeatedly asks to send, check [the Android and Windows model-specific note permission](note-scope.md#allow-relevant-notes-on-one-model).
+
 ## Prompt caching on native Messages
 
 Use a remote chat service with the Anthropic Messages API format. Select the cache setting in its editor. A short-lived cache entry can carry a separate write price. Services can impose size thresholds and vary their own retention rules.

@@ -12,6 +12,8 @@
 using namespace vey::client;
 
 struct Mock final : Host {
+    bool allowLocalHTTP=false;
+    bool localHTTP() const override {return allowLocalHTTP;}
     std::map<std::string,Bytes> data;
     std::vector<Json> events;
     std::vector<Request> requests;
@@ -4651,7 +4653,56 @@ void contentChecks() {
     std::cout<<"On-device preflight, streaming, research and tool checks passed with identical permitted requests.\n";
 }
 
+void streamingUsageContracts() {
+    const std::string root="http://127.0.0.1:19648/v1";
+    for(const auto& variant: {"standard","absent","other-model","other-port","custom","non-stream"}) {
+        const std::string mode=variant;
+        Mock m;
+        m.allowLocalHTTP=true;
+        auto model=demoService();
+        const bool streaming=mode!="non-stream";
+        const bool requestCounts=mode=="standard"||mode=="absent";
+        model.update({{"baseURL",mode=="other-port"?"http://127.0.0.1:19649/v1":root},
+            {"model",mode=="other-model"?"other":"vey-local"},{"stream",streaming}});
+        if(mode!="custom") {
+            const auto state=m.call({{"op","config"}});
+            const auto catalog=m.call({{"op","catalog.read"},{"revision",state.value("revision",0)},{"sourceId","official"}});
+            const auto& item=catalog.at("items").at(0);
+            assert(item.at("id")=="local-text");
+            m.call({{"op","plugin.install"},{"sourceId","official"},{"pluginId","local-text"},
+                {"revision",state.value("revision",0)},{"entry",item}});
+            model["binding"]={{"sourceId","official"},{"id","local-text"},{"adapter","openai"}};
+        }
+        const auto config=m.call({{"op","service.save"},{"value",model}});
+        auto q=chat();
+        q.update({{"approvedLocal",true},{"approvedRevision",config.at("revision")},{"approvedService","model"},{"tools",false}});
+        m.transport=[&](const Request& req,const Sink& sink) {
+            assert(req.localChat&&req.proxy.empty());
+            const auto body=Json::parse(req.body);
+            assert(body.contains("stream_options")==requestCounts);
+            if(requestCounts)assert(body.at("stream_options").at("include_usage")==true);
+            if(!streaming)return plain(sink,"OK");
+            sink("data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n");
+            if(mode=="standard") {
+                const std::string tail="data: {\"choices\":[],\"usage\":{\"prompt_tokens\":18,\"completion_tokens\":3,\"total_tokens\":21}}\n\n";
+                for(char c:tail)assert(sink(std::string_view(&c,1)));
+            }
+            sink("data: [DONE]\n\n");
+            return Response{200,0,{},{}};
+        };
+        const auto result=m.call(q);
+        assert(m.requests.size()==1&&result.at("text")=="OK");
+        const auto usage=result.at("info").value("usage",Json::object());
+        assert(!usage.contains("cachedTokens"));
+        if(mode=="standard") {
+            assert(usage.at("inputTokens")==18&&usage.at("outputTokens")==3);
+        } else assert(!usage.contains("inputTokens")&&!usage.contains("outputTokens"));
+    }
+    std::cout<<"Local sample usage, split tails, absent counts and untouched custom models passed.\n";
+}
+
 int main() {
+    streamingUsageContracts();
     replyDiagnostics();
     replyDiagnosticFailures();
     activityScope();
