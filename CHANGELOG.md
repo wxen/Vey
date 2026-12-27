@@ -14,6 +14,7 @@
 - Parse long histories without repeated sibling scans. Preserve the original request size, duplicate-key checks, depth limits and tool schemas. Track the final live voice usage receipt when the provider supplies it.
 - Prevent duplicate automatic notes during simultaneous saves. Protect existing notes and manual duplicates. Keep generated excerpts within the approved follow-up budget.
 - Support optional native Android symbols produced from the exact linked objects. Include a build-ID and segment check for the signed bundle.
+- See [downloads and checksums](docs/release-1.6.1.md).
 
 ## 1.6.0
 

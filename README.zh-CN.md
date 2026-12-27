@@ -18,6 +18,7 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 - 修复 iPhone 回复后再次点输入框时，列表可能卡住的问题。Apple 端按到包节奏显示文字，Markdown 表格保留数字区间和乘法符号。
 - 在 Apple 端打开「设置 → 服务」，点「测试回复」可以验证当前模型能否生成回答。测试只发送一句样例，不附聊天历史，服务商可能计费。
 - 兼容的 Messages 接口可以设置[提示缓存](docs/chat-diagnostics.md)。自动模式可复用内置指令和工具定义，缓存对话内容需要单独开启。
+- 汇总研究结果时，主模型可以引用实际收到的原始摘录，即使子报告漏掉了其中一份。剩余上下文不足以读页时，活动记录会说明原因。
 
 ## 1.6 的其他功能
 
@@ -26,7 +27,7 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 - **核对用量。** 消息详情分开展示服务商报告的缓存读取、新写入和普通输入。价格和缓存策略由服务商决定。[模型窗口和长上下文路由](docs/context-windows.md)与应用的输入预算可以分别设置。
 - **回来接着看。** Apple 端会在应用关闭前为普通对话分别保留纯文字草稿。Windows 和 Android 加载更早的消息时会保持阅读位置。Android 渲染进程中断后可以重新打开对话，不会自动重发请求。
 
-供下载的 Android APK 使用开发签名。Windows 便携 ZIP 未签名，需要 WebView2。Apple 端可用自己的签名团队从源码构建。安装前请查看[版本说明和校验值](docs/release-1.6.md)。
+供下载的 Android APK 使用开发签名。Windows 便携 ZIP 未签名，需要 WebView2。Apple 端可用自己的签名团队从源码构建。安装前请查看[版本说明和校验值](docs/release-1.6.1.md)。
 
 [语音和实时交流](docs/voice.md) · [研究计划](docs/research-plans.md) · [文档引用](tests/document-references/README.md) · [画布](tests/apple-canvas/README.md) · [Sub2API](docs/provider-sign-in.md)
 

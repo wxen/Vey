@@ -18,6 +18,7 @@ Mac and iPad (10th generation), captured on real devices in English. Android exa
 - On iPhone, keep typing after a reply without the transcript getting stuck as the keyboard opens. On Apple devices, the current reply renders incoming text in small batches and keeps number ranges intact in Markdown tables.
 - Check whether a service can actually generate a reply. In **Settings → Services** on Apple devices, **Test reply** sends a short sample without chat history. The provider may bill it.
 - Choose [provider caching](docs/chat-diagnostics.md) on compatible native Messages connections. Auto can reuse built-in instructions and tool definitions. Including chat content requires a separate choice.
+- A research answer can cite the original excerpts it receives even when an independent report overlooks one. The activity sheet explains when context limits keep a page from opening.
 
 ## More in 1.6
 
@@ -26,7 +27,7 @@ Mac and iPad (10th generation), captured on real devices in English. Android exa
 - **See what the service charged for.** Usage details distinguish reported cache reads, new writes and ordinary input. The actual price and cache policy depend on the service. [Model windows and routing](docs/context-windows.md) are independent of the app’s input ceiling.
 - **Return to your work.** On Apple platforms, an ordinary text draft can be restored in its own chat until the app closes. On Windows and Android, loading older messages preserves your reading position. On Android, reopening a lost renderer does not resend a request.
 
-The downloadable Android APK is development-signed. The portable Windows ZIPs are unsigned and require WebView2. The Apple targets build from source with your own signing team. See [release notes and checksums](docs/release-1.6.md) before installing.
+The downloadable Android APK is development-signed. The portable Windows ZIPs are unsigned and require WebView2. The Apple targets build from source with your own signing team. See [release notes and checksums](docs/release-1.6.1.md) before installing.
 
 [Voice and live sessions](docs/voice.md) · [Research plans](docs/research-plans.md) · [Document references](tests/document-references/README.md) · [Canvas](tests/apple-canvas/README.md) · [Sub2API](docs/provider-sign-in.md)
 
