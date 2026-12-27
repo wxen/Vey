@@ -6,6 +6,10 @@ On Apple devices, open **Settings → Services**, select a remote chat model and
 
 **Test reply** sends the fixed sample “Reply with OK.” using the selected API format, model, credential, proxy and streaming setting. It requests an output limit of 128 tokens. The service may charge for the test. Vey omits the transcript, attachments, tools, custom sampling fields and cache markers. It checks for a complete visible answer, discards the text and shows the outcome. It never switches to a backup key, replays an interrupted request or retries a proxy refusal over a direct connection. Some reasoning models can use up this small allowance without producing visible text.
 
+On the Android and Windows development branch, open an existing remote model in **Services**. Save the connection, model ID and stream preference first. **Check service** still requests the model list. **Test reply** makes a separate, explicit 128-token check using the saved configuration. The fixed prompt is the same as on Apple devices. A successful result confirms that the service returned a complete visible reply. It does not check the exact wording of that reply.
+
+The test does not call a tool, record a chat, display returned model text or follow a proxy rejection with a direct retry. An existing proxy can still count the request and bytes in its local aggregate totals. Editing the form or closing the panel cancels the check locally. A provider may already have received the request and charged for it.
+
 When a test fails, use the reported category to decide what to check.
 
 | What Vey observed | What to check |
@@ -62,6 +66,8 @@ To review every send or lookup, keep the strict confirmation switch on. For rout
 A previous version may have saved a choice to review public requests. On Apple devices, open **Settings → Privacy** and check **Allow public searches and link reads without asking**. The setting **Confirm each model request** takes precedence. An existing choice remains in effect after an upgrade.
 
 The lookup sheet can explain which setting is active, whether a private chat or extra context is involved, or whether the service, address or query needs a closer check. Read the exact destination and arguments before deciding. Allowing one transfer does not change later permissions.
+
+A direct page request may return HTTP 200 without a readable article. In the Apple development branch the local activity view distinguishes invalid UTF-8, empty extracted text and a recognized browser check. It also preserves an HTTP failure status when available. A failed read tells the model to keep any search excerpts separate and cannot create a page receipt. A short page with usable text can still count as a successful read.
 
 An HTTP response can contain a browser verification screen instead of the requested document. The built-in Apple reader recognizes one specific English verification notice when its title, entire message and host agree. Vey reports no article text in that case. It does not attempt to solve the challenge, retry it or switch readers. Other access pages may still need manual inspection.
 

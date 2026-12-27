@@ -62,6 +62,28 @@ bool visibleContent(std::string_view value) {
     }
     return false;
 }
+// A diagnostic never displays the answer. Ignore Unicode controls and
+// formatting marks as well as the whitespace filtered by ordinary chat.
+bool visibleReply(std::string_view text) {
+    // The SDK has already validated UTF-8 and decoded JSON escapes.
+    while(!text.empty()) {
+        unsigned c=static_cast<unsigned char>(text.front());
+        const size_t n=c<0x80?1:c<0xe0?2:c<0xf0?3:4;
+        if(n>text.size())return false;
+        if(n>1)c&=0x7f>>n;
+        for(size_t i=1;i<n;++i)c=(c<<6)|(static_cast<unsigned char>(text[i])&0x3f);
+        auto scalar=text.substr(0,n);
+        text.remove_prefix(n);
+        if(c<0x20||(c>=0x7f&&c<=0x9f)||c==0xad||(c>=0x600&&c<=0x605)||c==0x61c||
+           c==0x6dd||c==0x70f||c==0x890||c==0x891||c==0x8e2||c==0x180e||
+           (c>=0x200b&&c<=0x200f)||(c>=0x202a&&c<=0x202e)||(c>=0x2060&&c<=0x206f)||
+           (c>=0xfe00&&c<=0xfe0f)||c==0xfeff||(c>=0xfff9&&c<=0xfffb)||
+           c==0x110bd||c==0x110cd||(c>=0x13430&&c<=0x1343f)||(c>=0x1bca0&&c<=0x1bca3)||
+           (c>=0x1d173&&c<=0x1d17a)||(c>=0xe0000&&c<=0xe01ef))continue;
+        if(visibleContent(scalar))return true;
+    }
+    return false;
+}
 bool safeId(std::string_view value) {
     return value.size() >= 1 && value.size() <= 64 && value.find_first_not_of(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string_view::npos;
@@ -118,7 +140,7 @@ std::string credential(std::string url) {
     return url;
 }
 
-Json decode(std::string_view bytes, const char* code = "invalid") {
+Json decode(std::string_view bytes, const char* code = "invalid",size_t* members=nullptr) {
     // Bound nesting before nlohmann recursively materializes user or network data.
     size_t depth = 0;
     bool quoted = false, escaped = false;
@@ -128,6 +150,7 @@ Json decode(std::string_view bytes, const char* code = "invalid") {
         else if (c == '"') quoted = !quoted;
         else if (!quoted && (c == '{' || c == '[')) check(++depth <= 96, code);
         else if (!quoted && (c == '}' || c == ']')) { check(depth > 0, code); --depth; }
+        else if (!quoted && c==':' && depth==1 && members) ++*members;
     }
     auto result = Json::parse(bytes, nullptr, false);
     check(!result.is_discarded(), code);
@@ -351,6 +374,10 @@ std::string messageCache(const Json& service,const Json& input,const Json& scope
 
 bool modelProvider(const std::string& type) {
     return !type.empty()&&type!="mcp"&&type!="registry"&&!webRoots.count(type);
+}
+bool authenticatedModelOrigin(const std::string& root) {
+    return root=="https://api.openai.com"||root=="https://api.anthropic.com"||
+           root==deepSeekRoot||root=="https://generativelanguage.googleapis.com";
 }
 // Zero or a missing field in an older profile means that the user has
 // supplied no total window. Never infer one from a provider or model ID.
@@ -792,10 +819,25 @@ Route resolve(Host& host, std::string key, int64_t revision = -1) {
     auto route = service.value("proxyId","");
     return {service, route.empty() ? Json::object() : get(cfg["proxies"],route)};
 }
-void account(Host& host, const Json& proxy, size_t bytes, bool fallback) {
+bool currentReplyRoute(const Json& cfg,const Route& route,int64_t revision) {
+    if(cfg.value("revision",int64_t(0))!=revision)return false;
+    const auto& services=cfg.at("services");
+    auto service=locate(services,id(route.service));
+    if(service==services.end()||*service!=route.service)return false;
+    if(route.proxy.empty())return true;
+    const auto& proxies=cfg.at("proxies");
+    auto proxy=locate(proxies,id(route.proxy));
+    // Other requests can change aggregate counters during a test.
+    return proxy!=proxies.end()&&proxy->value("url","")==route.proxy.at("url")&&
+           proxy->value("routeVersion",int64_t(0))==route.proxy.value("routeVersion",int64_t(0))&&
+           proxy->value("enabled",true)&&!proxy->value("disabled",false);
+}
+void account(Host& host, const Route& route, size_t bytes, bool fallback, int64_t replyRevision) {
+    const auto& proxy=route.proxy;
     if (proxy.empty()) return;
     Lock guard(storageMutex);
     auto cfg = readConfig(host);
+    if(replyRevision>=0&&!currentReplyRoute(cfg,route,replyRevision))return;
     auto& list = cfg["proxies"];
     auto it = locate(list,id(proxy));
     if (it == list.end()) return;
@@ -862,6 +904,7 @@ struct Task {
     bool research=false,reviewer=false;
     int64_t authorizedMemory=-1;
     int64_t webRevision=-1;
+    int64_t replyRevision=-1;
     int64_t selectedRevision=-1;
     Json sustained,settingsReceipt;
     Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
@@ -939,6 +982,11 @@ struct Task {
 
     static int64_t routeVersion(const Route& route) {
         return std::max(route.service.value("routeVersion",int64_t(0)),route.proxy.value("routeVersion",int64_t(0)));
+    }
+    void validateReplyRoute(const Route& route) const {
+        Lock guard(storageMutex);
+        check(currentReplyRoute(readConfig(host),route,replyRevision),"consent");
+        live();
     }
     // A turn ID only shares a cost ceiling. It cannot grant a destination,
     // replace per-call approval, or restore a removed connector.
@@ -1043,15 +1091,16 @@ struct Task {
                 ++startedCalls;
                 toolCall=false;
             }
+            if(replyRevision>=0)validateReplyRoute(route);
             return host.request(req,sink,work->cancelled);
         };
         auto reply = dispatch();
         // A first CONNECT rejection precedes origin traffic. Once the
         // conversation starts, keep its route fixed through tool turns and pauses.
-        bool direct = (sustained.is_null()||(req.modelRequest&&modelRequests==1))&&
+        bool direct = replyRevision<0 && (sustained.is_null()||(req.modelRequest&&modelRequests==1))&&
                       route.web==DeepSeekWeb::none && !req.proxy.empty() && !work->cancelled && !failure && !received &&
                       reply.proxyStatus == 407 && !reply.status && route.service.value("fallback",false);
-        account(host,route.proxy,req.body.size() + received,direct);
+        account(host,route,req.body.size() + received,direct,replyRevision);
         live();
         if (direct) {
             if(sustained.is_null())progress("fallback",route.service.at("name"));
@@ -1241,6 +1290,158 @@ struct Task {
             }
         }
         return result;
+    }
+
+    // The chat SDK selects the first choice and can intentionally discard
+    // unsolicited calls on a normal stop. A diagnostic must reject an
+    // ambiguous answer even when the visible first choice looks complete.
+    static void checkReplyPacket(const Json& packet,const std::string& mode,bool stream) {
+        if(mode=="openai"||mode=="deepseek") {
+            if(!packet.contains("choices")||packet.at("choices").empty())return; // usage frame
+            const auto& choices=packet.at("choices");
+            check(choices.size()==1,"provider");
+            const auto& choice=choices.front();
+            check(choice.value("index",0)==0&&!(choice.contains("message")&&choice.contains("delta")),"provider");
+            if(!stream||choice.contains("message"))
+                check(choice.contains("message")&&choice.contains("finish_reason")&&
+                      choice.at("finish_reason").is_string()&&choice.at("finish_reason")!="","truncated");
+            for(auto field:{"message","delta"})if(choice.contains(field)) {
+                const auto& part=choice.at(field);
+                check((!part.contains("role")||part.at("role")=="assistant")&&
+                      (!part.contains("tool_calls")||part.at("tool_calls").empty())&&
+                      (!part.contains("function_call")||part.at("function_call").is_null()),"provider");
+            }
+        } else if(mode=="google"&&packet.contains("candidates")) {
+            const auto& candidates=packet.at("candidates");
+            check(candidates.size()<=1,"provider");
+            if(!candidates.empty()&&candidates.front().contains("content")) {
+                const auto& content=candidates.front().at("content");
+                check(!content.contains("role")||content.at("role")=="model","provider");
+                if(content.contains("parts"))for(const auto& part:content.at("parts"))
+                    check(!part.contains("functionCall")&&!part.contains("functionResponse")&&
+                          !part.contains("executableCode")&&!part.contains("codeExecutionResult"),"provider");
+            }
+        } else if(mode=="anthropic") {
+            auto checkBlock=[](const Json& block) {
+                const auto kind=block.value("type","");
+                check(kind=="text"||kind=="thinking"||kind=="redacted_thinking","provider");
+            };
+            if(packet.contains("content_block"))checkBlock(packet.at("content_block"));
+            const auto& message=packet.contains("message")?packet.at("message"):packet;
+            check(!message.contains("role")||message.at("role")=="assistant","provider");
+            if(message.contains("content"))for(const auto& block:message.at("content"))checkBlock(block);
+        } else if(mode=="openai-responses") {
+            const auto& response=packet.contains("response")?packet.at("response"):packet;
+            if(!stream)check(response.contains("status")&&response.at("status").is_string(),"truncated");
+            if(response.value("status","")=="incomplete"&&response.contains("incomplete_details")&&
+               response.at("incomplete_details").is_object()&&
+               response.at("incomplete_details").value("reason","")=="max_output_tokens")fail("output_limit");
+            auto checkItem=[](const Json& item) {
+                const auto kind=item.value("type","");
+                check(kind=="message"||kind=="reasoning"||kind=="compaction","provider");
+                check(!item.contains("role")||item.at("role")=="assistant","provider");
+            };
+            if(packet.contains("item"))checkItem(packet.at("item"));
+            if(response.contains("output"))for(const auto& item:response.at("output"))checkItem(item);
+        }
+    }
+
+    static Json decodeReply(const std::string& mode,bool stream,std::string_view bytes) {
+        // A raw NUL can look like early EOF to a JSON lexer. Only escaped
+        // control characters are valid within the provider's JSON strings.
+        check(bytes.find('\0')==bytes.npos,stream?"truncated":"provider");
+        if(!stream) {
+            if(bytes.find("\"error\"")!=bytes.npos&&contextFailure(bytes))fail("provider_context");
+            // Preserve duplicate keys for the SDK's strict JSON reader.
+            auto result=provider({{"op","parse"},{"provider",mode},{"data",bytes}});
+            check(!result.value("refused",false),"model_refused");
+            checkReplyPacket(decode(bytes,"provider"),mode,false);
+            return result;
+        }
+        Json settings{{"provider",mode}};
+        std::unique_ptr<aip_stream,decltype(&aip_stream_free)> decoder(
+            aip_stream_new(settings.dump().c_str()),aip_stream_free);
+        check(decoder!=nullptr,"provider");
+        // Give the SDK the complete bounded byte stream, including EOF,
+        // before accepting a terminal event. Never publish partial text.
+        auto result=sdk(aip_stream_push(decoder.get(),bytes.data(),bytes.size(),1),aip_free,"truncated");
+        check(!result.value("refused",false),"model_refused");
+        // Inspect the same data fields for mixed responses suppressed by
+        // normal chat normalization. Preserve multiline data and CRLF.
+        std::string data;
+        auto inspect=[&] {
+            if(!data.empty()&&data!="[DONE]")checkReplyPacket(decode(data,"provider"),mode,true);
+            data.clear();
+        };
+        if(bytes.substr(0,3)=="\xef\xbb\xbf")bytes.remove_prefix(3);
+        while(!bytes.empty()) {
+            const auto end=bytes.find_first_of("\r\n");
+            auto line=bytes.substr(0,end);
+            bytes.remove_prefix(end==bytes.npos?bytes.size():end+(bytes.substr(end,2)=="\r\n"?2:1));
+            if(line.empty())inspect();
+            else if(line.substr(0,5)=="data:") {
+                line.remove_prefix(5);
+                if(!line.empty()&&line.front()==' ')line.remove_prefix(1);
+                if(!data.empty())data+='\n';
+                data.append(line);
+            }
+        }
+        inspect();
+        return result;
+    }
+
+    Json probeReply(const Json& input) {
+        check(input.size()==4&&input.contains("serviceId")&&input.contains("revision"));
+        const auto& revision=input.at("revision");
+        check(revision.is_number_unsigned()&&revision<=9007199254740991LL);
+        replyRevision=revision.get<int64_t>();
+        live();
+        const auto route=resolve(host,id(input,"serviceId"),replyRevision);
+        const auto& service=route.service;
+        const auto mode=service.value("provider","");
+        check(!localModel(service),"local_route");
+        check((mode=="openai"||mode=="openai-responses"||mode=="anthropic"||mode=="google"||mode=="deepseek")&&
+              service.value("enabled",true)&&!service.value("disabled",false),"provider");
+        const auto model=field(service,"model",256);
+        check(visibleReply(model));
+        const auto& base=service.at("baseURL").get_ref<const std::string&>();
+        endpoint(base);
+        const auto key=service.value("apiKey","");
+        if(key.empty()) {
+            auto root=origin(base);
+            for(auto& c:root)if(c>='A'&&c<='Z')c+='a'-'A';
+            if(root.size()>=4&&root.compare(root.size()-4,4,":443")==0)root.resize(root.size()-4);
+            check(!authenticatedModelOrigin(root),"model_key");
+        } else check(std::all_of(key.begin(),key.end(),[](unsigned char c){return c>32&&c<127;}),"model_key");
+        if(!route.proxy.empty()) {
+            check(route.proxy.value("enabled",true)&&!route.proxy.value("disabled",false),"proxy");
+            credential(route.proxy.value("url",""));
+        }
+        const bool stream=service.value("stream",true);
+        // Construct this request from scratch. No turn context, optional
+        // service parameters, tool schemas, prompts or previous messages.
+        const auto wire=provider({{"op","request"},{"provider",mode},{"baseURL",chatBase(service)},
+            {"model",model},{"apiKey",key},{"stream",stream},{"effort","none"},{"maxTokens",128},
+            {"messages",Json::array({{{"role","user"},{"content","Reply with OK."}}})}});
+        checkCompatibility(wire);
+        check(workerSettings(wire,"none").value("outputLimit",0)==128,"invalid_output_limit");
+        Request req{"","POST",wire.at("url"),wire.at("headers"),wire.at("body").dump(),{}};
+        req.modelRequest=true;
+        const auto raw=buffer(route,std::move(req),1024*1024);
+        Json answer;
+        try {answer=decodeReply(mode,stream,raw);}
+        catch(const Json::exception&) {fail("provider");}
+        const auto reason=answer.value("finishReason","");
+        check(reason!="length"&&reason!="max_tokens"&&reason!="MAX_TOKENS","output_limit");
+        check(answer.value("done",false)&&!answer.value("truncated",false)&&
+              !answer.value("resumable",false),"truncated");
+        const bool finished=mode=="openai-responses"?reason=="completed":
+            mode=="anthropic"?(reason=="end_turn"||reason=="stop_sequence"||reason=="stop"):
+            mode=="google"?reason=="STOP":reason=="stop"||(stream&&reason=="done");
+        check(answer.at("calls").empty()&&finished,"provider");
+        check(visibleReply(answer.at("text").get_ref<const std::string&>()),"empty");
+        validateReplyRoute(route);
+        return {{"received",true}};
     }
 
     struct Peer {
@@ -1974,8 +2175,7 @@ struct Task {
                 // Gateways may intentionally accept anonymous requests. A
                 // missing key on a known authenticated origin is unavailable.
                 const auto root=origin(service.at("baseURL").get_ref<const std::string&>());
-                if(root=="https://api.openai.com"||root=="https://api.anthropic.com"||
-                    root=="https://api.deepseek.com"||root=="https://generativelanguage.googleapis.com")return;
+                if(authenticatedModelOrigin(root))return;
             }
             if(image)check(service.value("images",false)&&(type=="openai"||type=="openai-responses"||
                 type=="google"||type=="anthropic"),"unsupported_image");
@@ -3738,6 +3938,7 @@ struct Task {
         if (op=="plugin.install"||op=="plugin.remove"||op=="catalog.delete")return update(host,input,op);
         if (op=="registry.check") return privateCatalog(input);
         if (op=="probe") return probe(input);
+        if (op=="probe.reply") return probeReply(input);
         if (op=="mcp") {
             Peer peer{};
             peer.route = resolve(host,id(input,"serviceId"));
@@ -3760,8 +3961,13 @@ std::string run(Host& host, std::string_view input) {
     std::shared_ptr<Work> w;
     try {
         check(input.size() <= 12*1024*1024, "large");
-        auto payload = decode(input);
+        size_t members=0;
+        auto payload = decode(input,"invalid",&members);
         key = id(payload);
+        // Include repeated fields in the exact diagnostic contract. JSON
+        // object construction alone can silently replace a service ID.
+        if(payload.contains("op")&&payload.at("op")=="probe.reply")
+            check(members==4&&input.find('\0')==input.npos);
         w = std::make_shared<Work>();
         {
             Lock guard(activeMutex);

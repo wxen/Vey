@@ -44,6 +44,7 @@ const paths = {
   branch:"M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M21 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M5.5 8v8M18.5 9q0 5-6 5t-6 3",
   retry:"M3 5v6h6M3 11a9 9 0 1 1 2 7",
   trash:"M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7M14 10v7",
+  chat:"M20 14a4 4 0 0 1-4 4H9l-5 3V7a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v7M8 9h8M8 13h5",
   model:"M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
   network:"M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18",
   plug:"M8 2v5M16 2v5M5 7h14v3a7 7 0 0 1-14 0zM12 17v5",
@@ -348,11 +349,13 @@ window.addEventListener("message",e=>{
   void initialize(data=>port.postMessage(data));
 });
 
-let panelBack=null, transfers=null, panelRevision=0;
+let panelBack=null, transfers=null, panelRevision=0, stopServiceCheck=null;
 const panel=$("panel"), confirmation=$("confirm");
 function closePanel() {
   if(transfers?.writing)return;
   panelRevision++;
+  stopServiceCheck?.();
+  stopServiceCheck=null;
   transfers?.leave();
   if ($("toast").parentNode===panel) document.body.append($("toast"));
   panel.close();
@@ -362,6 +365,8 @@ function closePanel() {
 function page(title,body,up=null,kind="") {
   if(transfers?.writing)return;
   panelRevision++;
+  stopServiceCheck?.();
+  stopServiceCheck=null;
   transfers?.leave(kind);
   if ($("toast").parentNode===panel) document.body.append($("toast"));
   panelBack=up;
@@ -813,7 +818,10 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     connector?null:field(t("modelId"),model),...(context?.rows||[]),cacheField,cacheReview,
     field(t("proxy"),route),fallbackField,
     connector?legacyField:toggle("stream",stream,v=>stream=v),connector?exclusions:null,photoFlag];
+  const ticket=panelRevision+1;
   const editor=form(fields,async()=>{
+    if(!panel.open||ticket!==panelRevision)return;
+    stopServiceCheck?.();
     syncRoute();
     const provider=choices.value,id=previous.id||uuid();
     const value={id,provider,name:name.value.trim()||name.placeholder,baseURL:url.value.trim(),
@@ -846,27 +854,51 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   },buttons);
   const elements=[editor];
   if (previous.id && !webProviders.includes(previous.provider)&&!previous.localOnly&&!officialLocal) {
-    const results=dom("div",{class:"rows"});
-    // The host resolves a saved service ID. Never test its old recipient
-    // while showing unsaved connection details, or label a stale result.
-    const changed=()=>choices.value!==previous.provider||url.value.trim()!==previous.baseURL||
-      key.value.length!==0||clearKey||route.value!==(previous.proxyId||"")||
-      fallback!==!!previous.fallback||(connector&&legacy!==!!previous.legacy);
-    const stale=()=>{
-      if(!changed())return false;
+    const results=dom("div",{class:"rows",role:"status","aria-live":"polite"});
+    const revision=config.revision||0;
+    const active=()=>panel.open&&ticket===panelRevision;
+    // Only a saved service ID and its revision may cross the bridge. Never
+    // test a different recipient from the one displayed in this editor.
+    const changed=reply=>(config.revision||0)!==revision||choices.value!==previous.provider||
+      url.value.trim()!==previous.baseURL||key.value.length!==0||clearKey||
+      route.value!==(previous.proxyId||"")||fallback!==!!previous.fallback||
+      (connector&&legacy!==!!previous.legacy)||
+      (reply&&(model.value.trim()!==previous.model||stream!==(previous.stream!==false)));
+    const stale=reply=>{
+      if(!active())return true;
+      if(!changed(reply))return false;
       replace(results,muted("saveBeforeCheck"));
       return true;
     };
-    const clearResult=()=>replace(results);
+    const clearResult=()=>{if(active()){stopServiceCheck?.();replace(results);}};
     editor.addEventListener("input",clearResult);
     editor.addEventListener("change",clearResult);
-    const check=action(t("verify"),async()=>{
-      if(stale())return;
+    const check=action(t("verify"),()=>test(false),"secondary stretch","retry");
+    const send=connector?null:action(t("testReply"),()=>test(true),"secondary stretch","chat");
+    async function test(reply) {
+      if(stopServiceCheck||stale(reply)||reply&&!send)return;
+      const pending=new Set();
+      let stopped=false;
+      const cancel=()=>{
+        if(stopped)return;
+        stopped=true;
+        for(const target of pending)void rpc("cancel",{target}).catch(()=>{});
+        if(active())replace(results,muted("stopped"));
+      };
+      stopServiceCheck=cancel;
       check.disabled=true;
-      replace(results,muted("loading"));
+      if(send)send.disabled=true;
+      replace(results,muted("loading"),action(t("stop"),cancel,"secondary","stop"));
       try {
-        const data=await rpc(previous.provider==="mcp"?"mcp":"probe",{serviceId:previous.id});
-        if(stale())return;
+        const data=reply?
+          await rpc("probe.reply",{serviceId:previous.id,revision},null,pending):
+          await rpc(previous.provider==="mcp"?"mcp":"probe",{serviceId:previous.id},null,pending);
+        if(stopped||stale(reply))return;
+        if(reply) {
+          if(data?.received!==true)throw {error:"empty"};
+          replace(results,dom("p",{},t("testReplyReceived")));
+          return;
+        }
         const list=data.tools||data.models||[];
         const label=data.tools?"connected":list.length?"modelListReceived":"modelListEmpty";
         replace(results,dom("p",{},t(label)+(data.tools||list.length?" · "+list.length:"")));
@@ -883,13 +915,22 @@ function serviceEditor(previous={},up=()=>services(settings)) {
           results.append(field(t("modelId"),choose));
         }
       } catch(e) {
-        if(stale())return;
-        replace(results,dom("p",{class:"error"},reason(e)));
-        if(!connector&&e?.error==="http"&&[404,405,501].includes(e.status))
+        if(stopped||stale(reply))return;
+        const specific={model_key:"testReplyKey",empty:"testReplyEmpty",
+          model_refused:"testReplyRefused",output_limit:"testReplyLimit"};
+        const message=reply&&known(specific,e?.error)?t(specific[e.error]):reason(e);
+        replace(results,dom("p",{class:"error"},message));
+        if(!reply&&!connector&&e?.error==="http"&&[404,405,501].includes(e.status))
           results.append(muted("modelListUnavailable"));
-      } finally {check.disabled=false;}
-    },"secondary stretch","retry");
-    elements.push(check,results);
+      } finally {
+        if(stopServiceCheck===cancel)stopServiceCheck=null;
+        check.disabled=false;
+        if(send)send.disabled=false;
+      }
+    }
+    if(send)elements.push(dom("section",{class:"card"},muted("testReplyNotice"),
+      dom("div",{class:"field-row"},check,send),results));
+    else elements.push(check,results);
   }
   page(plugin?plugin.entry.name:previous.id?t("edit"):connector?t("addConnector"):t("addModel"),elements,up);
 }

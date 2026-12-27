@@ -159,6 +159,289 @@ void modelEndpointsAndStreamBursts() {
     std::cout<<"Exact official service and model-list paths, bounded stream bursts and pre-EOF flush passed.\n";
 }
 
+// Only the saved services record is available to this fixture. The only
+// allowed change is an exact increment to existing proxy traffic counters.
+struct ReplyFixture final : Host {
+    Json service=demoService();
+    Json proxy{{"id","diagnostic"},{"url","https://userX:onlyForMock@proxy.example:443"},
+               {"requests",3},{"bytes",2048},{"fallbacks",1}};
+    Json input{{"id","reply-check"},{"op","probe.reply"},{"serviceId","model"},{"revision",7}};
+    int reads=0,requests=0,writes=0,revision=7;
+    size_t traffic=0;
+    Mock::Callback transport;
+    std::function<void()> beforeRead;
+    ReplyFixture() {
+        service.update({{"proxyId","diagnostic"},{"fallback",true},{"messageCache","conversation"},
+            {"params",{{"temperature",0.7},{"max_tokens",8192}}},{"extra",{{"tools","PRIVATE"}}},
+            {"system","PRIVATE"},{"cache_control",{{"type","ephemeral"}}},{"contextWindow",64000},
+            {"alternateKey","PRIVATE"},{"images",true},{"maxTokens",12345}});
+        restricted=[](std::string_view) {assert(false);return false;};
+    }
+    Json settings() const {
+        auto other=demoService();
+        other.update({{"id","backup"},{"baseURL","https://never.example/v1"},{"apiKey","PRIVATE"}});
+        return Json{{"revision",revision},{"services",Json::array({other,service})},
+                    {"proxies",Json::array({proxy})}};
+    }
+    Bytes read(const std::string& name) override {
+        assert(name=="services");
+        ++reads;
+        if(beforeRead)beforeRead();
+        return settings().dump();
+    }
+    void write(const std::string& name,const Bytes& raw) override {
+        ++writes;
+        assert(name=="services"&&writes==1&&requests==1);
+        proxy["requests"]=proxy.at("requests").get<int>()+1;
+        proxy["bytes"]=proxy.at("bytes").get<size_t>()+traffic;
+        assert(Json::parse(raw)==settings());
+    }
+    void erase(const std::string&) override {assert(false);}
+    void emit(const Json&) override {assert(false);}
+    Response request(const Request& req,const Sink& sink,const std::atomic_bool& stopped) override {
+        ++requests;
+        assert(!stopped&&requests==1&&req.id=="reply-check"&&req.method=="POST"&&req.modelRequest&&
+               !req.localChat&&!req.modelDiscovery&&!req.timeoutMillis&&transport);
+        assert(req.proxy==(service.value("proxyId","").empty()?"":proxy.value("url","")));
+        traffic=req.body.size();
+        return transport(req,[&](std::string_view chunk) {
+            traffic+=chunk.size();return sink(chunk);
+        });
+    }
+    void expect(std::string error="",int attempts=1,int status=0) {
+        requests=reads=writes=0;
+        const auto saved=settings();
+        const auto actual=Json::parse(run(*this,input.dump()));
+        Json expected{{"id","reply-check"},{"ok",error.empty()}};
+        if(error.empty())expected["value"]={{"received",true}};
+        else expected.update({{"error",error},{"status",status}});
+        if(actual!=expected||requests!=attempts) {
+            std::cerr<<"Reply diagnostic expected "<<error<<" with "<<attempts<<" request(s), got "
+                     <<actual.value("error","success")<<" with "<<requests<<" request(s).\n";
+            std::abort();
+        }
+        const bool sameRoute=saved.at("revision")==revision&&saved.at("services").back()==service&&
+            saved.at("proxies").front().at("url")==proxy.at("url");
+        assert(writes==(sameRoute&&!service.value("proxyId","").empty()?attempts:0));
+    }
+    static Mock::Callback fragments(std::string bytes) {
+        return [bytes=std::move(bytes)](const Request&,const Sink& sink) {
+            // Split in UTF-8 sequences, JSON escapes, event names and CRLF.
+            for(char byte:bytes)if(!sink(std::string_view(&byte,1)))break;
+            return Response{200,0,{},{}};
+        };
+    }
+    void send(std::string bytes,std::string error="") {
+        transport=fragments(std::move(bytes));
+        expect(error);
+    }
+};
+
+void replyDiagnostics() {
+    struct Case {std::string mode,base,path,json,sse;};
+    const std::string chat=R"({"id":"PRIVATE_ID","choices":[{"message":{"role":"assistant","reasoning_content":"PRIVATE","content":"ANSWER 海"},"finish_reason":"stop"}]})";
+    const std::string chunks="\xef\xbb\xbf: comment\r\n\r\n"
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"PRIVATE\"}}]}\r\n\r\n"
+        "data: {\"choices\":[\r\ndata: {\"delta\":{\"content\":\"ANSWER 海\"}}]}\r\n\r\n"
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\n"
+        "data: {\"choices\":[],\"usage\":{\"total_tokens\":5}}\r\n\r\ndata: [DONE]\r\n\r\n";
+    const std::string google=R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"PRIVATE"},{"text":"ANSWER 海"}]}}]})";
+    for(const auto& row:std::vector<Case>{
+        {"openai","https://api.openai.com/v1/chat/completions","https://api.openai.com/v1/chat/completions",chat,chunks},
+        {"deepseek","https://api.deepseek.com/chat/completions","https://api.deepseek.com/chat/completions",chat,chunks},
+        {"openai","https://api.openai.com.example/v1","https://api.openai.com.example/v1/chat/completions",chat,chunks},
+        {"openai-responses","https://api.openai.com","https://api.openai.com/v1/responses",
+            R"({"id":"PRIVATE_ID","status":"completed","output_text":"ANSWER 海"})",
+            R"(data: {"type":"response.output_text.delta","delta":"ANSWER 海"}
+
+data: {"type":"response.completed","response":{"status":"completed","output_text":"ANSWER 海"}}
+
+)"},
+        {"anthropic","https://api.anthropic.com/v1/messages","https://api.anthropic.com/v1/messages",
+            R"({"type":"message","stop_reason":"end_turn","content":[{"type":"thinking","thinking":"PRIVATE"},{"type":"text","text":"ANSWER 海"}]})",
+            R"(data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[]}}
+
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ANSWER 海"}}
+
+data: {"type":"content_block_stop","index":0}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}
+
+data: {"type":"message_stop"}
+
+)"},
+        {"google","https://generativelanguage.googleapis.com/v1beta",
+            "https://generativelanguage.googleapis.com/v1beta/models/chat-demo",google,"data: "+google+"\n\n"}
+    })for(bool custom:{false,true})for(bool streaming:{false,true})for(bool proxied:{false,true}) {
+        ReplyFixture f;
+        const bool anonymous=row.base=="https://api.openai.com.example/v1";
+        if(custom&&anonymous)continue;
+        const std::string base=custom?"https://gateway.example/mounted/v1":row.base;
+        f.service.update({{"baseURL",base},{"provider",row.mode},{"stream",streaming}});
+        if(anonymous)f.service.update({{"apiKey",""},{"plugin","sub2api"}});
+        if(!proxied)f.service["proxyId"]="";
+        const std::string text="Reply with OK.";
+        Json user{{"role","user"},{"content",text}};
+        Json body{{"stream",streaming},{"model","chat-demo"}};
+        Json headers{{"Content-Type","application/json"}};
+        if(streaming)headers["Accept"]="text/event-stream";
+        auto path=row.path;
+        if(custom)path=base+(row.mode=="google"?"/models/chat-demo":row.mode=="anthropic"?"/messages":
+                            row.mode=="openai-responses"?"/responses":"/chat/completions");
+        if(row.mode=="google") {
+            path+=streaming?":streamGenerateContent?alt=sse":":generateContent";
+            headers["x-goog-api-key"]="syntheticSecret";
+            body={{"generationConfig",{{"maxOutputTokens",128}}},
+                  {"contents",Json::array({{{"role","user"},{"parts",Json::array({{{"text",text}}})}}})}};
+        } else {
+            if(row.mode=="anthropic") {
+                user["content"]=Json::array({{{"type","text"},{"text",text}}});
+                headers["x-api-key"]="syntheticSecret";
+                headers["anthropic-version"]="2023-06-01";
+            } else if(!anonymous)headers["Authorization"]="Bearer syntheticSecret";
+            if(row.mode=="openai-responses")body["store"]=false;
+            body[row.mode=="openai-responses"?"input":"messages"]=Json::array({user});
+            body[row.mode=="openai-responses"?"max_output_tokens":
+                 row.mode=="openai"?"max_completion_tokens":"max_tokens"]=128;
+        }
+        const auto send=ReplyFixture::fragments(streaming?row.sse:row.json);
+        f.transport=[&](const Request& req,const Sink& sink) {
+            assert(req.url==path&&req.headers==headers&&Json::parse(req.body)==body);
+            return send(req,sink);
+        };
+        f.expect();
+    }
+    std::cout<<"One-shot diagnostics use exact saved model, route, headers and 128-token bodies across JSON and fragmented SSE.\n";
+}
+
+void replyDiagnosticFailures() {
+    ReplyFixture f;
+    const auto valid=f.input,service=f.service;
+    const auto duplicate=R"({"id":"reply-check","op":"probe.reply","serviceId":"backup","serviceId":"model","revision":7})";
+    const Json rejected{{"id","reply-check"},{"ok",false},{"error","invalid"},{"status",0}};
+    assert(Json::parse(run(f,duplicate))==rejected&&f.reads==0&&f.requests==0);
+    assert(Json::parse(run(f,valid.dump()+'\0'+"trailing"))==rejected&&f.reads==0&&f.requests==0);
+    for(auto key:{"apiKey","proxyId","proxy","alternateKey","fallback","baseURL","provider","model","stream",
+                  "extra","system","messages","tools","maxTokens","approvedRevision","imageToken","research"}) {
+        f.input[key]="PRIVATE";
+        f.expect("invalid",0);
+        f.input=valid;
+    }
+    for(const auto& revision:Json::array({nullptr,true,-1,7.5,"7",9007199254740992LL})) {
+        f.input["revision"]=revision;
+        f.expect("invalid",0);
+    }
+    f.input.erase("revision");f.expect("invalid",0);
+    f.input=valid;f.input["revision"]=6;f.expect("consent",0);
+    f.input=valid;f.input["serviceId"]="removed";f.expect("missing",0);
+    f.input=valid;
+    for(auto mode:{"mcp","registry","brave","exa","tavily","openai-image","google-video","unknown"}) {
+        f.service["provider"]=mode;f.expect("provider",0);
+    }
+    for(auto root:{"https://api.openai.com","https://api.anthropic.com/v1","https://api.deepseek.com/v1",
+                   "https://generativelanguage.googleapis.com/v1beta","https://API.OPENAI.COM:443/custom"}) {
+        f.service=service;f.service.update({{"baseURL",root},{"apiKey",""}});f.expect("model_key",0);
+    }
+    f.service=service;
+    f.service["localOnly"]=true;f.expect("local_route",0);
+    f.service=service;f.service["baseURL"]="https://127.0.0.1:443/v1";f.expect("local_route",0);
+    f.service=service;f.service["binding"]={{"id","local-text"},{"sourceId","official"}};f.expect("local_route",0);
+    f.service=service;f.service["model"]="";f.expect("invalid",0);
+    f.service=service;f.service["model"]="   ";f.expect("invalid",0);
+    f.service=service;f.service["apiKey"]="    ";f.expect("model_key",0);
+    f.service=service;f.service["disabled"]=true;f.expect("provider",0);
+    f.service=service;f.service["proxyId"]="removed";f.expect("missing",0);
+    f.service=service;f.proxy["enabled"]=false;f.expect("proxy",0);
+    f.proxy.erase("enabled");
+    f.beforeRead=[&]{if(f.reads==2)++f.revision;};f.expect("consent",0);
+    f.revision=7;
+    f.beforeRead=[&]{if(f.reads==2)f.service["apiKey"]="CHANGED";};f.expect("consent",0);
+    f.service=service;
+    f.beforeRead=[&]{if(f.reads==2)cancel("reply-check");};f.expect("cancelled",0);
+    f.beforeRead={};
+    f.transport=[](const Request& req,const Sink& sink) {
+        auto response=stream(sink);cancel(req.id);return response;
+    };
+    f.expect("cancelled");
+    f.transport=[&](const Request&,const Sink& sink) {++f.revision;return stream(sink);};
+    f.expect("consent");f.revision=7;
+    const auto proxy=f.proxy;
+    f.transport=[&](const Request&,const Sink& sink) {
+        f.proxy["url"]="https://different:fixture@changed.example:443";return stream(sink);
+    };
+    f.expect("consent");f.proxy=proxy;
+    f.transport=[&](const Request&,const Sink& sink) {
+        f.service["baseURL"]="https://different.example/v1";return stream(sink);
+    };
+    f.expect("consent");f.service=service;
+    for(bool streaming:{false,true}) {
+        f.service=service;f.service["stream"]=streaming;
+        auto fail=[&](Response response,std::string error) {
+            f.transport=[&](const Request&,const Sink&) {return response;};
+            f.expect(error,1,response.proxyStatus?response.proxyStatus:response.status);
+        };
+        fail({0,407,{},{}},"proxy_auth");
+        fail({407,0,{},{}},"http");
+        fail({429,0,{},{},R"({"error":{"message":"PRIVATE"}})"},"http");
+        fail({403,0,{},{},R"({"error":{"code":"insufficient_balance","message":"PRIVATE"}})"},"balance_rejected");
+        for(auto error:{"dns","timeout","tls","network"})fail({0,0,error,{}},error);
+        f.transport=[&](const Request&,const Sink& sink) {
+            if(streaming)stream(sink);else plain(sink,"PRIVATE");
+            return Response{200,0,"network",{}};
+        };
+        f.expect("truncated");
+        auto packet=[&](std::string raw,std::string error) {
+            f.send(streaming?"data: "+raw+"\r\n\r\n":raw,error);
+        };
+        for(auto blank:{""," \n\t","\u200B\uFEFF\u2060\u00AD\u200E","\x01\x7f","\u3000\u00a0"}) {
+            Json choice{{streaming?"delta":"message",{{"content",blank},{"reasoning_content","PRIVATE"}}},
+                        {"finish_reason","stop"}};
+            packet(Json{{"choices",Json::array({choice})}}.dump(),"empty");
+        }
+        packet(R"({"choices":[{"message":{"content":"PRIVATE"}}]})","truncated");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE"},"finish_reason":""}]})","truncated");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE"},"finish_reason":"completed"}]})","provider");
+        packet(R"({"choices":[{"message":{"role":"user","content":"PRIVATE"},"finish_reason":"stop"}]})","provider");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE"},"finish_reason":"length"}]})","output_limit");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE","refusal":"PRIVATE"},"finish_reason":"content_filter"}]})","model_refused");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE","tool_calls":[{"id":"PRIVATE_ID","type":"function","function":{"name":"calculate","arguments":"{}"}}]},"finish_reason":"tool_calls"}]})","provider");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE","tool_calls":[{"id":"PRIVATE_ID","function":{"name":"x","arguments":"{}"}}]},"finish_reason":"stop"}]})","provider");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE","function_call":{"name":"x","arguments":"{}"}},"finish_reason":"stop"}]})","provider");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE"},"finish_reason":"stop"},{"message":{"content":"SECOND"}}]})","provider");
+        packet(R"({"choices":[{"message":{"content":"PRIVATE"},"finish_reason":"stop","finish_reason":"stop"}]})",streaming?"truncated":"provider");
+        packet(std::string(R"({"choices":[{"message":{"content":"PRIVATE"},"finish_reason":"stop"}]})")+
+               '\0'+"trailing",streaming?"truncated":"provider");
+        packet("{broken",streaming?"truncated":"provider");
+        f.service["provider"]="anthropic";
+        packet(R"({"type":"message","content":[{"type":"thinking","thinking":"PRIVATE"}],"stop_reason":"end_turn"})","empty");
+        packet(R"({"type":"message","content":[{"type":"text","text":"PRIVATE"}],"stop_reason":"pause_turn"})","truncated");
+        packet(R"({"type":"message","content":[{"type":"text","text":"PRIVATE"},{"type":"tool_use","id":"PRIVATE_ID","name":"x","input":{}}],"stop_reason":"end_turn"})","provider");
+        f.service["provider"]="google";
+        packet(R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"PRIVATE"}]}}]})","empty");
+        packet(R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"PRIVATE"},{"functionCall":{"name":"x","args":{}}}]}}]})","provider");
+        f.service["provider"]="openai-responses";
+        packet(R"({"status":"completed","output":[{"type":"reasoning","summary":[{"text":"PRIVATE"}]}]})","empty");
+        packet(R"({"status":"failed","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"PRIVATE"}})","quota");
+        packet(R"({"status":"incomplete","output_text":"PRIVATE","incomplete_details":{"reason":"max_output_tokens"}})","output_limit");
+        packet(R"({"status":"completed","output_text":"PRIVATE","output":[{"type":"web_search_call","id":"PRIVATE_ID"}]})","provider");
+    }
+    f.service=service;
+    f.send("data: {\"choices\":[{\"delta\":{\"content\":\"PRIVATE\"}}]}\n\n","truncated");
+    f.send("data: {\"choices\":[{\"delta\":{\"content\":\"PRIVATE\"},\"finish_reason\":\"stop\"}]}\n\n"
+           "data: {\"error\":{\"message\":\"PRIVATE\"}}\n\n","truncated");
+    f.transport=[](const Request&,const Sink& sink) {
+        assert(!sink(std::string(1024*1024+1,'x')));return Response{200,0,{},{}};
+    };
+    f.expect("large");
+    f.proxy.update({{"id","reply-rate"},{"rpm",1}});
+    f.service["proxyId"]="reply-rate";
+    f.send("data: {\"choices\":[{\"delta\":{\"content\":\"海\"},\"finish_reason\":\"stop\"}]}\n\n");
+    f.expect("rate",0);
+    std::cout<<"Diagnostic consent, cancellation, failures, hidden text, unsolicited tools, redaction and no replay passed.\n";
+}
+
 void policies() {
     Mock m;
     auto s = demoService();
@@ -4369,6 +4652,8 @@ void contentChecks() {
 }
 
 int main() {
+    replyDiagnostics();
+    replyDiagnosticFailures();
     activityScope();
     modelEndpointsAndStreamBursts();
     contentChecks();

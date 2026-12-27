@@ -272,13 +272,138 @@ async function checkSavedRoute(platform,lang) {
   await probe();
   assert(panel.textContent.includes(t("modelListUnavailable"))&&panel.textContent.includes("404"));
 }
+async function checkReplyWire(platform,lang) {
+  const app=start(platform,lang);
+  const {api,ids,bridge,panel,button,t,store}=app;
+  const original=JSON.stringify([store,ids.draft.value,api.scope().state,api.scope().preferences]);
+  let calls=0,packet;
+  bridge["probe.reply"]=(command,done)=>{
+    const input=JSON.stringify({testProfile,testResponse:packet,command})+"\n";
+    const proc=spawnSync(driver,[],{encoding:"utf8",input});
+    if(proc.status!==0)throw Error("reply bridge test failed");
+    const result=JSON.parse(proc.stdout);
+    assert.equal(result.calls,1);
+    assert.equal(result.discovery,0);
+    assert.deepEqual(result.sent.messages,[{role:"user",content:"Reply with OK."}]);
+    assert.equal(result.sent.max_completion_tokens??result.sent.max_tokens,128);
+    assert.equal(result.sent.stream??false,false);
+    assert.equal(result.sent.tools,undefined);
+    assert.equal(result.sent.model,"chat-demo");
+    assert(!JSON.stringify([result.events,result.reply]).includes("MODEL_MARKER"));
+    ++calls;
+    if(result.reply.ok)done(result.reply.value);
+    else api.receive({data:result.reply});
+  };
+  const content="MODEL_MARKER";
+  for(const [text,reason,key]of [[content,"stop","testReplyReceived"],["","stop","testReplyEmpty"],
+      [content,"length","testReplyLimit"]]) {
+    api.serviceEditor(api.service());
+    packet=JSON.stringify({choices:[{message:{role:"assistant",content:text},finish_reason:reason}]});
+    const before=calls;
+    await button("testReply").click();
+    assert.equal(calls,before+1,reason);
+    assert(panel.textContent.includes(t(key))&&!panel.textContent.includes(content),key);
+    assert.equal(JSON.stringify([store,ids.draft.value,api.scope().state,api.scope().preferences]),original);
+  }
+}
+async function checkTestReply(platform,lang) {
+  const app=setup(platform,lang,{thread:{messages:[{role:"user",text:"HISTORY_MARKER"}]},
+    prefs:{instructions:"SYSTEM_MARKER",notes:true}});
+  const {api,ids,panel,confirm,button,bridge,t,requests,store}=app;
+  const service=api.service();
+  ids.draft.value="UNSENT_MARKER";
+  const original=JSON.stringify([api.scope().state,api.scope().preferences,store]);
+  const show=()=>api.serviceEditor(service);
+  const field=k=>panel.walk().find(x=>x.attrs["aria-label"]===t(k)&&x.kind==="input");
+  const present=k=>panel.walk().some(x=>x.kind==="button"&&x.textContent===t(k));
+  show();
+  assert(present("testReply"),"a saved remote model has a distinct reply check");
+  assert(panel.textContent.includes(t("testReplyNotice"))&&t("testReplyNotice").includes("128"));
+  const reply=()=>button("testReply").click(),callLog=[];
+  const accept=(q,done)=>{
+    assert.deepEqual(Object.keys(q).sort(),["id","op","revision","serviceId"]);
+    assert.equal(q.serviceId,service.id);
+    assert.equal(q.revision,3);
+    assert(!JSON.stringify(q).includes("MARKER"));
+    callLog.push(q.id);
+    done({received:true});
+  };
+  bridge["probe.reply"]=accept;
+  const modelField=field("modelId");
+  modelField.value="another-model";await reply();assert(panel.textContent.includes(t("saveBeforeCheck")));
+  modelField.value=service.model;
+  const endpoint=field("url");endpoint.value="https://other.invalid/v1";await reply();endpoint.value=service.baseURL;
+  const key=panel.walk().find(x=>x.type==="password");
+  key.value="unsaved";await reply();key.value="";
+  const streaming=panel.walk().find(x=>x.className==="toggle"&&x.textContent.includes(t("stream"))).querySelector("input");
+  streaming.checked=false;await streaming.events.change();await reply();
+  streaming.checked=true;await streaming.events.change();
+  assert.equal(callLog.length,0);
+  await reply();
+  assert.equal(callLog.length,1);
+  assert(!confirm.open&&panel.textContent.includes(t("testReplyReceived")));
+  for(const [error,label]of [["empty","testReplyEmpty"],["quota","errorCredit"],["balance_rejected","errorBalance"],
+    ["model_key","testReplyKey"],["output_limit","testReplyLimit"],["model_refused","testReplyRefused"],["dns","errorDNS"]]) {
+    bridge["probe.reply"]=q=>api.receive({data:{id:q.id,ok:false,error}});
+    await reply();assert(panel.textContent.includes(t(label)),error);
+    assert(!panel.textContent.includes(t("testReplyReceived")));
+  }
+  bridge["probe.reply"]=(_,done)=>done({received:false,text:"NOT_A_REPLY"});
+  await reply();assert(!/NOT_A_REPLY/.test(panel.textContent)&&!panel.textContent.includes(t("testReplyReceived")));
+  let finish,probeID;
+  bridge["probe.reply"]=(q,reply)=>{finish=reply;probeID=q.id;};
+  const until=()=>new Promise(r=>setImmediate(r));
+  const pending=reply();await until();
+  assert(button("verify").disabled&&button("testReply").disabled);
+  const issued=requests.length;
+  await reply();await button("verify").click();assert.equal(requests.length,issued);
+  await button("stop").click();
+  assert.deepEqual(requests.filter(x=>x.op==="cancel").map(x=>x.target),[probeID]);
+  finish({received:true});await pending;
+  assert(!panel.textContent.includes(t("testReplyReceived"))&&panel.textContent.includes(t("stopped")));
+  const changing=reply();await until();
+  const form=panel.walk().find(x=>x.kind==="form");
+  modelField.value="edited";form.events.input();
+  modelField.value=service.model;form.events.input();
+  finish({received:true});await changing;
+  assert(!panel.textContent.includes(t("testReplyReceived")),"restoring the text cannot revive a stale result");
+  const race=reply();await until();
+  api.setConfig({...api.scope().config,revision:4});
+  finish({received:true});await race;
+  assert(!panel.textContent.includes(t("testReplyReceived")));
+  const prevCount=requests.length;
+  await reply();assert.equal(requests.length,prevCount,"stale revision blocked");
+  api.setConfig({...api.scope().config,revision:3});show();
+  const closing=reply();await until();const closingID=probeID;
+  api.closePanel();
+  show();
+  const oldFinish=finish;
+  const fresh=reply();await until();
+  assert.notEqual(probeID,closingID,"a cancelled request cannot freeze a new editor");
+  oldFinish({received:true});await closing;
+  assert(button("testReply").disabled,"old callback cannot unlock another probe");
+  assert(requests.some(x=>x.op==="cancel"&&x.target===closingID));
+  assert(!panel.textContent.includes(t("testReplyReceived")),"old request cannot update new panel");
+  finish({received:true});await fresh;
+  assert(panel.textContent.includes(t("testReplyReceived")));
+  assert.equal(JSON.stringify([api.scope().state,api.scope().preferences,store]),original);
+  assert.equal(ids.draft.value,"UNSENT_MARKER");
+  assert(requests.every(x=>["probe.reply","cancel"].includes(x.op)));
+  for(const v of [{},{...service,localOnly:true,baseURL:"http://127.0.0.1:19648/v1"},
+    {id:"read",provider:"tavily",name:"Search",baseURL:"https://api.tavily.com"},
+    {id:"mcp",provider:"mcp",name:"MCP",baseURL:"https://mcp.invalid"}]) {
+    api.serviceEditor(v);assert(!present("testReply"));
+  }
+}
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
     await checkSavedRoute(platform,lang);
+    await checkTestReply(platform,lang);
+    await checkReplyWire(platform,lang);
     for(const mode of ["matched","single","partial","direct","previous","empty","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);
   }
-  console.log("Web progress, exact result matching, empty searches, timeouts, queued frames and cancellation passed on both profiles in three languages.");
+  console.log("Saved model reply checks, stale revisions, web progress, exact result matching, empty searches, timeouts, queued frames and cancellation passed on both profiles in three languages.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

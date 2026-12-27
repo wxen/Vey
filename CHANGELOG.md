@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check reply generation separately from model discovery on Android and Windows. Send a single fixed sample to the saved remote model and discard its text. Service edits and navigation invalidate late results.
+- Distinguish unread Apple pages from search excerpts. Show local extraction errors and retain known HTTP status codes without attributing the failed read to a source.
 - Keep an Android or Windows reply in its original conversation even when a thread read finishes while the next request is starting. A late read no longer replaces a new draft or a more recent selection.
 - Keep the typed question separate from attached text on edit and retry, including after a language change. Ask for a fresh attachment if an older record has no reliable boundary.
 - Let supported Chat Completions and Responses services finish once after proposing only unavailable tools. Keep disabled tools disabled and use the existing turn limits and recipient.
