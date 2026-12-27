@@ -111,6 +111,73 @@ async function attachment(platform,currentOnly) {
   assert(result.text.includes("FILE_PINE"));
   if(currentOnly)onlyCurrent(result);
   else assert(!result.scope.noMemory&&!result.scope.currentOnly&&result.text.includes(saved.text)&&result.text.includes("OLDER_ORCHID"));
+  const before=app.requests.length;
+  const retry=app.api.branch(2,true,true);
+  await tick();
+  const reviewedFile=app.confirm.open&&app.confirm.textContent.includes(app.t("attachment"));
+  if(app.confirm.open)await app.decide("send");
+  await retry;
+  const sent=app.requests.slice(before);
+  const preflight=sent.find(q=>q.op==="context.preview"),dispatch=sent.find(q=>q.op==="chat");
+  assert.equal(preflight?.toolQuery,typed,"retry preview must keep attached text out of controls");
+  assert.equal(dispatch?.toolQuery,typed,"retry dispatch must keep attached text out of controls");
+  assert(reviewedFile,"retry discloses the attachment");
+  assert.deepEqual(dispatch.messages.at(-1),result.main.messages.at(-1));
+  assert.equal(!!app.previews.at(-1).toolScope.currentOnly,currentOnly);
+  assert.equal(app.api.scope().state.messages.at(-2).hasAttachment,true);
+}
+async function restoredAttachment(platform,lang) {
+  const app=fixture(platform,lang,{thread:{messages:[]}});
+  const file="FILE_PINE 📎\n\n"+app.t("attachment")+"\n\n"+only[lang];
+  const typed=lang===0?"":"📎 "+app.t("attachment")+"\n\n"+app.t("attachment")+"\n\n💡";
+  app.bridge.open=(_,reply)=>reply(file);
+  await app.button("more",app.ids.actions).click();
+  await app.button("attach").click();
+  const first=await send(app,typed,()=>{});
+  assert.equal(first.main.toolQuery,typed||app.t("attachment"));
+  const stored=app.store["thread-current"].messages[0];
+  assert.equal(stored.text.slice(stored.fileAt),file);
+  assert.equal(stored.text.slice(0,stored.typedEnd),typed);
+  const reload=fixture(platform,(lang+1)%3,{thread:{messages:[stored]}});
+  await reload.api.branch(0,true);
+  assert.equal(reload.ids.draft.value,typed,"edit keeps the original question after changing language");
+  assert.equal(reload.ids.attachment.hidden,false);
+  const edited=await send(reload,"Review this.",()=>{});
+  assert.equal(edited.main.toolQuery,"Review this.");
+  assert(!edited.scope.currentOnly);
+  const message=reload.api.scope().state.messages.at(-2);
+  assert.equal(message.text.slice(message.fileAt),file);
+  assert.equal(message.text.slice(0,message.typedEnd),"Review this.");
+  assert.equal(message.text,"Review this.\n\n"+reload.t("attachment")+"\n\n"+file);
+  for(const change of [{fileAt:undefined,typedEnd:undefined},{fileAt:-1},{fileAt:stored.fileAt+1},
+      {typedEnd:stored.fileAt+1},{fileAt:stored.text.length},{typedEnd:0.5}]) {
+    const legacy=fixture(platform,lang,{thread:{messages:[{...stored,...change}]}});
+    legacy.ids.draft.value="unsent";
+    const original=legacy.api.scope().state;
+    await legacy.api.branch(0,true,true);
+    assert.equal(legacy.api.scope().state,original);
+    assert.equal(legacy.ids.draft.value,"unsent");
+    assert.equal(legacy.ids.toast.textContent,legacy.t("textReattach"));
+    assert.equal(legacy.requests.length,0,"no guessing or dispatch for ambiguous file boundaries");
+  }
+}
+async function delayedRetry(platform) {
+  const app=fixture(platform,0);
+  const thread=app.api.scope().state;
+  thread.messages.push({role:"user",text:"Previous prompt"},{role:"assistant",text:"Answer"});
+  let release;
+  app.bridge.write=(q,reply)=>{
+    if(q.record.startsWith("thread-"))release=()=>reply(true);
+    else reply(true);
+  };
+  const action=app.api.branch(2,true,true);
+  await tick();
+  assert.equal(app.ids.draft.value,"Previous prompt");
+  app.ids.draft.value="I still need to finish this.";
+  release();
+  await action;
+  assert.equal(app.ids.draft.value,"I still need to finish this.");
+  assert(!app.requests.some(x=>x.op==="context.preview"||x.op==="chat"));
 }
 async function research(platform,currentOnly,manual) {
   const app=fixture(platform,0,{prefs:{searchId:"search",readId:"reader"}});
@@ -160,7 +227,11 @@ async function boundaries() {
 }
 (async()=>{
   for(const platform of ["windows","android"]) {
-    for(let lang=0;lang<3;lang++)await controls(platform,lang);
+    for(let lang=0;lang<3;lang++) {
+      await controls(platform,lang);
+      await restoredAttachment(platform,lang);
+    }
+    await delayedRetry(platform);
     for(const currentOnly of [true,false]) {
       await attachment(platform,currentOnly);
       for(const manual of [true,false])await research(platform,currentOnly,manual);

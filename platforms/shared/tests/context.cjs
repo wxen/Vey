@@ -65,7 +65,7 @@ function setup(platform,lang,seed={}) {
     "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,attachImage,",
     "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
     "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
-    "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,visibleTurns,",
+    "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,openChat,visibleTurns,",
     "importTransfer:value=>importTransfer(JSON.parse(JSON.stringify(value))),",
     "reopen:()=>initialize(channel),",
     "syncNotes:async()=>{notes=await readRecord('memory')||[];},",
@@ -263,6 +263,116 @@ async function privateFlow(platform,lang) {
   check(!reply.initialContext&&!("memoryCount" in reply.info)&&
     !hidden.test(JSON.stringify(transport))&&!api.contextButton({role:"assistant",info:{memories:[noteId]}}),
     "temporary no private metadata");
+}
+// Hold native reads independently of the chat bridge. A slow result must
+// never replace the conversation that now owns a draft or a streamed reply.
+async function navigationRace(platform) {
+  const fixture=(temporary=false)=>{
+    const app=setup(platform,0,{thread:{temporary},prefs:{notes:false}});
+    const {api,bridge,store}=app,reads=[];
+    for(const id of ["B","C"]) {
+      api.scope().index.items.push({id,title:id});
+      store["thread-"+id]={id,title:id,messages:[{role:"user",text:"Only "+id}]};
+    }
+    bridge.read=(q,reply)=>reads.push(()=>reply(clone(store[q.record])));
+    bridge["context.preview"]=(q,reply)=>reply({source:q.serviceId,id:q.serviceId,switched:false,
+      input_budget:16384,estimated:20,toolScope:{tools:false,mcpId:"",searchId:"",readId:""}});
+    return {...app,reads,original:api.scope().state};
+  };
+  for(const mode of ["complete","cancel","late","temporary"]) {
+    const {api,bridge,ids,store,requests,reads,original,decide}=fixture(mode==="temporary");
+    const opening=api.openChat("B");
+    await next();
+    check(reads.length===1,"delayed thread read started");
+    let finish;
+    bridge.chat=(_q,reply,emit)=>{
+      emit("delta","Partial A");
+      finish=()=>reply({text:"Answer A",info:{}});
+    };
+    ids.draft.value="Question A";
+    const sending=api.sendMessage();
+    await decide();await next();
+    check(api.scope().running&&ids.output.textContent==="Partial A","stream started in A");
+    if(mode!=="late") {
+      ids.draft.value="Next draft A";
+      reads[0]();await opening;
+    }
+    if(mode==="cancel")await api.stopRunning();
+    finish();await sending;
+    if(mode==="late") {reads[0]();await opening;}
+    check(!requests.some(q=>q.op==="write"&&q.record==="thread-B")&&
+      store["thread-B"].messages.length===1,"a delayed read cannot save A's reply in B");
+    check(api.scope().state===original&&!api.scope().running&&ids.partial.hidden&&!ids.output.textContent&&
+      ids.draft.value===(mode==="late"?"":"Next draft A"),"A owns the turn and its next draft");
+    const [question,reply]=original.messages;
+    check(!question.pending&&reply.text===(mode==="cancel"?"Partial A":"Answer A")&&
+      reply.failure?.error===(mode==="cancel"?"cancelled":undefined),"A finalizes its own reply");
+    check(mode==="temporary"?!requests.some(q=>q.op==="write"):
+      store.index.last==="current"&&JSON.stringify(store["thread-current"])===JSON.stringify(original),
+      "only the original persistent chat can be saved");
+  }
+  for(const order of [[0,1],[1,0]]) {
+    const {api,reads,original,store,requests}=fixture();
+    const first=api.openChat("B");await next();
+    const last=api.openChat("C");await next();
+    check(reads.length===2,"both thread reads started");
+    for(const i of order) {
+      reads[i]();await [first,last][i];
+      if(i===0&&order[0]===0)check(api.scope().state===original,"stale result never shown");
+    }
+    check(api.scope().state.id==="C"&&store.index.last==="C"&&requests.filter(q=>q.op==="write").length===1,
+      "latest selection wins in either read order");
+  }
+  if(platform==="android") {
+    const {api,reads,store,panel}=fixture();
+    api.scope().index.items[0].calculator=true;
+    Object.assign(store["thread-B"],{calculator:true,localOnly:true});
+    const calculation=api.openChat("B");await next();
+    const chat=api.openChat("C");await next();
+    reads[0]();await calculation;
+    reads[1]();await chat;
+    check(!panel.open&&api.scope().state.id==="C","superseded calculator read cannot open over a chat");
+  }
+  {
+    const {api,ids,reads,decide,confirm,store}=fixture();
+    ids.draft.value="Discard once";
+    const first=api.openChat("B"),second=api.openChat("B");
+    await decide("yes");await next();
+    check(!confirm.open&&reads.length===1,"double click needs only one discard confirmation");
+    reads[0]();await Promise.all([first,second]);
+    check(api.scope().state.id==="B"&&store.index.last==="B"&&!ids.draft.value,"unchanged navigation succeeds");
+    ids.draft.value="Previous draft";
+    const fresh=api.freshChat();
+    await decide("yes",()=>{ids.draft.value="Changed during discard";});await fresh;
+    check(api.scope().state.id==="B"&&ids.draft.value==="Changed during discard","discard is scoped to one draft");
+    const pending=api.openChat("C");
+    await decide("yes");await next();
+    const sending=api.sendMessage();await next();
+    reads[1]();await pending;
+    await decide("cancel");await sending;
+    check(api.scope().state.id==="B"&&ids.draft.value==="Changed during discard"&&store.index.last==="B",
+      "a pending send confirmation protects even an unchanged draft");
+  }
+  for(const action of ["fresh","current","typing","dictation","discard"]) {
+    const {api,reads,ids,bridge,requests,decide,original}=fixture();
+    if(action==="discard")ids.draft.value="Old draft";
+    const opening=api.openChat("B");
+    if(action==="discard")await decide("yes");
+    await next();
+    let listening,finish;
+    if(action==="fresh")await api.freshChat();
+    else if(action==="current")await api.openChat(original.id);
+    else if(action==="dictation") {
+      api.scope().platform.dictation=true;
+      bridge.listen=(_q,reply)=>{finish=reply;};
+      listening=api.startListening();
+    } else ids.draft.value="New draft";
+    const selected=api.scope().state;
+    reads[0]();await opening;
+    if(listening){finish("New draft");await listening;}
+    check(api.scope().state===selected&&(action!=="fresh"||selected!==original)&&!requests.some(q=>q.op==="write")&&
+      ids.draft.value===(["fresh","current"].includes(action)?"":"New draft"),"late read after "+action);
+  }
 }
 async function writeRace() {
   const {api,bridge,button,panel,events}=setup("android",1,{notes:[seedNote()]});
@@ -852,6 +962,7 @@ async function runFlow(flow,...args) {
 async function main() {
   const keys=Array.from(read("words").matchAll(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*\[/gm),x=>x[1]);
   check(new Set(keys).size===keys.length,"no duplicated strings");
+  for(const host of ["android","windows"])await runFlow(navigationRace,host);
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);

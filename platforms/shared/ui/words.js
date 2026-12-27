@@ -141,6 +141,7 @@ const lexicon = {
   cleanImage: ["JPEG · metadata removed", "JPEG · 已清除元数据", "JPEG · メタデータ削除済み"],
   imageNotice: ["The provider receives the visible pixels, including any private text in the image. Vey discards the image after this turn.", "服务商能看到图片中的文字等全部可见内容，请留意隐私。Vey 在本轮结束后丢弃图片。", "画像内の文字など見える内容が送信されます。個人情報にご注意ください。Vey はこの回答後に画像を破棄します。"],
   imageOnce: ["Image used for this turn only", "图片仅供本轮使用", "画像はこの回答のみで使用"],
+  textReattach: ["The question and file are combined in this older message. Enter the question and attach the file again.", "这条旧消息将问题和文件保存在了一起。请重新输入问题并添加文件。", "この古いメッセージでは質問とファイルが一緒に保存されています。質問を入力してファイルを添付し直してください。"],
   imageReattach: ["Attach the image again to resend it.", "如需再次发送，请重新选择图片。", "再送信するには画像を添付し直してください。"],
   imageLarge: ["Choose a JPEG or PNG under 12 MiB, 36 megapixels and 8192 px per side.", "请选择不超过 12 MiB、3600 万像素且单边不超过 8192 像素的 JPEG 或 PNG。", "12 MiB、3,600 万画素、各辺 8192 px 以内の JPEG または PNG を選んでください。"],
   imageError: ["This image could not be read. Choose a JPEG or PNG file.", "无法读取图片，请选择 JPEG 或 PNG 文件。", "画像を読み込めません。JPEG または PNG を選択してください。"],

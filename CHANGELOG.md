@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Keep an Android or Windows reply in its original conversation even when a thread read finishes while the next request is starting. A late read no longer replaces a new draft or a more recent selection.
+- Keep the typed question separate from attached text on edit and retry, including after a language change. Ask for a fresh attachment if an older record has no reliable boundary.
+- Let supported Chat Completions and Responses services finish once after proposing only unavailable tools. Keep disabled tools disabled and use the existing turn limits and recipient.
+
 ## 1.6.1
 
 - Fix a keyboard-triggered loop in the Apple conversation view. Pace sparse text batches without postponing the first fragment, final content, cancellation or error delivery. Keep numeric ranges and multiplication signs intact and render bounded Markdown tables.

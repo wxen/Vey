@@ -1778,10 +1778,21 @@ async function persist(thread=state) {
   }
   renderHistory();
 }
-async function canLeave() {
-  if(running || listening || confirming || picking) {notify(t("errorBusy"));return false;}
-  if(state.temporary&&state.messages.length) return ask(t("discard"),[muted("discardNote")],t("yes"),t("cancel"),true);
-  if($("draft").value.trim()||selectedFile||selectedImage) return ask(t("draftLost"),[muted("discardNote")]);
+// A discard decision covers only the composer the user saw. A newer
+// selection or send supersedes a pending read, even if it finishes first.
+let navigationRevision=0;
+const navigationBusy=()=>running||listening||confirming||picking||transfers?.writing;
+function beginNavigation() {
+  const revision=++navigationRevision,thread=state,panelAtStart=panelRevision;
+  const draft=$("draft").value,file=selectedFile,image=selectedImage;
+  return ()=>revision===navigationRevision&&state===thread&&panelAtStart===panelRevision&&
+    !navigationBusy()&&$("draft").value===draft&&selectedFile===file&&selectedImage===image;
+}
+async function canLeave(current) {
+  if(navigationBusy()) {notify(t("errorBusy"));return false;}
+  const discard=state.temporary&&state.messages.length>0;
+  if(discard||$("draft").value.trim()||selectedFile||selectedImage)
+    return ask(t(discard?"discard":"draftLost"),[muted("discardNote")],t("yes"),t("cancel"),discard,{live:current});
   return true;
 }
 function switchThread(next,draft="") {
@@ -1797,7 +1808,8 @@ function switchThread(next,draft="") {
   render();
 }
 async function freshChat(transient=false,demo=!!state.offlineDemo) {
-  if(!await canLeave()) return;
+  const current=beginNavigation();
+  if(!await canLeave(current)||!current())return;
   switchThread(newState(transient,demo));
   if(!narrow.matches)$("draft").focus();
 }
@@ -1810,7 +1822,9 @@ async function startDemo() {
   switchThread(newState(state.temporary,true),$("draft").value);
 }
 async function endDemo() {
-  if(!state.offlineDemo||!await canLeave())return;
+  if(!state.offlineDemo)return;
+  const current=beginNavigation();
+  if(!await canLeave(current)||!current())return;
   const reset=index.items.some(x=>x.id===index.last&&x.offlineDemo);
   if(reset)index.last="";
   switchThread(newState());
@@ -1818,18 +1832,40 @@ async function endDemo() {
 }
 async function openChat(id) {
   if(platform.platform==="android"&&index.items.some(item=>item.id===id&&item.calculator))return calculator(id);
+  const current=beginNavigation();
   if(state.id===id){sidebarIfNarrow();closePanel();return;}
-  if(!await canLeave()) return;
+  if(!await canLeave(current)||!current())return;
   const next=await readThread(id);
+  if(!current())return;
   if(!next) throw {error:"vault"};
   switchThread(next);
   index.last=id;
   await saveIndex();
 }
+// The rendered text is one record. Keep offsets into it so an edit or
+// retry cannot promote file contents to typed instructions. Never split
+// on a translated label found inside the question or the file.
+function attachmentParts(message,demo) {
+  const start=demo?message.demoFileAt:message.fileAt;
+  const end=demo?Math.max(0,start-2):message.typedEnd;
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<0||start<end||
+     start>=message.text.length)return null;
+  const prefix=end?"\n\n":"",separator=message.text.slice(end,start);
+  if(demo?separator!==prefix:!lexicon.attachment.some(label=>separator===prefix+label+"\n\n"))return null;
+  return {draft:message.text.slice(0,end),file:message.text.slice(start)};
+}
 async function branch(position,edit=false,send=false) {
-  if(running||listening||picking||confirming)throw {error:"busy"};
-  if(($("draft").value.trim()||selectedFile||selectedImage)&&!await ask(t("draftLost"),[])) return;
-  const source=state;
+  if(navigationBusy())throw {error:"busy"};
+  const current=beginNavigation(),source=state,edited=source.messages[position];
+  if(!edited||edit&&edited.role!=="user")return;
+  const attached=edit&&edited.hasAttachment;
+  const parts=attached?attachmentParts(edited,source.offlineDemo):null;
+  // Older routed records have no reliable split point. Keep the original
+  // conversation and current draft intact instead of guessing what to send.
+  if(attached&&!parts){notify(t("textReattach"));return;}
+  if(($("draft").value.trim()||selectedFile||selectedImage)&&
+     !await ask(t("draftLost"),[],t("yes"),t("cancel"),false,{live:current}))return;
+  if(!current())return;
   if(send&&source.localOnly&&!source.offlineDemo&&!service()?.localOnly)throw {error:"local_conversation"};
   const copy=newState(source.temporary,source.offlineDemo);
   if(source.localOnly)copy.localOnly=true;
@@ -1837,16 +1873,13 @@ async function branch(position,edit=false,send=false) {
   copy.messages=source.messages.slice(0,edit?position:position+1);
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
-  const edited=source.messages[position];
-  const fileAt=edit&&source.offlineDemo?edited.demoFileAt:undefined;
-  if(Number.isSafeInteger(fileAt)&&fileAt>=0&&fileAt<edited.text.length) {
-    switchThread(copy,edited.text.slice(0,Math.max(0,fileAt-2)));
-    selectedFile=edited.text.slice(fileAt);
-    renderControls();
-  } else switchThread(copy,edit?edited.text:"");
+  switchThread(copy,parts?parts.draft:edit?edited.text:"");
+  if(parts){selectedFile=parts.file;renderControls();}
+  const active=beginNavigation();
   await persist(copy);
-  if(edit&&source.messages[position].photo)notify(t("imageReattach"));
-  else if(send) await sendMessage();
+  if(!active())return;
+  if(edit&&edited.photo)notify(t("imageReattach"));
+  else if(send)await sendMessage();
   else $("draft").focus();
 }
 function markdown(thread) {
@@ -1938,13 +1971,13 @@ function saveCalculation(thread,item) {
 }
 
 async function calculator(id="") {
-  if(platform.platform!=="android"||transfers?.writing||running||listening||picking||confirming)throw {error:"busy"};
-  const source=state,start=panelRevision;
+  if(platform.platform!=="android"||navigationBusy())throw {error:"busy"};
+  const source=state,current=beginNavigation();
   const fresh=()=>({...newState(!!source.temporary),calculator:true,localOnly:true});
   let thread=fresh(),limit=60,busy=false;
   if(id) {
     const saved=await readRecord("thread-"+id);
-    if(state!==source||start!==panelRevision||running||confirming)return;
+    if(!current())return;
     if(!saved?.calculator||!saved.localOnly||saved.id!==id||!Array.isArray(saved.messages))throw {error:"vault"};
     // Opening a saved calculation from temporary mode makes a private copy.
     thread=source.temporary?{...thread,title:saved.title,messages:saved.messages}:saved;
@@ -3566,6 +3599,7 @@ async function sendMessage() {
   if(transferText(question)||transferText(selectedFile)||(!state.offlineDemo&&transferText(preferences.instructions))) {
     notify(t("transferWrongPicker"));return;
   }
+  navigationRevision++;
   if(state.offlineDemo)return sendDemo();
   const primary=service();
   if(!primary){selectModel();return;}
@@ -3573,7 +3607,7 @@ async function sendMessage() {
   if(selectedImage&&(!usableChatModel(primary)||primary.localOnly||!primary.images||!visionProvider(primary.provider)))
     throw {error:"unsupported_image"};
   if(selectedImage&&research){notify(t("imageResearch"));return;}
-  const content=$("draft").value,file=selectedFile,image=selectedImage;
+  const thread=state,content=$("draft").value,file=selectedFile,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
   const mode=research,scope=permissionKey(primary);
   // The last plain user message already carries the full question. Avoid
@@ -3581,10 +3615,10 @@ async function sendMessage() {
   // always have a separate, typed-only value for tool controls.
   const toolQuery=!mode&&!file&&question.length>16384?undefined:question||t("attachment");
   const message={role:"user",text};
-  if(file)message.hasAttachment=true;
+  if(file)Object.assign(message,{hasAttachment:true,typedEnd:question.length,fileAt:text.length-file.length});
   if(image)message.photo={width:image.width,height:image.height,bytes:image.bytes};
   const revision=config.revision||0;
-  const current=()=>research===mode&&service()?.id===primary.id&&permissionKey(primary)===scope&&
+  const current=()=>state===thread&&research===mode&&service()?.id===primary.id&&permissionKey(primary)===scope&&
     $("draft").value===content&&selectedFile===file&&selectedImage===image;
   const title=state.title||readableTitle(question||t("attachment"));
   let model=primary,plan=null,request,skipNotes=false,bindHistory=true;
@@ -3701,32 +3735,33 @@ async function sendMessage() {
   return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory});
 }
 async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,demo=false}) {
-  if(!!state.offlineDemo!==demo)throw {error:"consent"};
+  const thread=state;
+  if(!!thread.offlineDemo!==demo)throw {error:"consent"};
   const authorized=demo?null:permissionKey(model);
   const version=routeVersion(model);
   // Only a matching pre-existing route can cover rows omitted from this
   // send. Neither stale receipts nor a one-off approval may grant that scope.
   const preserveRoute=bindHistory&&sameHistoryDestination(model);
   const entireWindow=!request.historyOffset&&!request.approvedContext?.needs_compaction;
-  const historyRoute=bindHistory&&!demo&&!state.temporary&&!model.localOnly&&!model.fallback&&version>=0&&
+  const historyRoute=bindHistory&&!demo&&!thread.temporary&&!model.localOnly&&!model.fallback&&version>=0&&
     request.sourceService===model.id&&(preserveRoute||entireWindow)?{id:model.id,version}:null;
   const photo=selectedImage;
   selectedImage=null;
   const task={authorized,destination:model,publicReads:!!request.publicReads,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
     outputRun:null,unpainted:"",
-    review:plan?.jobs.length?researchRun(plan,!!state.temporary):null};
+    review:plan?.jobs.length?researchRun(plan,!!thread.temporary):null};
   stopSpeaking();
   const readAt=mayReadAutomatically()?readingRevision:-1;
   let readReady=false;
   running=task;
   const started=performance.now();
-  if(model.localOnly)state.localOnly=true;
+  if(model.localOnly)thread.localOnly=true;
   message.pending=true;
-  state.messages.push(message);
-  state.title=title;
+  thread.messages.push(message);
+  thread.title=title;
   $("draft").value="";
   selectedFile="";
-  const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!state.temporary?eligibleNotes():[];
+  const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
   let reply={role:"assistant",model:model.name,text:""};
@@ -3737,7 +3772,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   renderMessages("tail");
   if(!narrow.matches)$("draft").focus();
   try {
-    await persist();
+    await persist(thread);
     if(task.cancelled)throw {error:"cancelled"};
     if(demo) {
       const result=await rpc("demo.chat",request,streamEvent(task),task.requests);
@@ -3772,7 +3807,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     try {
       // This is the approved recipient of a committed send. A network
       // error does not undo that decision. Keep it in the local thread only.
-      if(historyRoute)state.historyRoute=historyRoute;
+      if(historyRoute)thread.historyRoute=historyRoute;
       result=await rpc("chat",request,streamEvent(task,false,task.review?.final),task.requests);
       if(task.cancelled)throw {error:"cancelled"};
       if(task.review)task.review.final.status="researchComplete";
@@ -3787,7 +3822,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.webPartial)reply.webPartial=true;
     reply.info=publicInfo(result.info,performance.now()-started,task.direct);
     attachReceipt(reply,result,request);
-    if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete state.historyRoute;
+    if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete thread.historyRoute;
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";
     const blocked=platform.platform==="android"&&["restricted_request","restricted_reply","model_refused"].includes(e?.error);
@@ -3803,7 +3838,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.review)keepResearch(reply,task.review);
     const mark=captureReading();
     delete message.pending;
-    state.messages.push(reply);
+    thread.messages.push(reply);
     running=null;
     clearStreamText(task);
     $("progress").textContent="";
@@ -3811,7 +3846,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     renderControls();
     renderMessages("reply",mark);
     try {
-      await persist();
+      await persist(thread);
       if(readReady&&readAt===readingRevision&&!task.cancelled&&!task.revoked&&!reply.failure&&!reply.partial&&
         !reply.incomplete&&!reply.webPartial&&!reply.workerLimitFallback&&state.messages[state.messages.length-1]===reply) {
         const rows=$("messages").children;
