@@ -197,6 +197,14 @@ extension LocalStore {
                 else { throw VeyFault.native("memory_changed") }
             }
         }
+        // Check the device's latest chat choices after the payload reads.
+        // This also covers tool results retained for a continuation or retry.
+        if !snapshot.memories.isEmpty {
+            let ignored = try ignoredNotes(in: thread)
+            guard ignored.isDisjoint(with: snapshot.memories.lazy.map(\.id)) else {
+                throw VeyFault.native("memory_changed")
+            }
+        }
         let now = Date()
         guard snapshot.memories.allSatisfy({ $0.available(in: thread, at: now) }),
             snapshot.documents.allSatisfy({ $0.available(in: thread, at: now) })

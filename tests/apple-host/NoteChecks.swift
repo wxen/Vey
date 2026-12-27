@@ -16,6 +16,7 @@ private actor IncludedNoteLog {
 extension Checks {
     static func noteChecks(_ path: URL) async throws {
         try await notebookEditChecks(path.appendingPathExtension(uuid()))
+        try await ignoredNoteChecks(path.appendingPathExtension(uuid()))
         let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "references")
         let thread = Conversation(title: "Test conversation")
         let question = Message(role: "user", text: "Which berth for vessel Solandra?")
@@ -115,6 +116,117 @@ extension Checks {
         print(
             "Initial note references, scope changes, stale edits, deletion, export and background recipients passed"
         )
+    }
+
+    private static func ignoredNoteChecks(_ path: URL) async throws {
+        func check(_ result: Bool, line: UInt = #line) {
+            precondition(result, "Ignored note check failed at line \(line)")
+        }
+        let reader = LocalStore(at: path, origin: "reader")
+        let writer = LocalStore(at: path, origin: "writer")
+        let chat = Conversation(title: "Port")
+        let peer = Conversation(title: "Other port")
+        let note = Recall(text: "Solandra takes berth NAMED-PIER.", pinned: true)
+        let doc = Recall(id: note.id, text: "Solandra document")
+        let first = Message(role: "user", text: "Record this exchange.", time: 1)
+        let answer = Message(role: "assistant", text: "Original quotation remains.", time: 2,
+                             initialNotes: [InitialNote(id: note.id, updated: note.updated)])
+        let question = Message(role: "user", text: "Which berth for vessel Solandra?", time: 3)
+        let history = [first, answer, question]
+        try await reader.save(note, document: false)
+        try await reader.save(doc, document: true)
+        check(try await !reader.setNote(note, ignored: true, in: chat.id))
+        try await reader.persist(chat, messages: history)
+        try await reader.persist(peer)
+        check(try await !reader.setNote(note, ignored: true, in: String(repeating: "a", count: 129)))
+        check(try await !reader.setNote(Recall(id: "", text: "empty"), ignored: true, in: chat.id))
+        var prefs = Preferences()
+        prefs.useMemory = true
+        let route = Service.preset(.chat, "openai-responses")
+        let agent = Agent(prefs: prefs, store: reader, events: { _ in }, allow: { _ in false })
+        let turn = UserTurn(conversation: chat, history: history, research: false, image: nil, mime: nil)
+        let (_, original, bench) = try await agent.prepare(turn, routes: [route])
+        check(try Native.json(original).contains("NAMED-PIER"))
+        check(bench.evidence.memories == [note] && bench.availableTools.contains("memory_search"))
+        func search() async throws -> ToolDelivery {
+            try await bench.run(["id": uuid(), "name": "memory_search", "arguments": ["query": "Solandra"]])
+        }
+        let hit = try await search()
+        check(hit.evidence.memories == [note] && hit.content.contains("NAMED-PIER"))
+        let pending = [bench.evidence, hit.evidence].map { $0.validation(in: reader, thread: chat.id)! }
+        for validate in pending { try await validate() }
+        check(try await writer.setNote(note, ignored: true, in: chat.id))
+        check(try await !reader.setNote(note, ignored: true, in: chat.id))
+        check(try await reader.ignoredNotes(in: chat.id) == [note.id])
+        check(try await reader.referencedNote(note.id, in: chat.id) == note)
+        check(try await reader.transcript(chat.id) == history)
+        check(try await reader.recalls() == [note])
+        for validate in pending {
+            do {
+                try await validate()
+                preconditionFailure("A previously prepared request still quotes a newly ignored note")
+            } catch VeyFault.native("memory_changed") {}
+        }
+        try await RequestEvidence(documents: [doc]).validation(in: reader, thread: chat.id)?()
+        try await RequestEvidence(memories: [note]).validation(in: reader, thread: peer.id)?()
+        check(try await reader.matching(false, query: "Solandra", thread: peer.id).items == [note])
+        check(try await reader.matching(true, query: "Solandra", thread: chat.id).items == [doc])
+        let late = try await search()
+        check(late.outcome == .empty && late.evidence.memories.isEmpty && !late.content.contains("NAMED-PIER"))
+        let (plan, messages, current) = try await agent.prepare(turn, routes: [route])
+        let input = try Native.json(messages)
+        check(input.contains(answer.text) && !input.contains("NAMED-PIER") && !input.contains(note.id))
+        check((plan["used_memories"] as? [String])?.isEmpty == true)
+        check(!current.hasNotes && current.memories.isEmpty && !current.availableTools.contains("memory_search"))
+
+        // An independently editable fork spans multiple native batches. A
+        // repeated fork cannot reapply the choice or erase the existing chat.
+        let branch = Conversation(title: "Branch", parentThread: chat.id)
+        let rows = (0..<502).map { Message(role: "user", text: "row \($0)", time: $0) }
+        try await reader.fork(branch, messages: rows)
+        check(try await reader.ignoredNotes(in: branch.id) == [note.id])
+        check(try await writer.setNote(note, ignored: false, in: branch.id))
+        do {
+            try await reader.fork(branch, messages: [])
+            preconditionFailure("Duplicate fork overwrote the local branch")
+        } catch VeyFault.native("id_collision") {}
+        check(try await reader.ignoredNotes(in: branch.id).isEmpty)
+        check(try await reader.transcript(branch.id) == rows)
+        let broken = Conversation(title: "Interrupted", parentThread: chat.id)
+        let partial = (0..<500).map { Message(role: "user", text: "copy \($0)", time: $0) }
+        do {
+            try await reader.fork(broken, messages: partial + [first])
+            preconditionFailure("A fork overwrote a message from another chat")
+        } catch VeyFault.native("id_collision") {}
+        check(try await reader.ignoredNotes(in: broken.id).isEmpty)
+        check(try await reader.transcript(broken.id).isEmpty)
+        check(try await reader.transcript(chat.id) == history)
+        check(try await reader.ignoredNotes(in: chat.id) == [note.id])
+        check(try await writer.setNote(note, ignored: false, in: chat.id))
+        check(try await !reader.setNote(note, ignored: false, in: chat.id))
+        check(try await search().evidence.memories == [note])
+
+        // Scope and expiry remain independent of this chat's local choice.
+        var dated = note
+        dated.scope = chat.id
+        dated.expiresAt = Date(timeIntervalSinceReferenceDate: 2_000_000_000.1234567)
+        try await writer.save(dated, document: false)
+        check(try await !reader.setNote(note, ignored: true, in: chat.id))
+        check(try await !reader.setNote(dated, ignored: true, in: peer.id))
+        check(try await reader.setNote(dated, ignored: true, in: chat.id))
+        var expired = dated
+        expired.expiresAt = .distantPast
+        check(try await writer.changeRecall(dated, document: false, to: expired))
+        check(try await !reader.setNote(dated, ignored: false, in: chat.id))
+        check(try await reader.ignoredNotes(in: chat.id) == [note.id])
+        let latest = try await reader.referencedNote(note.id, in: chat.id)!
+        check(try await reader.setNote(latest, ignored: false, in: chat.id))
+        check(try await !reader.matching(false, query: "Solandra", thread: chat.id).hasEligibleRecords)
+        check(try await writer.setNote(latest, ignored: true, in: chat.id))
+        check(try await reader.changeReferencedNote(latest, in: chat.id, to: nil))
+        check(try await reader.ignoredNotes(in: chat.id).isEmpty)
+        check(try await !writer.setNote(latest, ignored: true, in: chat.id))
+        print("Chat-local note choices, live search, pending requests, branches and expiry passed")
     }
 
     private static func notebookEditChecks(_ path: URL) async throws {

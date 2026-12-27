@@ -208,6 +208,70 @@ extension Integration {
 }
 
 extension Integration {
+    /// Commit rechecks the question after asynchronous preflight. A late
+    /// keyboard update must never send a different byte sequence.
+    @MainActor static func stagedDraftChecks() async throws {
+        let service = contextService("ordinary", window: 32_768, priority: 0)
+        let cases = [
+            ("Check this.", "Check this.", true),
+            ("Check this.", "Check this. ", true),
+            (" Check this. ", "Check this.", true),
+            ("もう一度", "もう一度\n", true),
+            ("选 A", "选A", false),
+            ("Keep it", "Keep them", false),
+            ("Cafe\u{301}", "Café", false),
+            ("Don’t remove", "", false),
+        ]
+        for (original, edited, expectedSend) in cases {
+            let app = Session()
+            app.prefs = contextSettings([service])
+            app.current = Conversation(id: "change-" + uuid(), title: "")
+            app.draft = original
+            app.send()
+            guard let stage = app.pendingPrompt, app.delivery == nil else { preconditionFailure("Ordinary text") }
+            app.running = true
+            let agent = Agent(prefs: app.prefs, store: app.store, events: { _ in }, allow: { _ in false })
+            let turn = UserTurn(conversation: stage.thread, history: [stage.user], research: false,
+                                image: nil, mime: nil, staged: true)
+            await Fixture.shared.reset(expectedSend ? ["stop"] : [])
+            do {
+                try await agent.run(turn) { @MainActor in
+                    app.draft = edited
+                    try await app.commitPrompt(stage.id)
+                }
+                precondition(expectedSend && app.draft.isEmpty && !app.draftChangedBeforeSend)
+            } catch is CancellationError {
+                precondition(!expectedSend && app.discardPending(stage.id))
+                precondition(app.draftChangedBeforeSend && app.draft.utf8.elementsEqual(edited.utf8))
+                app.draft += "!"
+                precondition(!app.draftChangedBeforeSend)
+            }
+            let (sent, _) = await Fixture.shared.result()
+            let rows = try await app.store.request(["op":"list", "kind":"message", "parent":stage.thread.id])
+            precondition(sent.count == (expectedSend ? 1 : 0))
+            precondition(rows.objects("records").count == sent.count && app.messages.count == sent.count)
+            if let body = sent.first {
+                let request = try Native.object(body)
+                let text = request.objects("messages").last!.string("content")
+                precondition(text.utf8.elementsEqual(edited.trimmingCharacters(in: .whitespacesAndNewlines).utf8))
+            }
+        }
+        for situation in ["private", "strict", "file"] {
+            let app = Session()
+            app.prefs = contextSettings([service])
+            app.prefs.confirmEveryTime = situation == "strict"
+            app.current = Conversation(id: "review-" + uuid(), title: "", privateMode: situation == "private")
+            app.draft = "Approved question"
+            if situation == "file" { app.attachment = Attachment(name: "piece.txt", text: "Reviewed sample") }
+            app.send()
+            guard let review = app.delivery else { preconditionFailure("Missing review") }
+            app.approve(review, remember: false)
+            let pending = app.pendingPrompt!
+            precondition(pending.matchesDraft(app.draft) && !pending.matchesDraft(app.draft + " "))
+        }
+        print("Staged keyboard updates, Unicode byte identity, review boundaries and retained drafts passed.")
+    }
+
     @MainActor static func stagedContextChecks() async throws {
         let primary = contextService("small",window:4096,priority:0)
         var larger = contextService("roomier",window:32768,priority:1)

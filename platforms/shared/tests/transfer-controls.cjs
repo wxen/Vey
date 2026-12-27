@@ -74,7 +74,7 @@ function setup(platform,lang) {
   `;
   vm.runInContext(js.slice(0,tail)+hooks+js.slice(tail),ctx);
   const api=ctx.hooks,{t}=api;
-  const thread={id:"current",title:"Visible chat",messages:[
+  const thread={id:"current",title:"Visible chat",excludedNoteIds:["extra"],messages:[
     {role:"user",text:"North pier"},{role:"assistant",text:"<img src='https://synthetic.invalid/'>"},
     {role:"user",text:"Question\n\n"+api.lexicon.attachment[(lang+1)%3]+"\n\nOMIT_FILE"},
     {role:"assistant",text:"OMIT_SUMMARY"},{role:"user",text:"OMIT_PHOTO",photo:{width:20}},
@@ -161,6 +161,7 @@ async function exercise(platform,lang) {
   let key=field.value;
   check(/^[A-Za-z0-9_-]{43}$/.test(key),"key shape");
   const profile=await ctx.VeyTransfer.open(compact,key);
+  check(!("excludedNoteIds" in profile.chat)&&!JSON.stringify(profile).includes('"extra"'),"local note choices omitted");
   check(profile.notes.length===1&&profile.notes[0].text==="Harbor 21"&&profile.chat.messages.length===2&&
     profile.appearance.theme==="dark"&&!JSON.stringify(profile).includes("OMIT_"),"exact exported scopes");
   await button("transferConceal").click();
@@ -215,6 +216,8 @@ async function exercise(platform,lang) {
   await decide("transferCommit",true);
   check(!panel.open&&writes().length===3,"chat, memory and index only");
   const added=store.index.items[0].id,note=store.memory[0];
+  check(!store["thread-"+added].excludedNoteIds&&api.scope().state.excludedNoteIds[0]==="extra",
+    "imported chat has no local exclusions and preserves original chat settings");
   check(added!=="current"&&store.index.last==="current"&&store.index.items.length===2&&
     store["thread-"+added].messages.length===2&&store["thread-current"].messages.length===8,"fresh chat alongside original");
   check(api.scope().state.id==="current"&&ids.draft.value==="Unsent draft"&&store.prefs.theme==="light"&&
@@ -237,6 +240,7 @@ async function exercise(platform,lang) {
   // Separate, deliberate synthetic sends observe the actual model request boundary.
   await api.simulateSend();
   const last=()=>requests.filter(q=>q.op==="chat").at(-1).memories;
+  check(!last().some(n=>n.id==="extra"),"local exception survives import");
   check(last().some(n=>n.id==="legacy")&&!last().some(n=>n.id===note.id),"disabled note omitted from requests");
   api.memories();await button("edit").click();
   const active=choices()[0];

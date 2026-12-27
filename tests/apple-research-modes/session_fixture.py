@@ -12,7 +12,8 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".approval"), origin: "review")
     var current = Conversation(title: "")
     var messages = [Message]()
-    var draft = "Offline fixture"
+    var editorRevision: UInt64 = 0
+'''+section('    var draftChangedBeforeSend = false', '    // A text-input callback')+'''
     var attachment: Attachment?
     var running = false
     var preparing = false
@@ -22,8 +23,8 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var originalSelection: String?
     var previousTools: ToolContinuity.Bound?
     var lastPlan: ResearchPlan?
-    init() { prefs = Preferences() }
-    func resetTurn() { token = uuid(); pendingPrompt = nil }
+    init() { prefs = Preferences(); draft = "Offline fixture" }
+    func resetTurn() { token = uuid(); pendingPrompt = nil; draftChangedBeforeSend = false }
     func stopVoice() {}
     var decision: Decision?
     var pendingPrompt: PendingPrompt?

@@ -68,6 +68,17 @@ struct PendingPrompt {
     let draft: String
     let attachmentID: String?
     let mode: Composition
+    let ordinaryText: Bool
+
+    // On blur a software keyboard can commit edge whitespace after the
+    // button has already staged the request. Only the bytes of an ordinary,
+    // nonempty outgoing question may be compared after the same trim as Send.
+    func matchesDraft(_ current: String) -> Bool {
+        if current.utf8.elementsEqual(draft.utf8) { return true }
+        guard ordinaryText, attachmentID == nil, !thread.privateMode, mode == .chat else { return false }
+        let next = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !next.isEmpty && next.utf8.elementsEqual(user.text.utf8)
+    }
 }
 
 /// A display cursor over the accepted reply. The full text is authoritative
@@ -320,6 +331,7 @@ final class Session {
     var messages = [Message]()
     var notebookCounts = (memory: 0, documents: 0)
     var notebookRevision = 0
+    var noteUseRevision = 0
     var tasks = [SavedTask]()
     /// Text stays in this Session. Conversations, settings and transfer snapshots never contain a parked draft.
     struct ParkedDraft: Identifiable {
@@ -343,8 +355,12 @@ final class Session {
             && DraftInbox.shared.owner == nil
     }
     private(set) var editorRevision: UInt64 = 0
+    var draftChangedBeforeSend = false
     var draft = "" {
-        didSet { editorRevision &+= 1 }
+        didSet {
+            editorRevision &+= 1
+            if draftChangedBeforeSend { draftChangedBeforeSend = false }
+        }
     }
 
     // A text-input callback queued by an old field must not update another
@@ -661,6 +677,7 @@ final class Session {
     private func resetTurn() {
         reviewingLibrary = nil
         pendingPrompt = nil
+        draftChangedBeforeSend = false
         #if os(iOS)
             LiveStatus.shared.finish(id: token, phase: .stopped)
         #endif
@@ -823,8 +840,12 @@ final class Session {
         try Task.checkCancellation()
         guard let prompt = pendingPrompt, prompt.id == id, token == id, running,
             current.id == prompt.thread.id, current.privateMode == prompt.thread.privateMode,
-            draft == prompt.draft, attachment?.id == prompt.attachmentID, mode == prompt.mode
+            attachment?.id == prompt.attachmentID, mode == prompt.mode
         else { throw CancellationError() }
+        guard prompt.matchesDraft(draft) else {
+            draftChangedBeforeSend = true
+            throw CancellationError()
+        }
         appendPrompt(prompt)
         if !prompt.thread.privateMode {
             try await store.persist(prompt.thread, messages: [prompt.user])
@@ -936,7 +957,9 @@ final class Session {
         let user = Message(
             role: "user", text: text, time: time, filename: attach?.name, attachmentExcerpt: attach?.text)
         let thread = proposed
-        let prompt = PendingPrompt(id: runID, thread: thread, user: user, draft: draft, attachmentID: attach?.id, mode: mode)
+        let prompt = PendingPrompt(
+            id: runID, thread: thread, user: user, draft: draft, attachmentID: attach?.id, mode: mode,
+            ordinaryText: approved == nil && review?.automaticText == true && action == .chat)
         let selectedPlan = review?.research ?? ResearchPlan()
         let verifyBackup = review.map { $0.automaticText && approved != $0.fingerprint
             && !prefs.approvals.contains($0.fingerprint) } ?? false

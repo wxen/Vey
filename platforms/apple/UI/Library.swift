@@ -90,6 +90,42 @@ struct Notebook: View {
         let existing: Bool
         var id: String { item.id }
     }
+    private struct NoteScope: Equatable {
+        let thread: String
+        let notebook: Int
+        let changes: Int
+    }
+    @State private var exclusions = Set<String>()
+    @State private var loadedScope: NoteScope?
+    private var scope: NoteScope? {
+        guard !documents, app.canOwnChatNoteChoices else { return nil }
+        return NoteScope(thread: app.current.id, notebook: app.notebookRevision, changes: app.noteUseRevision)
+    }
+    private func loadExclusions() async {
+        loadedScope = nil
+        exclusions.removeAll()
+        guard let target = scope else { return }
+        do {
+            let ids = try await app.store.ignoredNotes(in: target.thread)
+            guard !Task.isCancelled, target == scope else { return }
+            exclusions = ids
+            loadedScope = target
+        } catch {
+            if !Task.isCancelled && target == scope { problem = describe(error) }
+        }
+    }
+    private func restore(_ note: Recall, in target: NoteScope) async {
+        guard !active, scope == target, loadedScope == target, exclusions.contains(note.id),
+            note.scope.isEmpty || note.scope == target.thread else { return }
+        active = true
+        defer { active = false }
+        do {
+            let changed = try await app.changeChatNoteUse(note, ignored: false, thread: target.thread)
+            if !changed && app.current.id == target.thread {
+                problem = L("The note changed elsewhere. Review the current version and try again.")
+            }
+        } catch { if app.current.id == target.thread { problem = describe(error) } }
+    }
     @State private var draft: Draft?
     @State private var file = false
     @State private var progress = ""
@@ -98,6 +134,11 @@ struct Notebook: View {
     @State private var problem: String?
     var body: some View {
         @Bindable var app = app
+        // Read both values in the view that owns the asynchronous lookup.
+        // A lazy notebook row must not capture the pre-load empty state.
+        let target = scope
+        let local = loadedScope == target ? target : nil
+        let muted = exclusions
         Form {
             Section {
                 if documents {
@@ -135,6 +176,9 @@ struct Notebook: View {
             }
             Section {
                 NotebookRows(store: app.store, documents: documents, revision: app.notebookRevision) { v in
+                    let ignoredHere = local.flatMap {
+                        muted.contains(v.id) && (v.scope.isEmpty || v.scope == $0.thread) ? $0 : nil
+                    }
                     HStack {
                         Button {
                             draft = Draft(item: v, existing: true)
@@ -157,9 +201,25 @@ struct Notebook: View {
                                             end <= Date() ? Color.orange : Color.secondary)
                                 }
                                 if !v.enabled { Text(L("Disabled")).font(.caption) }
+                                if ignoredHere != nil {
+                                    Text(L("Ignored in this chat")).font(.caption).foregroundStyle(.secondary)
+                                }
                             }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(
                                 Rectangle())
                         }.buttonStyle(.plain).disabled(active)
+                        if let local = ignoredHere {
+                            Button {
+                                Task { await restore(v, in: local) }
+                            } label: {
+                                Image(systemName: "arrow.uturn.backward.circle")
+                                    .frame(minWidth: 32, minHeight: 36).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(active || !app.canChangeChatNoteUse)
+                            .help(L("Allow in this chat"))
+                            .accessibilityLabel(L("Allow in this chat"))
+                            .accessibilityIdentifier("restore-notebook-entry")
+                        }
                         Button(role: .destructive) {
                             remove = v
                         } label: {
@@ -169,6 +229,7 @@ struct Notebook: View {
                 }
             }
         }.formStyle(.grouped)
+            .task(id: target) { await loadExclusions() }
             .fileImporter(isPresented: $file, allowedContentTypes: [.item]) { res in
                 guard case .success(let url) = res else { return }
                 active = true

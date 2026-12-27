@@ -282,6 +282,125 @@ async function deepSeekLookups(platform) {
     console.log(platform+" automatic DeepSeek search + result read, no-tools override and durable Off passed.");
   } finally {await host.close();}
 }
+async function restartWithExclusion(platform) {
+  const notes=[{id:"local-marker",enabled:true,pinned:true,text:"DO_NOT_RESEND"}];
+  let host=await launch(platform,{"data-prefs":{notes:true},"data-memory":notes});
+  try {
+    await host.choose();
+    assert.equal(await host.turn("Check the note."),1);
+    const {api,button}=host.app,thread=api.scope().state,record="thread-"+thread.id;
+    const before=await host.run("read",{record});
+    await api.contextButton(thread.messages.at(-1)).click();
+    await host.run("fixture.fail");
+    await button("excludeNoteHere").click();
+    assert.deepEqual(await host.run("read",{record}),before);
+    assert.equal(api.eligibleNotes().length,1);
+    await button("excludeNoteHere").click();
+    assert.deepEqual(await host.run("read",{record}),{...before,excludedNoteIds:[notes[0].id]});
+    const data=await host.snapshot();
+    data["data-memory"]=await host.run("read",{record:"memory"});
+    assert.deepEqual(data["data-memory"],notes);
+    await host.close();
+    host=await launch(platform,data,false);
+    const next=host.app;
+    assert.equal(next.api.scope().state.id,thread.id);
+    assert.equal(next.api.eligibleNotes().length,0);
+    assert.equal(await host.turn("Continue."),1,"previously shared notes still require review of the visible history");
+    const sent=next.requests.filter(q=>q.op==="chat"||q.op==="context.preview");
+    assert.equal(sent.length,2);
+    assert(!/local-marker|DO_NOT_RESEND|excludedNoteIds/.test(JSON.stringify(sent)));
+    next.api.memories();
+    await next.button("allowNoteHere").click();
+    assert(!("excludedNoteIds" in await host.run("read",{record})));
+    next.api.closePanel();
+    assert.equal(await host.turn("Use the note again."),1);
+    assert.equal(next.requests.filter(q=>q.op==="chat").at(-1).memories[0].id,notes[0].id);
+  } finally {await host.close();}
+}
+async function completeDeepSeek(platform,lang) {
+  const service={...config,provider:"deepseek",baseURL:"https://api.deepseek.com/v1",model:"deepseek-flash"};
+  const host=await launch(platform,{},service,lang);
+  try {
+    const {app,run,turn,choose}=host,{api,panel,t,button,ids}=app;
+    await choose();
+    const before=api.service().routeVersion;
+    assert(!api.service().hasKey&&!ids.modes.textContent.includes(t("webSearch")));
+    const edit=async(key,value)=>{
+      api.serviceEditor(api.service(),api.closePanel);
+      const box=panel.walk().find(e=>e.attrs["aria-label"]===t(key));
+      box.value=value;box.events.input();
+      await panel.querySelector("form").events.submit({preventDefault(){},submitter:button("saveAndUse")});
+      assert(!panel.open);
+    };
+    await edit("api","deepseek-fixture-only");
+    assert(api.service().hasKey&&api.service().routeVersion>before);
+    assert.equal((await run("read",{record:"prefs"})).modelVersion,api.service().routeVersion);
+    assert(ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("sourceReader")));
+    assert.equal((await run("fixture.trace")).length,0);
+    const chat=service.baseURL+"/chat/completions";
+    const done={raw:JSON.stringify({choices:[{message:{role:"assistant",content:"OK"},finish_reason:"stop"}]})};
+    await run("fixture.feed",{feeds:{[chat]:done}});
+    assert.equal(await turn("When is the spring equinox?"),0);
+    const budget=()=>app.requests.filter(q=>q.op==="web.begin").at(-1);
+    assert(budget().search&&budget().read);
+    assert.deepEqual((await run("fixture.trace")).at(-1).readerSchema.required,["ref"]);
+    api.tools();
+    const reader=panel.walk().find(e=>e.attrs["aria-label"]===t("pageRead"));
+    reader.value="";await reader.events.change({});api.closePanel();
+    await edit("modelId","deepseek-v4-flash");
+    assert.equal((await run("read",{record:"prefs"})).readVersion,0);
+    assert.equal(await turn("What changes in autumn?"),1,"a different model needs history review");
+    assert.equal(await turn("What about spring?"),0);
+    assert(budget().search&&!budget().read);
+    assert(!(await run("fixture.trace")).at(-1).readerSchema);
+  } finally {await host.close();}
+}
+async function editModelRoute(platform,lang) {
+  let host=await launch(platform,{},true,lang);
+  try {
+    const {app,run,turn,choose}=host,{api,panel,t,button,ids}=app;
+    await choose();
+    assert.equal(await turn("Old history stays on this route."),0);
+    const prior=api.scope().state.historyRoute;
+    const save=async(model,use,changes={})=>{
+      api.serviceEditor(model,api.closePanel);
+      for(const [key,value] of Object.entries(changes)) {
+        const box=panel.walk().find(e=>e.attrs["aria-label"]===t(key));
+        box.value=value;
+        box.events.input?.();
+      }
+      await panel.querySelector("form").events.submit({preventDefault(){},submitter:button(use?"saveAndUse":"save")});
+      assert(!panel.open,"save completed");
+    };
+    const prefs=()=>run("read",{record:"prefs"});
+    const selected=(await prefs()).modelVersion;
+    await save(api.service(),false,{modelId:"renamed-model"});
+    assert.equal((await prefs()).modelVersion,selected);
+    assert.equal(await turn("Just this message."),1);
+    assert.equal(await turn("Still unselected.",false),1,"one send doesn't grant future requests");
+    await save(api.service(),true,{url:"https://updated.invalid/v1"});
+    const saved=api.service();
+    assert.notEqual(saved.routeVersion,prior.version);
+    assert.equal((await prefs()).modelVersion,saved.routeVersion);
+    assert.notEqual(api.scope().state.historyRoute.version,saved.routeVersion);
+    const calls=(await run("fixture.trace")).length;
+    assert.equal(await turn("Keep the old history here.",false),1);
+    assert.equal((await run("fixture.trace")).length,calls);
+    assert.equal(await turn("Use this history."),1,"review history at the new destination");
+    assert.equal(await turn("Continue."),0);
+    await api.freshChat();
+    assert.equal(await turn("Hello again."),0);
+    const data=await host.snapshot();
+    await host.close();
+    host=await launch(platform,data,false,lang);
+    assert.equal(await host.turn("After restart."),0);
+    assert.equal(host.app.api.service().model,"renamed-model");
+    assert.equal(host.app.api.service().baseURL,"https://updated.invalid/v1");
+    assert.equal(await host.turn("Verify my OTP 987654.",false),1);
+    await host.app.api.freshChat(true);
+    assert.equal(await host.turn("Private text.",false),1);
+  } finally {await host.close();}
+}
 async function boundaries(platform) {
   const host=await launch(platform);
   try {
@@ -646,8 +765,11 @@ async function capabilitySettings(platform,lang) {
 (async()=>{
   for(const platform of ["android","windows"]) {
     for(const policy of [null,false,true])await series(platform,policy);
+    if(!old)await restartWithExclusion(platform);
     if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);await compactHistoryRoutes(platform);}
     if(!old)for(let lang=0;lang<3;lang++) {
+      await completeDeepSeek(platform,lang);
+      await editModelRoute(platform,lang);
       await composerSettings(platform,lang);
       await capabilitySettings(platform,lang);
     }

@@ -13,6 +13,15 @@ Vey is a local-first AI chat app for iPhone, iPad, Mac, Windows and Android. Con
 
 Mac and iPad (10th generation), captured on real devices in English. Android examples show a [local calculator conversation](docs/screenshots/android-en-chat.png) and the [tools available in that chat](docs/screenshots/android-en-tools.png). The example model is simulated.
 
+## On the development branch
+
+The 1.6.1 downloads predate these changes.
+
+- After changing a model, key or proxy on Android or Windows, choose **Save and use** to select that route. A conversation with history still asks once before sending it to a changed recipient.
+- Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
+- [Reply details](docs/chat-diagnostics.md) distinguish tools offered, calls proposed and calls started. Android and Windows can now test a saved model with a short sample. The provider may charge for the request.
+- On Apple devices the built-in reader can [extract text from a public PDF](docs/web-routing.md) and flag incomplete pages. Editing a saved note checks for newer changes first.
+
 ## What changed in 1.6.1
 
 - On iPhone, keep typing after a reply without the transcript getting stuck as the keyboard opens. On Apple devices, the current reply renders incoming text in small batches and keeps number ranges intact in Markdown tables.

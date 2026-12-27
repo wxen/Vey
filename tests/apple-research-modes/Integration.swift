@@ -338,6 +338,7 @@ actor Fixture {
         try await workerScopeChecks()
         try await automaticWebChecks()
         try await publicAccessChecks()
+        try await stagedDraftChecks()
         try await stagedContextChecks()
         try await capacityEdges()
         try await contextChecks()

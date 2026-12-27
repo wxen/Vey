@@ -58,7 +58,7 @@ public:
 struct Transaction {
     sqlite3 *db;
     bool open=true;
-    explicit Transaction(sqlite3 *db):db(db){sql(db,"BEGIN IMMEDIATE");}
+    explicit Transaction(sqlite3 *db,bool writing=true):db(db){sql(db,writing?"BEGIN IMMEDIATE":"BEGIN");}
     void commit(){sql(db,"COMMIT");open=false;}
     ~Transaction(){if(open)sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);}
 };
@@ -89,7 +89,8 @@ J unpack(Query &q) {
             {"stamp",q.integer(3)},{"origin",q.string(4)},{"deleted",bool(q.integer(5))},
             {"data",J::parse(q.string(6))},{"order",q.integer(7)}};
 }
-bool upsert(sqlite3 *db, const J &r, bool merging) {
+enum class WriteMode { replace, merge, create };
+bool upsert(sqlite3 *db, const J &r, WriteMode mode) {
     auto type=kind(r), id=identifier(r,"id"), origin=identifier(r,"origin");
     auto parent=field(r,"parent",128,false);
     if(type=="message") identifier(r,"parent");
@@ -101,7 +102,7 @@ bool upsert(sqlite3 *db, const J &r, bool merging) {
     auto payload=data.dump();
     require(payload.size()<=2*1024*1024,"record_too_large");
     auto text=field(data,type=="thread"?"title":"text",1024*1024,false);
-    if(merging && (type=="message"||type=="thread")) {
+    if(mode==WriteMode::merge && (type=="message"||type=="thread")) {
         Query guard(db,"SELECT parent FROM records WHERE kind=? AND id=?");
         guard.bind(1,type).bind(2,id);
         if(guard.next())require(guard.string(0)==parent,"parent_collision");
@@ -110,11 +111,64 @@ bool upsert(sqlite3 *db, const J &r, bool merging) {
         VALUES(?,?,?,?,?,?,?,?,?)
         ON CONFLICT(kind,id) DO UPDATE SET parent=excluded.parent,stamp=excluded.stamp,
         origin=excluded.origin,deleted=excluded.deleted,payload=excluded.payload,sort_key=excluded.sort_key,
-        body=excluded.body WHERE ?=0 OR
-        (excluded.stamp,excluded.deleted,excluded.origin)>(records.stamp,records.deleted,records.origin))SQL");
+        body=excluded.body WHERE ?=0 AND (?=0 OR
+        (excluded.stamp,excluded.deleted,excluded.origin)>(records.stamp,records.deleted,records.origin)))SQL");
     q.bind(1,type).bind(2,id).bind(3,parent).number(4,updated).bind(5,origin).number(6,deleted)
-        .bind(7,payload).number(8,order).bind(9,text).number(10,merging).next();
+        .bind(7,payload).number(8,order).bind(9,text)
+        .number(10,mode==WriteMode::create).number(11,mode==WriteMode::merge).next();
     return sqlite3_changes(db)>0;
+}
+bool saved_chat(sqlite3 *db, const std::string &id) {
+    Query q(db,"SELECT payload FROM records WHERE kind='thread' AND id=? AND deleted=0");
+    q.bind(1,id);
+    if(!q.next())return false;
+    const auto data=J::parse(q.string(0));
+    return data.value("id","")==id && data.contains("privateMode") && data.at("privateMode")==false;
+}
+// Match both the editor's complete view of the note and the prior local
+// choice under the same writer lock. Never write back either synced record.
+bool set_note_ignored(sqlite3 *db, const J &r) {
+    const auto thread=identifier(r,"parent");
+    const auto &original=r.at("original");
+    const auto note=identifier(original,"id"), scope=original.value("scope","");
+    if((!scope.empty() && scope!=thread) || !original.at("updated").is_number_integer()
+       || !saved_chat(db,thread))return false;
+    {
+        Query q(db,"SELECT payload FROM records WHERE kind='memory' AND id=? AND deleted=0");
+        q.bind(1,note);
+        if(!q.next() || J::parse(q.string(0))!=original)return false;
+    }
+    Query change(db,r.at("ignored").get<bool>()
+        ? "INSERT INTO ignored_notes(thread,note) VALUES(?,?) ON CONFLICT(thread,note) DO NOTHING"
+        : "DELETE FROM ignored_notes WHERE thread=? AND note=?");
+    change.bind(1,thread).bind(2,note).next();
+    return sqlite3_changes(db)==1;
+}
+// Only a local fork may inherit device choices. Insertion and inheritance
+// share a transaction. Continuation batches can only append fresh messages.
+void fork_batch(sqlite3 *db, const J &r, const J &rows) {
+    const auto child=identifier(r,"id");
+    require(!rows.empty(),"bad_batch");
+    size_t index=0;
+    if(kind(rows.front())=="thread") {
+        const auto &row=rows.front(), &data=row.at("data");
+        require(identifier(row,"id")==child && identifier(data,"id")==child
+                && data.at("privateMode")==false && !row.value("deleted",false),"bad_record");
+        require(upsert(db,row,WriteMode::create),"id_collision");
+        if(data.contains("parentThread")) {
+            const auto parent=identifier(data,"parentThread");
+            require(parent!=child && saved_chat(db,parent),"unknown_thread");
+            Query copy(db,"INSERT INTO ignored_notes(thread,note) SELECT ?,note FROM ignored_notes WHERE thread=?");
+            copy.bind(1,child).bind(2,parent).next();
+        }
+        ++index;
+    } else require(saved_chat(db,child),"unknown_thread");
+    for(;index<rows.size();++index) {
+        const auto &row=rows[index];
+        require(kind(row)=="message" && identifier(row,"parent")==child && !row.value("deleted",false)
+                && identifier(row.at("data"),"id")==identifier(row,"id"),"bad_record");
+        require(upsert(db,row,WriteMode::create),"id_collision");
+    }
 }
 bool has_note(sqlite3 *db, const std::string &text) {
     Query q(db,"SELECT 1 FROM records WHERE kind='memory' AND deleted=0 AND body=? LIMIT 1");
@@ -158,7 +212,7 @@ bool change_recall(sqlite3 *db, const J &r) {
         row["data"]=after;
         row["data"]["updated"]=time;
     }
-    return upsert(db,row,false);
+    return upsert(db,row,WriteMode::replace);
 }
 // The model window is independent of the current UI page. Include the
 // specified final user row even when the rest of the page exceeds the budget.
@@ -361,9 +415,13 @@ J recall_candidates(sqlite3 *db, const J &r) {
     struct Hit { int score; std::string id; };
     std::vector<Hit> best;
     best.reserve(cap + 1);
-    Query scan(db, "SELECT id,payload FROM records WHERE kind=? AND deleted=0 "
-                   "ORDER BY sort_key DESC,id DESC LIMIT 8193");
+    // A skipped pin must not consume a scan slot, a shortlist slot or the
+    // tool eligibility count. Document IDs live in a separate namespace.
+    std::string command="SELECT id,payload FROM records WHERE kind=? AND deleted=0 ";
+    if(type=="memory")command+="AND id NOT IN (SELECT note FROM ignored_notes WHERE thread=?) ";
+    Query scan(db,command+"ORDER BY sort_key DESC,id DESC LIMIT 8193");
     scan.bind(1, type);
+    if(type=="memory")scan.bind(2,scope);
     bool limited = false;
     int scanned = 0, bytes = 0, eligible = 0;
     while (scan.next()) {
@@ -420,17 +478,39 @@ J recall_candidates(sqlite3 *db, const J &r) {
 J operate(sqlite3 *db,const J&r,const std::string &op){
     J result={{"ok",true}};
     if(op=="earlier")return shortlist(db,r);
-    if(op=="recall")return recall_candidates(db,r);
-    if(op=="change_recall") {
+    if(op=="recall") {
+        // The bounded scan and the payload reads need the same snapshot.
+        Transaction read(db,false);
+        auto reply=recall_candidates(db,r);
+        read.commit();
+        return reply;
+    }
+    if(op=="ignored_notes") {
+        Query q(db,"SELECT note FROM ignored_notes WHERE thread=?");
+        q.bind(1,identifier(r,"parent"));
+        auto ids=J::array();
+        while(q.next())ids.push_back(q.string(0));
+        result["ids"]=std::move(ids);
+    } else if(op=="set_note_ignored") {
+        Transaction tx(db);
+        result["changed"]=set_note_ignored(db,r);
+        tx.commit();
+    } else if(op=="change_recall") {
         Transaction tx(db);
         result["changed"]=change_recall(db,r);
         tx.commit();
-    } else if(op=="write"||op=="merge") {
+    } else if(op=="write"||op=="merge"||op=="fork") {
         const auto &rows=r.at("records");
         require(rows.is_array()&&rows.size()<=1024,"bad_batch");
         Transaction tx(db);
         size_t changed=0;
-        for(const auto &row:rows) changed+=upsert(db,row,op=="merge");
+        if(op=="fork") {
+            fork_batch(db,r,rows);
+            changed=rows.size();
+        } else {
+            const auto mode=op=="merge" ? WriteMode::merge : WriteMode::replace;
+            for(const auto &row:rows)changed+=upsert(db,row,mode);
+        }
         tx.commit();
         result["changed"]=changed;
     } else if(op=="delete"){
@@ -529,6 +609,15 @@ extern "C" vey_store *vey_store_open(const char *path) {
             CREATE INDEX IF NOT EXISTS recent ON records(kind,sort_key,id);
             CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY, stamp INTEGER NOT NULL) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS ledger_dates ON ledger(stamp);
+            CREATE TABLE IF NOT EXISTS ignored_notes(
+                thread TEXT NOT NULL, note TEXT NOT NULL, PRIMARY KEY(thread,note)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS ignored_by_note ON ignored_notes(note);
+            CREATE TRIGGER IF NOT EXISTS forget_thread_notes AFTER UPDATE OF deleted ON records
+                WHEN NEW.deleted=1 AND NEW.kind='thread'
+                BEGIN DELETE FROM ignored_notes WHERE thread=NEW.id; END;
+            CREATE TRIGGER IF NOT EXISTS forget_note_threads AFTER UPDATE OF deleted ON records
+                WHEN NEW.deleted=1 AND NEW.kind='memory'
+                BEGIN DELETE FROM ignored_notes WHERE note=NEW.id; END;
             PRAGMA user_version=1;)SQL");
         return s.release();
     } catch (...) {return nullptr;}

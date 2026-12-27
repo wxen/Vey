@@ -124,6 +124,109 @@ void verify_notebook_edits(const char *path) {
     vey_store_close(second);
 }
 
+void verify_ignored_notes(const std::string &path) {
+    auto first=vey_store_open(path.c_str()), second=vey_store_open(path.c_str());
+    assert(first && second);
+    const auto chat=[](const std::string &id,bool temporary=false) {
+        return J{{"kind","thread"},{"id",id},{"origin","here"},{"stamp",10},
+                 {"data",{{"id",id},{"privateMode",temporary}}}};
+    };
+    J note={{"kind","memory"},{"id","pin"},{"stamp",10},{"origin","here"},
+            {"data",{{"id","pin"},{"updated",10},{"text","Solandra quay"},{"pinned",true},{"scope",""}}}};
+    auto doc=note;
+    doc["kind"]="document";
+    const auto parent=chat("owner");
+    call(first,{{"op","write"},{"records",{parent,chat("peer"),chat("private",true),note,doc}}});
+    const auto ignored=[&](const std::string &id) {
+        return call(second,{{"op","ignored_notes"},{"parent",id}})["ids"];
+    };
+    auto choice=J{{"op","set_note_ignored"},{"parent","owner"},{"original",note["data"]},{"ignored",true}};
+    auto lookup=J{{"op","recall"},{"kind","memory"},{"parent","owner"},{"terms",{"Solandra"}},
+                  {"reference_seconds",1000.0}};
+    const J read={{"op","list"},{"kind","memory"},{"id","pin"}};
+    const auto before=call(first,read);
+    for(auto id:{"missing","private"}) {
+        auto bad=choice; bad["parent"]=id;
+        assert(!call(first,bad)["changed"].get<bool>() && ignored(id).empty());
+    }
+    // Both writers observed an unmuted pin. The loser may not reverse the winner.
+    bool left=false;
+    std::thread writer([&]{left=call(first,choice)["changed"].get<bool>();});
+    auto right=call(second,choice)["changed"].get<bool>();
+    writer.join();
+    assert(left!=right && ignored("owner")==J::array({"pin"}));
+    assert(call(first,read)==before && ignored("peer").empty());
+    auto hidden=call(first,lookup);
+    assert(hidden["records"].empty() && hidden["scanned"]==0 && hidden["eligible"]==0);
+    lookup["parent"]="peer";
+    assert(call(second,lookup)["records"][0]==note["data"]);
+    lookup["parent"]="owner"; lookup["kind"]="document";
+    assert(call(second,lookup)["records"][0]==doc["data"]);
+    call(first,{{"op","delete"},{"kind","document"},{"id","pin"},{"stamp",11},{"origin","here"}});
+    vey_store_close(first); vey_store_close(second);
+    first=vey_store_open(path.c_str()); second=vey_store_open(path.c_str());
+    assert(first && second && ignored("owner")==J::array({"pin"}));
+
+    // A winning edit keeps the preference. A losing deletion or aborted
+    // batch must leave it intact, including across independent handles.
+    note["stamp"]=20; note["data"]["title"]="revised";
+    assert(call(first,{{"op","merge"},{"records",{note}}})["changed"]==1);
+    choice["ignored"]=false;
+    assert(call(first,choice)["changed"]==false); // same updated, different body
+    auto tomb=note; tomb["deleted"]=true; tomb["stamp"]=19;
+    assert(call(first,{{"op","merge"},{"records",{tomb}}})["changed"]==0);
+    tomb["stamp"]=21;
+    call(first,{{"op","merge"},{"records",{tomb,J::object()}}},false);
+    assert(ignored("owner")==J::array({"pin"}) && call(second,read)["records"][0]["data"]==note["data"]);
+
+    // Fork creation and inheritance roll back together, even on an ID
+    // collision. A normal incoming thread can never request inheritance.
+    auto branch=chat("branch");
+    branch["data"]["parentThread"]="owner";
+    auto invalid=row("orphan",1,"here","wrong parent");
+    call(first,{{"op","fork"},{"id","branch"},{"records",{branch,invalid}}},false);
+    assert(ignored("branch").empty());
+    auto fork=J{{"op","fork"},{"id","branch"},{"records",{branch}}};
+    call(first,fork);
+    assert(ignored("branch")==J::array({"pin"}));
+    auto incoming=chat("incoming"); incoming["data"]["parentThread"]="owner";
+    call(first,{{"op","merge"},{"records",{incoming}}});
+    assert(ignored("incoming").empty());
+    choice["original"]=note["data"]; choice["parent"]="branch";
+    assert(call(second,choice)["changed"]==true && call(first,choice)["changed"]==false);
+    call(first,fork,false);
+    assert(ignored("branch").empty() && ignored("owner")==J::array({"pin"}));
+    choice["ignored"]=true;
+    assert(call(first,choice)["changed"]==true);
+    call(first,{{"op","delete"},{"kind","thread"},{"id","owner"},{"stamp",30},{"origin","here"}});
+    assert(ignored("owner").empty() && ignored("branch")==J::array({"pin"}));
+    assert(call(second,{{"op","merge"},{"records",{tomb}}})["changed"]==1);
+    assert(ignored("branch").empty() && call(first,choice)["changed"]==false);
+
+    // Filtering a completed shortlist would drop this older unpinned hit.
+    J cards=J::array();
+    for(int i=0;i<=96;++i) {
+        auto card=note;
+        card["stamp"]=100+i;
+        card["id"]="card-"+std::to_string(i);
+        card["data"]["id"]=card["id"];
+        card["data"]["pinned"]=i!=0;
+        cards.push_back(card);
+    }
+    call(first,{{"op","write"},{"records",cards}});
+    lookup["kind"]="memory"; lookup["parent"]="branch";
+    assert(call(first,lookup)["records"].size()==96);
+    for(size_t i=1;i<cards.size();++i) {
+        choice["original"]=cards[i]["data"];
+        assert(call(first,choice)["changed"]==true);
+    }
+    const auto remaining=call(second,lookup);
+    assert(remaining["records"]==J::array({cards[0]["data"]}));
+    assert(remaining["scanned"]==1 && remaining["eligible"]==1);
+    vey_store_close(first);
+    vey_store_close(second);
+}
+
 void verify_recall(vey_store *s) {
     const auto note=[](const std::string &id, int date, const std::string &text) {
         return J{{"kind","memory"},{"id",id},{"stamp",date},{"origin","A"},
@@ -331,6 +434,7 @@ void verify_window_scope() {
 
 int main(int argc,char **argv){
     assert(argc==2);
+    verify_ignored_notes(std::string(argv[1])+".ignored");
     verify_notebook_edits(argv[1]);
     verify_window_scope();
     verify_window_count();

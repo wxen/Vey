@@ -24,6 +24,12 @@ When a test fails, use the reported category to decide what to check.
 
 For an ordinary iOS chat without pending evidence validation, a connection can wait briefly for wireless access. The wait belongs to the original task. **Stop** cancels it. Opening a tool, selecting another recipient and retrying a completed action are separate decisions.
 
+## The same route keeps asking for review
+
+In Android and Windows development builds, open the saved chat model in **Services**. Changing a key, model or proxy can invalidate the earlier selection. Choose **Save and use** to select the updated route. If you already saved the changes, select that model again at the top of the chat or follow the prompt in **Settings → Tools**. With eligible official DeepSeek settings, this can restore automatic search and page reading. Tools you turned off stay off.
+
+**Save** keeps the existing selection. Confirming one send covers only that send. An older conversation still needs a review before its history goes to a different recipient. A current-message-only send leaves that history restriction in place. Strict confirmations and other sensitive operations retain their own checks.
+
 ## Prompt caching on native Messages
 
 Use a remote chat service with the Anthropic Messages API format. Select the cache setting in its editor. A short-lived cache entry can carry a separate write price. Services can impose size thresholds and vary their own retention rules.
@@ -60,6 +66,10 @@ On Apple devices, expand **Activity** below a reply. A completed search can prod
 The next message can carry a small in-memory record of supported tool outcomes for the same conversation and recipient. Vey excludes raw arguments, source paths and tool response bodies. Cutting the previous exchange out of context, changing the recipient or leaving the chat invalidates the corresponding evidence. A missing receipt cannot prove that a tool was never used.
 
 To review every send or lookup, keep the strict confirmation switch on. For routine public lookups on Apple devices, check the separate privacy preference for public searches and page reads. An explicit opt-out from an earlier version is preserved. Vey still checks sensitive operations independently. See [web routing](web-routing.md), [research plans](research-plans.md) and the [privacy policy](../PRIVACY.md).
+
+## A saved note appeared in the wrong conversation
+
+Open the saved notes on the reply and choose **Don’t use in this chat** on the relevant note. The [scope guide](note-scope.md) explains how to restore it, which lookups it affects and why the previous answer can still mention it.
 
 ## When a lookup asks for confirmation
 

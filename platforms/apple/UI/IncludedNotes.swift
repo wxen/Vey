@@ -11,6 +11,7 @@ struct IncludedNotes: View {
     let references: [InitialNote]
 
     @State private var records = [String: Recall]()
+    @State private var ignored = Set<String>()
     @State private var loading = true
     @State private var changing = false
     @State private var editing: Recall?
@@ -26,7 +27,8 @@ struct IncludedNotes: View {
                         L(
                             "These notes were included in the initial request. This list shows their current contents. A later tool lookup can return other notes."
                         ))
-                    Text(L("Editing a note affects future requests. Existing messages can still contain its text."))
+                    Text(L("This choice applies to future note lookups in this chat and new branches on this device. Earlier messages may still contain the text."))
+                    Text(L("Disabling a note affects all chats."))
                 }.font(.callout).foregroundStyle(.secondary)
                 if loading {
                     ProgressView()
@@ -60,7 +62,7 @@ struct IncludedNotes: View {
         #if os(macOS)
             .frame(width: 540, height: 540)
         #endif
-        .task(id: [app.notebookRevision, app.syncVersion, refresh]) { await load() }
+        .task(id: [app.notebookRevision, app.noteUseRevision, app.syncVersion, refresh]) { await load() }
         .onChange(of: app.current.id) { _, _ in close() }
         .onChange(of: scene) { _, value in if value == .background { close() } }
         .sheet(item: $editing) { original in
@@ -95,6 +97,17 @@ struct IncludedNotes: View {
         if let end = item.expiresAt, end <= Date() {
             Text(L("Expired")).font(.caption).foregroundStyle(.orange)
         }
+        let excluded = ignored.contains(item.id)
+        if excluded || item.available(in: thread) {
+            Button {
+                Task { await toggleUse(item, excluded: excluded) }
+            } label: {
+                Label(L(excluded ? "Allow in this chat" : "Don’t use in this chat"),
+                      systemImage: excluded ? "arrow.uturn.backward" : "minus.circle")
+            }
+            .disabled(!app.canChangeChatNoteUse)
+            .accessibilityIdentifier(excluded ? "allow-included-note" : "ignore-included-note")
+        }
         HStack(spacing: 16) {
             Button(L("Edit")) { editing = item }.accessibilityIdentifier("edit-included-note")
             if item.enabled {
@@ -111,6 +124,7 @@ struct IncludedNotes: View {
     }
     private func close() {
         records.removeAll()
+        ignored.removeAll()
         editing = nil
         deleting = nil
         dismiss()
@@ -121,6 +135,7 @@ struct IncludedNotes: View {
         loading = true
         var next = [String: Recall]()
         do {
+            let local = try await app.store.ignoredNotes(in: thread)
             for entry in references.prefix(64) {
                 try Task.checkCancellation()
                 next[entry.id] = try await app.store.referencedNote(entry.id, in: thread)
@@ -128,12 +143,25 @@ struct IncludedNotes: View {
             try Task.checkCancellation()
             guard available else { close(); return }
             records = next
+            ignored = local
         } catch {
             guard !Task.isCancelled else { return }
             records.removeAll()
             problem = describe(error)
         }
         loading = false
+    }
+    private func toggleUse(_ item: Recall, excluded: Bool) async {
+        guard available, !changing, !loading, records[item.id] == item,
+            ignored.contains(item.id) == excluded else { return }
+        changing = true
+        defer { changing = false; refresh &+= 1 }
+        do {
+            let applied = try await app.changeChatNoteUse(item, ignored: !excluded, thread: thread)
+            if !applied && available {
+                problem = L("The note changed elsewhere. Review the current version and try again.")
+            }
+        } catch { if available { problem = describe(error) } }
     }
     private func change(_ item: Recall, to replacement: Recall?) async {
         do {

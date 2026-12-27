@@ -146,8 +146,24 @@ final class Smoke: XCTestCase {
         endpoint.typeText(url)
         XCTAssertEqual(endpoint.value as? String, url)
     }
+    /// Use strict review explicitly in scenarios that inspect the recipient
+    /// sheet. The ordinary text path must never depend on this setting.
+    private func requireSendReview() {
+        press("chat-actions")
+        press("chat-settings")
+        let strict = app.switches["confirm-each-model"].firstMatch
+        for _ in 0..<4 where !strict.isHittable { app.swipeUp() }
+        XCTAssertTrue(strict.isHittable)
+        if strict.value as? String == "0" {
+            strict.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(strict.value as? String, "1")
+        press("done-panel")
+    }
+
     func testModelChange() throws {
         try connectToFixture(withBackup: true)
+        requireSendReview()
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
@@ -181,7 +197,7 @@ final class Smoke: XCTestCase {
         field.tap()
         field.typeText("Calculate 6 * 7")
         press("send-Send")
-        press("approve-transfer")
+        XCTAssertFalse(find("approve-transfer").exists)
         XCTAssertTrue(app.staticTexts["Local result 42"].waitForExistence(timeout: 10))
         func chooseExternal() {
             press("choose-model")
@@ -202,6 +218,7 @@ final class Smoke: XCTestCase {
         verifyBlocked()
         press("new-chat")
         XCTAssertTrue(find("composer").waitForExistence(timeout: 8))
+        requireSendReview()
         chooseExternal()
         XCTAssertFalse(app.alerts.firstMatch.exists)
         field.tap()
@@ -282,6 +299,7 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(find("configure-official:local-text").exists)
         shot("Separate installed connectors")
         press("done-panel")
+        requireSendReview()
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
@@ -330,7 +348,7 @@ final class Smoke: XCTestCase {
         field.tap()
         field.typeText("Which berth for vessel Solandra?")
         press("send-Send")
-        press("approve-transfer")
+        XCTAssertFalse(find("approve-transfer").exists)
         XCTAssertTrue(app.staticTexts["Checked the supplied note"].waitForExistence(timeout: 10))
         press("review-initial-notes")
         XCTAssertTrue(app.staticTexts["Solandra has berth 312."].waitForExistence(timeout: 6))
@@ -367,7 +385,7 @@ final class Smoke: XCTestCase {
             field.tap()
             field.typeText(question)
             press("send-Send")
-            if find("approve-transfer").waitForExistence(timeout: 4) { press("approve-transfer") }
+            XCTAssertFalse(find("approve-transfer").exists)
         }
         func confirmSource(_ expected: String, excluding: String) {
             let source = find("canvas-source")
@@ -611,16 +629,7 @@ final class Smoke: XCTestCase {
         budget()
         checkPicker("context-input-budget", shows: "1,000,000")
         press("done-panel")
-        press("chat-actions")
-        press("chat-settings")
-        let strict = app.switches["confirm-each-model"].firstMatch
-        for _ in 0..<4 where !strict.isHittable { app.swipeUp() }
-        XCTAssertTrue(strict.isHittable)
-        if strict.value as? String == "0" {
-            strict.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        }
-        XCTAssertEqual(strict.value as? String, "1")
-        press("done-panel")
+        requireSendReview()
         let field = find("composer")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -1042,12 +1051,93 @@ extension Smoke {
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
         field.typeText(text)
-        press("send-Send")
+        let typed = expectation(for: NSPredicate(format: "value == %@", text), evaluatedWith: field)
+        wait(for: [typed], timeout: 5)
+        let send = find("send-Send")
+        XCTAssertTrue(send.waitForExistence(timeout: 6))
+        XCTAssertTrue(send.isEnabled && send.isHittable)
+        send.tap()
         XCTAssertFalse(find("approve-transfer").exists, "One local model should answer ordinary text directly.")
         let replied = app.staticTexts[answer].firstMatch.waitForExistence(timeout: 12)
         if !replied { shot("Unexpected local chat result") }
         XCTAssertTrue(replied, fixture?.diagnostic ?? "The localhost fixture did not complete the tool call.")
         XCTAssertTrue(find("send-Stop").waitForNonExistence(timeout: 5))
+    }
+
+    /// A new disposable profile. Only four loopback requests are accepted,
+    /// each with a checked context and a small synthetic reply.
+    func testOnDeviceNoteScope() throws {
+        executionTimeAllowance = 235
+        try launchWithoutChatModel()
+        let fixture = try LocalChatFixture(noteScope: true)
+        addTeardownBlock { fixture.stop() }
+        let url = try fixture.start()
+        press("connect-model")
+        addChatService(url: url, model: LocalChatFixture.model)
+        press("done-panel")
+
+        func library() {
+            press("chat-actions")
+            let link = app.buttons["Search chats"].firstMatch
+            XCTAssertTrue(link.waitForExistence(timeout: 6))
+            link.tap()
+        }
+        func turn(_ n: Int) {
+            sendLocalQuestion(LocalChatFixture.noteQuestions[n], expecting: LocalChatFixture.noteAnswers[n],
+                              fixture: fixture)
+            XCTAssertEqual(fixture.verifiedCount, n + 1, fixture.diagnostic)
+        }
+        func capture(_ label: String) {
+            guard app.state == .runningForeground else { XCTFail("App left foreground"); return }
+            let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            a.name = label
+            a.lifetime = .keepAlways
+            add(a)
+        }
+
+        library()
+        press("destination-memory")
+        let memory = find("enable-notebook")
+        XCTAssertTrue(memory.waitForExistence(timeout: 6))
+        memory.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        press("new-notebook-entry")
+        let box = find("notebook-body")
+        XCTAssertTrue(box.waitForExistence(timeout: 6))
+        box.tap()
+        box.typeText(LocalChatFixture.note)
+        XCTAssertEqual(box.value as? String, LocalChatFixture.note)
+        press("save-notebook-entry")
+        XCTAssertTrue(find("notebook-query").waitForExistence(timeout: 6))
+        press("done-panel")
+        turn(0)
+        press("review-initial-notes")
+        press("ignore-included-note")
+        XCTAssertTrue(find("allow-included-note").waitForExistence(timeout: 6))
+        capture("Note ignored here")
+        press("close-included-notes")
+        turn(1)
+        press("new-chat")
+        turn(2)
+        XCTAssertTrue(find("review-initial-notes").exists)
+        capture("Note available in another chat")
+        library()
+        let original = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", LocalChatFixture.noteQuestions[0]))
+        XCTAssertTrue(original.firstMatch.waitForExistence(timeout: 6))
+        let target = try XCTUnwrap(original.allElementsBoundByIndex.first(where: { $0.isHittable }))
+        target.tap()
+        XCTAssertTrue(app.staticTexts[LocalChatFixture.noteAnswers[1]].waitForExistence(timeout: 8))
+        library()
+        press("destination-memory")
+        let canRestore = find("restore-notebook-entry").waitForExistence(timeout: 8)
+        if !canRestore { capture("Missing notebook control") }
+        XCTAssertTrue(canRestore)
+        capture("Note can be restored")
+        press("restore-notebook-entry")
+        XCTAssertTrue(find("restore-notebook-entry").waitForNonExistence(timeout: 6))
+        press("done-panel")
+        turn(3)
+        capture("Note allowed again")
     }
 
     private func checkToolActivity(_ offered: Int, _ proposed: Int, _ started: Int) {
@@ -1112,13 +1202,21 @@ extension Smoke {
     }
 }
 
-/// A single serial queue owns the listener, the current request and the three-step transcript.
+/// A single serial queue owns the listener, the current request and the bounded test transcript.
 private final class LocalChatFixture: @unchecked Sendable {
     static let model = "local-ui-fixture"
     static let question = "How many seats are in 18 rows of 24?"
     static let answer = "There are 432 seats."
     static let followUp = "Suggest a name for a small boat."
     static let lastAnswer = "I would call it Driftwood."
+    static let note = "Solandra has berth 312."
+    static let noteQuestions = [
+        "Which berth for vessel Solandra?", "Can you check the berth for Solandra again?",
+        "Where is the Solandra berth?", "Please check the Solandra berth once more.",
+    ]
+    static let noteAnswers = [
+        "Saved note supplied.", "No note this time.", "Note available in this chat.", "Note available again.",
+    ]
     private static let callID = "seats-1"
     private typealias JSON = [String: Any]
     private enum Issue: Error {
@@ -1130,7 +1228,9 @@ private final class LocalChatFixture: @unchecked Sendable {
     private var count = 0
     private var failure: Issue?
 
-    init() throws {
+    private let noteScope: Bool
+    init(noteScope: Bool = false) throws {
+        self.noteScope = noteScope
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         listener = try NWListener(using: parameters)
@@ -1173,7 +1273,7 @@ private final class LocalChatFixture: @unchecked Sendable {
 
     private func accept(_ connection: NWConnection) {
         guard case .hostPort(.ipv4(let address), _) = connection.endpoint,
-            address.rawValue == IPv4Address.loopback.rawValue, active == nil, count < 3, failure == nil
+            address.rawValue == IPv4Address.loopback.rawValue, active == nil, count < (noteScope ? Self.noteQuestions.count : 3), failure == nil
         else {
             failure = failure ?? .endpoint
             connection.cancel()
@@ -1253,6 +1353,17 @@ private final class LocalChatFixture: @unchecked Sendable {
         let names = tools.compactMap { tool -> String? in
             guard tool["type"] as? String == "function" else { return nil }
             return (tool["function"] as? JSON)?["name"] as? String
+        }
+        if noteScope {
+            let available = count != 1
+            let current = (messages.last?["content"] as? String) ?? ""
+            guard current.hasSuffix(Self.noteQuestions[count]),
+                  current.contains(Self.note) == available,
+                  !current.contains("ignored_notes") && !current.contains("excludedNoteIds")
+            else { throw Issue.messages }
+            let menu: Set<String> = available ? ["calculate","local_time","memory_search"] : ["calculate","local_time"]
+            guard Set(names) == menu && tools.count == menu.count else { throw Issue.tools }
+            return try stream([["role":"assistant"],["content":Self.noteAnswers[count]]], finish:"stop")
         }
         guard tools.count == expected.count, Set(names) == expected else { throw Issue.tools }
         if !enabled {

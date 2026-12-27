@@ -29,6 +29,70 @@ import Foundation
             s.conversations = [a, b]
             return s
         }
+        do {
+            let s = session()
+            let entry = Recall(title: "Cartridge", text: "Look for the ochre package.", pinned: true)
+            try await store.save(entry, document: false)
+            func check(_ ok: Bool, line: UInt = #line) {
+                precondition(ok, "Per-chat note choice failed at line \(line)")
+            }
+            check(!s.canChangeChatNoteUse)
+            await s.choose(a)?.value
+            check(s.canChangeChatNoteUse)
+            for phase in 0...5 {
+                switch phase {
+                case 0: s.running = true
+                case 1: s.preparing = true
+                case 2: s.delivery = "waiting"
+                case 3: s.decision = "waiting"
+                case 4: s.reviewingLibrary = "active"
+                default: s.current.privateMode = true
+                }
+                check(try await !s.changeChatNoteUse(entry, ignored: true, thread: a.id))
+                s.running = false; s.preparing = false; s.delivery = nil; s.decision = nil
+                s.reviewingLibrary = nil; s.current.privateMode = false
+            }
+            let transition = s.choose(b)
+            check(s.navigationPending && !s.canChangeChatNoteUse)
+            check(try await !s.changeChatNoteUse(entry, ignored: true, thread: a.id))
+            await transition?.value
+            await s.choose(a)?.value
+            check(try await store.ignoredNotes(in: a.id).isEmpty)
+            check(try await s.changeChatNoteUse(entry, ignored: true, thread: a.id))
+            check(s.reviewingLibrary == nil && s.noteUseRevision == 1)
+            check(try await store.ignoredNotes(in: a.id) == [entry.id])
+            check(try await !s.changeChatNoteUse(entry, ignored: true, thread: a.id))
+            await s.choose(b)?.value
+            check(try await !s.changeChatNoteUse(entry, ignored: false, thread: a.id))
+            check(try await store.ignoredNotes(in: b.id).isEmpty)
+            await s.choose(a)?.value
+            await s.branch(message)?.value
+            let child = s.current.id
+            check(s.current.parentThread == a.id)
+            check(try await store.ignoredNotes(in: child) == [entry.id])
+            check(try await s.changeChatNoteUse(entry, ignored: false, thread: child))
+            check(try await store.ignoredNotes(in: child).isEmpty)
+            check(try await store.ignoredNotes(in: a.id) == [entry.id])
+            check(try await store.referencedNote(entry.id, in: a.id) == entry)
+            let edit = session()
+            await edit.choose(a)?.value
+            await edit.branch(message, editing: true)?.value
+            let empty = edit.current.id
+            check(empty != a.id && edit.messages.isEmpty && edit.draft == message.text)
+            check(edit.canOwnChatNoteChoices && edit.canChangeChatNoteUse)
+            check(try await store.ignoredNotes(in: empty) == [entry.id])
+            check(try await edit.changeChatNoteUse(entry, ignored: false, thread: empty))
+            check(try await store.ignoredNotes(in: a.id) == [entry.id])
+            try await store.remove("thread", id: empty)
+            let next = session()
+            await next.choose(a)?.value
+            check(try await next.changeChatNoteUse(entry, ignored: false, thread: a.id))
+            check(try await store.ignoredNotes(in: a.id).isEmpty)
+            check(next.reviewingLibrary == nil)
+            try await store.remove("thread", id: child)
+            try await store.remove("memory", id: entry.id)
+        }
+        print("Saved note opt-out, transient state guards, independent branches and restoration passed.")
         let alpha = "Draft-only A · 文字 🌑"
         let beta = "Draft-only B · テスト"
         do {

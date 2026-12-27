@@ -396,8 +396,122 @@ async function chatOverview(platform,lang) {
   only.api.setConfig({...profile,services:[model,{...mcp,enabled:false}]});
   check(!only.ids.actions.querySelector(".chat-tools")&&!only.ids.modes.textContent.includes("MCP"),"inactive server hidden");
 }
+async function modelEditor(platform,lang) {
+  const first={...model,provider:"deepseek",baseURL:"https://api.deepseek.com",model:"deepseek-flash",
+    hasKey:false,routeVersion:4};
+  const second={...model,id:"other",name:"Other",routeVersion:3};
+  const cfg=(s,other=second)=>({revision:Math.max(s.routeVersion,other.routeVersion),services:[s,other],proxies:[]});
+  const app=setup(platform,lang,{prefs:{modelVersion:4,notes:false,confirmEvery:false}});
+  const {api,bridge,t,ids,panel,requests,store}=app;
+  const prefs=()=>api.scope().preferences;
+  const edit=s=>api.serviceEditor(s,api.closePanel);
+  const button=k=>panel.walk().find(e=>e.kind==="button"&&e.textContent===t(k));
+  const submit=which=>panel.querySelector("form").events.submit({preventDefault(){},submitter:which&&button(which)});
+  const both=()=>ids.modes.textContent.includes(t("webSearch"))&&ids.modes.textContent.includes(t("sourceReader"));
+  api.setConfig(cfg(first));
+  ids.draft.value="Draft stays local";
+  edit(first);
+  check(button("saveAndUse")?.type==="submit"&&panel.textContent.includes(t("useModelNote")),
+    "existing model can be selected explicitly");
+  check(panel.walk().filter(e=>e.type==="submit")[0]===button("save"),"keyboard submit only saves");
+  await submit("saveAndUse");
+  check(!requests.length&&!both()&&panel.textContent.includes(t("modelUnavailable")),
+    "an incomplete official route cannot be activated");
+  const active={...first,hasKey:true,routeVersion:5};
+  bridge["service.save"]=(_q,reply)=>reply(cfg(active));
+  field(app,"api").value="fixture-value";
+  await submit();
+  check(!both()&&prefs().modelVersion===4&&store.prefs.modelVersion===4,"plain save retains old approval");
+  api.tools();
+  const choose=panel.walk().find(e=>e.kind==="button"&&e.textContent.startsWith(t("selectAgain")));
+  check(choose&&t("selectAgain")!=="selectAgain","tools explain a stale model selection");
+  await choose.click();
+  check(panel.attrs["aria-label"]===t("model")&&!panel.walk().some(e=>e.classList.contains("sel")),
+    "a stale displayed choice does not have a checkmark");
+  api.closePanel();edit(second);
+  const changed={...second,routeVersion:6};
+  bridge["service.save"]=(_q,reply)=>reply(cfg(active,changed));
+  await submit("save");
+  check(prefs().model===first.id&&prefs().modelVersion===4&&store.prefs.model===first.id,
+    "editing another model keeps the choice");
+  edit(active);
+  const later={...active,routeVersion:7};
+  bridge["service.save"]=(_q,reply)=>reply(cfg(later,changed));
+  await submit("saveAndUse");
+  check(both()&&prefs().model===first.id&&prefs().modelVersion===7&&store.prefs.modelVersion===7&&
+    !JSON.stringify(store).includes("fixture-value"),"activation uses the saved version and no credential");
+  check(ids.draft.value==="Draft stays local"&&!requests.some(q=>["chat","web.begin","probe","probe.reply"].includes(q.op)),
+    "editing never submits the draft or checks a provider");
+  for(const entry of [{},exa,trial,{provider:"mcp",id:"tools",baseURL:"https://tool.example"}]) {
+    edit(entry);check(!button("saveAndUse"),"only existing models get a second action");
+  }
+  api.closePanel();api.tools();await change(field(app,"pageRead"),"");
+  prefs().confirmEvery=true;
+  const updated={...later,routeVersion:8};
+  bridge["service.save"]=(_q,reply)=>reply(cfg(updated));
+  edit(later);await submit("saveAndUse");
+  check(store.prefs.readVersion===0&&store.prefs.confirmEvery===true&&
+    ids.modes.textContent.includes(t("webSearch"))&&!ids.modes.textContent.includes(t("sourceReader")),
+    "activation preserves strict review and explicit Off");
+  api.scope().state.localOnly=true;
+  api.renderControls();
+  check(!ids.modes.textContent.includes(t("webSearch")),"local conversation still has no network tools");
+}
+async function interruptedModelEditor(platform,lang) {
+  const other={...model,id:"other",routeVersion:6};
+  const app=setup(platform,lang,{prefs:{modelVersion:3}});
+  const {api,panel,button,bridge,ids,t,requests,store}=app;
+  const profile={revision:5,services:[{...model,routeVersion:3},other],proxies:[]};
+  api.setConfig(profile);
+  const edit=()=>api.serviceEditor(other,api.closePanel);
+  const save=()=>panel.querySelector("form").events.submit({preventDefault(){},submitter:button("saveAndUse")});
+  const unchanged=()=>api.scope().preferences.model===model.id&&api.scope().preferences.modelVersion===3;
+  const next={...profile,revision:6};
+  edit();
+  bridge["service.save"]=(_q,reply)=>reply(null,"vault");
+  await save();
+  check(unchanged()&&panel.textContent.includes(t("errorVault"))&&!store.prefs,"failed native save keeps choice");
+  bridge["service.save"]=(_q,reply)=>reply(next);
+  bridge.write=(_q,reply)=>reply(null,"vault");
+  await save();
+  check(unchanged()&&panel.textContent.includes(t("errorVault"))&&!store.prefs,"failed selection keeps choice");
+  delete bridge.write;
+  let finish;
+  bridge["service.save"]=(_q,reply)=>{finish=reply;};
+  const saving=save();await tick();
+  const count=requests.length;
+  await save();
+  check(count===requests.length&&button("save").disabled&&button("saveAndUse").disabled,"double submit blocked");
+  api.closePanel();api.tools();
+  const content=panel.textContent;
+  finish({...next,revision:7});
+  await saving;
+  check(unchanged()&&!store.prefs&&panel.textContent===content,"late save leaves replacement panel and selection intact");
+  bridge["service.save"]=(_q,reply)=>reply({...next,revision:8});
+  bridge.write=(q,reply)=>{
+    if(q.value.model===other.id)finish=()=>{store.prefs=q.value;reply(true);};
+    else {store.prefs=q.value;reply(true);}
+  };
+  edit();
+  const choosing=save();await tick();
+  check(unchanged(),"a pending selection is not visible");
+  api.closePanel();api.tools();
+  finish();await choosing;
+  check(unchanged()&&store.prefs?.model===model.id&&store.prefs.modelVersion===3&&panel.textContent===content&&
+    !ids.modes.textContent.includes(t("webSearch")),"dismissal during preference write restores the original selection");
+  delete bridge.write;
+  bridge["service.save"]=(_q,reply)=>{finish=reply;};
+  edit();
+  const late=save();await tick();
+  api.setConfig({...profile,revision:10,services:[model]});
+  finish({...next,revision:9});await late;
+  check(unchanged()&&api.scope().config.revision===10&&!api.scope().config.services.some(s=>s.id===other.id)&&
+    store.prefs.model===model.id,"older save cannot revive a removed recipient");
+}
 async function main() {
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await modelEditor(platform,lang);
+    await interruptedModelEditor(platform,lang);
     await chatOverview(platform,lang);
     await settings(platform,lang);
     for(const mode of ["auto","off","strict"])await deepSeek(platform,lang,mode);

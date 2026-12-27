@@ -8,6 +8,7 @@ const {setup}=require("./context.cjs");
 const driver=require("./driver-path.cjs")("outbound");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const saved={id:"pinned",text:"SAVED_QUARTZ",updated:9,pinned:true};
+const excluded={id:"local-omit-27",title:"OMITTED_TITLE",text:"OMITTED_OPAL",updated:18,pinned:true};
 const old=[{role:"user",text:"OLDER_ORCHID"},{role:"assistant",text:"OLDER_PEARL"}];
 const only=["Use only what I wrote in this message.","只用我这条消息里写的内容。","今回のメッセージに書いたことだけを使ってください。"];
 const skip=["Ignore saved notes.","不要使用我保存的笔记。","メモを参照しないでください。"];
@@ -203,6 +204,51 @@ async function research(platform,currentOnly,manual) {
     assert(result.packets.every(q=>!q.memories.length&&!q.recoverHistory&&q.toolQuery===text));
   }
 }
+function checkExclusion(result) {
+  const local=/local-omit-27|OMITTED_TITLE|OMITTED_OPAL|excludedNoteIds/;
+  for(const command of result.sent)if(command.op!=="write")
+    assert(!local.test(JSON.stringify(command)),"private exclusion absent from "+command.op);
+  assert(!local.test(JSON.stringify(result.wire)+JSON.stringify(result.reply)));
+}
+async function scopedNotes(platform) {
+  const thread={excludedNoteIds:[excluded.id]},notes=[excluded,saved];
+  const app=fixture(platform,0,{notes,thread,prefs:{mcpId:"mcp"}});
+  const review=dialog=>{
+    assert(dialog.textContent.includes(app.t("sendMemory")));
+    assert(!/local-omit-27|OMITTED_|SAVED_QUARTZ/.test(dialog.textContent));
+  };
+  const turn=await send(app,"Consult my saved notes.",review);
+  checkExclusion(turn);
+  assert(turn.wire.discovery===2&&turn.text.includes(saved.text)&&turn.text.includes("STYLE_AMBER"));
+  assert.deepEqual(turn.main.memories.map(n=>n.id),[saved.id]);
+  assert.deepEqual(Array.from(turn.reply.initialContext.notes,n=>n.id),[saved.id]);
+  assert.deepEqual(app.store["thread-current"].excludedNoteIds,[excluded.id]);
+  const research=app.api.chooseResearch();
+  await app.decide("yes",dialog=>{
+    const count=dialog.querySelector("select");count.value="2";count.events.change({});
+  });
+  await research;
+  const report=await send(app,"Compare two options in independent reviews.",review);
+  checkExclusion(report);
+  assert.equal(report.packets.length,3);
+  assert(report.packets.slice(0,-1).every(q=>q.researchWorker&&!q.memories.length));
+  assert(report.text.includes(saved.text)&&report.main.memories.length===1&&report.main.memories[0].id===saved.id);
+  const single=fixture(platform,0,{thread,notes:[excluded]});
+  const ordinary=await send(single,"What color was the stone?");
+  checkExclusion(ordinary);
+  assert(!ordinary.main.memories.length&&!ordinary.main.memoryRevision&&!ordinary.reply.initialContext);
+  const strict=fixture(platform,0,{thread,notes:[excluded],prefs:{confirmEvery:true}});
+  checkExclusion(await send(strict,"What color was the stone?",dialog=>{
+    assert(!dialog.textContent.includes(strict.t("sendMemory")));
+  }));
+  const retry=fixture(platform,0,{thread,notes});
+  const sending=retry.api.branch(0,true,true);
+  await retry.decide("send",review);await sending;
+  const main=retry.requests.find(q=>q.op==="chat");
+  assert.deepEqual(main.memories.map(n=>n.id),[saved.id]);
+  assert.deepEqual(retry.store["thread-"+retry.api.scope().state.id].excludedNoteIds,[excluded.id]);
+  checkExclusion({sent:retry.requests,wire:retry.transport[0],reply:retry.api.scope().state.messages.at(-1)});
+}
 async function boundaries() {
   const app=fixture("windows",0,{thread:{historyRoute:{id:"other",version:17}},prefs:{notes:false}});
   onlyCurrent(await send(app,"Use only this message."));
@@ -219,10 +265,17 @@ async function boundaries() {
     thread:{messages:[old[0],{role:"assistant",text:"OTP 123456"}]}});
   onlyCurrent(await send(long,"x".repeat(18000)+" Use only this message."));
   onlyCurrent(await send(long,"Use only this message. OTP 123456",()=>{}));
-  const large=fixture("android",0,{notes:Array.from({length:400},(_,i)=>({...saved,id:"note-"+i,text:"x".repeat(8190)}))});
+  const large=fixture("android",0,{thread:{excludedNoteIds:[excluded.id]},
+    notes:[excluded,...Array.from({length:400},(_,i)=>({...saved,id:"note-"+i,text:"x".repeat(8190)}))]});
   assert(Buffer.byteLength(JSON.stringify(large.api.eligibleNotes()))>3*1024*1024);
   noRecall(await send(large,"Ignore saved notes."));
+  const rank=large.bridge.retrieve;
+  large.bridge.retrieve=(q,reply,emit)=>rank(q,result=>{
+    // Even an incorrect response cannot expand the eligible batch.
+    reply({...result,records:[excluded,...result.records]});
+  },emit);
   const resumed=await send(large,"Consult my saved notes.",()=>{},2);
+  checkExclusion(resumed);
   assert(resumed.sent.some(r=>r.op==="retrieve")&&resumed.main.memories.length>0&&resumed.reply.info.memoryCount>0);
 }
 (async()=>{
@@ -232,6 +285,7 @@ async function boundaries() {
       await restoredAttachment(platform,lang);
     }
     await delayedRetry(platform);
+    await scopedNotes(platform);
     for(const currentOnly of [true,false]) {
       await attachment(platform,currentOnly);
       for(const manual of [true,false])await research(platform,currentOnly,manual);

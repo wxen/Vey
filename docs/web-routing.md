@@ -56,6 +56,8 @@ The connector selected for hosted reading retains its own file format limits. Di
 
 Use **Settings → Tools** to choose a connector or turn off each operation. Eligible DeepSeek accounts offer automatic lookup without saving a second key. A plan can opt out of reviewer searches. See the [shared client instructions](../platforms/shared/README.md) for per-operation limits and what a user can inspect before allowing a request.
 
+If you add a key to an existing official DeepSeek profile in the Android or Windows development build, choose **Save and use**. Plain **Save** preserves the earlier selection. You can reselect the edited model to activate its eligible tools later. A review for one send never selects the changed route permanently.
+
 ## What to check before sending
 
 A provider can see your query or link. The selected model may receive titles, dates, addresses and excerpts. Queries derived from a message, an attached file or a private note can reveal its contents. Brave uses a GET request whose URL contains the encoded query. Keep the approved destination and its logging practices in mind. A model response can repeat an excerpt even when raw tool output is not retained.

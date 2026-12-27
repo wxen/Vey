@@ -68,6 +68,29 @@ extension Session {
         notebookRevision &+= 1
         do { notebookCounts = try await store.notebookCounts() } catch { fail(error) }
     }
+    // Only committed conversations can own local exclusions. Use the existing
+    // pending-library gate to keep Send from racing a choice in another window.
+    var canOwnChatNoteChoices: Bool {
+        // Editing the initial message creates a saved branch with no rows.
+        !current.privateMode && (!messages.isEmpty || (current.parentThread != nil && current.rootMessage != nil))
+    }
+
+    var canChangeChatNoteUse: Bool {
+        canOwnChatNoteChoices && !running && !preparing && !navigationPending
+            && reviewingLibrary == nil && delivery == nil && decision == nil
+    }
+
+    func changeChatNoteUse(_ original: Recall, ignored: Bool, thread: String) async throws -> Bool {
+        guard canChangeChatNoteUse, current.id == thread, !Task.isCancelled,
+            original.scope.isEmpty || original.scope == thread else { return false }
+        let ticket = uuid()
+        reviewingLibrary = ticket
+        defer {
+            if reviewingLibrary == ticket { reviewingLibrary = nil }
+            noteUseRevision &+= 1
+        }
+        return try await store.setNote(original, ignored: ignored, in: thread)
+    }
     func compress() async throws {
         guard !running, let service = selected else { throw VeyFault.noProvider }
         let thread = current

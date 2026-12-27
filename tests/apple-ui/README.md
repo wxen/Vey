@@ -21,6 +21,12 @@ Run `VeyUITests/Smoke/testOnDeviceLocalStreaming` on its own in the Vey scheme w
 
 The test enters a question about seating in ordinary chat. The first POST must offer only `calculate` and `local_time`. The runner splits the calculator arguments for `18 * 24` across two server-sent events. The second POST must return `432` with the same call ID before the runner sends the answer. The test then starts a new chat, disables Calculator through the composer and asks for a boat name. Only `local_time` should remain in the tool definitions and system instructions. The runner checks exactly three POSTs and rejects credentials or an unexpected route. Neither chat should need a mode choice or a delivery confirmation. The Xcode report includes screenshots.
 
+## On-device note scope
+
+Run `VeyUITests/Smoke/testOnDeviceNoteScope` on an empty disposable iPhone or iPad profile. The runner supplies a local chat endpoint. The app creates a synthetic note through the normal editor. Four checked POSTs must show the note in the first chat, omit it after the user excludes it, include it in a new chat and include it in the original chat after undo through the notebook. The endpoint checks the initial context, user input and complete tool names on each request. Calculator and local time remain available while the only eligible memory disappears. The fixture rejects authentication and never contacts a provider. Its four window captures stay in the local test result. Dispose of the profile afterwards.
+
+Ordinary sends wait for the actual draft and an enabled, hittable Send control. Each question gets one tap. Tests that require a delivery sheet for inspection explicitly enable strict review. The memory workflow and canvas tests reject an unexpected prompt.
+
 ## Simulator loopback scenarios
 
 Use a designated, existing iOS simulator with no app data. The harness never erases a simulator or a profile. Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID>` to exercise the complete service and chat path without an external API key. The test leaves its own Vey profile on this test simulator.
@@ -38,7 +44,7 @@ Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testModelChange` to 
 
 Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testOfficialProviders` on a separate clean profile. It verifies both bundled entries, local prefilled fields, a synthetic key, explicit model discovery, one chat, persistence across a relaunch and uninstalling one connector while keeping the other. The known fixture string has no authority outside the loopback test. No Sub2API account or external gateway is contacted.
 
-Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testLocalThreadProtection` to create a local chat and a branch, try to select an external destination on both and verify the block. A separate new chat can select that destination. The test cancels its review before any send to the reserved test domain.
+Run `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testLocalThreadProtection` to create a local chat and a branch, try to select an external destination on both and verify the block. A separate new chat can select that destination. Before selecting the external endpoint, the test enables strict review. It cancels the review before sending to the reserved test domain.
 
 
 Use `tests/apple-ui/run-loopback.sh <booted-simulator-UDID> testResearchReviewOnly` on a clean profile. The test changes the DeepSeek adapter's address to `https://test.invalid/v1` and leaves the key blank. It changes Auto to three independent analyses, verifies the Standard settings available on a custom endpoint and enters a custom angle. The disclosure must show the same settings without an option to remember this plan. The test cancels the disclosure and checks that the draft remains. No model request is authorized.

@@ -28,6 +28,10 @@ All supported platforms present the same local arithmetic expression to a model.
 
 When the clock is enabled, the ordinary tool set includes its definition. Only an actual call reads the clock. On Apple the model receives the Gregorian date, weekday and local time without a location, appointment or time zone identifier. Calendar access has its own setting and permission.
 
+## Correct a match without changing the whole notebook
+
+The development branch supports [excluding a single saved note](note-scope.md) in the current chat. The choice applies before recall ranking and to later memory searches. Previous turns and summaries can still include excerpts. The default tool menu remains available when other eligible notes exist.
+
 ## A web request
 
 1. Resolve one service for the requested operation. Never turn an unavailable choice into permission to contact another provider. The official DeepSeek automatic route shares the selected chat key and network policy. A model name alone cannot activate it.
@@ -51,6 +55,10 @@ A supplied address, separate provider or reviewed source uses the ordinary `url`
 A focused request can run through the main agent alone, including in research mode. A request for distinct lines of inquiry may add two or three analyses. A manually selected count takes precedence. All analyses share the per-message web budget. A worker limit includes all generated tokens the provider counts, so a small limit can end before a usable answer. Incomplete reports cannot be compressed into facts.
 
 If all automatic workers finish solely by exhausting their output limits, the main agent can use its already planned request without the unfinished reports. The same principle covers an eligible count-only plan with an approved main request and a single tool-free answer. The host does not silently rerun workers or turn a refusal into an additional generation. The [research controls](research-plans.md) explain per-platform defaults and manual plans.
+
+## Changes while sending
+
+Apple stages a normal message before model dispatch. A late keyboard callback may add leading or trailing whitespace as the composer loses focus. An ordinary, unreviewed text-only chat may proceed only if trimming gives exactly the same outgoing UTF-8 bytes. A changed question stays in the composer, with a short notice that it was not sent. The client never submits the replacement automatically. Attachments, temporary chats and explicitly reviewed sends keep the exact staged draft check.
 
 ## Timing and accounting
 

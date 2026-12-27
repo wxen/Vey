@@ -36,6 +36,13 @@ struct Composer: View {
         let input = Binding(get: { app.composerEpoch == epoch ? app.draft : "" },
                             set: { app.editDraft($0, from: epoch) })
         VStack(spacing: 7) {
+            if app.draftChangedBeforeSend {
+                Label(L("Draft changed before sending. Check the text and send again."), systemImage: "pencil")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .accessibilityIdentifier("draft-changed-before-send")
+            }
             if app.preparing { ProgressView().controlSize(.small) }
             if let file = app.attachment {
                 HStack {

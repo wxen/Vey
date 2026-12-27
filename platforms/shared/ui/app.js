@@ -114,7 +114,7 @@ const errorMap = {
   transferSecret:"transferSecret",transferRecordLimit:"transferRecordLimit",transferConflict:"transferConflict",
   transferNoteLimit:"transferNoteLimit",transferRecovery:"transferRecovery",transferUnavailable:"transferUnavailable",
   transferWrongPicker:"transferWrongPicker",
-  consent:"approvalChanged",image:"imageError",image_large:"imageLarge",unsupported_image:"imageDisabled",
+  consent:"approvalChanged",modelUnavailable:"modelUnavailable",image:"imageError",image_large:"imageLarge",unsupported_image:"imageDisabled",
   image_expired:"imageReattach",
   dns:"errorDNS",pluginInUse:"pluginInUse",invalid:"errorInvalid",provider:"errorProvider",http:"errorHttp",network:"errorNetwork",timeout:"errorTimeout",
   tls:"errorTls",truncated:"errorIncomplete",proxy_auth:"errorProxyAuth",proxy:"errorProxy",endpoint:"errorEndpoint",
@@ -208,7 +208,7 @@ function receive(e) {
   if (response.ok) slot.resolve(response.value);
   else slot.reject(response);
 }
-let pendingWrites=Promise.resolve(),memoryRevision=0;
+let pendingWrites=Promise.resolve(),memoryRevision=0,savingChatNotes=false;
 // Read the note list and its generation in one native operation. The same
 // path handles imports and rollback. Ordinary records keep their old shape.
 async function recordRPC(op,data) {
@@ -303,6 +303,7 @@ function newState(transient=false,demo=false) {
 }
 async function readThread(id) {
   const thread=await readRecord("thread-"+id);
+  if(!thread||thread.id!==id)return null;
   const entry=index.items.find(x=>x.id===id);
   if(entry?.offlineDemo||thread?.offlineDemo) {
     // Inconsistent saved markers must never turn a local example into a routed chat.
@@ -446,18 +447,19 @@ const switchPref=(key,hint="",option=key)=>toggle(key,!!preferences[option],asyn
   renderControls();
   await savePrefs();
 },hint);
-function form(fields,fn,buttons=[],save=t("save")) {
+function form(fields,fn,buttons=[],save=t("save"),alternate=null) {
   const note = dom("p",{class:"error",hidden:true,role:"alert"});
   const submit = dom("button",{type:"submit",class:"primary"},save);
   const result=dom("form",{autocomplete:"off",onsubmit:async e=>{
     e.preventDefault();
     if (submit.disabled) return;
     submit.disabled=true;
+    if(alternate)alternate.disabled=true;
     note.hidden=true;
-    try {await fn();}
+    try {await fn(!!alternate&&e.submitter===alternate);}
     catch (err) {note.textContent=reason(err);note.hidden=false;note.scrollIntoView({block:"nearest"});}
-    finally {submit.disabled=false;}
-  }},...fields,note,dom("div",{class:"button-row"},...buttons,submit));
+    finally {submit.disabled=false;if(alternate)alternate.disabled=false;}
+  }},...fields,note,dom("div",{class:"button-row"},...buttons,submit,alternate));
   return result;
 }
 function validation(ok) {if (!ok) throw {error:"invalid"};}
@@ -564,7 +566,7 @@ transfers=globalThis.VeyTransferUI?.create({
   platform:()=>platform.platform,
   active:()=>panel.open && panel.classList.contains("transfer"),
   cancelConfirmation:()=>{if(confirmation.open)back();},
-  busy:()=>!!(running||listening||picking||confirming),
+  busy:()=>!!(running||listening||picking||confirming||savingChatNotes),
   commit:importTransfer
 });
 // Ordinary text paths must not forward a recognized transfer envelope, even
@@ -803,9 +805,16 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   };
   url.addEventListener("input",()=>{resetCache();syncRoute();});
   syncRoute();
+  const ticket=panelRevision+1;
+  const active=()=>panel.open&&ticket===panelRevision;
+  // Keep the first submit button as the keyboard default. Changing the
+  // recipient of ordinary messages always takes a separate explicit choice.
+  const use=previous.id&&!connector?dom("button",{type:"submit",class:"secondary"},t("saveAndUse")):null;
   const buttons=[];
   if(previous.id) buttons.push(action(t("delete"),async()=>{
+    if(!active()||use?.disabled)return;
     if(!await ask(previous.name,[muted("deleteNote")],t("delete"),t("cancel"),true)) return;
+    if(!active()||use?.disabled)return;
     config=await rpc("service.delete",{value:{id:previous.id}});
     invalidateApprovals();
     normalize();
@@ -817,10 +826,11 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     field(t("api"),key),clear,connector?trial:null,connector?webNote:null,connector?braveNote:null,
     connector?null:field(t("modelId"),model),...(context?.rows||[]),cacheField,cacheReview,
     field(t("proxy"),route),fallbackField,
-    connector?legacyField:toggle("stream",stream,v=>stream=v),connector?exclusions:null,photoFlag];
-  const ticket=panelRevision+1;
-  const editor=form(fields,async()=>{
-    if(!panel.open||ticket!==panelRevision)return;
+    connector?legacyField:toggle("stream",stream,v=>stream=v),connector?exclusions:null,photoFlag,
+    use?muted("useModelNote"):null];
+  const editor=form(fields,async select=>{
+    if(!active())return;
+    if(select&&navigationBusy())throw {error:"busy"};
     stopServiceCheck?.();
     syncRoute();
     const provider=choices.value,id=previous.id||uuid();
@@ -831,32 +841,40 @@ function serviceEditor(previous={},up=()=>services(settings)) {
       excludedMethods:provider==="mcp"?excluded.value:undefined,
       stream,legacy,fallback,images:visionProvider(provider)&&images,binding:plugin?bindingFor(plugin):undefined};
     validation(value.name&&value.baseURL&&(connector||value.model));
-    config=await rpc("service.save",{value});
-    invalidateApprovals();
+    if(select&&!usableChatModel({...previous,baseURL:value.baseURL,proxyId:value.proxyId,
+        hasKey:!!value.apiKey||(!clearKey&&previous.hasKey)}))throw {error:"modelUnavailable"};
+    const before=config;
+    const updated=await rpc("service.save",{value});
+    // An older editor can finish after a newer save. Never roll the visible
+    // routes back or let a dismissed editor change the selected model.
     key.value="";
-    if(!connector) {
-      if(!previous.id)selectDestination("model",config.services.find(s=>s.id===id));
-      else if(preferences.model!==id) {
-        preferences.model=id;
-        preferences.modelVersion=-1;
-      }
-    }
+    const superseded=config!==before;
+    if(superseded&&updated.revision<=config.revision)return;
+    config=updated;
+    invalidateApprovals();
     // Editing a selected connector must not silently select a different
     // service or change a paid binding to a keyless one.
     if(previous.id&&(provider!==previous.provider||value.baseURL!==previous.baseURL||
         !!value.keyless!==!!previous.keyless))
       for(const name of ["search","read"])if(preferences[name+"Id"]===id)selectDestination(name);
     normalize();
-    await savePrefs();
     renderControls();
+    if(!active()&&!connector)return;
+    if(select||(!connector&&!previous.id)) {
+      const saved=models().find(s=>s.id===id);
+      if(superseded||!saved||saved.provider!==provider||saved.model!==value.model)throw {error:"consent"};
+      if(select&&!usableChatModel(saved))throw {error:"modelUnavailable"};
+      if(!await useSavedModel(saved,active))return;
+      renderControls();
+    } else await savePrefs();
+    if(!active())return;
     up();
     notify(t("saved"));
-  },buttons);
+  },buttons,t("save"),use);
   const elements=[editor];
   if (previous.id && !webProviders.includes(previous.provider)&&!previous.localOnly&&!officialLocal) {
     const results=dom("div",{class:"rows",role:"status","aria-live":"polite"});
     const revision=config.revision||0;
-    const active=()=>panel.open&&ticket===panelRevision;
     // Only a saved service ID and its revision may cross the bridge. Never
     // test a different recipient from the one displayed in this editor.
     const changed=reply=>(config.revision||0)!==revision||choices.value!==previous.provider||
@@ -876,7 +894,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     const check=action(t("verify"),()=>test(false),"secondary stretch","retry");
     const send=connector?null:action(t("testReply"),()=>test(true),"secondary stretch","chat");
     async function test(reply) {
-      if(stopServiceCheck||stale(reply)||reply&&!send)return;
+      if(use?.disabled||stopServiceCheck||stale(reply)||reply&&!send)return;
       const pending=new Set();
       let stopped=false;
       const cancel=()=>{
@@ -934,18 +952,38 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   }
   page(plugin?plugin.entry.name:previous.id?t("edit"):connector?t("addConnector"):t("addModel"),elements,up);
 }
+// Store only the chosen ID and the native generation. The separate history
+// receipt still requires review before prior messages can change recipients.
+async function useSavedModel(model,active) {
+  if(navigationBusy())throw {error:"busy"};
+  const version=routeVersion(model);
+  if(version<0)throw {error:"consent"};
+  const current=()=>active()&&config.services.includes(model)&&routeVersion(model)===version;
+  const task=pendingWrites.then(async()=>{
+    if(!current())return false;
+    await recordRPC("write",{record:"prefs",value:{...preferences,model:model.id,modelVersion:version}});
+    // A panel change while storage was writing invalidates this selection.
+    // Restore the current choice before any queued operation can observe it.
+    if(!current()) {
+      await recordRPC("write",{record:"prefs",value:preferences});
+      return false;
+    }
+    selectDestination("model",model);
+    return true;
+  });
+  pendingWrites=task.catch(()=>{});
+  return task;
+}
 function selectModel() {
   const available=models();
   if(!available.length) {serviceEditor({},closePanel);return;}
-  const current=service()?.id;
+  const ticket=panelRevision+1;
   page(t("model"),[
     group(...available.map(s=>item("model",s.name,async()=>{
-      if(running||listening||confirming||picking)throw {error:"busy"};
-      selectDestination("model",s);
-      await savePrefs();
+      if(!await useSavedModel(s,()=>panel.open&&ticket===panelRevision))return;
       closePanel();
       renderControls();
-    },[s.model,windowLabel(s),proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),current===s.id))),
+    },[s.model,windowLabel(s),proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).join(" · "),currentDestination("model",s)))),
     action(t("addModel"),()=>serviceEditor({},selectModel),"secondary stretch","plus"),
     action(t("services"),()=>services(selectModel),"secondary stretch","settings")
   ]);
@@ -1130,6 +1168,9 @@ function chatTools(up=null) {
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
+  const selected=service();
+  const reselect=selected&&selected.id===preferences.model&&!currentDestination("model",selected)&&
+    usableChatModel(selected)&&!state.localOnly&&!state.offlineDemo;
   const selector=(name,pref)=>{
     const mcp=pref==="mcpId";
     const role=pref==="searchId"?"search":"read";
@@ -1161,6 +1202,7 @@ function tools(up=settings) {
     await savePrefs();
   });
   page(t("tools"),[
+    reselect?item("model",t("selectAgain"),selectModel,selected.name):null,
     capability("chatCalculate","calculate"),capability("chatClock","local_time"),
     switchPref("incremental","incrementalNote"),
     heading("connectors"),capability("chatMcp","mcp"),server,selector("webSearch","searchId"),
@@ -1289,15 +1331,25 @@ function appearance(up) {
 // title, order or similarity. A missing receipt differs from a confirmed zero.
 function noteRef(ref) {
   const id=typeof ref==="string"?ref:ref?.id;
-  if(typeof id!=="string"||!id||id.length>256||/[\u0000-\u001f\u007f]/.test(id))return null;
+  if(typeof id!=="string"||!id||exceedsBytes(id,256)||/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(id))return null;
   const value={id};
   if(ref?.ambiguous===true)value.ambiguous=true;
   if(Number.isSafeInteger(ref?.updated)&&ref.updated>=0)value.updated=ref.updated;
   return value;
 }
+function permitsNotes(thread) {
+  return thread&&!thread.temporary&&!thread.privateMode&&!thread.private&&!thread.deleted&&
+    !thread.offlineDemo&&!thread.calculator&&!thread.restricted&&!thread.scope;
+}
+// Missing means an older chat with no exceptions. A malformed list may hide
+// a real exclusion, so never fall back to sending the entire notebook.
+function chatExclusions(thread) {
+  const {excludedNoteIds:ids=[]}=thread;
+  if(!Array.isArray(ids)||ids.length>512||ids.some(id=>typeof id!=="string"||!noteRef(id)))return null;
+  return new Set(ids);
+}
 function initialNotes(message) {
-  if(!message || message.failure || message.role!=="assistant" || state.temporary || message.temporary ||
-      message.privateMode || message.private || message.deleted)return null;
+  if(!message || message.failure || message.role!=="assistant" || !permitsNotes(state) || !permitsNotes(message))return null;
   const current=message.initialContext;
   if(current!=null) {
     if(current.version!==1||!Array.isArray(current.notes)||current.notes.length>64)return null;
@@ -1322,11 +1374,13 @@ function reviewableNote(n) {
 // Reject collisions before filtering. A hidden duplicate cannot be mistaken
 // for a separately enabled note. Existing records are never rewritten here.
 function eligibleNotes() {
-  const ids=new Map(),encoder=new TextEncoder();
+  const excluded=permitsNotes(state)&&chatExclusions(state);
+  if(!excluded)return [];
+  const ids=new Map();
   for(const n of notes)if(n?.id)ids.set(n.id,(ids.get(n.id)||0)+1);
   const result=[];
   for(const n of notes) {
-    if(!usableNote(n)||!noteRef(n)||ids.get(n.id)!==1||encoder.encode(n.id).length>256)continue;
+    if(excluded.has(n?.id)||!usableNote(n)||!noteRef(n)||ids.get(n.id)!==1)continue;
     const value={id:n.id,text:n.text};
     if(Number.isSafeInteger(n.updated)&&n.updated>=0)value.updated=n.updated;
     if(n.pinned===true)value.pinned=true;
@@ -1370,9 +1424,82 @@ async function flipNote(note,backTo) {
   await saveNotes(notes.map(item=>item===note?revised:item));
   if(revision===panelRevision)backTo();
 }
-function noteControls(note,backTo,caption) {
+function savedNoteChat(thread) {
+  // Native record names allow 64 characters including the "thread-" prefix.
+  if(!permitsNotes(thread)||typeof thread.id!=="string"||!/^[\w-]{1,57}$/.test(thread.id)||
+      !Array.isArray(thread.messages)||!thread.messages.length)return false;
+  const entries=index.items.filter(item=>item.id===thread.id);
+  return entries.length===1&&permitsNotes(entries[0]);
+}
+// Editing the first turn inherits choices but creates no record until
+// Send. Only branch() can mark this in-memory object as an unsent fork.
+const unsentNoteBranches=new WeakSet();
+function unsentNoteBranch(thread) {
+  return unsentNoteBranches.has(thread)&&permitsNotes(thread)&&thread.messages.length===0&&
+    !index.items.some(item=>item.id===thread.id);
+}
+function chatNoteOptions(message=null) {
+  const thread=state,unsent=!message&&unsentNoteBranch(thread);
+  const excluded=(unsent||savedNoteChat(thread))&&chatExclusions(thread);
+  if(!excluded)return null;
+  return {thread,id:thread.id,unsent,excluded,message,position:thread.messages.indexOf(message),revision:panelRevision+1};
+}
+// Bind the intended change to this sheet, thread, note and (in the inspector)
+// exact receipt. The notebook can undo it even after that turn is gone.
+function chatNoteAction(options,note,backTo) {
+  if(!options)return null;
+  const {thread,id,unsent,excluded,message,position,revision}=options;
+  const noteId=note.id,restore=excluded.has(noteId),stamp=note.updated;
+  if(!restore&&(!message||!usableNote(note)))return null;
+  const shown=()=>panel.open&&panelRevision===revision&&state===thread&&thread.id===id;
+  const matches=copy=>{
+    if(copy?.id!==id)return false;
+    if(unsent?copy!==thread||!unsentNoteBranch(copy)||!restore:!savedNoteChat(copy))return false;
+    const saved=chatExclusions(copy);
+    return saved?.size===excluded.size&&[...excluded].every(key=>saved.has(key))&&
+      (!message||initialNotes(copy.messages[position])?.some(ref=>!ref.ambiguous&&ref.id===noteId));
+  };
+  const current=()=>shown()&&matches(thread)&&(!message||thread.messages[position]===message)&&
+    currentNote({id:noteId})===note&&note.updated===stamp&&(restore||usableNote(note));
+  const button=action(t(restore?"allowNoteHere":"excludeNoteHere"),async()=>{
+    if(!current())return;
+    if(navigationBusy()||confirmation.open)throw {error:"busy"};
+    button.disabled=savingChatNotes=true;
+    navigationRevision++;
+    autoSize();
+    // Update only the exceptions in the existing protected record. A failed
+    // write cannot change eligibility or publish an unsaved transcript.
+    const task=pendingWrites.then(async()=>{
+      if(!current())return;
+      const record="thread-"+id,saved=unsent?thread:await recordRPC("read",{record});
+      if(!current())return;
+      if(!matches(saved))throw {error:"vault"};
+      const existing=new Set(notes.map(n=>n?.id));
+      const next=[...excluded].filter(key=>key!==noteId&&existing.has(key));
+      if(!restore)next.push(noteId);
+      const updated={...saved};
+      if(next.length)updated.excludedNoteIds=next;
+      else delete updated.excludedNoteIds;
+      if(next.length>512||exceedsBytes(JSON.stringify(updated),recordLimit))throw {error:"context_record"};
+      if(!unsent)await recordRPC("write",{record,value:updated});
+      if(next.length)thread.excludedNoteIds=next;
+      else delete thread.excludedNoteIds;
+      invalidateApprovals();
+      if(shown()) {
+        const offset=panel.querySelector(".panel-body").scrollTop;
+        backTo();
+        panel.querySelector(".panel-body").scrollTop=offset;
+      }
+    });
+    pendingWrites=task.catch(()=>{});
+    try {await task;} finally {button.disabled=savingChatNotes=false;autoSize();}
+  },"secondary","chat");
+  return button;
+}
+function noteControls(note,backTo,caption,local) {
   const key=note.enabled===false?"enableNote":"disableNote";
   return dom("div",{class:"inline-actions note-actions",role:"group","aria-label":caption},
+    chatNoteAction(local,note,backTo),
     action(t("edit"),()=>noteEditor(note,backTo),"secondary","new"),
     action(t(key),()=>flipNote(note,backTo),"secondary",note.enabled===false?"check":"close"),
     action(t("delete"),()=>removeNote(note,backTo),"danger","trash"));
@@ -1380,18 +1507,20 @@ function noteControls(note,backTo,caption) {
 function openNoteContext(message) {
   const refs=initialNotes(message);
   if(!refs?.length || !state.messages.includes(message))return;
-  const thread=state.id;
+  const thread=state,local=chatNoteOptions(message);
   const again=()=>{
     if(panel.open && panel.classList.contains("note-context") &&
-        state.id===thread && state.messages.includes(message))openNoteContext(message);
+        state===thread && state.messages.includes(message))openNoteContext(message);
   };
+  let canChoose=false;
   const rows=refs.map((ref,index)=>{
     const note=currentNote(ref);
     const ordinal=t("note")+" "+(index+1);
     if(!note)return dom("section",{class:"card note-unavailable"},
       dom("h3",{},ordinal),muted("noteUnavailable"));
     const changed=Number.isSafeInteger(ref.updated)&&Number.isSafeInteger(note.updated)&&ref.updated!==note.updated;
-    const status=note.enabled===false?t("disabledNow"):t("availableNow");
+    const status=local?.excluded.has(note.id)?"excludedHere":note.enabled===false?"disabledNow":"availableNow";
+    if(local&&status!=="disabledNow")canChoose=true;
     const view=dom("details",{class:"context-note"},
       dom("summary",{},dom("span",{},ordinal+" · "+displayNoteName(note))));
     // Keep the body out of the initial DOM and remove it on collapse. Resolve
@@ -1400,15 +1529,16 @@ function openNoteContext(message) {
     view.append(contents);
     view.addEventListener("toggle",()=>{
       if(!view.open) {replace(contents);return;}
-      if(currentNote(ref)!==note || state.id!==thread || state.temporary) {again();return;}
+      if(currentNote(ref)!==note || state!==thread || !permitsNotes(state)) {again();return;}
       replace(contents,dom("p",{class:"note",dir:"auto",tabIndex:0},note.text));
     });
-    return dom("section",{class:"card note-reference"},view,dom("p",{},status),
+    return dom("section",{class:"card note-reference"},view,muted(status),
+      status==="excludedHere"&&note.enabled===false?muted("disabledNow"):null,
       changed?muted("noteChangedSince"):
         (!Number.isSafeInteger(ref.updated)||!Number.isSafeInteger(note.updated))?muted("noteVersionUnknown"):null,
-      noteControls(note,again,ordinal+" · "+displayNoteName(note)));
+      noteControls(note,again,ordinal+" · "+displayNoteName(note),local));
   });
-  page(t("contextNotes"),[muted("contextExplanation"),muted("noteEditEffect"),
+  page(t("contextNotes"),[muted("contextExplanation"),muted("noteEditEffect"),canChoose?muted("chatNoteEffect"):null,
     ...rows,action(t("memory"),()=>memories(again),"secondary stretch","memory")],null,"note-context");
 }
 function hideSensitiveContext() {
@@ -1420,9 +1550,9 @@ function hideSensitiveContext() {
 function contextButton(message) {
   const refs=initialNotes(message);
   if(!refs?.length)return null;
-  const caption=t("notesSupplied")+" · "+refs.length;
+  const thread=state,caption=t("notesSupplied")+" · "+refs.length;
   return dom("button",{type:"button",class:"context-button","aria-haspopup":"dialog",
-    "aria-label":t("reviewNotes")+" · "+refs.length,onclick:safe(()=>openNoteContext(message))},
+    "aria-label":t("reviewNotes")+" · "+refs.length,onclick:safe(()=>{if(state===thread)openNoteContext(message);})},
     icon("memory",15),dom("span",{},caption));
 }
 const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheMissTokens","cacheWriteTokens",
@@ -1464,7 +1594,7 @@ function publicInfo(raw,ms,direct) {
 function attachReceipt(reply,result,request) {
   if(request.temporary||request.researchWorker||state.temporary)return;
   const refs=initialNotes({role:"assistant",initialContext:result.initialContext,info:result.info});
-  if(!refs)return;
+  if(!refs||refs.some(ref=>!request.memories.some(n=>n.id===ref.id)))return;
   reply.info.memoryCount=refs.length;
   if(refs.length)reply.initialContext={version:1,notes:refs};
 }
@@ -1504,20 +1634,24 @@ async function shareVisible(thread,op) {
 }
 
 function memories(up=null) {
-  const here=()=>memories(up);
+  const here=()=>memories(up),local=chatNoteOptions();
   const cards=[];
+  let canRestore=false;
   const counts=new Map();
   for(const n of notes)if(n?.id)counts.set(n.id,(counts.get(n.id)||0)+1);
   for(const n of notes) {
     if(!reviewableNote(n)||counts.get(n.id)!==1) {
       cards.push(dom("div",{class:"card"},muted("noteUnavailable")));continue;
     }
+    const excluded=local?.excluded.has(n.id);
+    if(excluded)canRestore=true;
     cards.push(dom("div",{class:"card"},
       n.title?dom("h3",{},displayNoteName(n)):null,dom("p",{class:"note",dir:"auto"},n.text),
-      !usableNote(n)?muted("transferNoteOff"):null,noteControls(n,here,displayNoteName(n))));
+      !usableNote(n)?muted("transferNoteOff"):null,excluded?muted("excludedHere"):null,
+      noteControls(n,here,displayNoteName(n),excluded?local:null)));
   }
   page(t("memory"),[switchPref("notes","notesNote"),action(t("addNote"),()=>noteEditor({},here),"primary stretch","plus"),
-       cards.length?heading("library"):muted("notesEmpty"),...cards],up,"note-context");
+       canRestore?muted("chatNoteEffect"):null,cards.length?heading("library"):muted("notesEmpty"),...cards],up,"note-context");
 }
 function noteEditor(old,up) {
   if(old.id)assertCurrent(old);
@@ -1844,7 +1978,7 @@ async function persist(thread=state) {
 // A discard decision covers only the composer the user saw. A newer
 // selection or send supersedes a pending read, even if it finishes first.
 let navigationRevision=0;
-const navigationBusy=()=>running||listening||confirming||picking||transfers?.writing;
+const navigationBusy=()=>running||listening||confirming||picking||transfers?.writing||savingChatNotes;
 function beginNavigation() {
   const revision=++navigationRevision,thread=state,panelAtStart=panelRevision;
   const draft=$("draft").value,file=selectedFile,image=selectedImage;
@@ -1879,7 +2013,7 @@ async function freshChat(transient=false,demo=!!state.offlineDemo) {
 }
 async function startDemo() {
   if(platform.platform!=="android"||state.offlineDemo)return;
-  if(running||listening||confirming||picking||transfers?.writing)throw {error:"busy"};
+  if(navigationBusy())throw {error:"busy"};
   // Offer a new thread even with configured services. Never convert another
   // conversation, carry its history, or change its selected model.
   if(state.messages.length||selectedFile||selectedImage)return freshChat(state.temporary,true);
@@ -1934,7 +2068,15 @@ async function branch(position,edit=false,send=false) {
   const copy=newState(source.temporary,source.offlineDemo);
   if(source.localOnly)copy.localOnly=true;
   if(source.historyRoute)copy.historyRoute=source.historyRoute;
+  // A retry of the first message has no saved rows yet. It still inherits
+  // this device's exclusions before the very first preflight.
+  if(permitsNotes(source)) {
+    const excluded=chatExclusions(source);
+    if(!excluded)throw {error:"vault"};
+    if(excluded.size)copy.excludedNoteIds=[...excluded];
+  }
   copy.messages=source.messages.slice(0,edit?position:position+1);
+  if(copy.excludedNoteIds&&!copy.messages.length)unsentNoteBranches.add(copy);
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
   switchThread(copy,parts?parts.draft:edit?edited.text:"");
@@ -1965,7 +2107,7 @@ function chatMenu(entry) {
     options.push(item("new",t("rename"),()=>{
       const name=input(entry.title,"",{maxLength:150,required:true});
       page(t("rename"),[form([field(t("title"),name)],async()=>{
-        if (running&&current)throw {error:"busy"};
+        if ((running||savingChatNotes)&&current)throw {error:"busy"};
         const thread=current?state:await readThread(entry.id);
         if(!thread)throw {error:"vault"};
         validation(name.value.trim());
@@ -1982,7 +2124,7 @@ function chatMenu(entry) {
   if(platform.platform==="android") options.push(item("share",t("share"),()=>withText("share")));
   options.push(item("download",t("export"),()=>withText("export")));
   if (!temporary) options.push(item("trash",t("delete"),async()=>{
-    if(running&&current)throw {error:"busy"};
+    if((running||savingChatNotes)&&current)throw {error:"busy"};
     if(!await ask(entry.title,[muted("deleteNote")],t("delete"),t("cancel"),true))return;
     index.items=index.items.filter(x=>x.id!==entry.id);
     if(index.last===entry.id)index.last="";
@@ -2500,7 +2642,7 @@ function ordinaryText(model,context,replay) {
 }
 function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
-    preferences.notes&&!state.temporary,preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
+    preferences.notes&&!!permitsNotes(state),preferences.olderEvidence&&!state.temporary,approvalEpoch,preferences.tools,
     preferences.model,preferences.budget,preferences.routeLonger,preferences.depth,preferences.description,
     preferences.confirmEvery,preferences.modelVersion,preferences.searchVersion,preferences.readVersion,
     preferences.disabledChatTools,preferences.sustainedTokens,preferences.sustainedMinutes,preferences.sustainedRounds]);
@@ -3151,7 +3293,7 @@ function autoSize() {
   draft.style.height="auto";
   draft.style.height=draft.scrollHeight+"px";
   const send=$("send");
-  if(send)send.disabled=!running&&(!!listening||picking||confirming||(!draft.value.trim()&&!selectedFile&&!selectedImage));
+  if(send)send.disabled=!running&&(!!listening||picking||confirming||savingChatNotes||(!draft.value.trim()&&!selectedFile&&!selectedImage));
 }
 function setupInput() {
   const latest=$("latest");
@@ -3548,7 +3690,13 @@ async function boundedNotes(records,query,preview=false) {
   const shortlist=[];
   for(const memories of groups) {
     const result=await rpc("retrieve",{query:historyQuery(query),memories,memory_limit:16});
-    shortlist.push(...result.records);
+    // A ranking result may select only the already filtered records from
+    // this exact batch. Never let a late or malformed result add a note.
+    const eligible=new Map(memories.map(n=>[n.id,n]));
+    for(const row of result.records) {
+      const note=eligible.get(row?.id);
+      if(note) {shortlist.push(note);eligible.delete(note.id);}
+    }
   }
   if(exceedsBytes(JSON.stringify(shortlist),cap))throw {error:"context_bytes"};
   return shortlist;
@@ -3660,7 +3808,7 @@ async function sendDemo() {
 }
 async function sendMessage() {
   const question=$("draft").value.trim()||(!selectedFile&&selectedImage?t("imagePrompt"):"");
-  if(transfers?.writing || running || listening || confirming || picking || (!question && !selectedFile))return;
+  if(navigationBusy()||(!question&&!selectedFile))return;
   if(transferText(question)||transferText(selectedFile)||(!state.offlineDemo&&transferText(preferences.instructions))) {
     notify(t("transferWrongPicker"));return;
   }

@@ -799,3 +799,9 @@ The PDF could not be opened.	无法打开这份 PDF。	この PDF を開けま�
 The PDF is locked or does not allow copying.	这份 PDF 已锁定或不允许复制文字。	この PDF はロックされているか、テキストのコピーが許可されていません。
 The reader found no usable text in this PDF.	未能从这份 PDF 中提取可用正文。	この PDF から読み取れる本文を抽出できませんでした。
 Only part of the PDF text was read.	只读取了这份 PDF 的部分文字。	この PDF のテキストは一部のみ読み取られました。
+Don’t use in this chat	此对话不使用	このチャットでは使わない
+Allow in this chat	允许在此对话使用	このチャットで許可
+Ignored in this chat	此对话已忽略	このチャットでは使用しません
+This choice applies to future note lookups in this chat and new branches on this device. Earlier messages may still contain the text.	此设置只影响本机当前对话及新建分支之后的笔记检索。历史消息中可能仍有相关文字。	この設定は、この端末の現在のチャットと今後作る分岐でのメモ参照に適用されます。過去のメッセージには内容が残る場合があります。
+Disabling a note affects all chats.	停用笔记会影响所有对话。	メモを無効にすると、すべてのチャットに適用されます。
+Draft changed before sending. Check the text and send again.	发送前文字有改动，消息未发出。请核对后重新发送。	送信前に下書きが変更されました。内容を確認してもう一度送信してください。

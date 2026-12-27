@@ -28,6 +28,10 @@ The first runner extracts the production navigation, input gating, recipient rev
 
 The isolated test host verifies state transitions, stale callback rejection, bounded UTF-8 accounting, history and branch isolation, deletion and a search for synthetic draft-only text. It cannot verify a physical keyboard, a live request cancellation, system presentation ordering or a backgrounded scene. Those need device or platform UI checks.
 
+## Notebook choices during navigation
+
+A saved conversation can own a device-local exception for one note. This includes an empty saved branch created by editing the first message. The command-line host covers inheritance, undo, switching chats, stale edits, temporary profiles and changes while a send or a review is pending. See the [note scope guide](../../docs/note-scope.md) for the on-device test.
+
 ## Interactive follow-up
 
 - Type ordinary text in two separate chats, including one with no sent messages. Switch from the sidebar and the search sheet. Verify that each editor recovers its own text.

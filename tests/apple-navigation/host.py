@@ -42,6 +42,7 @@ extension DraftInbox {
     var preparing = false
     var running = false
     var reviewingLibrary: String?
+    var noteUseRevision = 0
     var decision: String?
     var delivery: String?
     var attachment: Attachment?
@@ -77,6 +78,8 @@ host += take(session,"    var maySend: Bool","    init()")
 host += take(session,"    private func leaveCurrent(","    func persist(")
 host += "}\n"
 host += session[session.index("// MARK: - Chat navigation"):]
+organization = (apple / "App/Organization.swift").read_text()
+host += "extension Session {\n" + take(organization, "    var canOwnChatNoteChoices:", "    func compress(") + "}\n"
 host += take(actions, "extension Session {", "struct DraftIntent:")
 host += take(intake, "extension Session {", "private struct DraftPresentation:")
 host += """

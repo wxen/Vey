@@ -16,6 +16,8 @@ Vey is a local-first client. It has no Vey account, central chat server, adverti
 
 **Follow-ups and service tests on Apple devices.** For one follow-up, Vey can tell the same model which supported tools ran, their outcomes and the names of eligible public sites that returned page text. These short receipts stay in memory in the active chat. The receipt does not copy page paths, query text or tool results. Your ordinary chat history and the provider's records are separate. Choosing **Test reply** sends a fixed sample to the configured model without your chat history or attachments. The provider may charge for it.
 
+**Development builds after 1.6.1.** Excluding a saved note in one chat stores its identifier locally. It affects future note lookups in that conversation on this device. A new local branch starts with a copy of that choice. Nearby sharing and portable exports omit the choice. You can still transfer the note separately. Earlier messages, summaries and independent copies can contain the same text. Android and Windows also offer a manual reply test. It sends a fixed sample to the saved remote model without chat history or attachments. The provider may charge for it.
+
 ## What stays on your device
 
 Vey saves conversations, settings, saved notes, extracted document text and activity counters under your device account. Windows uses per-user data protection. Android encrypts records using a key managed by Android Keystore. The Apple build uses the app container and SQLite for chat data and the device keychain for service and proxy secrets. Apple chat history is not separately password-encrypted. Protect your operating system account and device.

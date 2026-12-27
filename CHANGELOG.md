@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Offer **Save and use** for an edited model on Android and Windows. Explicitly selecting the saved route restores eligible tools without repeated confirmations on ordinary messages. Previously saved history still needs review before changing recipients.
+- Exclude an individual saved note from future recall in a conversation. Restore it from the note list or the notebook. A new local branch inherits the choice once. The original note and other conversations stay intact.
+- Keep ordinary Apple chat sends intact when the keyboard commits only leading or trailing whitespace. A change to the outgoing bytes keeps the revised draft and shows an inline message. Reviewed sends still require an exact match.
 - Read the text layer of an approved public PDF with the Apple built-in page reader. Keep page labels, mark partial results and report protected or unreadable files without a second request.
 - Check reply generation separately from model discovery on Android and Windows. Send a single fixed sample to the saved remote model and discard its text. Service edits and navigation invalidate late results.
 - Distinguish unread Apple pages from search excerpts. Show local extraction errors and retain known HTTP status codes without attributing the failed read to a source.

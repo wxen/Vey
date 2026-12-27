@@ -85,7 +85,7 @@ actor LocalStore {
         guard let handle else { throw VeyFault.database }
         let reply = try Native.unpack(vey_store_call(handle, try Native.json(args)), vey_store_release)
         let op = args.string("op")
-        if op == "write" || op == "delete" || (op == "change_recall" && reply.flag("changed")) {
+        if op == "write" || op == "fork" || op == "delete" || (op == "change_recall" && reply.flag("changed")) {
             NotificationCenter.default.post(name: Notification.Name("vey.localStoreChanged"), object: nil)
         }
         return reply
@@ -140,6 +140,27 @@ actor LocalStore {
         let current = try Encode.read(Recall.self, row.object("data"))
         guard current.id == id, current.scope.isEmpty || current.scope == thread else { return nil }
         return current
+    }
+
+    /// Device-only choices follow a note across edits. They grant no access
+    /// to its contents, which still require a fresh scope check on open.
+    func ignoredNotes(in thread: String) throws -> Set<String> {
+        guard InitialNote.valid(thread) else { return [] }
+        let result = try request(["op": "ignored_notes", "parent": thread])
+        guard let ids = result["ids"] as? [String], ids.allSatisfy(InitialNote.valid) else {
+            throw VeyFault.database
+        }
+        return Set(ids)
+    }
+
+    func setNote(_ original: Recall, ignored: Bool, in thread: String) throws -> Bool {
+        guard InitialNote.valid(thread), InitialNote.valid(original.id),
+            original.scope.isEmpty || original.scope == thread
+        else { return false }
+        return try request([
+            "op": "set_note_ignored", "parent": thread, "ignored": ignored,
+            "original": try Encode.object(original),
+        ]).flag("changed")
     }
 
     /// A reference may only change a note still shared with this chat.
@@ -252,18 +273,24 @@ extension LocalStore {
         }
     }
     func fork(_ thread: Conversation, messages: [Message]) throws {
-        var batch = [Message](), size = 0
+        var batch = [try record("thread", thread.id, "", thread.updated, thread)]
+        var size = 0, created = false
+        func commit() throws {
+            _ = try request(["op": "fork", "id": thread.id, "records": batch])
+            created = true
+            batch.removeAll(keepingCapacity: true)
+            size = 0
+        }
         do {
             for item in messages {
                 let n = item.promptText.utf8.count + 2048
-                if size + n > 4_000_000 || batch.count >= 500 {
-                    try persist(thread, messages: batch); batch = []; size = 0
-                }
-                batch.append(item); size += n
+                if size + n > 4_000_000 || batch.count >= 500 { try commit() }
+                batch.append(try record("message", item.id, thread.id, item.time, item))
+                size += n
             }
-            try persist(thread, messages: batch)
+            try commit()
         } catch {
-            try? remove("thread", id: thread.id)
+            if created { try? remove("thread", id: thread.id) }
             throw error
         }
     }
