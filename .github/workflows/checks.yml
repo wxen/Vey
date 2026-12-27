@@ -92,6 +92,8 @@ jobs:
       - run: tests/apple-transfer/run.sh
       - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh
+      - run: bash tests/apple-navigation/run.sh
+      - run: bash tests/apple-sync/run.sh
       - run: bash tests/apple-research-modes/run.sh
       - run: bash tests/apple-service-check/run.sh
       - run: bash examples/local-text/tests/run.sh prepare

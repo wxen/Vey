@@ -35,8 +35,11 @@ import Foundation
             let s = session()
             await s.choose(a)?.value
             s.draft = alpha
+            s.previousTools = true
+            s.finishedTools = true
             await s.choose(b)?.value
             precondition(s.current.id == b.id && s.draft.isEmpty && s.departure == nil)
+            precondition(s.previousTools == nil && s.finishedTools == nil)
             s.draft = beta
             await s.choose(a)?.value
             precondition(s.current.id == a.id && s.draft == alpha && s.current.reviewNextModel != true)

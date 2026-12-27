@@ -48,6 +48,10 @@ extension DraftInbox {
     var mode = Composition.chat
     var researchPlan = ResearchPlan()
     var researchReviews = ResearchReviews()
+    // Presence sentinels only. The navigation path is responsible for clearing
+    // both slots. The research-mode fixture exercises their full contents.
+    var previousTools: Bool?
+    var finishedTools: Bool?
     var fileTicket = uuid()
     var token = uuid()
     var loadingToken = uuid()
