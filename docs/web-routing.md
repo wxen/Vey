@@ -95,7 +95,7 @@ Hosted responses can be shortened. The clients display partial results and rejec
 
 ### Offline transport checks
 
-Use `python3 -IB platforms/android/tests/public-page.py` with a JDK and C++17 on macOS or Linux. Use `sh platforms/windows/tests/public-page.sh` with a current libcurl development package to check the shared policy, media handling and socket callbacks. Both runners use synthetic data. The shared engine and renderer tests cover the menu, ordinary and strict consent, restart, host routing and the returned text.
+Use `python3 -IB platforms/android/tests/public-page.py` with a JDK and C++17 on macOS or Linux. Use `sh platforms/windows/tests/public-page.sh` with a current libcurl development package to check the shared policy, media handling and socket callbacks. On Ubuntu the [libcurl4-openssl-dev package](https://packages.ubuntu.com/noble/amd64/libcurl4-openssl-dev/filelist) supplies the headers and link library. Both runners use synthetic data. The shared engine and renderer tests cover the menu, ordinary and strict consent, restart, host routing and the returned text.
 
 ## Verification
 

@@ -60,6 +60,10 @@ jobs:
           java-version: '17'
       - run: javac -version
       - run: python3 -IB platforms/android/tests/public-page.py
+      - name: Install headers for the in-memory curl transport test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
       - run: sh platforms/windows/tests/public-page.sh
       - run: sh platforms/shared/tests/transfer.sh
       - run: python3 platforms/android/tests/launcher.py
