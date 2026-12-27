@@ -47,12 +47,26 @@ private actor Network {
         (calls, bodySizes, notices, output, searches, reads, prompts)
     }
     static func url(_ i: Int) -> String { "https://example.org/report-" + String(i) }
+    static let article = "https://news.academy.edu/transit"
+    func status(for request: URLRequest) -> Int {
+        guard request.url?.absoluteString == Self.article else { return 200 }
+        switch branch {
+        case "direct-forbidden": return 403
+        case "direct-precondition": return 412
+        default: return 200
+        }
+    }
     func web(_ request: URLRequest) throws -> Data {
         let address = request.url!
         precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
         if address.path == "/search" {
             let search = searches; searches += 1
             precondition(address.host == "api.tavily.com" && search < 2)
+            if branch.hasPrefix("direct-") {
+                return try JSONSerialization.data(withJSONObject: ["results": [[
+                    "url": Self.article, "title": "Transit", "content": "SEARCH_EXCERPT"
+                ]]])
+            }
             let target = (workers == 0 ? [9251, 9210] : [7558, 9667])[search]
             var rows: [Object] = (0..<5).map { i in
                 ["url": Self.url(i + 1 + 5 * search), "title": "Transit notes", "text": "x"]
@@ -73,6 +87,19 @@ private actor Network {
         }
         let read = reads
         reads += 1
+        if branch.hasPrefix("direct-") {
+            precondition(address.absoluteString == Self.article && read == 0 && request.httpMethod == "GET")
+            switch branch {
+            case "direct-short": return Data("<article>Open.</article>".utf8)
+            case "direct-empty": return Data("<head><title>Transit</title></head><script>HIDDEN_BODY</script>".utf8)
+            case "direct-decode": return Data([0xC3, 0x28])
+            case "direct-large": return Data(repeating: 65, count: 1_400_001)
+            case "direct-lost": throw URLError(.networkConnectionLost)
+            case "direct-redirect": throw NetworkFault.redirect
+            case "direct-forbidden", "direct-precondition": return Data("HIDDEN_BODY".utf8)
+            default: preconditionFailure("Unexpected direct read")
+            }
+        }
         precondition(request.url?.absoluteString == Self.url(read + 1) && request.httpMethod == "GET")
         if branch == "browser-check" { return Data(checkPage.utf8) }
         let target = ((workers == 0 ? read == 1 : read == 0) ? 12500 : 11758)
@@ -107,6 +134,13 @@ private actor Network {
         let phase = sequence - workers
         if phase < 0 {
             text = "Independent observation " + String(sequence) + " " + String(repeating: "t", count: width)
+        } else if branch.hasPrefix("direct-") {
+            switch phase {
+            case 0: calls.append(try tool("search", "web_search", ["query": "Transit dates"]))
+            case 1: calls.append(try tool("page", "page_read", ["url": Self.article]))
+            case 2: text = "I read \(Self.article)."  // A model claim cannot create a local receipt.
+            default: preconditionFailure("Unexpected follow-up")
+            }
         } else if branch.hasPrefix("space-") {
             if phase == 0 && branch != "space-none" {
                 for n in 1...2 {
@@ -194,9 +228,11 @@ enum WebResponder {
     static func data(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse)
     {
         try await route.beforeResume?()
+        let data = try await Network.shared.web(request)
+        guard data.count <= limit else { throw NetworkFault.tooLarge }
+        let status = await Network.shared.status(for: request)
         return (
-            try await Network.shared.web(request),
-            HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         )
     }
 }
@@ -247,6 +283,8 @@ enum Fixture {
         let store = LocalStore(at: URL(fileURLWithPath: args[1]), origin: "fixture")
         try await pageReserve(store)
         try await readingStatus(store)
+        try await directFailures(store)
+        try await pageEvidence(store)
         try await boundaries(store)
         try await searchProjection(store)
         for provider in ["openai-responses", "deepseek"] {
@@ -339,11 +377,13 @@ enum Fixture {
             let page = try WebEvidence.page(html, reading: "example.org")
             precondition(page.text == expected && !page.shortened)
         }
-        for delay in ["1 second", "3 seconds", "5 seconds", "10 seconds"] {
-            let notice = checkPage.replacingOccurrences(of: "5 seconds", with: delay)
+        let notices = ["1 second", "3 seconds", "5 seconds", "10 seconds"].map {
+            checkPage.replacingOccurrences(of: "5 seconds", with: $0)
+        }
+        for html in notices + ["", "<script>HIDDEN_BODY</script>"] {
             do {
-                _ = try WebEvidence.page(notice, reading: "example.org")
-                preconditionFailure("A browser notice is not a delivered article")
+                _ = try WebEvidence.page(html, reading: "example.org")
+                preconditionFailure("The page helper accepted a response without usable text")
             } catch VeyFault.unavailable {}
         }
         let search = try WebEvidence.page(checkPage)
@@ -366,6 +406,111 @@ enum Fixture {
         precondition(delivery.outcome == .unavailable && delivery.web == .unread)
         precondition(delivery.localPageURL == nil && !delivery.content.contains("Checking your browser"))
         print("Ordinary text preserved and browser check reported as unread.")
+    }
+
+    static func directFailures(_ store: LocalStore) async throws {
+        let log = Network.shared
+        let cases = [
+            ("direct-empty", L("The reader found no usable text on this page.")),
+            ("direct-decode", L("The page could not be decoded as UTF-8.")),
+            ("direct-large", describe(NetworkFault.tooLarge)),
+            ("direct-lost", describe(URLError(.networkConnectionLost))),
+            ("direct-redirect", describe(NetworkFault.redirect)),
+            ("direct-forbidden", L("The service returned HTTP") + " 403."),
+            ("direct-precondition", L("The service returned HTTP") + " 412."),
+            ("browser-check", L("The website requested browser verification.")),
+            ("direct-declined", describe(VeyFault.toolDenied))
+        ]
+        for (kind, reason) in cases {
+            let declined = kind == "direct-declined"
+            let url = kind == "browser-check" ? Network.url(1) : Network.article
+            var prefs = Preferences()
+            prefs.services = []
+            prefs.choose(.builtin, for: .read)
+            prefs.alwaysAllowReadTools = !declined
+            await log.reset(0, 0, kind)
+            var bench = ToolBench(
+                prefs: prefs, store: store, memories: [], documents: [], events: { await log.notice($0) },
+                allow: { await log.grant($0) }, exchangeID: uuid())
+            try await bench.setup("Read this page. " + url, research: false)
+            let result = try await bench.run(["id": "read", "name": "page_read", "arguments": ["url": url]])
+            let (requests, _, notices, _, queries, reads, prompts) = await log.getStatus()
+            precondition(requests.isEmpty && queries == 0 && reads == (declined ? 0 : 1))
+            precondition(prompts == (declined ? 1 : 0) && result.enteredHandler == !declined)
+            precondition(result.localPageURL == nil && !result.content.contains(url))
+            precondition(notices.contains("page_read · " + reason), "Missing local reason for \(kind)")
+            if declined {
+                precondition(result.outcome == .declined && result.web == nil)
+                precondition(result.content == "Tool unavailable. " + reason)
+            } else {
+                precondition(result.outcome == .unavailable && result.web == .unread)
+                precondition(result.content.contains("no usable page text") && result.content.contains("search snippets"))
+                precondition(!result.content.contains("HIDDEN_BODY") && !result.content.contains("Checking your browser"))
+                if kind == "direct-forbidden" { precondition(result.content.contains("HTTP 403")) }
+                if kind == "direct-precondition" { precondition(result.content.contains("HTTP 412")) }
+            }
+        }
+        print("Direct page failures retained their local reasons without returning source text or a page receipt.")
+    }
+
+    @MainActor static func pageEvidence(_ store: LocalStore) async throws {
+        let log = Network.shared
+        for provider in ["deepseek", "openai-responses"] {
+            for kind in ["direct-empty", "direct-precondition", "direct-short"] {
+                var model = Service.preset(.chat, provider)
+                model.stream = provider == "deepseek"
+                var source = Service.preset(.search, "tavily")
+                source.webTrial = true
+                var prefs = Preferences()
+                prefs.services = [model, source]
+                prefs.selectedChat = model.id
+                prefs.choose(.binding(source), for: .search)
+                prefs.choose(.builtin, for: .read)
+                prefs.maxRounds = 2
+                let thread = Conversation(title: "Page evidence", modelID: model.id, chatRecipientRevision: "fixture")
+                let user = Message(role: "user", text: "Check the transit dates.")
+                try await store.persist(thread, messages: [user])
+                var receipt: ToolContinuity.Log?
+                var turn = UserTurn(conversation: thread, history: [user], research: false, image: nil, mime: nil)
+                turn.toolContinuity = ToolContinuity(previous: nil) { receipt = $0 }
+                await log.reset(0, 0, kind)
+                let agent = Agent(prefs: prefs, store: store, events: { await log.notice($0) }, allow: { await log.grant($0) })
+                try await agent.run(turn)
+                let (requests, _, _, text, searches, reads, prompts) = await log.getStatus()
+                precondition(requests.count == 3 && searches == 1 && reads == 1 && prompts == 0)
+                let last = try Native.object(requests[2])
+                let outputs: [String]
+                if provider == "deepseek" {
+                    precondition(last["tools"] == nil)
+                    let body = last.objects("messages").last!.string("content")
+                    let data = Data(body.components(separatedBy: "\n")[1].utf8)
+                    let records = try JSONSerialization.jsonObject(with: data) as! [Object]
+                    outputs = records.map { $0.string("result") }
+                } else {
+                    precondition(last.string("tool_choice") == "none")
+                    let records = last.objects("input").filter { $0.string("type") == "function_call_output" }
+                    precondition(records.map { $0.string("call_id") } == ["search", "page"])
+                    outputs = records.map { $0.string("output") }
+                }
+                let success = kind == "direct-short"
+                precondition(outputs.count == 2 && outputs[0].contains("SEARCH_EXCERPT"))
+                precondition(!outputs[1].contains("SEARCH_EXCERPT") && !outputs[1].contains("HIDDEN_BODY"))
+                if success {
+                    precondition(outputs[1] == "Open.")
+                } else {
+                    precondition(outputs[1].contains("no usable page text") && outputs[1].contains("search snippets"))
+                    precondition(outputs[1].contains("HTTP 412") == (kind == "direct-precondition"))
+                }
+                precondition(text == "I read \(Network.article).")
+                let reply = Message(role: "assistant", text: text)
+                guard let bound = ToolContinuity.Bound(receipt, thread: thread, user: user, reply: reply) else {
+                    preconditionFailure("Missing tool receipt")
+                }
+                let sites = bound.pageSites(thread, user: user, reply: reply)
+                precondition(sites.map(\.host) == (success ? ["news.academy.edu"] : []))
+            }
+        }
+        print("One search and one direct read reached a bounded answer. Only delivered page text supplied a site.")
     }
 
     static func denied(_ store: LocalStore, _ provider: String, _ stream: Bool) async throws {

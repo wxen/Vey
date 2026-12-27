@@ -792,3 +792,6 @@ Tools in the first request	首次请求提供的工具数	初回リクエスト�
 Tool calls proposed	模型提议的工具调用次数	モデルが提案したツール呼び出し数
 Tool calls started	已开始的工具调用次数	開始したツール呼び出し数
 A tool can start without returning a result.	工具启动后可能没有返回结果。	ツールを開始しても結果が得られるとは限りません。
+The page could not be decoded as UTF-8.	无法用 UTF-8 解码这个网页。	このページを UTF-8 として読み込めませんでした。
+The reader found no usable text on this page.	未能从这个网页中提取可用正文。	このページから読み取れる本文を抽出できませんでした。
+The website requested browser verification.	网站要求在浏览器中完成验证。	このサイトではブラウザでの確認が必要です。

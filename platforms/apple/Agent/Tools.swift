@@ -747,6 +747,25 @@ struct ToolBench {
             return result(answer, status)
         } catch is CancellationError { throw CancellationError() } catch {
             try Task.checkCancellation()
+            let denied = (error as? VeyFault) == .toolDenied || (error as? VeyFault) == .permission
+            if enteredHandler, !denied, source.isEmpty, origin == "page_read", pageSource == .builtin, web == .unread {
+                // Keep transport and extraction details local. A search excerpt may already be
+                // present, but this particular read supplied no evidence from the page body.
+                let reason: String
+                var status = ""
+                switch error {
+                case VeyFault.invalidFile: reason = L("The page could not be decoded as UTF-8.")
+                case WebEvidence.PageIssue.empty: reason = L("The reader found no usable text on this page.")
+                case WebEvidence.PageIssue.verification: reason = L("The website requested browser verification.")
+                case NetworkFault.http(let code):
+                    reason = L("The service returned HTTP") + " \(code)."
+                    status = "HTTP \(code). "
+                default: reason = describe(error)
+                }
+                await events(.notice(label + " · " + reason))
+                return result("Tool unavailable. " + status + "This read returned no usable page text. "
+                    + "Attribute any search snippets separately.", .unavailable)
+            }
             let reason: String
             switch error as? VeyFault {
             case .native("web_turn_limit"): reason = L("This message has reached the limit for this web operation.")
@@ -758,7 +777,6 @@ struct ToolBench {
                 return result("The per-turn limit for " + origin + " has been reached. Do not retry this operation. "
                     + "Use the evidence already received and state any remaining uncertainty.", .unavailable)
             }
-            let denied = (error as? VeyFault) == .toolDenied || (error as? VeyFault) == .permission
             return result("Tool unavailable. " + describe(error), denied ? .declined : .unavailable)
         }
     }
@@ -925,7 +943,7 @@ struct ToolBench {
         request.setValue("text/html,text/plain", forHTTPHeaderField: "Accept")
         let data = try await Connectors.fetch(request, route: route, limit: 1_400_000)
         guard let html = String(data: data, encoding: .utf8) else { throw VeyFault.invalidFile }
-        let parsed = try WebEvidence.page(html, reading: search ? nil : host)
+        let parsed = try search ? WebEvidence.page(html) : WebEvidence.extractPage(html, reading: host)
         if parsed.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
         if !search {
             web = .page(shortened: parsed.shortened)
@@ -1029,13 +1047,20 @@ enum WebEvidence {
         return head.range(of: title, options: [.caseInsensitive, .regularExpression]) != nil
     }
 
+    fileprivate enum PageIssue: Error { case empty, verification }
+
     static func page(_ html: String, reading host: String? = nil) throws -> (text: String, shortened: Bool) {
+        do { return try extractPage(html, reading: host) }
+        catch is PageIssue { throw VeyFault.unavailable }
+    }
+
+    fileprivate static func extractPage(_ html: String, reading host: String?) throws -> (text: String, shortened: Bool) {
         let result = try Native.tools([
             "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": 12000,
         ])
         let text = result.string("text")
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VeyFault.unavailable }
-        if let host, isBrowserCheck(html, text: text, host: host) { throw VeyFault.unavailable }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw PageIssue.empty }
+        if let host, isBrowserCheck(html, text: text, host: host) { throw PageIssue.verification }
         guard result.flag("truncated") else { return (text, false) }
         return (partialMarker + text, true)
     }
