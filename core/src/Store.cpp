@@ -77,10 +77,11 @@ std::string identifier(const J &j,const char *key) {
     for (auto c:v) require((c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='-'||c=='_'||c=='.',"bad_id");
     return v;
 }
+constexpr i64 maxStamp=32503679999999LL;
 i64 stamp(const J &j) {
     require(j.at("stamp").is_number_integer(),"bad_stamp");
     auto v=j.at("stamp").get<i64>();
-    require(v>=0 && v<32503680000000LL,"bad_stamp");
+    require(v>=0 && v<=maxStamp,"bad_stamp");
     return v;
 }
 J unpack(Query &q) {
@@ -114,6 +115,50 @@ bool upsert(sqlite3 *db, const J &r, bool merging) {
     q.bind(1,type).bind(2,id).bind(3,parent).number(4,updated).bind(5,origin).number(6,deleted)
         .bind(7,payload).number(8,order).bind(9,text).number(10,merging).next();
     return sqlite3_changes(db)>0;
+}
+bool has_note(sqlite3 *db, const std::string &text) {
+    Query q(db,"SELECT 1 FROM records WHERE kind='memory' AND deleted=0 AND body=? LIMIT 1");
+    q.bind(1,text);
+    return q.next();
+}
+// Compare the entire entry under the SQLite writer lock. A timestamp alone
+// cannot distinguish same-millisecond edits or a change to visibility.
+bool change_recall(sqlite3 *db, const J &r) {
+    const auto type=kind(r), id=identifier(r,"id");
+    require(type=="memory" || type=="document","bad_kind");
+    const auto &before=r.at("original"), &after=r.at("data");
+    require(!before.is_null() || !after.is_null(),"bad_record");
+    if(!before.is_null())require(identifier(before,"id")==id,"bad_id");
+    if(!after.is_null())require(identifier(after,"id")==id,"bad_id");
+    auto time=stamp(r);
+    // Distinct app processes can finish extracting the same note. Keep
+    // the test and insert together under BEGIN IMMEDIATE. Manual copies
+    // are deliberate and may share text with an existing entry.
+    if(r.value("automatic",false)) {
+        require(type=="memory" && before.is_null() && after.is_object(),"bad_record");
+        if(has_note(db,field(after,"text",8192)))return false;
+    }
+    {
+        Query q(db,"SELECT stamp,deleted,payload FROM records WHERE kind=? AND id=?");
+        q.bind(1,type).bind(2,id);
+        if(q.next()) {
+            // A new ID must be unused, including by a tombstone.
+            if(before.is_null() || q.integer(1) || J::parse(q.string(2))!=before)return false;
+            // A paired device can be ahead of the local wall clock. Advance
+            // both revisions so replaying its prior record cannot win.
+            require(before.at("updated").is_number_integer(),"bad_stamp");
+            const auto prior=before.at("updated").get<i64>();
+            if(prior<0 || prior>=maxStamp || q.integer(0)>=maxStamp)return false;
+            time=std::max({time,prior+1,q.integer(0)+1});
+        } else if(!before.is_null())return false;
+    }
+    J row={{"kind",type},{"id",id},{"origin",identifier(r,"origin")},{"stamp",time},
+           {"deleted",after.is_null()}};
+    if(!after.is_null()) {
+        row["data"]=after;
+        row["data"]["updated"]=time;
+    }
+    return upsert(db,row,false);
 }
 // The model window is independent of the current UI page. Include the
 // specified final user row even when the rest of the page exceeds the budget.
@@ -376,7 +421,11 @@ J operate(sqlite3 *db,const J&r,const std::string &op){
     J result={{"ok",true}};
     if(op=="earlier")return shortlist(db,r);
     if(op=="recall")return recall_candidates(db,r);
-    if(op=="write"||op=="merge") {
+    if(op=="change_recall") {
+        Transaction tx(db);
+        result["changed"]=change_recall(db,r);
+        tx.commit();
+    } else if(op=="write"||op=="merge") {
         const auto &rows=r.at("records");
         require(rows.is_array()&&rows.size()<=1024,"bad_batch");
         Transaction tx(db);
@@ -441,9 +490,7 @@ J operate(sqlite3 *db,const J&r,const std::string &op){
         Query q(db,"SELECT kind,COUNT(*) FROM records WHERE kind IN ('memory','document') AND deleted=0 GROUP BY kind");
         while(q.next())result[q.string(0)]=q.integer(1);
     } else if(op=="has_note"){
-        Query q(db,"SELECT 1 FROM records WHERE kind='memory' AND deleted=0 AND body=? LIMIT 1");
-        q.bind(1,field(r,"text",8192));
-        result["present"]=q.next();
+        result["present"]=has_note(db,field(r,"text",8192));
     } else if(op=="stats"){
         Query q(db,"SELECT kind,COUNT(*),COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM records WHERE deleted=0 GROUP BY kind");
         result["counts"]=J::object();

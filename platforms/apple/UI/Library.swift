@@ -85,11 +85,17 @@ struct LibraryPage: View {
 struct Notebook: View {
     @Environment(Session.self) var app
     let documents: Bool
-    @State private var item: Recall?
+    private struct Draft: Identifiable {
+        let item: Recall
+        let existing: Bool
+        var id: String { item.id }
+    }
+    @State private var draft: Draft?
     @State private var file = false
     @State private var progress = ""
     @State private var active = false
     @State private var remove: Recall?
+    @State private var problem: String?
     var body: some View {
         @Bindable var app = app
         Form {
@@ -116,8 +122,9 @@ struct Notebook: View {
                             app.prefs.memoryModel == nil)
                     }
                 }
-                Button(L(documents ? "New document" : "New note"), systemImage: "plus") { item = Recall(text: "") }
-                    .accessibilityIdentifier("new-notebook-entry")
+                Button(L(documents ? "New document" : "New note"), systemImage: "plus") {
+                    draft = Draft(item: Recall(text: ""), existing: false)
+                }.disabled(active).accessibilityIdentifier("new-notebook-entry")
             } footer: {
                 Text(
                     L(
@@ -130,7 +137,7 @@ struct Notebook: View {
                 NotebookRows(store: app.store, documents: documents, revision: app.notebookRevision) { v in
                     HStack {
                         Button {
-                            item = v
+                            draft = Draft(item: v, existing: true)
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 if !v.title.isEmpty { Text(v.title).font(.headline).lineLimit(1) }
@@ -138,7 +145,8 @@ struct Notebook: View {
                                 if v.pinned { Label(L("Pinned"), systemImage: "pin.fill").font(.caption) }
                                 if !v.scope.isEmpty {
                                     Label(
-                                        app.conversations.first(where: { $0.id == v.scope })?.title
+                                        app.conversations.first(where: { !$0.privateMode && $0.id == v.scope })?
+                                            .title
                                             ?? L("One chat only"), systemImage: "bubble.left"
                                     )
                                     .font(.caption).lineLimit(1)
@@ -151,43 +159,65 @@ struct Notebook: View {
                                 if !v.enabled { Text(L("Disabled")).font(.caption) }
                             }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(
                                 Rectangle())
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).disabled(active)
                         Button(role: .destructive) {
                             remove = v
                         } label: {
                             Image(systemName: "trash")
-                        }.buttonStyle(.borderless).accessibilityLabel(L("Delete"))
+                        }.buttonStyle(.borderless).disabled(active).accessibilityLabel(L("Delete"))
                     }
                 }
             }
         }.formStyle(.grouped)
             .fileImporter(isPresented: $file, allowedContentTypes: [.item]) { res in
                 guard case .success(let url) = res else { return }
+                active = true
                 Task {
-                    active = true; progress = L("Reading locally") + " · " + url.lastPathComponent
+                    progress = L("Reading locally") + " · " + url.lastPathComponent
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() }; active = false }
                     do {
                         let text = try await DocumentReader.read(url)
-                        item = Recall(title: url.lastPathComponent, text: text)
+                        draft = Draft(item: Recall(title: url.lastPathComponent, text: text), existing: false)
                     } catch { app.fail(error) }
                 }
             }
-            .sheet(item: $item) { i in RecallEditor(item: i, documents: documents) }
+            .sheet(item: $draft) { entry in
+                RecallEditor(
+                    item: entry.item, documents: documents, original: entry.existing ? entry.item : nil)
+            }
             .alert(
                 L("Delete this entry?"),
                 isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } }), presenting: remove
             ) { record in
-                Button(L("Delete"), role: .destructive) { Task { await app.forget(record, document: documents) } }
+                Button(L("Delete"), role: .destructive) {
+                    Task {
+                        do {
+                            if try await !app.changeRecall(record, document: documents, to: nil) {
+                                problem = L(
+                                    "This entry changed or was deleted elsewhere. Review the list before deleting it."
+                                )
+                            }
+                        } catch { problem = describe(error) }
+                    }
+                }
                 Button(L("Cancel"), role: .cancel) {}
+            }
+            .alert(
+                L(documents ? "Document" : "Memory"),
+                isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })
+            ) {
+                Button(L("Done")) { problem = nil }
+            } message: {
+                Text(problem ?? "")
             }
     }
 }
 struct RecallEditor: View {
     @Environment(Session.self) var app
-    @Environment(\.dismiss) var dismiss
     @State var item: Recall
     let documents: Bool
+    let original: Recall?
     var body: some View {
         NavigationStack {
             Form {
@@ -196,7 +226,9 @@ struct RecallEditor: View {
                 if !documents { Toggle(L("Prioritize this note"), isOn: $item.pinned) }
                 Picker(L("Use in"), selection: $item.scope) {
                     Text(L("All chats")).tag("")
-                    if !item.scope.isEmpty && !app.conversations.contains(where: { $0.id == item.scope }) {
+                    if !item.scope.isEmpty
+                        && !app.conversations.contains(where: { !$0.privateMode && $0.id == item.scope })
+                    {
                         Text(L("Unavailable chat")).tag(item.scope)
                     }
                     ForEach(app.conversations.filter { !$0.privateMode }) { row in
@@ -232,26 +264,77 @@ struct RecallEditor: View {
                     .foregroundStyle(.secondary)
                 ShareLink(item: item.text) { Label(L("Share"), systemImage: "square.and.arrow.up") }
             }.formStyle(.grouped).navigationTitle(L(documents ? "Document" : "Memory"))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L("Save")) {
-                            item.updated = ClockStamp.now
-                            item.tags = item.tags.map { $0.trimmingCharacters(in: .whitespaces) }.filter {
-                                !$0.isEmpty
-                            }
-                            Task {
-                                await app.addRecall(item, document: documents); dismiss()
-                            }
-                        }.disabled(
-                            item.text.isEmpty || item.tags.count > 64
-                                || item.text.utf8.count > (documents ? 65536 : 8192))
+                .modifier(
+                    RecallEditorActions(
+                        item: item, identifier: "save-notebook-entry",
+                        valid: !item.text.isEmpty && item.tags.count <= 64
+                            && item.text.utf8.count <= (documents ? 65536 : 8192)
+                    ) { value in
+                        var next = value
+                        next.tags = value.tags.map { $0.trimmingCharacters(in: .whitespaces) }.filter {
+                            !$0.isEmpty
+                        }
+                        return try await app.changeRecall(original, document: documents, to: next)
                     }
-                }
+                )
         }
         #if os(macOS)
             .frame(width: 590, height: 570)
         #endif
+    }
+}
+
+/// Keep the editable copy and its original snapshot alive until the store
+/// confirms the change. A conflict requires a fresh review before editing again.
+struct RecallEditorActions: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    let item: Recall
+    let identifier: String
+    let valid: Bool
+    let save: (Recall) async throws -> Bool
+    @State private var saving = false
+    @State private var conflict = false
+    @State private var problem: String?
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(saving)
+            .interactiveDismissDisabled(saving || problem != nil)
+            .safeAreaInset(edge: .top) {
+                if let problem {
+                    HStack {
+                        Text(problem).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Button(L("Copy")) {
+                            Platform.copy(item.title.isEmpty ? item.text : item.title + "\n\n" + item.text)
+                        }
+                    }.padding().background(.bar)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("Cancel")) { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Save")) {
+                        guard !saving, !conflict else { return }
+                        saving = true
+                        let draft = item
+                        Task {
+                            defer { saving = false }
+                            do {
+                                guard try await save(draft) else {
+                                    conflict = true
+                                    problem = L(
+                                        "This entry changed or was deleted elsewhere. Your changes weren’t saved. Copy anything you want to keep before closing the editor."
+                                    )
+                                    return
+                                }
+                                dismiss()
+                            } catch { problem = describe(error) }
+                        }
+                    }.disabled(saving || conflict || !valid).accessibilityIdentifier(identifier)
+                }
+            }
     }
 }
 

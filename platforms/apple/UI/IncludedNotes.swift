@@ -64,7 +64,7 @@ struct IncludedNotes: View {
         .onChange(of: app.current.id) { _, _ in close() }
         .onChange(of: scene) { _, value in if value == .background { close() } }
         .sheet(item: $editing) { original in
-            IncludedNoteEdit(original: original) { edited in await change(original, to: edited) }
+            IncludedNoteEdit(original: original) { edited in try await apply(original, to: edited) }
         }
         .alert(
             L("Delete this entry?"),
@@ -136,25 +136,25 @@ struct IncludedNotes: View {
         loading = false
     }
     private func change(_ item: Recall, to replacement: Recall?) async {
-        guard available, !changing else { return }
+        do {
+            if try await !apply(item, to: replacement) {
+                problem = L("The note changed elsewhere. Review the current version and try again.")
+            }
+        } catch { problem = describe(error) }
+    }
+    private func apply(_ item: Recall, to replacement: Recall?) async throws -> Bool {
+        guard available, !changing else { return false }
         changing = true
         defer { changing = false; refresh &+= 1 }
-        do {
-            let saved = try await app.store.changeReferencedNote(item, in: thread, to: replacement)
-            guard saved else {
-                problem = L("The note changed elsewhere. Review the current version and try again.")
-                return
-            }
-            app.notebookRevision &+= 1
-            app.notebookCounts = try await app.store.notebookCounts()
-        } catch { problem = describe(error) }
+        let saved = try await app.store.changeReferencedNote(item, in: thread, to: replacement)
+        await app.refreshNotebook()
+        return saved
     }
 }
 
 private struct IncludedNoteEdit: View {
-    @Environment(\.dismiss) private var dismiss
     @State var original: Recall
-    let save: (Recall) async -> Void
+    let save: (Recall) async throws -> Bool
     var body: some View {
         NavigationStack {
             Form {
@@ -167,21 +167,13 @@ private struct IncludedNoteEdit: View {
             .privacySensitive()
             .formStyle(.grouped)
             .navigationTitle(L("Edit"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Save")) {
-                        let next = original
-                        dismiss()
-                        Task { await save(next) }
-                    }
-                    .disabled(
-                        original.title.utf8.count > 1024 || original.text.utf8.count > 8192
-                            || original.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    )
-                    .accessibilityIdentifier("save-included-note")
-                }
-            }
+            .modifier(
+                RecallEditorActions(
+                    item: original, identifier: "save-included-note",
+                    valid: original.title.utf8.count <= 1024 && original.text.utf8.count <= 8192
+                        && !original.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    save: save)
+            )
         }
         #if os(macOS)
             .frame(width: 480, height: 350)

@@ -84,7 +84,8 @@ actor LocalStore {
     func request(_ args: Object) throws -> Object {
         guard let handle else { throw VeyFault.database }
         let reply = try Native.unpack(vey_store_call(handle, try Native.json(args)), vey_store_release)
-        if ["write", "delete"].contains(args.string("op")) {
+        let op = args.string("op")
+        if op == "write" || op == "delete" || (op == "change_recall" && reply.flag("changed")) {
             NotificationCenter.default.post(name: Notification.Name("vey.localStoreChanged"), object: nil)
         }
         return reply
@@ -111,6 +112,25 @@ actor LocalStore {
     func save(_ item: Recall, document: Bool) throws {
         try write([record(document ? "document" : "memory", item.id, "", item.updated, item)])
     }
+
+    /// A nil original requests a fresh ID, never an upsert. Compare the
+    /// editor's snapshot and commit in one transaction across store handles.
+    func changeRecall(_ original: Recall?, document: Bool, to replacement: Recall?) throws -> Bool {
+        try commitRecall(original, document: document, to: replacement, automatic: false)
+    }
+    private func commitRecall(_ original: Recall?, document: Bool, to replacement: Recall?, automatic: Bool) throws -> Bool {
+        guard let entry = original ?? replacement, InitialNote.valid(entry.id),
+            replacement == nil || replacement?.id == entry.id
+        else { return false }
+        var change: Object = [
+            "op": "change_recall", "kind": document ? "document" : "memory", "id": entry.id,
+            "stamp": ClockStamp.now, "origin": origin, "original": NSNull(), "data": NSNull(), "automatic": automatic,
+        ]
+        if let original { change["original"] = try Encode.object(original) }
+        if let replacement { change["data"] = try Encode.object(replacement) }
+        return try request(change).flag("changed")
+    }
+
     /// Re-check the current scope on every open. A previously shared note may now
     /// belong to a different conversation. Tombstones must never disclose old text.
     func referencedNote(_ id: String, in thread: String) throws -> Recall? {
@@ -122,22 +142,17 @@ actor LocalStore {
         return current
     }
 
-    /// Perform the check and change in one turn of the store actor. A stale edit
-    /// must not recreate a deleted entry or replace a newer local or nearby edit.
+    /// A reference may only change a note still shared with this chat.
+    /// Reassigning a note to a different chat requires the notebook editor.
     func changeReferencedNote(_ original: Recall, in thread: String, to replacement: Recall?) throws -> Bool {
-        guard try referencedNote(original.id, in: thread) == original else { return false }
-        if var replacement {
-            guard original.updated < 32_503_679_999_999, original.id == replacement.id,
-                replacement.text.utf8.count <= 8192,
+        guard InitialNote.valid(thread), original.scope.isEmpty || original.scope == thread else { return false }
+        if let replacement {
+            guard replacement.text.utf8.count <= 8192,
                 !replacement.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 replacement.scope == original.scope
             else { return false }
-            replacement.updated = max(ClockStamp.now, original.updated + 1)
-            try save(replacement, document: false)
-        } else {
-            try remove("memory", id: original.id)
         }
-        return true
+        return try changeRecall(original, document: false, to: replacement)
     }
     func save(_ task: SavedTask) throws {
         try write([record("task", task.id, "", Int(task.date.timeIntervalSince1970 * 1000), task)])
@@ -164,13 +179,10 @@ actor LocalStore {
         return (result.integer("memory"), result.integer("document"))
     }
 
-    // Completed replies can extract concurrently. Keep the exact-text
-    // check and the write in one turn of this store actor.
+    // SQLite owns the duplicate check even when two callers open separate handles.
     func insertAutomaticNote(_ item: Recall) throws -> Bool {
         try Task.checkCancellation()
-        guard try !alreadySaved(item.text) else { return false }
-        try save(item, document: false)
-        return true
+        return try commitRecall(nil, document: false, to: item, automatic: true)
     }
     func alreadySaved(_ text: String) throws -> Bool {
         try request(["op": "has_note", "text": text]).flag("present")

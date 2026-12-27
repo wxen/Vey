@@ -15,6 +15,7 @@ private actor IncludedNoteLog {
 
 extension Checks {
     static func noteChecks(_ path: URL) async throws {
+        try await notebookEditChecks(path.appendingPathExtension(uuid()))
         let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "references")
         let thread = Conversation(title: "Test conversation")
         let question = Message(role: "user", text: "Which berth for vessel Solandra?")
@@ -114,5 +115,114 @@ extension Checks {
         print(
             "Initial note references, scope changes, stale edits, deletion, export and background recipients passed"
         )
+    }
+
+    private static func notebookEditChecks(_ path: URL) async throws {
+        func check(_ result: Bool, line: UInt = #line) {
+            precondition(result, "Notebook check failed at line \(line)")
+        }
+        let editor = LocalStore(at: path, origin: "editor")
+        let other = LocalStore(at: path, origin: "other")
+        let thread = Conversation(title: "Harbor")
+        let archived = Conversation(title: "Old chart", archived: true)
+        let question = Message(role: "user", text: "Which berth for vessel Solandra?")
+        try await editor.persist(thread, messages: [question])
+        try await editor.persist(archived)
+        let source = Recall(
+            title: "Schedule", text: "Solandra berth 101", pinned: true, tags: ["dock"], source: thread.id)
+        try await editor.save(source, document: false)
+        let original = try await editor.notebookPage(documents: false, query: "", offset: 0).items[0]
+        var draft = original
+        draft.text = "Solandra stale draft"
+        let pending = RequestEvidence(memories: [original]).validation(in: editor, thread: thread.id)!
+
+        // Nearby preserves local metadata and disables a note when its body changes.
+        var paired = original
+        paired.updated += 60_000
+        paired.text = "Solandra berth 202"
+        paired.enabled = false
+        let row: Object = [
+            "kind": "memory", "id": paired.id, "origin": "peer", "stamp": paired.updated + 1,
+            "order": paired.updated, "data": try Encode.object(paired),
+        ]
+        let merge: Object = ["op": "merge", "records": [row]]
+        check(try await other.request(merge).integer("changed") == 1)
+        check(try await !editor.changeRecall(original, document: false, to: draft))
+        check(try await !editor.changeRecall(original, document: false, to: nil))
+        check(try await editor.recalls() == [paired])
+        do {
+            try await pending()
+            preconditionFailure("Prepared evidence survived a paired replacement")
+        } catch VeyFault.native("memory_changed") {}
+
+        // Same ID in a different collection, then a local scope change to an archived chat.
+        check(try await editor.changeRecall(nil, document: true, to: source))
+        let document = try await editor.recalls(true)[0]
+        var restricted = document
+        restricted.scope = archived.id
+        restricted.expiresAt = Date(timeIntervalSinceReferenceDate: 2_000_000_000.1234567)
+        check(try await other.changeRecall(document, document: true, to: restricted))
+        check(try await !editor.changeRecall(document, document: true, to: draft))
+        check(try await !editor.changeRecall(document, document: true, to: nil))
+        let scoped = try await editor.recalls(true)[0]
+        check(scoped.scope == archived.id && scoped.source == source.source && scoped.tags == source.tags)
+        var prefs = Preferences()
+        prefs.useMemory = true
+        prefs.useDocuments = true
+        let agent = Agent(prefs: prefs, store: editor, events: { _ in }, allow: { _ in false })
+        let prompt = UserTurn(conversation: thread, history: [question], research: false, image: nil, mime: nil)
+        let (plan, messages, tools) = try await agent.prepare(prompt, routes: [.preset(.chat, "openai-responses")])
+        check((plan["used_memories"] as? [String])?.isEmpty == true)
+        check(tools.memories.isEmpty && tools.documents.isEmpty)
+        let visible = try Native.json(messages)
+        check(![source.text, paired.text, draft.text].contains { visible.contains($0) })
+        check(try await editor.changeRecall(scoped, document: true, to: document))
+        check(try await editor.recalls(true)[0].scope.isEmpty)
+
+        var corrected = paired
+        corrected.enabled = true
+        corrected.text = "Solandra berth 303"
+        check(try await editor.changeRecall(paired, document: false, to: corrected))
+        check(try await other.request(merge).integer("changed") == 0)
+        let fresh = try await editor.recalls()[0]
+        check(fresh.enabled && fresh.text == corrected.text && fresh.updated > paired.updated)
+        // A title-only change with the exact same payload timestamp must also conflict.
+        var renamed = fresh
+        renamed.title = "Revised timetable"
+        try await other.save(renamed, document: false)
+        check(try await !editor.changeRecall(fresh, document: false, to: draft))
+        check(try await !editor.changeReferencedNote(fresh, in: thread.id, to: nil))
+        check(try await editor.recalls() == [renamed])
+        var local = renamed
+        local.scope = archived.id
+        check(try await !editor.changeReferencedNote(renamed, in: thread.id, to: local))
+        check(try await editor.changeRecall(renamed, document: false, to: local))
+        let moved = try await editor.recalls()[0]
+        check(try await !editor.changeRecall(renamed, document: false, to: draft))
+        check(try await !editor.changeReferencedNote(moved, in: thread.id, to: nil))
+        check(try await editor.changeRecall(moved, document: false, to: nil))
+        check(try await !editor.changeRecall(moved, document: false, to: draft))
+        check(try await !editor.changeRecall(nil, document: false, to: draft))
+        check(try await other.request(merge).integer("changed") == 0)
+        check(try await editor.recalls().isEmpty)
+        let copy = Recall(text: draft.text)
+        check(try await editor.changeRecall(nil, document: false, to: copy))
+        check(try await !editor.insertAutomaticNote(Recall(text: copy.text)))
+        check(try await editor.changeRecall(nil, document: false, to: Recall(text: copy.text)))
+        check(try await editor.notebookCounts().memory == 2)
+        // Two processes can own distinct actors backed by the same SQLite file.
+        // Race the same automatic extraction under independent fresh IDs.
+        var writes = 0
+        for turn in 1...24 {
+            let text = "Shared automatic preference \(turn)"
+            async let left = editor.insertAutomaticNote(Recall(text: text))
+            async let right = other.insertAutomaticNote(Recall(text: text))
+            let results = try await [left, right]
+            writes += results.filter { $0 }.count
+        }
+        print("Automatic writes across two store handles: \(writes) of 24 distinct notes")
+        check(writes == 24)
+        check(try await editor.notebookCounts().memory == 26)
+        print("Notebook and document edits, paired replay, scope, draft conflicts and explicit copies passed")
     }
 }

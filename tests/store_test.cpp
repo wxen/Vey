@@ -20,6 +20,110 @@ J row(std::string id,int stamp,std::string origin,std::string body){
             {"order",stamp},{"data",{{"text",body}}}};
 }
 
+void verify_notebook_edits(const char *path) {
+    auto first=vey_store_open(path), second=vey_store_open(path);
+    assert(first && second);
+    const J note={{"id","fixture-edit"},{"updated",100},{"text","original"},{"enabled",true}};
+    J edit={{"op","change_recall"},{"kind","memory"},{"id","fixture-edit"},{"origin","one"},
+            {"stamp",100},{"original",nullptr},{"data",note}};
+    assert(call(first,edit)["changed"]==true);
+    assert(call(second,edit)["changed"]==false);
+    edit["original"]=note;
+    edit["data"]["title"]="one";
+    J other=edit;
+    other["origin"]="two";
+    other["data"]["title"]="two";
+    // Separate handles and the same clock. Only one editor can match the original.
+    bool won=false;
+    std::thread writer([&]{ won=call(first,edit)["changed"].get<bool>(); });
+    const bool alsoWon=call(second,other)["changed"].get<bool>();
+    writer.join();
+    assert(won!=alsoWon);
+    J read={{"op","list"},{"kind","memory"},{"id","fixture-edit"},{"deleted",true}};
+    auto latest=call(first,read)["records"][0];
+    assert(latest["data"]["title"]==(won?"one":"two"));
+    assert(latest["stamp"]==101 && latest["data"]["updated"]==101);
+    edit["data"]=nullptr;
+    assert(call(first,edit)["changed"]==false);
+
+    latest["stamp"]=60100;
+    latest["origin"]="peer";
+    latest["data"]["text"]="paired";
+    latest["data"]["enabled"]=false;
+    const J merge={{"op","merge"},{"records",{latest}}};
+    assert(call(second,merge)["changed"]==1);
+    other["original"]=latest["data"];
+    assert(call(first,other)["changed"]==true);
+    assert(call(second,merge)["changed"]==0);
+    const auto updated=call(second,read)["records"][0];
+    assert(updated["stamp"]==60101 && updated["data"]["enabled"]==true);
+    edit["original"]=updated["data"];
+    assert(call(first,edit)["changed"]==true);
+    assert(call(second,{{"op","merge"},{"records",{updated}}})["changed"]==0);
+    const auto deleted=call(second,read)["records"][0];
+    assert(deleted["stamp"]==60102 && deleted["deleted"]==true && deleted["data"].empty());
+    edit["data"]=note;
+    assert(call(second,edit)["changed"]==false);
+    edit["original"]=nullptr;
+    assert(call(second,edit)["changed"]==false);
+    edit["kind"]="document";
+    edit["original"]=note;
+    assert(call(second,edit)["changed"]==false); // Missing original is not an insertion.
+    edit["original"]=nullptr;
+    assert(call(second,edit)["changed"]==true);
+    edit["original"]=note;
+    edit["data"]["id"]="other";
+    call(first,edit,false);
+    edit["kind"]="thread";
+    call(first,edit,false);
+    // A record at the storage ceiling cannot advance. Never wrap either clock.
+    constexpr long long ceiling=32503679999999LL;
+    for(const bool outer:{false,true}) {
+        auto limit=latest;
+        limit["stamp"]=outer?ceiling:100;
+        limit["data"]["updated"]=outer?100:ceiling;
+        call(first,{{"op","write"},{"records",{limit}}});
+        other["original"]=limit["data"];
+        assert(call(second,other)["changed"]==false);
+        assert(call(second,read)["records"][0]==limit);
+    }
+    // Distinct IDs, same body and both writers already checked for
+    // existence. Only the check inside change_recall resolves this race.
+    const std::string shared="Prefers short plans";
+    const J exists={{"op","has_note"},{"text",shared}};
+    auto insert=[&](const std::string &id) {
+        const J data={{"id",id},{"text",shared},{"updated",200}};
+        return J{{"op","change_recall"},{"kind","memory"},{"id",id},{"origin","local"},
+                 {"stamp",200},{"data",data},{"original",nullptr},{"automatic",true}};
+    };
+    auto a=insert("automatic-left"),b=insert("automatic-right");
+    assert(call(first,exists).at("present")==false);
+    assert(call(second,exists).at("present")==false);
+    std::thread left([&]{ won=call(first,a).at("changed").get<bool>(); });
+    const auto right=call(second,b).at("changed").get<bool>();
+    left.join();
+    assert(won!=right);
+    assert(call(second,exists).at("present")==true);
+    auto retry=won?b:a;
+    assert(call(second,retry).at("changed")==false);
+    auto remove=won?a:b;
+    remove["original"]=remove.at("data");
+    remove["data"]=nullptr;
+    call(first,remove,false);
+    remove["automatic"]=false;
+    assert(call(first,remove).at("changed")==true);
+    assert(call(second,exists).at("present")==false);
+    retry["kind"]="document";
+    call(second,retry,false);
+    retry["kind"]="memory";
+    assert(call(second,retry).at("changed")==true);
+    auto copy=insert("explicit-copy");
+    copy["automatic"]=false;
+    assert(call(first,copy).at("changed")==true);
+    vey_store_close(first);
+    vey_store_close(second);
+}
+
 void verify_recall(vey_store *s) {
     const auto note=[](const std::string &id, int date, const std::string &text) {
         return J{{"kind","memory"},{"id",id},{"stamp",date},{"origin","A"},
@@ -227,6 +331,7 @@ void verify_window_scope() {
 
 int main(int argc,char **argv){
     assert(argc==2);
+    verify_notebook_edits(argv[1]);
     verify_window_scope();
     verify_window_count();
     verify_window_bytes("a");

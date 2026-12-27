@@ -212,6 +212,31 @@ struct SyncTests {
         try check(
             saved.first?.enabled == false && saved.first?.text == note.text,
             "imported notes require activation")
+        // A notebook editor is open on the sender when an approved peer
+        // returns a revised body. A paired device can be ahead of this clock.
+        let change = NearbyArchive(notes: [
+            NearbyNote(
+                id: note.id, title: note.title, text: "Prefer blue flowers.",
+                updated: now + 60_000, stamp: now + 60_000)
+        ])
+        func importChange() async throws -> Int {
+            try await original.nearbyImport(
+                change, offer: change.offer(live: false), grant: NearbyGrant(notes: true), delta: false,
+                peerKey: pair.secondID.publicKey
+            ).changed
+        }
+        try check(try await importChange() == 1, "paired revision accepted")
+        let current = try await original.recalls()[0]
+        try check(!current.enabled && current.text == change.notes[0].text, "paired revision needs review")
+        try check(try await !original.changeRecall(note, document: false, to: note), "stale save blocked")
+        try check(try await !original.changeRecall(note, document: false, to: nil), "stale deletion blocked")
+        var revised = current
+        revised.text = "Prefer yellow flowers."
+        revised.enabled = true
+        try check(try await original.changeRecall(current, document: false, to: revised), "reviewed correction")
+        try check(try await importChange() == 0, "earlier paired revision cannot undo correction")
+        let corrected = try await original.recalls()[0]
+        try check(corrected.enabled && corrected.text == revised.text, "reviewed body retained")
         let messages = try await receiver.transcript(thread.id)
         try check(messages.count == 2 && messages.last?.sender == nil, "only visible text")
         try check(messages.allSatisfy { $0.importedHistory == true }, "received turns are imported history")

@@ -50,18 +50,23 @@ extension Session {
             if automatic {
                 guard !document, try await store.insertAutomaticNote(value) else { return }
             } else {
-                try await store.save(value, document: document)
+                guard try await store.changeRecall(nil, document: document, to: value) else {
+                    throw VeyFault.database
+                }
             }
-            notebookCounts = try await store.notebookCounts()
-            notebookRevision &+= 1
+            await refreshNotebook()
         } catch { fail(error) }
     }
-    func forget(_ value: Recall, document: Bool) async {
-        do {
-            try await store.remove(document ? "document" : "memory", id: value.id)
-            notebookCounts = try await store.notebookCounts()
-            notebookRevision &+= 1
-        } catch { fail(error) }
+    func changeRecall(_ original: Recall?, document: Bool, to replacement: Recall?) async throws -> Bool {
+        let changed = try await store.changeRecall(original, document: document, to: replacement)
+        await refreshNotebook()
+        return changed
+    }
+    // A conflict also invalidates the visible list. A failed count refresh
+    // must never turn an already committed save into a second attempt.
+    func refreshNotebook() async {
+        notebookRevision &+= 1
+        do { notebookCounts = try await store.notebookCounts() } catch { fail(error) }
     }
     func compress() async throws {
         guard !running, let service = selected else { throw VeyFault.noProvider }

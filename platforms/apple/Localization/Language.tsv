@@ -786,3 +786,9 @@ This service requires separate approval for online lookups.	使用这项服务�
 This turn uses additional context. Check what this service will receive.	这轮对话使用了额外资料，请核对将发给此服务的内容。	このやりとりでは追加の資料を使用しています。サービスへの送信内容を確認してください。
 Vey could not confirm that this address is a public page from this turn.	Vey 无法确认这是本轮对话中可直接读取的公开页面，请核对地址。	このアドレスが今回のやりとりで自動的に読み込める公開ページかどうか確認できませんでした。
 Vey could not confirm that all search terms are public.	Vey 无法确认搜索词是否全是公开信息，请核对后再发送。	検索語がすべて公開情報かどうか確認できませんでした。
+This entry changed or was deleted elsewhere. Your changes weren’t saved. Copy anything you want to keep before closing the editor.	这条记录已在别处修改或删除。本次编辑未保存。关闭前，请先复制想保留的内容。	この項目は別の場所で変更または削除されました。編集内容は保存されていません。閉じる前に必要な内容をコピーしてください。
+This entry changed or was deleted elsewhere. Review the list before deleting it.	这条记录已在别处修改或删除。请先查看最新列表，再决定是否删除。	この項目は別の場所で変更または削除されました。一覧を確認してから削除してください。
+Tools in the first request	首次请求提供的工具数	初回リクエストのツール数
+Tool calls proposed	模型提议的工具调用次数	モデルが提案したツール呼び出し数
+Tool calls started	已开始的工具调用次数	開始したツール呼び出し数
+A tool can start without returning a result.	工具启动后可能没有返回结果。	ツールを開始しても結果が得られるとは限りません。

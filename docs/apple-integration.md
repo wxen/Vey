@@ -2,6 +2,12 @@
 
 Verified on 2026-12-24 using Xcode 27.2, an arm64 Mac and synthetic data. The deployment targets are macOS 14 and iOS 17. These checks cover native parsing, authenticated local sessions and storage. They do not establish App Store approval or performance on a specific phone.
 
+## Editing and receiving notes on the development branch
+
+The notebook and referenced-note editors compare the entry that was opened with the current SQLite record while holding the writer lock. An edit or deletion from another window can invalidate a draft. A received replacement can do the same. The editor keeps a conflicting draft visible and lets you copy the text. Reopen the current entry to decide what to change. A deleted ID remains reserved. Automatic saving checks for identical note text in the same transaction as the insertion. You can still create a copy manually. A local correction advances the stored sync revision even if the sending device’s clock was slightly ahead.
+
+Newly received chat messages carry an imported-history flag. They remain visible as history and cannot take the place of a locally typed instruction about how to use saved notes. An update to the star on an existing message keeps its local origin. Vey leaves earlier rows of uncertain origin unchanged.
+
 ## Reproduce the checks
 
 From the project root, run the following on macOS with Xcode and Python 3 installed. All three commands use the app's [bridging header](../platforms/apple/VeyBridge.h), including the provider, agent, MCP, IM and storage headers. Each test links only the implementations it exercises.
