@@ -600,6 +600,67 @@ async function completeDeepSeek(platform,lang) {
     assert(budget().search&&!budget().read);
   } finally {await host.close();}
 }
+async function directTrialPair(platform,lang) {
+  const host=await launch(platform,{},false,lang);
+  let reopened;
+  try {
+    const {app,run}=host;
+    const {api,panel,button,t,ids}=app;
+    api.serviceEditor({...config,id:""},api.closePanel);
+    await panel.querySelector("form").events.submit({preventDefault(){}});
+    ids.draft.value="Check after setup";
+    api.tools();
+    const before=await run("fixture.trace");
+    assert.equal(before.length,0);
+    await button("startSearchTrial").click();
+    assert.equal(ids.draft.value,"Check after setup");
+    assert.equal((await run("fixture.trace")).length,0);
+    const prefs=await run("read",{record:"prefs"}),saved=await run("config");
+    assert.equal(saved.services.length,2);
+    const trial=saved.services.find(s=>s.id===prefs.searchId);
+    assert(trial&&trial.name==="Tavily"&&trial.provider==="tavily"&&trial.keyless&&!trial.hasKey&&!trial.proxyId);
+    assert.equal(prefs.model,saved.services[0].id);
+    assert.equal(prefs.searchVersion,trial.routeVersion);
+    assert.equal(prefs.devicePage,"direct");
+    assert.equal(prefs.readVersion,0);
+    assert(!panel.textContent.includes(t("startSearchTrial")));
+    api.closePanel();
+    const snapshot=await host.snapshot();
+    reopened=await launch(platform,snapshot,false,lang);
+    const endpoint=config.baseURL+"/chat/completions", search=trial.baseURL+"/search";
+    const url="https://example.com/public/report";
+    const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
+    const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{id:name,type:"function",
+      function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
+    const done=result({role:"assistant",content:"OK"},"stop");
+    const feeds={
+      [endpoint]:[tool("web_search",{query:"library hours"}),tool("page_read",{url}),done],
+      [search]:{raw:JSON.stringify({results:[{url,content:"Opening hours"}]})},
+      [url]:{raw:"<p>Public report.</p>"}
+    };
+    await reopened.run("fixture.feed",{feeds});
+    assert.equal(await reopened.turn("Find the library hours."),0);
+    const trace=await reopened.run("fixture.trace");
+    assert.deepEqual(trace.map(q=>q.url),[endpoint,search,endpoint,url,endpoint]);
+    assert.equal(trace[3].method,"GET");
+    assert.equal(reopened.app.requests.filter(q=>q.op==="answer").length,0);
+    const view=reopened.app;
+    view.api.tools();
+    const off=view.panel.walk().find(e=>e.attrs["aria-label"]===view.t("webSearch"));
+    off.value="";await off.events.change({});
+    view.api.closePanel();
+    const after=await reopened.run("read",{record:"prefs"});
+    assert.equal(after.searchId,"");assert.equal(after.searchVersion,0);
+    assert.equal(after.devicePage,"direct");
+    await reopened.run("fixture.feed",{feeds:{[endpoint]:done}});
+    await reopened.turn("Can you summarize?");
+    const q=view.requests.filter(q=>q.op==="chat").at(-1);
+    assert.equal(q.searchId,"");assert.equal(q.readId,"+direct");
+    assert.equal((await reopened.run("fixture.trace")).length,6);
+    console.log(platform,lang,"explicit keyless search, direct reading and durable independent Off passed.");
+  } finally { await host.close();if(reopened)await reopened.close(); }
+}
+
 async function deviceReaderRoute(platform,lang) {
   const first=await launch(platform,{},false,lang);
   let host=first;
@@ -1076,6 +1137,7 @@ async function capabilitySettings(platform,lang) {
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await deviceReaderRoute(platform,lang);
+      await directTrialPair(platform,lang);
       await editModelRoute(platform,lang);
       await composerSettings(platform,lang);
       await capabilitySettings(platform,lang);

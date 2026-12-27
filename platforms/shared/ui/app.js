@@ -120,7 +120,7 @@ const errorMap = {
   transferSecret:"transferSecret",transferRecordLimit:"transferRecordLimit",transferConflict:"transferConflict",
   transferNoteLimit:"transferNoteLimit",transferRecovery:"transferRecovery",transferUnavailable:"transferUnavailable",
   transferWrongPicker:"transferWrongPicker",
-  consent:"approvalChanged",modelUnavailable:"modelUnavailable",image:"imageError",image_large:"imageLarge",unsupported_image:"imageDisabled",
+  trialIncomplete:"trialIncomplete",consent:"approvalChanged",modelUnavailable:"modelUnavailable",image:"imageError",image_large:"imageLarge",unsupported_image:"imageDisabled",
   image_expired:"imageReattach",
   dns:"errorDNS",pluginInUse:"pluginInUse",invalid:"errorInvalid",provider:"errorProvider",http:"errorHttp",network:"errorNetwork",timeout:"errorTimeout",
   tls:"errorTls",truncated:"errorIncomplete",proxy_auth:"errorProxyAuth",proxy:"errorProxy",endpoint:"errorEndpoint",
@@ -1209,6 +1209,74 @@ function chatTools(up=null) {
     action(t("manageTools"),()=>tools(()=>chatTools(up)),"secondary stretch manage-tools","sliders")
   ],up,"chat-tools-overview");
 }
+// Optional one-time setup. This path adds an ordinary saved connector. It
+// cannot discover models, make a lookup, or use a key from another account.
+function trialSearchSetup(ticket,reopen) {
+  const selected=service();
+  const canOffer=()=>permitsDeviceReader()&&!state.temporary&&!state.private&&!state.privateMode&&
+    !preferences.searchId&&!known(preferences,"searchVersion")&&!deepSeekWeb()&&noSavedWebService();
+  if(!canOffer())return null;
+  const panelHere=()=>panel.open&&ticket===panelRevision;
+  const start=action(t("startSearchTrial"),async()=>{
+    if(start.disabled||!panelHere()||service()!==selected||!canOffer())return;
+    if(navigationBusy())throw {error:"busy"};
+    const key=permissionKey(selected),before=config,thread=state;
+    // The reader can change without reopening this panel.
+    const holdReader=webChoice("readId")===deviceReader;
+    start.disabled=true;
+    const task=pendingWrites.then(async()=>{
+      if(!panelHere()||pendingWrites!==settled||config!==before||state!==thread||
+         !canOffer()||permissionKey(selected)!==key||navigationBusy())return;
+      const id=uuid(),[name,baseURL]=formats.tavily;
+      const result=await rpc("service.save",{value:{id,name,provider:"tavily",baseURL,
+        apiKey:"",keyless:true,model:"",proxyId:"",fallback:false,stream:false}});
+      const unchanged=config===before&&state===thread&&service()===selected&&permissionKey(selected)===key;
+      // The service and its selection are separate protected records. An
+      // interrupted setup can leave a saved, unselected connector, never a
+      // grant for a newly edited account.
+      if(!unchanged&&result.revision<=config.revision)return;
+      config=result;
+      normalize();
+      invalidateApprovals();
+      renderControls();
+      const saved=config.services.find(s=>s.id===id);
+      if(!unchanged||!saved||!eligibleWeb(saved,"searchId")||saved.provider!=="tavily"||
+          saved.baseURL!==baseURL||saved.keyless!==true||saved.hasKey||saved.proxyId||saved.fallback||
+          service()?.id!==selected.id||!permitsDeviceReader()||
+          result.revision!==(before.revision||0)+1)throw {error:"consent"};
+      const snapshot=permissionKey(service());
+      const active=()=>panelHere()&&pendingWrites===settled&&config===result&&state===thread&&
+        !navigationBusy()&&service()?.id===selected.id&&permissionKey(service())===snapshot;
+      if(!active())return;
+      const version=routeVersion(saved);
+      const next={...preferences,searchId:id,searchVersion:version};
+      // Saving the first search account retires automatic reading. Preserve
+      // the explicitly disclosed on-device path, including its original URL gate.
+      if(holdReader)Object.assign(next,{devicePage:"direct",readId:"",readVersion:0});
+      try {await recordRPC("write",{record:"prefs",value:next});}
+      catch {throw {error:"trialIncomplete"};}
+      if(!active()) {
+        await recordRPC("write",{record:"prefs",value:preferences});
+        return;
+      }
+      selectDestination("search",saved);
+      if(holdReader) {selectDestination("read");preferences.devicePage="direct";}
+      return true;
+    });
+    const settled=task.catch(()=>{});
+    pendingWrites=settled;
+    try {
+      const enabled=await task;
+      if(enabled&&panelHere())notify(t("saved"));
+    } finally {
+      start.disabled=false;
+      renderControls();
+      if(panelHere()&&config!==before)reopen();
+    }
+  },"secondary stretch","search");
+  return dom("section",{class:"card"},muted("trialSetupNote"),start);
+}
+
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
@@ -1291,6 +1359,7 @@ function tools(up=settings) {
     capability("chatCalculate","calculate"),capability("chatClock","local_time"),
     switchPref("incremental","incrementalNote"),
     heading("connectors"),capability("chatMcp","mcp"),server,selector("webSearch","searchId"),
+    trialSearchSetup(ticket,here),
     config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
     selector("pageRead","readId"),direct?muted("deviceReaderNote"):null,
     automatic?muted("deepSeekWeb"):null,muted("webOptions"),

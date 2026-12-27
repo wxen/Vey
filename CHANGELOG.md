@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Offer one-step setup for the limited Tavily keyless trial in Android and Windows Tools. Keep the current page reader, respect explicit opt-outs and contact no search service during setup.
 - Reduce the cost of ranking large collections of notes with the updated Agents SDK. Preserve the matching criteria, order and selected note text.
 - Distinguish DNS, connection, TLS, timeout, HTTP and extraction failures for the Android and Windows device reader. Keep live tool counts for a completed reply even when a source excerpt was shortened.
 - Read public HTTPS articles on the device in Android and Windows chat. New direct profiles offer it without a reader account. Keep existing settings, hosted routes, model proxies and explicit opt-outs intact. Require an exact public URL from the question or a delivered search result.

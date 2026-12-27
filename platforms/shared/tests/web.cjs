@@ -709,9 +709,95 @@ async function deviceTurn(platform,lang,mode) {
   check(!JSON.stringify(store).includes("+direct")&&!JSON.stringify(store).includes("device-page"),
     "a thread contains no built-in reader descriptor");
 }
+async function trialShortcut(platform,lang) {
+  function entry(prefs={},thread={},others=[],change={}) {
+    const test=setup(platform,lang,{prefs:{modelVersion:0,confirmEvery:false,...prefs},thread});
+    test.api.setConfig({...profile,services:[{...model,...change},...others]});
+    test.ids.draft.value="Unsent input";
+    test.api.tools();
+    return test;
+  }
+  const visible=host=>host.panel.walk().some(v=>v.kind==="button"&&v.textContent===host.t("startSearchTrial"));
+  for(const host of [entry({searchVersion:0}),entry({},{temporary:true}),entry({},{private:true}),
+      entry({},{privateMode:true}),entry({},{localOnly:true}),entry({}, {},[trial]),entry({}, {},[paid]),
+      entry({}, {},[brave]),entry({}, {},[exa]),entry({modelVersion:-1}),entry({}, {},[],{proxyId:"unavailable"}),
+      entry({}, {},[],{fallback:true}),entry({}, {},[],{localOnly:true}),entry({}, {},[],{provider:"deepseek",
+        baseURL:"https://api.deepseek.com",hasKey:true})]) {
+    check(!visible(host),"never suggest an external service over an existing, private, pinned or unavailable path");
+    check(!host.requests.some(q=>q.op==="service.save"),"no provider change on inspection");
+  }
+  for(const variant of ["auto","off","legacy","stored","failed","closed","interrupted","edited","keyed","stale","overlap","late-off","late-enable"]) {
+    const automatic=!["off","legacy","late-enable"].includes(variant);
+    const host=entry(automatic?{devicePage:"auto"}:variant==="off"?{readVersion:0}:{});
+    const {api,bridge,panel,button,ids,store,requests,t}=host;
+    const current=()=>api.scope().preferences;
+    check(visible(host)&&panel.textContent.includes(t("trialSetupNote")),
+      "keyless trial explains the recipient and independent page choice");
+    const start=button("startSearchTrial");
+    if(variant==="late-off")await change(field(host,"pageRead"),"");
+    if(variant==="late-enable")await change(field(host,"pageRead"),"+direct");
+    let finish,writing,id;
+    bridge["service.save"]=(q,done)=>{
+      const value=q.value;
+      id=value.id;
+      check(value.baseURL===trial.baseURL&&value.name==="Tavily"&&value.provider==="tavily"&&
+         value.keyless===true&&!value.apiKey&&!value.model&&!value.proxyId&&!value.fallback,"fixed account-free endpoint");
+      if(variant==="failed"){done(null,"vault");return;}
+      finish=()=>done({revision:variant==="stale"?7:5,services:[model,{...value,
+         ...(variant==="keyed"?{hasKey:true,keyless:false}:{hasKey:false}),routeVersion:5}],proxies:[]});
+    };
+    let writes=0;
+    bridge.write=(q,done)=>{
+      writes++;
+      if(variant==="stored"){done(null,"vault");return;}
+      const commit=()=>{store[q.record]=q.value;done(true);};
+      if(variant==="interrupted"&&writes===1){writing=commit;return;}
+      commit();
+    };
+    const launched=start.click();await tick();
+    if(variant!=="failed"){
+      check(start.disabled&&!!finish,"action is disabled during native save");
+      await start.click();
+      if(variant==="closed")api.closePanel();
+      if(variant==="edited")api.setConfig({...profile,revision:6,services:[{...model,model:"other",routeVersion:6}]});
+      if(variant==="overlap")current().depth="high";
+      finish();await tick();
+      if(variant==="interrupted"){
+        check(!!writing,"preference write deliberately paused");api.closePanel();writing();
+      }
+    }
+    await launched;
+    const applied=["auto","off","legacy","late-off","late-enable"].includes(variant);
+    check((current().searchId===id)===applied,"only the exact completed trial selection applies: "+variant);
+    if(applied) {
+      check(current().searchVersion===5&&store.prefs.searchId===id&&field(host,"webSearch").value===id,
+        "saved route persists and shows the standard connector");
+      check(!visible(host),"no duplicate suggestion");
+      const keep=variant==="auto"||variant==="late-enable";
+      check(current().readId===""&&(!keep||current().devicePage==="direct")&&
+        field(host,"pageRead").value===(keep?"+direct":""),"reader unchanged · "+variant);
+      if(variant==="off"||variant==="late-off")
+        check(current().readVersion===0&&!current().devicePage,"explicit reader Off survives");
+    } else {
+      check(!current().searchId&&!store.prefs?.searchId,"no silent grant on cancellation, stale route or failure");
+      check(!writes||variant==="stored"||variant==="interrupted","no extra preference writes");
+      if(variant==="stored")check(ids.toast.textContent===t("trialIncomplete")&&!visible(host)&&
+        field(host,"webSearch").value==="","saved connector and failed selection have a recovery path");
+      if(variant==="failed")check(ids.toast.textContent===t("errorVault")&&visible(host)&&!start.disabled,
+        "a protected connector save failure remains retryable");
+      if(variant==="edited")check(api.service().model==="other","late response cannot replace a newer route");
+    }
+    check(requests.filter(q=>q.op==="service.save").length===1&&ids.draft.value==="Unsent input",
+      "one save and unchanged draft");
+    check(!requests.some(q=>["chat","probe","probe.reply","web.begin","answer","mcp"].includes(q.op)),
+      "setting up never calls a provider or tool");
+  }
+}
+
 async function main() {
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
     await deviceSettings(platform,lang);
+    await trialShortcut(platform,lang);
     for(const mode of ["plain","current","strict","private","oldPrivate","privateMode","sensitive","notes","mcp","switch","search","deepseek"])
       await deviceTurn(platform,lang,mode);
     await modelEditor(platform,lang);

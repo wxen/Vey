@@ -63,6 +63,14 @@ Use **Settings → Tools** to choose a connector or turn off each operation. Eli
 
 If you add a key to an existing official DeepSeek profile in the Android or Windows development build, choose **Save and use**. Plain **Save** preserves the earlier selection. You can reselect the edited model to activate its eligible tools later. A review for one send never selects the changed route permanently.
 
+### Try search without a key
+
+In the Android and Windows development builds, open **Settings → Tools → Enable Tavily keyless search**. It appears for a selected, directly connected remote model in ordinary chat when no web service is saved, automatic DeepSeek lookup is unavailable and you have not explicitly turned off search. If you already use a search service or a proxy, set up a connector in Services and select it in Tools.
+
+Setup saves and selects a limited [Tavily keyless trial](https://docs.tavily.com/documentation/keyless) on this device. It sends no query. When the model searches, Tavily receives the search terms and the model can receive excerpts. No paid key is attached or substituted if the trial reaches its limit. The selection also applies to future conversations. To stop search, set **Web search** to **Off**.
+
+The reader has a separate control. A working automatic device reader becomes **Read on this device** so you can keep using it after adding a search connector. An explicit **Off** stays off. Setting up search does not activate Tavily Extract. If setup stops after saving the connector, check both selections in **Tools**. Select the saved keyless service for **Web search** to finish setup.
+
 ### Read on this device
 
 In Android and Windows builds after 1.6.1, paste a public HTTPS article link into an ordinary conversation. The model can ask to read that precise link. On a fresh setup with an eligible directly connected model and no saved web service, **Auto** offers the built-in reader. Official DeepSeek Search and Fetch take precedence. Creating a new conversation never resets a previous preference. Existing profiles can choose **Settings → Tools → Read a web page → Read on this device**. Choosing **Off** removes the tool.
