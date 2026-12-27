@@ -47,18 +47,24 @@ async function launch(platform,records={},first=true,lang=0) {
     }
     async function turn(text="Explain the seasons.",approve=true,failure="") {
       ids.draft.value=text;
-      let done=false,prompts=0,error;
-      const waiting=api.sendMessage().catch(e=>{error=e;}).finally(()=>{done=true;});
-      for(let i=0;i<2000&&!done;i++) {
-        await tick();
-        if(confirm.open) {
-          assert.equal(confirm.attrs["aria-label"],t("sendToModel"));
-          ++prompts;
-          await button(approve?"send":"cancel",confirm).click();
-        }
-      }
-      assert(done,"unfinished synthetic send");await waiting;
-      if(error)throw error;
+      // The full notebook can take several seconds to rank under sanitizers.
+      // React to actual dialogs and send completion, independent of CPU speed.
+      let prompts=0,watchdog;
+      const show=confirm.showModal;
+      const interrupted=new Promise((_,reject)=>{
+        watchdog=setTimeout(()=>reject(new Error(
+          "Unfinished "+platform+" send after "+(app.requests.at(-1)?.op||"start"))),30000);
+        confirm.showModal=function() {
+          show.call(this);
+          Promise.resolve().then(()=>{
+            assert.equal(confirm.attrs["aria-label"],t("sendToModel"));
+            ++prompts;
+            return button(approve?"send":"cancel",confirm).click();
+          }).catch(reject);
+        };
+      });
+      try {await Promise.race([api.sendMessage(),interrupted]);}
+      finally {clearTimeout(watchdog);confirm.showModal=show;}
       if(failure)assert.equal(api.scope().state.messages.at(-1)?.failure?.error,failure);
       else if(approve)assert.equal(api.scope().state.messages.at(-1)?.text,"OK");
       else { assert.equal(ids.draft.value,text);ids.draft.value=""; }
