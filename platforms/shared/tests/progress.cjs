@@ -219,8 +219,34 @@ async function longOutput(platform,lang) {
   assert.equal(api.scope().state.messages.at(-1).text,"After tool · 追加 end");
   assert.equal(output.textContent,"");
 }
+async function checkSavedRoute(platform,lang) {
+  const {api,panel,bridge,button,t}=setup(platform,lang);
+  const model=api.service();
+  api.serviceEditor(model);
+  const field=type=>panel.walk().find(node=>node.type===type);
+  const url=field("url"),key=field("password"),probe=()=>button("verify").click();
+  let calls=0;
+  bridge.probe=(_,done)=>{calls++;done({models:[]});};
+  url.value="https://edited.invalid/v1";await probe();
+  assert.equal(calls,0);assert(panel.textContent.includes(t("saveBeforeCheck")));
+  url.value=model.baseURL;key.value="replacement";await probe();
+  assert.equal(calls,0);
+  key.value="";await probe();
+  assert.equal(calls,1);assert(panel.textContent.includes(t("modelListEmpty")));
+  let delayed;
+  bridge.probe=(_,done)=>{delayed=done;};
+  const pending=probe();
+  await new Promise(resolve=>setImmediate(resolve));
+  url.value="https://changed.invalid/v1";delayed({models:["stale-item"]});await pending;
+  assert(!panel.textContent.includes("stale-item")&&panel.textContent.includes(t("saveBeforeCheck")));
+  url.value=model.baseURL;
+  bridge.probe=q=>api.receive({data:{id:q.id,ok:false,error:"http",status:404}});
+  await probe();
+  assert(panel.textContent.includes(t("modelListUnavailable"))&&panel.textContent.includes("404"));
+}
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await checkSavedRoute(platform,lang);
     for(const mode of ["matched","single","partial","direct","previous","empty","timeout","unavailable"])
       await scenario(platform,lang,mode);
     await pendingFrame(platform,lang);

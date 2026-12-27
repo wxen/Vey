@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/vey-media.XXXXXXXX")
 cleanup() {
     local generated
-    for generated in "$scratch"/*.o "$scratch"/checks "$scratch"/inbox.sqlite*; do
+    for generated in "$scratch"/*.o "$scratch"/checks "$scratch"/receipts "$scratch"/inbox.sqlite*; do
         if [[ -f "$generated" ]]; then unlink "$generated"; fi
     done
     rmdir "$scratch"
@@ -19,3 +19,8 @@ xcrun swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library -swift-ver
     platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift platforms/apple/Media/*.swift \
     tests/apple-media/Checks.swift "$scratch"/*.o -lc++ -o "$scratch/checks"
 "$scratch/checks"
+# Compile the deterministic socket separately so the main suite keeps Foundation's real types.
+xcrun swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library -swift-version 5 "${incs[@]}" -import-objc-header platforms/apple/VeyBridge.h \
+    platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift platforms/apple/Media/LiveSocket.swift \
+    tests/apple-media/close/Checks.swift "$scratch"/*.o -lc++ -o "$scratch/receipts"
+"$scratch/receipts"

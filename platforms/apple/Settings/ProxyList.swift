@@ -147,6 +147,10 @@ struct TrafficLine: View {
                 + " · \(data.lastMilliseconds) ms"
         )
         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        if let seconds = data.reportedLiveSeconds, let count = data.liveReceipts {
+            Text(String(format: L("Reported live time · %.2f s · %ld receipts"), seconds, count))
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
     }
 }
 struct ProxyEditor: View {

@@ -164,6 +164,14 @@ actor LocalStore {
         return (result.integer("memory"), result.integer("document"))
     }
 
+    // Completed replies can extract concurrently. Keep the exact-text
+    // check and the write in one turn of this store actor.
+    func insertAutomaticNote(_ item: Recall) throws -> Bool {
+        try Task.checkCancellation()
+        guard try !alreadySaved(item.text) else { return false }
+        try save(item, document: false)
+        return true
+    }
     func alreadySaved(_ text: String) throws -> Bool {
         try request(["op": "has_note", "text": text]).flag("present")
     }

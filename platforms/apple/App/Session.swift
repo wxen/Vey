@@ -70,6 +70,175 @@ struct PendingPrompt {
     let mode: Composition
 }
 
+/// A display cursor over the accepted reply. The full text is authoritative
+/// for completion, stop, history, sharing and speech, even during a burst.
+@MainActor @Observable
+final class ReplyStream {
+    @ObservationIgnored private(set) var text = ""
+    @ObservationIgnored private var shown = 0
+    @ObservationIgnored private var deadline = 0.0
+    @ObservationIgnored private var allowance = 24
+    @ObservationIgnored private var lastArrival = 0.0
+    @ObservationIgnored private var packetGap = 0.0
+    @ObservationIgnored private var drainBy = 0.0
+    @ObservationIgnored private var priorEnd = 0
+    @ObservationIgnored private var pulse: Task<Void, Never>?
+    struct Block: Identifiable, Equatable {
+        let id: Int
+        let value: String
+        let continuedCode: Bool
+    }
+    private(set) var blocks = [Block]()
+    private(set) var continuedCode = false
+    private(set) var tail = ""
+
+    func reset(_ value: String = "") {
+        cancelPreview()
+        text = ""
+        shown = 0
+        allowance = 24
+        deadline = 0
+        lastArrival = 0
+        packetGap = 0
+        drainBy = 0
+        priorEnd = 0
+        blocks = []
+        continuedCode = false
+        tail = ""
+        append(value)
+    }
+
+    // Resolve a copied open fence only on demand, including later visible
+    // fragments. Do not hand out the not-yet-displayed reply.
+    func codeRemainder(after index: Int) -> String {
+        guard index < blocks.count else { return "" }
+        let remaining = blocks.dropFirst(index + 1).map(\.value).joined() + tail
+        return remaining.components(separatedBy: "```").first ?? ""
+    }
+
+    func cancelPreview() {
+        pulse?.cancel()
+        pulse = nil
+    }
+
+    func append(_ value: String) {
+        guard !value.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Learn packet spacing, not a fixed character speed. Release the
+        // previous burst on the next pulse if a fresh batch arrives early.
+        let gap = min(0.5, now - lastArrival)
+        if lastArrival == 0 {
+            packetGap = value.utf8.count >= 48 ? 0.32 : 0
+        } else {
+            packetGap = packetGap == 0 ? gap : 0.6 * packetGap + 0.4 * gap
+        }
+        lastArrival = now
+        if packetGap < 0.12 || value.utf8.count > 256 {
+            drainBy = 0
+        } else if gap >= 0.10 || shown == text.utf8.count {
+            priorEnd = text.utf8.count
+            drainBy = now + min(0.32, packetGap * 0.85)
+        }
+        text.append(value)
+        if pulse == nil { tick() }
+    }
+
+    private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let pending = text.utf8.count - shown
+        guard pending > 0 else { return }
+        if now >= deadline {
+            let sparse = drainBy > 0 && pending <= 384
+            let period = sparse ? 1.0 / 20 : 1.0 / 60
+            if sparse {
+                // Recompute from time remaining. A missed deadline catches
+                // up in one pulse, not a train of late timer callbacks.
+                let steps = 1 + Int((max(0, drainBy - now) / period).rounded())
+                allowance = max(3, priorEnd - shown, (pending + steps - 1) / steps)
+            } else {
+                allowance = min(1536, max(allowance, (pending + 2) / 3))
+                if now - deadline > 0.080 && shown > 0 && pending > 4096 { allowance = 1536 }
+            }
+            let source = text.utf8
+            let start = source.index(source.startIndex, offsetBy: shown)
+            var end = source.index(start, offsetBy: min(allowance, pending))
+            // Prefer whole extended graphemes. Unusual, unbounded combining
+            // sequences still advance by a complete UTF-8 scalar.
+            let intended = end
+            for _ in 0..<32 {
+                if end == start || end.samePosition(in: text) != nil { break }
+                source.formIndex(before: &end)
+            }
+            // A small pulse may be shorter than the first complete emoji.
+            if end == start && allowance < 64 {
+                end = intended
+                for _ in 0..<32 {
+                    if end == source.endIndex || end.samePosition(in: text) != nil { break }
+                    source.formIndex(after: &end)
+                }
+            }
+            if end == start || end.samePosition(in: text) == nil {
+                end = intended
+                while end < source.endIndex && source[end] & 0xc0 == 0x80 { source.formIndex(after: &end) }
+            }
+            let next = String(decoding: source[start..<end], as: UTF8.self)
+            shown += next.utf8.count
+            push(next)
+            deadline = now + (shown == text.utf8.count ? 1.0 / 60 : period)
+        }
+        guard shown < text.utf8.count else { allowance = 24; return }
+        let wake = deadline
+        pulse = Task { [weak self] in
+            // The main actor may have missed this deadline before this task started.
+            let pause = wake - ProcessInfo.processInfo.systemUptime
+            if pause > 0 {
+                do { try await Task.sleep(for: .seconds(pause), tolerance: .milliseconds(1)) } catch { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.pulse = nil
+            self.tick()
+        }
+    }
+
+    // Seal stable paragraphs. Bound layout work even for a single huge
+    // paragraph or open code fence. The final message uses the original text.
+    private func push(_ piece: String) {
+        let active = tail + piece
+        guard active.utf8.count >= 384 else { tail = active; return }
+        func insideCode(_ end: String.Index) -> Bool {
+            continuedCode != active[..<end].components(separatedBy: "```").count.isMultiple(of: 2)
+        }
+        var split: String.Index?
+        if let gap = active.range(of: "\n\n", options: .backwards),
+            active[gap.upperBound...].utf8.count <= 1024, !insideCode(gap.upperBound) {
+            split = gap.upperBound
+        } else if active.utf8.count > 1024 {
+            let start = active.dropLast()
+            let line = start.lastIndex(where: { $0.isNewline })
+            let gap = line ?? start.lastIndex(where: { $0.isWhitespace })
+            if let gap, active[gap...].utf8.count <= 1024 {
+                split = active.index(after: gap)
+            } else {
+                split = start.endIndex
+            }
+        }
+        if var split {
+            // Leave a partial opening or closing delimiter in the active tail.
+            if split < active.endIndex, active[split] == "`" {
+                let count = active[..<split].reversed().prefix { $0 == "`" }.count
+                split = active.index(split, offsetBy: -(count % 3))
+            }
+            if split == active.startIndex { split = active.endIndex }
+            let nextCode = insideCode(split)
+            blocks.append(Block(id: blocks.count, value: String(active[..<split]), continuedCode: continuedCode))
+            continuedCode = nextCode
+            tail = String(active[split...])
+        } else {
+            tail = active
+        }
+    }
+}
+
 @Observable @MainActor
 final class Session {
     @ObservationIgnored private var activity = ActivityCursor()
@@ -194,7 +363,11 @@ final class Session {
     var error: String?
     var phase = ""
     var notices = [String]()
-    var response = ""
+    let streamed = ReplyStream()
+    private var response: String {
+        get { streamed.text }
+        set { streamed.reset(newValue) }
+    }
     var responseModel = ""
     var running = false
     var preparing = false
@@ -222,6 +395,8 @@ final class Session {
     @ObservationIgnored private var metrics = TurnUsage()
     @ObservationIgnored private var generated: [(String, String)] = []
     @ObservationIgnored private var initialNotes: [InitialNote]?
+    @ObservationIgnored private var previousTools: ToolContinuity.Bound?
+    @ObservationIgnored private var finishedTools: ToolContinuity.Log?
     @ObservationIgnored private var clippedAnswer = false
     @ObservationIgnored private var declinedBy: String?
     @ObservationIgnored private var originalSelection: String?
@@ -429,6 +604,7 @@ final class Session {
     }
     func stop() {
         run?.cancel()
+        streamed.cancelPreview()
         activity.clear()
         phase = ""
         if let decision { resolve(decision.id, allowed: false) }
@@ -488,6 +664,7 @@ final class Session {
         activity.clear()
         running = false; response = ""; phase = ""; notices = []; generated = []; responseModel = ""
         metrics = TurnUsage()
+        finishedTools = nil
         initialNotes = nil
         pendingReview = nil
         clippedAnswer = false
@@ -495,6 +672,8 @@ final class Session {
         originalSelection = nil
     }
     private func leaveCurrent(retaining: Set<String> = []) {
+        previousTools = nil
+        finishedTools = nil
         researchReviews.clear()
         researchPlan = ResearchPlan()
         if current.privateMode {
@@ -557,6 +736,14 @@ final class Session {
         if choice.isLocalChat, let kind = mode.kind, kind != .chat { mode = .chat }
         if !messages.isEmpty { let saved = current; Task { await persist(saved) } }
     }
+    /// On-demand local projection for the latest visible reply only.
+    func recentPageSites(for replyID: String) -> [ToolContinuity.PageSite] {
+        guard !running, !current.privateMode, messages.count >= 2, let reply = messages.last,
+            reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected),
+            prefs.allowsChatTool("page_read"), prefs.alwaysAllowReadTools, !prefs.confirmEveryTime else { return [] }
+        return previousTools?.pageSites(current, user: messages[messages.count - 2], reply: reply) ?? []
+    }
+
     func accept(_ event: TurnEvent, for runID: String) {
         guard token == runID, running else {
             if case .media(let name, _) = event { Home.discardAsset(name) }
@@ -564,7 +751,7 @@ final class Session {
         }
         if run?.isCancelled == true || Task.isCancelled {
             switch event {
-            case .phase, .web, .review, .caption, .route: return
+            case .phase, .web, .review, .caption, .route, .delta: return
             default: break
             }
         }
@@ -593,7 +780,7 @@ final class Session {
         switch event {
         case .phase, .review: record(phase)
         case .web, .caption: break
-        case .delta(let value): response += value
+        case .delta(let value): streamed.append(value)
         case .notice(let value): notices.append(value); record(value)
         case .route(let value):
             // A selected route does not imply that a socket is being opened.
@@ -768,10 +955,16 @@ final class Session {
                             "\nReturn a self-contained accessible HTML artifact in one html code block. Use inline CSS and local data only."
                     }
                     let agent = Agent(prefs: snapshot, store: store, events: events, allow: allow)
-                    let turn = UserTurn(
+                    var turn = UserTurn(
                         conversation: context, history: visible, research: action == .research,
                         image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan, staged: staged,
                         verifyBackup: verifyBackup)
+                    if action == .chat, !thread.privateMode, input.policy?.currentOnly != true, attach == nil {
+                        turn.toolContinuity = ToolContinuity(previous: self.previousTools) { [weak self] log in
+                            guard let self, self.token == runID, self.running, !Task.isCancelled else { return }
+                            self.finishedTools = log
+                        }
+                    }
                     try await agent.run(turn) { [weak self] in
                         guard let self else { throw CancellationError() }
                         try await self.commitPrompt(runID)
@@ -849,6 +1042,9 @@ final class Session {
         pendingReview = nil
         activity.clear()
         response = ""; phase = ""; running = false; run = nil
+        previousTools = followUp && action == .chat && new.count == 1
+            ? ToolContinuity.Bound(finishedTools, thread: current, user: messages.last, reply: new.first) : nil
+        finishedTools = nil
         messages += new
         if !current.privateMode && messages.count > 240 {
             messages = Array(messages.suffix(160)); hasOlder = true

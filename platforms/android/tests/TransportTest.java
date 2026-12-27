@@ -173,7 +173,14 @@ public final class TransportTest {
             public boolean cancelled(){return false;}
             public boolean receive(byte[] bytes,int count){throw new AssertionError("Not a 2xx response");}
         };
+        for (int status : new int[]{400,402,403,422,429}) check(Transport.modelErrorStatus(status));
+        for (int status : new int[]{200,401,407,500}) check(!Transport.modelErrorStatus(status));
         Map<String,String> fields=new HashMap<>();
+        fields.put("content-length","1");
+        try {
+            Transport.modelProblem(new ByteArrayInputStream(new byte[]{(byte)0xff}),fields,sink);
+            throw new AssertionError("Invalid UTF-8 accepted");
+        } catch (java.nio.charset.CharacterCodingException expected) {}
         for(int n:new int[]{1,8192,8193,65536}) {
             byte[] body=new byte[n];
             fields.put("content-length",Integer.toString(n));

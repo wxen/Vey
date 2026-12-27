@@ -117,7 +117,7 @@ const errorMap = {
   image_expired:"imageReattach",
   dns:"errorDNS",pluginInUse:"pluginInUse",invalid:"errorInvalid",provider:"errorProvider",http:"errorHttp",network:"errorNetwork",timeout:"errorTimeout",
   tls:"errorTls",truncated:"errorIncomplete",proxy_auth:"errorProxyAuth",proxy:"errorProxy",endpoint:"errorEndpoint",
-  quota:"errorCredit",replace_key:"errorKey",in_use:"errorInUse",rate:"errorRate",concurrency:"errorRate",context:"errorContext",
+  balance_rejected:"errorBalance",quota:"errorCredit",replace_key:"errorKey",in_use:"errorInUse",rate:"errorRate",concurrency:"errorRate",context:"errorContext",
   loop:"errorLoop",empty:"errorIncomplete",vault:"errorVault",file:"errorFile",large:"errorLarge",busy:"errorBusy",
   permission:"errorPermission",dictation:"errorDictation",speech:"errorSpeech",tool:"errorTool",catalog:"errorCatalog",
   calculator_format:"calculatorFormat",calculator_zero:"calculatorZero",calculator_range:"calculatorRange",
@@ -636,7 +636,7 @@ function settings() {
       item("palette",t("appearance"),()=>appearance(settings)),
       item("code",t("developer"),()=>advanced(settings))
     ),
-    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.6.0 · ",platform.platform==="android"?"Android":"Windows")
+    heading("privacy"),muted("privacyNote"),dom("p",{class:"muted"},"Vey 1.6.1 · ",platform.platform==="android"?"Android":"Windows")
   ]);
 }
 function services(up=settings) {
@@ -707,9 +707,30 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   const model=input(previous.model||(officialLocal?"vey-local":""),t("modelId"),{required:!connector,maxLength:180,autocapitalize:"off"});
   const context=connector?null:contextFields(previous);
   // A different model ID may have a different total window.
-  model.addEventListener("input",()=>{if(previous.model)context?.reset();});
+  model.addEventListener("input",()=>{if(previous.model)context?.reset();resetCache();syncCache();});
   const route=select(proxyOptions(),previous.proxyId||"");
   let stream=previous.stream!==false, legacy=previous.legacy===true, fallback=previous.fallback===true, clearKey=false;
+  const cache=select(["auto","off","prefix","conversation"].map(k=>[k,t(k==="auto"?"auto":"cache_"+k)]),
+    previous.messageCache||"auto");
+  const cacheField=field(t("messageCache"),cache,t("cacheScope"));
+  const cacheReview=muted("cacheReview");
+  const resetCache=()=>{
+    if(cache.value==="prefix"||cache.value==="conversation")cache.value="off";
+  };
+  const syncCache=()=>{
+    const shown=!connector&&choices.value==="anthropic";
+    const changed=!!previous.id&&(choices.value!==previous.provider||
+      url.value.trim().replace(/\/+$/,"")!==previous.baseURL||model.value.trim()!==previous.model||
+      !!key.value.trim()||clearKey);
+    cache.disabled=changed&&!!previous.messageCache&&previous.messageCache!=="auto";
+    if(cache.disabled)cache.value="off";
+    else if(changed)resetCache();
+    cacheField.hidden=!shown;
+    cacheReview.hidden=!shown||!changed;
+    for(const option of cache.children)
+      if(option.value==="prefix"||option.value==="conversation")option.disabled=changed;
+  };
+  key.addEventListener("input",()=>{resetCache();syncCache();});
   const clear=previous.hasKey?toggle("clearKey",false,v=>{
     clearKey=v;
     if(v)key.value="";
@@ -735,6 +756,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     [sourceLabel(plugin.sourceId,plugin.publisher),plugin.entry.id,plugin.entry.adapter,t("catalogNote")].join(" · "):t("serviceNote"));
   choices.addEventListener("change",()=>{
     const next=choices.value;
+    resetCache();
     name.placeholder=plugin?plugin.entry.name:formats[next][0];
     url.value=plugin?url.value:formats[next][1];
     model.value="";
@@ -772,8 +794,9 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     webNote.hidden=!web;
     braveNote.hidden=kind!=="brave";
     photoFlag.hidden=local||connector||!visionProvider(choices.value);
+    syncCache();
   };
-  url.addEventListener("input",syncRoute);
+  url.addEventListener("input",()=>{resetCache();syncRoute();});
   syncRoute();
   const buttons=[];
   if(previous.id) buttons.push(action(t("delete"),async()=>{
@@ -787,7 +810,8 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   },"danger"));
   const fields=[formatNote,localNote,field(t("format"),choices),field(t("name"),name),field(t("url"),url),
     field(t("api"),key),clear,connector?trial:null,connector?webNote:null,connector?braveNote:null,
-    connector?null:field(t("modelId"),model),...(context?.rows||[]),field(t("proxy"),route),fallbackField,
+    connector?null:field(t("modelId"),model),...(context?.rows||[]),cacheField,cacheReview,
+    field(t("proxy"),route),fallbackField,
     connector?legacyField:toggle("stream",stream,v=>stream=v),connector?exclusions:null,photoFlag];
   const editor=form(fields,async()=>{
     syncRoute();
@@ -795,6 +819,7 @@ function serviceEditor(previous={},up=()=>services(settings)) {
     const value={id,provider,name:name.value.trim()||name.placeholder,baseURL:url.value.trim(),
       apiKey:key.value.trim(),clearKey,keyless:provider==="tavily"?trialBox.checked:undefined,
       model:connector?"":model.value.trim(),...context?.value(),proxyId:route.value,
+      messageCache:provider==="anthropic"?cache.value:undefined,
       excludedMethods:provider==="mcp"?excluded.value:undefined,
       stream,legacy,fallback,images:visionProvider(provider)&&images,binding:plugin?bindingFor(plugin):undefined};
     validation(value.name&&value.baseURL&&(connector||value.model));
@@ -822,24 +847,47 @@ function serviceEditor(previous={},up=()=>services(settings)) {
   const elements=[editor];
   if (previous.id && !webProviders.includes(previous.provider)&&!previous.localOnly&&!officialLocal) {
     const results=dom("div",{class:"rows"});
+    // The host resolves a saved service ID. Never test its old recipient
+    // while showing unsaved connection details, or label a stale result.
+    const changed=()=>choices.value!==previous.provider||url.value.trim()!==previous.baseURL||
+      key.value.length!==0||clearKey||route.value!==(previous.proxyId||"")||
+      fallback!==!!previous.fallback||(connector&&legacy!==!!previous.legacy);
+    const stale=()=>{
+      if(!changed())return false;
+      replace(results,muted("saveBeforeCheck"));
+      return true;
+    };
+    const clearResult=()=>replace(results);
+    editor.addEventListener("input",clearResult);
+    editor.addEventListener("change",clearResult);
     const check=action(t("verify"),async()=>{
+      if(stale())return;
       check.disabled=true;
       replace(results,muted("loading"));
       try {
         const data=await rpc(previous.provider==="mcp"?"mcp":"probe",{serviceId:previous.id});
+        if(stale())return;
         const list=data.tools||data.models||[];
-        replace(results,dom("p",{},t("connected")+" · "+list.length));
+        const label=data.tools?"connected":list.length?"modelListReceived":"modelListEmpty";
+        replace(results,dom("p",{},t(label)+(data.tools||list.length?" · "+list.length:"")));
         if(data.usage) results.append(dom("p",{},Object.entries(data.usage).map(([key,v])=>key+" "+v).join(" · ")));
         if(data.usageStatus) results.append(dom("p",{class:"error"},"/v1/usage · HTTP "+data.usageStatus));
         if (data.tools) results.append(dom("p",{},list.join(" · ")));
         else if(list.length) {
           const choose=select([["",t("choose")],...list.map(m=>[m,m])],"",value=>{
-            if(value) {if(value!==model.value)context?.reset();model.value=value;model.scrollIntoView({block:"nearest"});}
+            if(value) {
+              if(value!==model.value){context?.reset();resetCache();}
+              model.value=value;syncCache();model.scrollIntoView({block:"nearest"});
+            }
           });
           results.append(field(t("modelId"),choose));
         }
-      } catch(e) {replace(results,dom("p",{class:"error"},reason(e)));}
-      finally {check.disabled=false;}
+      } catch(e) {
+        if(stale())return;
+        replace(results,dom("p",{class:"error"},reason(e)));
+        if(!connector&&e?.error==="http"&&[404,405,501].includes(e.status))
+          results.append(muted("modelListUnavailable"));
+      } finally {check.disabled=false;}
     },"secondary stretch","retry");
     elements.push(check,results);
   }
@@ -2087,7 +2135,7 @@ function render() {
 async function copy(text) {await rpc("copy",{text});notify(t("copied"));}
 function linked(text) {
   const target=dom("span");
-  const parts=text.split(/(\x60[^\x60\n]{1,1024}\x60|\*\*[^*\n]{1,4096}\*\*|\[[^\]\n]{1,250}\]\(https:\/\/[^\s)\n]{1,2048}\))/g);
+  const parts=text.split(/(\x60[^\x60\n]{1,1024}\x60|\*\*(?:[^*\n]|\*(?!\*)){1,4096}\*\*|\[[^\]\n]{1,250}\]\(https:\/\/[^\s)\n]{1,2048}\))/g);
   for(const [i,part] of parts.entries()) {
     if(i%2===0)target.append(part);
     else if(part.startsWith("*"))target.append(dom("strong",{},part.slice(2,-2)));
@@ -2446,11 +2494,15 @@ function privacy(up=null) {
 async function approveSend(model,plan,context,ordinary,reviewHistory) {
   if(ordinary&&((!research&&!plan)||(context.toolScope.researchPlan===true&&automaticMainOnly(plan))))return true;
   const key=permissionKey(model);
+  // Only this freshly reviewed plan may use its main call after all workers hit length.
+  const single=plan?.countOnly&&context.toolScope?.researchPlan===true&&!context.toolScope.sustained;
   const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context,ordinary),
+    single?muted("researchCountLimit"):null,
     reviewHistory?muted("historyRouteReview"):null,
     !currentDestination("model",model)?muted("routeReview"):null],t("send"));
   if(!decision)return false;
   if(service()?.id!==context.source||permissionKey(model)!==key)throw {error:"consent"};
+  if(single)plan.singleReplyApproved=true;
   return true;
 }
 function visionProvider(type) {
@@ -2556,6 +2608,12 @@ function automaticMainOnly(plan) {
   return research&&plan?.automatic===true&&!plan.jobs.length&&plan.parallelism===0&&
     plan.worker.count===0&&plan.worker.mode==="standard"&&!plan.search&&currentResearchPlan(plan);
 }
+function countOnlyResearch(topics,mode,options) {
+  const model=service();
+  return !!model&&!model.localOnly&&!model.fallback&&!sustainedFor(model)&&
+    mode==="standard"&&options?.choices.standard&&options.restriction!=="workerCustom"&&
+    topics.length>=2&&topics.every((name,i)=>name===topicDefault(i));
+}
 function validTopics(topics) {
   const encoder=new TextEncoder();
   return Array.isArray(topics)&&topics.length>=1&&topics.length<=3&&
@@ -2580,7 +2638,7 @@ async function editResearch() {
       value:prior[i]&&prior[i]!==topicDefault(i)?prior[i]:"",placeholder:t("researchCustom")}));
   const rows=inputs.map((box,i)=>field((i+1)+" · "+t(researchDefaults[i]),box));
   const warning=dom("p",{class:"error",role:"alert"},t("researchPlanInvalid"));
-  const estimate=dom("strong",{"aria-live":"polite"});
+  const estimate=dom("strong",{"aria-live":"polite"}),limitNote=muted("researchCountLimit");
   let proceed;
   // Explicit counts and custom angles are never replaced by the planner.
   const requested=()=>count.value==="auto"?
@@ -2591,6 +2649,7 @@ async function editResearch() {
     const n=requested(),valid=validPlan();
     rows.forEach((row,i)=>{row.hidden=count.value!=="auto"&&i>=n;});
     estimate.textContent=t("researchPlannedCalls")+" · "+(n?n+1:"1–4");
+    limitNote.hidden=!countOnlyResearch(topics(),mode.value,options);
     if(options&&mode.value!==previewMode&&modes.includes(mode.value)) {
       previewMode=mode.value;
       replace(preview,workerCard(options.choices[previewMode]));
@@ -2605,7 +2664,7 @@ async function editResearch() {
     count.value="auto";mode.value="standard";inputs.forEach(box=>{box.value="";});refresh();
   });
   const editor=dom("div",{class:"research-editor"},
-    field(t("researchCount"),count),estimate,muted("researchTerms"),
+    field(t("researchCount"),count),estimate,muted("researchTerms"),limitNote,
     modes.length>1?field(t("workerMode"),mode,t("workerScope")):null,
     options?preview:null,options?.restriction?muted(options.restriction):null,...rows,warning,reset);
   const gate={live,install:button=>{proceed=button;refresh();}};
@@ -2634,9 +2693,11 @@ async function researchPlan(text,toolQuery) {
   if(!Array.isArray(jobs)||!Number.isInteger(parallelism)||
      (currentOnly?jobs.length!==0:automatic?(result.automatic!==true||![0,2,3].includes(jobs.length)):jobs.length!==topics.length)||
      (jobs.length?parallelism<1||parallelism>jobs.length:parallelism!==0))throw {error:"research_plan"};
-  const worker=jobs.length?(await workerOptions())?.choices[mode]:{mode};
+  const options=jobs.length?await workerOptions():null;
+  const worker=jobs.length?options?.choices[mode]:{mode};
   if(!worker||scope!==workerScope())throw {error:"consent"};
-  return {jobs,automatic,currentOnly,parallelism,selection,topics:topics.slice(0,jobs.length),query:text,search:null,scope,
+  const countOnly=!automatic&&!currentOnly&&countOnlyResearch(topics,mode,options);
+  return {jobs,automatic,currentOnly,parallelism,selection,countOnly,topics:topics.slice(0,jobs.length),query:text,search:null,scope,
     worker:{...worker,count:jobs.length}};
 }
 function researchDisclosure(plan,scope,ordinary=false) {
@@ -3434,8 +3495,11 @@ async function runResearch(task,request,plan) {
     for(const error of ["restricted_request","restricted_reply","worker_refused"])
       if(run.workers.some(r=>r.error===error))throw {error};
     if(run.workers.every(r=>r.error==="worker_length")) {
-      if(!plan.automatic||run.workers.filter(r=>r.model>0).length<2||run.workers.some(r=>r.declined))
+      const single=plan.singleReplyApproved===true&&!task.webPartial&&!task.direct&&
+        run.workers.every(r=>r.model===1&&!r.search);
+      if((!plan.automatic&&!single)||run.workers.filter(r=>r.model>0).length<2||run.workers.some(r=>r.declined))
         throw {error:"research_output_limit"};
+      if(single)request.countOnlyReply=true;
       // The primary request is already approved. Keep its original question,
       // permissions and budget. Do not merge any truncated worker material.
       run.merge.status="researchSkipped";
@@ -3626,6 +3690,8 @@ async function sendMessage() {
       history.historyEvidence=historyMatches(visible,question||text,context.input_budget);
     }
     request={...preview,...history,sourceService:primary.id,serviceId:model.id,approvedService:model.id,
+      interactiveChat:model.provider==="anthropic"&&!mode&&!image&&!file&&!state.temporary&&!context.switched
+        ?true:undefined,
       approvedRevision:revision,approvedLocal:!!model.localOnly,approvedImage:image?.token||"",
       approvedContext:parallel?undefined:context,approvedMainTools:parallel?access:undefined,
       publicReads:ordinary&&!!(preview.searchId||preview.readId||plan?.search),

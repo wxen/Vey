@@ -91,6 +91,23 @@ actor Fixture {
             return try JSONSerialization.data(withJSONObject:["choices":[["message":["role":"assistant","tool_calls":[tool]] as Object,
                                                                          "finish_reason":"tool_calls"] as Object]])
         }
+        if value == "cached-reply" || value == "cache-request" {
+            precondition(route.provider == "anthropic" && request.url?.path.hasSuffix("/v1/messages") == true)
+            let read = value == "cached-reply" ? 1380 : 0
+            let usage: Object = ["cache_creation_input_tokens": 1380 - read, "cache_read_input_tokens": read,
+                                 "input_tokens": 32, "output_tokens": 12]
+            let content: Object = value == "cached-reply"
+                ? ["type":"text", "text":"18"]
+                : ["type":"tool_use","id":"synthetic","name":"calculate","input":["expression":"3*6"]]
+            let response: Object = ["role":"assistant", "type":"message", "usage":usage, "content":[content],
+                                    "stop_reason": read == 0 ? "tool_use" : "end_turn"]
+            return try JSONSerialization.data(withJSONObject:response)
+        }
+        if value == "worker-thinking-only" {
+            let usage: Object = ["completion_tokens": 2048, "completion_tokens_details": ["reasoning_tokens": 2048]]
+            let choice: Object = ["message": ["role":"assistant", "content":""], "finish_reason":"length"]
+            return try JSONSerialization.data(withJSONObject:["choices":[choice], "usage":usage] as Object)
+        }
         if value == "capped-empty" {
             let usage = ["prompt_tokens": 192, "completion_tokens": 8192,
                          "prompt_cache_hit_tokens": 128, "prompt_cache_miss_tokens": 64]
@@ -109,9 +126,10 @@ actor Fixture {
             out = ["status":"incomplete", "output": [], "incomplete_details":["reason":value]]
         } else {
             var part: [String:String] = ["role":"assistant", "content": value == "stop" ? "verified" : ""]
+            if value.hasPrefix("note:") { part["content"] = String(value.dropFirst(5)) }
             if value == "partial" { part["content"] = "DO-NOT-MERGE" }
             if value == "denied" { part["refusal"] = "declined" }
-            let reason = ["partial","denied"].contains(value) ? "length" : value
+            let reason = value.hasPrefix("note:") ? "stop" : (["partial","denied"].contains(value) ? "length" : value)
             out = ["choices":[["message":part, "finish_reason":reason] as Object]]
         }
         return try JSONSerialization.data(withJSONObject: out)
@@ -241,12 +259,81 @@ actor Fixture {
         print("Passed", provider, mode.rawValue, research ? "research" : "single", replies.joined(separator: ","), calls.count, usage)
     }
 
+    @MainActor static func replyStreamChecks() async throws {
+        var handoff = TextDeliveryBuffer(displayPaced: true)
+        precondition(handoff.take("  ", end: false, now: 1) == nil)
+        precondition(handoff.take("初", end: false, now: 1.001) == "  初")
+        precondition(handoff.take("始", end: false, now: 1.002) == "始")
+        precondition(handoff.take("", end: true, now: 1.003) == nil)
+
+        let reply = ReplyStream()
+        func visible() -> String { reply.blocks.map(\.value).joined() + reply.tail }
+        func drain(_ target: String) async throws {
+            for _ in 0..<250 {
+                if visible().utf8.count == target.utf8.count { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            precondition(reply.text.utf8.elementsEqual(target.utf8))
+            precondition(visible().utf8.elementsEqual(target.utf8))
+            precondition(reply.blocks.allSatisfy { $0.value.utf8.count <= 2600 })
+        }
+
+        reply.append("初")
+        precondition(visible() == "初")
+        reply.append("始")
+        try await drain("初始")  // No further network event is needed.
+        reply.reset()
+        let code = String(repeating: "let value = 42\n", count: 350)
+        let sample = "```swift\n" + code + "```\n\nEnglish 中文 日本語 👩🏽‍💻 e\u{0301}"
+        for scalar in sample.unicodeScalars { reply.append(String(scalar)) }
+        try await drain(sample)
+        guard let first = reply.blocks.first else { preconditionFailure("Expected a stable code block") }
+        let prefix = String(first.value.dropFirst("```swift\n".count))
+        precondition((prefix + reply.codeRemainder(after: 0)).utf8.elementsEqual(code.utf8))
+        reply.reset()
+        let burst = String(repeating: "海", count: 32_768)
+        reply.append(burst)
+        precondition(reply.text == burst && !visible().isEmpty && visible().utf8.count <= 1539)
+        let stopped = visible()
+        reply.cancelPreview()
+        try await Task.sleep(for: .milliseconds(50))
+        precondition(visible() == stopped && reply.text == burst)
+        reply.reset()
+        reply.append("New turn")
+        try await Task.sleep(for: .milliseconds(25))
+        precondition(visible() == "New turn")
+        // A batched provider can pause for hundreds of milliseconds. Show
+        // something immediately, then drain via the clock with no next packet.
+        reply.reset()
+        let family = "👨‍👩‍👧‍👦"
+        let grouped = family + String(repeating: "海", count: 30)
+        reply.append(grouped)
+        precondition(visible().hasPrefix(family) && visible().utf8.count < 36)
+        precondition(reply.text.utf8.elementsEqual(grouped.utf8))
+        try await drain(grouped)
+        reply.reset()
+        reply.append(String(repeating: "界", count: 36))
+        let partial = visible()
+        reply.cancelPreview()
+        try await Task.sleep(for: .milliseconds(80))
+        precondition(visible() == partial && reply.text.utf8.count == 108)
+        reply.reset("Fresh")
+        precondition(visible() == "Fresh")
+        try await Task.sleep(for: .milliseconds(70))
+        precondition(visible() == "Fresh")
+        print("Immediate handoff, idle flush, code fences, graphemes, stop and reset passed.")
+    }
+
     static func main() async throws {
+        try localReceipts()
+        try await cacheChecks()
+        try await replyStreamChecks()
         try await creditChecks()
         try await sustainedChecks()
         try await configuredToolChecks()
         try await replyStorageChecks()
         try await automaticChecks()
+        try await countOnlyChecks()
         try await automaticWebChecks()
         try await publicAccessChecks()
         try await stagedContextChecks()
@@ -282,6 +369,80 @@ actor Fixture {
 }
 
 extension Integration {
+    static func cacheChecks() async throws {
+        let standard = Service.preset(.chat, "anthropic")
+        let relay = "https://api.openai-proxy.org/anthropic/v1"
+        var known = standard
+        known.baseURL = relay + "/messages"
+        precondition(known.chatRoot == relay && known.automaticMessageCache)
+        var custom = known
+        custom.baseURL = "https://relay.example/anthropic/v1/messages"
+        precondition(!custom.automaticMessageCache && custom.chatRoot == custom.baseURL)
+        let restored = try JSONDecoder().decode(Service.self, from:JSONEncoder().encode(known))
+        precondition(restored == known && restored.messageCache == nil)
+        var other = Service.preset(.chat, "deepseek")
+        other.messageCache = .conversation
+        precondition(!other.supportsMessageCache)
+        func policy(_ m: Service, _ other:Bool = false, _ external:Bool = false) -> MessageCacheMode? {
+            m.cachePolicy(privateMode:false,research:false,customInstructions:false,externalTools:external,
+                          originalRecipient:!other)
+        }
+        precondition(policy(other) == nil && policy(known, true) == nil && policy(known, false, true) == nil)
+        for root in [relay+".spoof", "https://api.openai-proxy.org.example/anthropic/v1", relay+"/other",
+                     "http://127.0.0.1:1234/v1"] {
+            var copy = known
+            copy.baseURL = root
+            precondition(policy(copy) == nil)
+        }
+        var off = known
+        off.messageCache = .off
+        var whole = custom
+        whole.baseURL = "https://relay.example/anthropic/v1"
+        whole.messageCache = .conversation
+        let optIn = try JSONDecoder().decode(Service.self, from: JSONEncoder().encode(whole))
+        precondition(optIn == whole && policy(optIn) == .conversation && policy(whole,true) == nil)
+        precondition(whole.cachePolicy(privateMode:false,research:true,customInstructions:false,externalTools:false,
+                                       originalRecipient:true) == nil)
+        let usage = ReportedUsage(["inputTokens":32,"cachedTokens":1380,"cacheWriteTokens":0],provider:"anthropic")
+        precondition(usage.cached == 1380 && usage.writes == 0 && usage.input == 1412 && usage.ordinary == 32)
+        let cases:[(Service,Bool,String,MessageCacheMode?)] = [
+            (standard,false,"",.prefix),(known,false,"",.prefix),(known,false,"Private preference",nil),
+            (off,false,"",nil),(whole,false,"",.conversation),(whole,true,"",nil),(known,true,"",nil)]
+        for (var service,temporary,instructions,mode) in cases {
+            service.stream = false
+            var prefs = Preferences()
+            prefs.services = [service]
+            prefs.selectedChat = service.id
+            prefs.builtInSearch = false
+            prefs.customPrompt = instructions
+            let store = LocalStore(at:URL(fileURLWithPath:CommandLine.arguments[1]), origin:"cache")
+            let host = Agent(prefs:prefs,store:store,events:{await Fixture.shared.countUsage($0)},allow:{_ in false})
+            let turn = UserTurn(conversation:Conversation(title:"Test",privateMode:temporary),
+                                history:[Message(role:"user",text:"Calculate 3 * 6.")],
+                                research:false,image:nil,mime:nil,staged:true)
+            await Fixture.shared.reset(["cache-request", "cached-reply"])
+            try await host.run(turn, commit: {})
+            let (sent,reported) = await Fixture.shared.result()
+            precondition(sent.count == 2 && reported == 2)
+            let bodies = try sent.map {try Native.object($0)}
+            for body in bodies {
+                precondition(!body.objects("tools").isEmpty)
+                precondition((body.object("cache_control").string("type") == "ephemeral") == (mode == .conversation))
+                if mode != nil {
+                    let system = body.objects("system")
+                    precondition(system.count == 1 && system[0].object("cache_control").string("type") == "ephemeral")
+                    precondition(!system[0].string("text").contains("Calculate 3"))
+                } else {
+                    precondition(body["cache_control"] == nil && !body.string("system").isEmpty)
+                }
+            }
+            let schemas = try bodies.map {try Native.json($0.objects("tools"))}
+            let anchors = try bodies.map {try Native.json($0.objects("system"))}
+            precondition(schemas[0] == schemas[1] && anchors[0] == anchors[1])
+        }
+        print("Messages cache boundaries, two-request tool use, privacy, custom roots and usage passed.")
+    }
+
     @MainActor static func automaticChecks() async throws {
         var model = Service.preset(.chat, "deepseek")
         model.stream = false
@@ -565,12 +726,14 @@ extension Integration {
         recording.prefs = extraction
         recording.current = Conversation(title:"Current input only")
         recording.conversations = [recording.current]
-        for text in ephemeral + denied + isolated + neutral {
+        for (key, text) in (ephemeral + denied + isolated + neutral).enumerated() {
             recording.messages = [Message(role:"user",text:text)]
             let previous = recording.savedNotes.count
             // Exercise the production maintenance method even with a stale
             // previously approved snapshot that allowed automatic extraction.
-            await Fixture.shared.reset(["stop"])
+            // Each permitted case must still insert a note. The automatic
+            // path now persists rows so use a different fact in each case.
+            await Fixture.shared.reset(["note:Stable preference \(key)"])
             await recording.maintain(recording.current,approved:extraction)
             let (attempts,_) = await Fixture.shared.result()
             let n = neutral.contains(text) ? 1 : 0
@@ -580,6 +743,31 @@ extension Integration {
                 precondition(projected.objects("messages").last?.string("content") == text)
             }
         }
+        let before = recording.savedNotes.count
+        recording.messages = [Message(role: "user", text: "I prefer small paper notebooks.")]
+        for (i, reply) in ["NONE", "none.", " NONE ", "My favorite word is nonetheless.",
+                           "My favorite word is nonetheless."].enumerated() {
+            await Fixture.shared.reset(["note:" + reply])
+            await recording.maintain(recording.current, approved: extraction)
+            let (sent, _) = await Fixture.shared.result()
+            precondition(sent.count == 1)
+            precondition(recording.savedNotes.count == before + (i >= 3 ? 1 : 0))
+        }
+        let local = recording.store
+        let winners = try await withThrowingTaskGroup(of: Bool.self) { group in
+            for _ in 0..<16 {
+                group.addTask { try await local.insertAutomaticNote(Recall(text: "One concurrent preference")) }
+            }
+            var inserted = 0
+            for try await won in group { if won { inserted += 1 } }
+            return inserted
+        }
+        precondition(winners == 1)
+        let firstCount = try await local.notebookCounts()
+        try await local.save(Recall(text: "One concurrent preference"), document: false)
+        let nextCount = try await local.notebookCounts()
+        precondition(nextCount.memory == firstCount.memory + 1)
+        print("Concurrent automatic extraction wrote one note. Explicit manual copies remained available.")
         print("Three-language one-turn memory controls, actual extraction admission, isolated history, late recall rejection and restoration passed.")
     }
 }

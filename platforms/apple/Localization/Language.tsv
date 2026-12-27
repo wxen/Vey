@@ -57,6 +57,7 @@ Check enabled models?	检查已启用的模型吗？	有効なモデルを確認
 Check model endpoints	批量检查模型连接	モデル接続を一括確認
 Check the address, model and fields before saving.	请检查服务地址、模型和参数。	保存する前にアドレス、モデル、各項目を確認してください。
 Check the proxy address and credentials.	请检查代理地址和凭证。	プロキシの URL と認証情報を確認してください。
+Connection lost. The service may have received your request. Check before trying again.	连接已中断，服务商可能已经收到请求。请先核对，再决定是否重试。	接続が切れました。リクエストがすでに届いている可能性があります。確認してから再試行してください。
 Check the service URL, network and proxy settings.	请检查服务地址、网络和代理设置。	接続先 URL、ネットワーク、プロキシ設定を確認してください。
 Check the service format, model and API root.	请检查接口格式、模型和 API 根地址。	サービスの形式、モデル、API のベース URL を確認してください。
 Checking findings against the question	正在对照问题核实结果	質問と調査結果を照合中
@@ -76,6 +77,14 @@ Configured transcription service	使用已配置的转写服务	設定済みの�
 Connect a live model to talk.	接入实时模型即可开始通话。	リアルタイムモデルを設定すると通話できます。
 Connect a model	接入模型	モデルに接続
 Connected	已连接	接続済み
+Model list received. Reply generation not tested.	已读取模型列表，尚未验证回复生成。	モデル一覧を取得しました。応答の生成は未確認です。
+Test reply	测试回复	応答をテスト
+Test reply received.	已收到完整测试回复。	テスト応答を受信しました。
+Sends only “Reply with OK.” to this model, with a 128-token output limit. Charges may apply.	只向当前模型发送“Reply with OK.”，输出上限为 128 个令牌。服务商可能收费。	このモデルに「Reply with OK.」だけを送信します。出力の上限は128トークンです。料金が発生する場合があります。
+No internet connection. Check your network and whether Vey can use wireless data in system settings, especially on first use.	当前无法联网。请检查网络连接，首次使用时也请在系统设置中确认已允许 Vey 使用无线数据。	インターネットに接続できません。ネットワーク接続を確認してください。初回はシステム設定で Vey のワイヤレスデータ通信が許可されているかも確認してください。
+DNS lookup failed. Check the service address and network settings.	域名解析失败。请检查服务地址和网络设置。	DNS の名前解決に失敗しました。サービスのアドレスとネットワーク設定を確認してください。
+The request timed out. The service may have received it. Check before trying again.	请求超时。服务商可能已经收到请求，请先核对，再决定是否重试。	リクエストがタイムアウトしました。サービスに届いている可能性があるため、再試行の前に確認してください。
+Could not connect to the host. Check the service address, port and proxy.	无法连接到主机。请检查服务地址、端口和代理。	ホストに接続できません。サービスのアドレス、ポート、プロキシを確認してください。
 Connecting to	正在连接	接続中
 Connecting…	正在连接…	接続中…
 Connection	连接	接続
@@ -231,6 +240,7 @@ Progress updates	进度说明	進捗の表示
 Proxies	代理管理	プロキシ管理
 Proxy	代理	プロキシ
 Quality adds punctuation. Performance uses larger audio buffers. On-device recognition never switches to a network service. Hold to speak, then release to keep or slide up to discard.	质量档自动加标点，性能档使用更大的音频缓冲区。本机识别不会自动联网。长按说话时，松手保留，上滑丢弃。	品質優先では句読点を追加し、速度優先では音声バッファを大きくします。端末上の認識が勝手に通信に切り替わることはありません。長押しして話し、離すと保持、上にスワイプすると破棄します。
+The model service reported insufficient credit. Check your balance and billing.	模型服务商报告余额不足，请检查账户余额和账单。	モデル提供元の残高が不足しています。残高と請求情報を確認してください。
 The model service has no remaining credit. Check billing or choose another account.	模型服务余额已用尽。请检查账单或切换账号。	モデルサービスの残高がありません。請求情報を確認するか、別のアカウントを選んでください。
 Quota reached. Trying the backup key.	已达到限额，正在尝试备用密钥。	上限に達したため予備キーを試しています。
 Raw index URL	索引文件直链	インデックスの直接 URL
@@ -422,7 +432,7 @@ sources available	份可用资料	件の資料を確認
 web	网页	ウェブ
 Saved notes used	条已引用的记忆	件のメモリを参照
 Older messages kept locally	条较早的消息仅保留在本机	件の過去のメッセージを端末に保持
-Cached	缓存	キャッシュ
+Cached	缓存读取	キャッシュ読み込み
 Only selected notes can enter model requests. Automatic memory sends recent user messages to the chosen model. Private chats never use these notes.	模型只能读取选中的记忆。自动记忆会将最近的用户消息发送给指定模型。临时对话不会使用这些记忆。	選択したメモリだけをモデルに渡します。自動メモリは最近の入力を指定したモデルに送信します。一時チャットでは使いません。
 Selected	已选择	選択中
 Not selected	未选择	未選択
@@ -753,3 +763,17 @@ Drafts on this device	本机草稿	この端末の下書き
 Unsent draft	未发送的草稿	未送信の下書き
 Kept in memory until Vey closes.	仅在内存中暂存，退出 Vey 后清除。	Vey を終了するまでメモリ内でのみ保持します。
 Page excerpts were shortened to fit the remaining context.	为适应剩余上下文，已缩短网页摘录。	残りのコンテキストに収まるよう、ウェブページの抜粋を短くしました。
+Reported live time · %.2f s · %ld receipts	实时语音已报告 %.2f 秒 · %ld 份回执	リアルタイム音声の報告時間 %.2f 秒 · 受信 %ld 件
+Turn off “Confirm each model request” in Privacy to allow automatic public lookups.	在“隐私”中关闭“每次发送前都确认”后，即可设置公开网页免确认。	公開情報の検索を自動で許可するには、プライバシーで「送信のたびに確認」をオフにしてください。
+Prompt caching	提示缓存	プロンプトキャッシュ
+System and tools	系统指令和工具	システム指示とツール
+Include chat history	包含对话历史	チャット履歴も含める
+Auto requests short-term caching of built-in instructions and tools only. Custom instructions or external tools turn it off.	自动模式仅请求短期缓存内置指令和工具定义。有自定义指令或外部工具时停用。	自動では内蔵の指示とツール定義のみ短期キャッシュを依頼します。カスタム指示や外部ツールがある場合は無効です。
+Auto sends no cache request for this model or endpoint.	自动模式不会为此模型或地址请求缓存。	自動ではこのモデルまたは接続先にキャッシュを依頼しません。
+The service can also cache messages, attached content and tool results.	服务商还可以缓存消息、附件内容和工具结果。	メッセージ、添付内容、ツールの結果もサービス側でキャッシュできます。
+The service can cache instructions and tool definitions, including custom ones.	服务商可以缓存系统指令和工具定义，包括自定义内容。	サービス側でカスタムの内容を含む指示とツール定義をキャッシュできます。
+The provider may charge for short-term cache writes. Private chats skip these requests.	服务商可能收取短期缓存写入费。临时对话不请求缓存。	短期キャッシュへの書き込みは有料の場合があります。一時チャットではキャッシュを依頼しません。
+Waiting for network access. Check the wireless data prompt.	正在等待网络连接。如出现无线数据提示，请选择允许的网络。	ネットワーク接続を待っています。通信の許可を求める画面をご確認ください。
+Save the new account or model before choosing a cache setting.	请先保存新的账号或模型，再选择缓存设置。	新しいアカウントまたはモデルを保存してからキャッシュ設定を選んでください。
+Copy table	复制表格	表をコピー
+Only eligible sites that returned page text are shown. Search snippets are separate.	这里只列出可确认返回正文的部分站点，不包含仅提供搜索摘要的站点。	本文の取得を確認できた一部のサイトのみを表示します。検索結果の抜粋だけのサイトは含みません。

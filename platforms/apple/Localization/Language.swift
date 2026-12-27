@@ -33,6 +33,7 @@ func describe(_ error: Error) -> String {
     if error is CancellationError { return L("Stopped") }
     if let fault = error as? NetworkFault {
         switch fault {
+        case .insufficientBalance: return L("The model service reported insufficient credit. Check your balance and billing.")
         case .http(401), .http(403): return L("The service rejected this key. Check the key and its permissions.")
         case .http(402): return L("The service requires payment. Check billing or select another account.")
         case .http(407), .invalidProxy: return L("The proxy could not authenticate. Check the proxy settings.")
@@ -113,6 +114,7 @@ func describe(_ error: Error) -> String {
         return L("Use one output limit and one thinking control in custom parameters.")
     case .native("effort_top_k"):
         return L("Remove top_k from the custom parameters for this model and thinking depth.")
+    case .native("truncated_stream"): return L("The provider returned an incomplete reply.")
     case .native("provider_refused"):
         return L("The provider declined the request.")
     case .native("invalid_output_limit"):
@@ -120,8 +122,22 @@ func describe(_ error: Error) -> String {
     case .native("limit"): return L("The tool loop reached its limit.")
     default: break
     }
-    if (error as NSError).domain == NSURLErrorDomain {
-        return L("Check the service URL, network and proxy settings.")
+    let network = error as NSError
+    if network.domain == NSURLErrorDomain {
+        switch network.code {
+        case NSURLErrorCancelled: return L("Stopped")
+        case NSURLErrorNetworkConnectionLost:
+            return L("Connection lost. The service may have received your request. Check before trying again.")
+        case NSURLErrorNotConnectedToInternet:
+            return L("No internet connection. Check your network and whether Vey can use wireless data in system settings, especially on first use.")
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
+            return L("DNS lookup failed. Check the service address and network settings.")
+        case NSURLErrorTimedOut:
+            return L("The request timed out. The service may have received it. Check before trying again.")
+        case NSURLErrorCannotConnectToHost:
+            return L("Could not connect to the host. Check the service address, port and proxy.")
+        default: return L("Check the service URL, network and proxy settings.")
+        }
     }
     return L("The operation could not finish. Check the service or file and try again.")
 }

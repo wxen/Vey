@@ -3,6 +3,7 @@
 #include "../native/photo.h"
 #include <array>
 #include <cassert>
+#include <chrono>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -87,6 +88,72 @@ Response callTool(const Sink& sink,std::string name,Json params,std::string call
     return {200,0,{},{}};
 }
 
+void modelEndpointsAndStreamBursts() {
+    // Users can paste a complete official URL. Append operation paths once.
+    struct Entry {std::string provider,entered,root,suffix;};
+    for(const auto& row:std::vector<Entry>{
+        {"deepseek","https://api.deepseek.com/v1/chat/completions/","https://api.deepseek.com/v1","/chat/completions"},
+        {"deepseek","https://api.deepseek.com/chat/completions","https://api.deepseek.com","/chat/completions"},
+        {"openai","https://api.openai.com/v1/chat/completions","https://api.openai.com/v1","/chat/completions"},
+        {"openai-responses","https://api.openai.com/v1/responses","https://api.openai.com/v1","/responses"},
+        {"anthropic","https://api.anthropic.com/v1/messages","https://api.anthropic.com/v1","/messages"},
+        {"openai","https://api.openai.com","https://api.openai.com/v1","/chat/completions"},
+        {"openai","https://api.openai.com.example.org/v1","https://api.openai.com.example.org/v1","/chat/completions"},
+        {"openai","https://custom.example.org/mounted","https://custom.example.org/mounted","/chat/completions"}}) {
+        Mock m;
+        auto service=demoService();
+        service.update({{"provider",row.provider},{"baseURL",row.entered},{"stream",false}});
+        m.call({{"op","service.save"},{"value",service}});
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(req.modelDiscovery) {
+                assert(!req.modelRequest&&req.method=="GET"&&req.url==row.root+"/models");
+                sink(R"({"data":[{"id":"example"}]})");
+                return Response{200,0,{},{}};
+            }
+            assert(req.modelRequest&&req.method=="POST"&&req.url==row.root+row.suffix);
+            if(row.provider=="openai-responses")
+                sink(R"({"status":"completed","output_text":"OK"})");
+            else if(row.provider=="anthropic")
+                sink(R"({"type":"message","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn"})");
+            else return plain(sink,"OK");
+            return Response{200,0,{},{}};
+        };
+        assert(m.call({{"op","probe"},{"serviceId","model"}}).at("models")==Json::array({"example"}));
+        assert(m.call(chat()).at("text")=="OK"&&m.requests.size()==2);
+    }
+    Mock m;
+    m.call({{"op","service.save"},{"value",demoService()}});
+    m.transport=[&](const Request&,const Sink& sink) {
+        // A short burst must not wait for delayed SSE usage or EOF.
+        const auto count=[&](){return std::count_if(m.events.begin(),m.events.end(),
+            [](const Json& e){return e.at("event")=="delta";});};
+        const auto start=std::chrono::steady_clock::now();
+        const std::string piece="data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n";
+        for(int i=0;i<4;++i)assert(sink(piece));
+        assert(count()==4);
+        for(int i=4;i<512;++i)assert(sink(piece));
+        const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now()-start).count();
+        assert(count()<=4+elapsed/16);
+        const std::string large="data: {\"choices\":[{\"delta\":{\"content\":\""+
+            std::string(8192,'x')+"\"}}]}\n\n";
+        for(int i=0;i<8;++i)assert(sink(large));
+        const auto before=count();
+        std::this_thread::sleep_for(std::chrono::milliseconds(24));
+        assert(sink(piece)&&count()==before+1);
+        assert(sink(piece));
+        assert(sink("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"));
+        size_t received=0;
+        for(const auto& e:m.events)if(e.at("event")=="delta")
+            received+=e.at("value").get_ref<const std::string&>().size();
+        assert(received==514+8*8192);
+        assert(sink("data: [DONE]\n\n"));
+        return Response{200,0,{},{}};
+    };
+    assert(m.call(chat()).at("text")==std::string(514+8*8192,'x'));
+    std::cout<<"Exact official service and model-list paths, bounded stream bursts and pre-EOF flush passed.\n";
+}
+
 void policies() {
     Mock m;
     auto s = demoService();
@@ -147,6 +214,90 @@ void policies() {
     };
     m.call({{"op","catalog"},{"url","https://repo.example/index.json"}},"catalog");
 }
+void messageCaching() {
+    const std::string official="https://api.anthropic.com/v1";
+    const std::string gateway="https://api.openai-proxy.org/anthropic/v1";
+    const std::string other="https://messages.invalid/v1";
+    const Json marker{{"type","ephemeral"}};
+    auto wire=[&](std::string base,std::string name,std::string policy,Json extra) {
+        Mock m;
+        auto service=demoService();
+        service.update({{"baseURL",base},{"provider","anthropic"},{"model",name},{"apiKey",""},{"stream",false}});
+        if(!policy.empty())service["messageCache"]=policy;
+        m.call({{"op","service.save"},{"value",service}});
+        auto q=chat();
+        q["interactiveChat"]=true;
+        q.update(extra);
+        Json body;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            assert(req.modelRequest && body.is_null());
+            body=Json::parse(req.body);
+            sink(R"({"type":"message","role":"assistant","content":[{"type":"text","text":"Ready."}],"stop_reason":"end_turn"})");
+            return Response{200,0,{},{}};
+        };
+        m.call(q);
+        assert(m.requests.size()==1 && !body.contains("messageCache") &&
+               body.at("messages").dump().find("cache_control")==std::string::npos);
+        return body;
+    };
+    auto kind=[&](const Json& body) {
+        if(body.at("system").is_string()) {
+            assert(body.dump().find("cache_control")==std::string::npos);
+            return std::string("off");
+        }
+        assert(body.at("system").size()==1&&body.at("system")[0].at("cache_control")==marker);
+        if(!body.contains("cache_control"))return std::string("prefix");
+        assert(body.at("cache_control")==marker);
+        return std::string("conversation");
+    };
+    const std::string model="claude-sonnet-5-6";
+    for(auto root:{official,gateway})for(auto family:{"claude-opus-5-6","claude-sonnet-5-6","claude-haiku-4-5"})
+        assert(kind(wire(root,family,"",Json::object()))=="prefix");
+    for(auto root:{other,official+"/messages",official+"/x",gateway+"/proxy",std::string("https://api.anthropic.com")})
+        assert(kind(wire(root,model,"auto",Json::object()))=="off");
+    assert(kind(wire(official,"unknown-model","auto",Json::object()))=="off");
+    assert(kind(wire(official,model,"auto",{{"instructions","CUSTOM"}}))=="off");
+    assert(kind(wire(gateway,model,"off",{{"messageCache","conversation"}}))=="off");
+    for(auto policy:{"prefix","conversation"}) {
+        assert(kind(wire(other,model,policy,Json::object()))==policy);
+        for(auto key:{"temporary","private","privateMode","research","researchPlan"})
+            assert(kind(wire(official,model,policy,{{key,true}}))=="off");
+        assert(kind(wire(official,model,policy,{{"interactiveChat",false}}))=="off");
+    }
+    Json evidence{{"memoryRevision",0},{"memories",Json::array({{{"id","n"},{"text","NOTE_MARKER"},{"pinned",true}}})},
+                  {"recoverHistory",true},{"historyOffset",2},
+                  {"historyEvidence",Json::array({{{"index",0},{"user","OLD_MARKER"},{"assistant","Earlier answer"}}})}};
+    auto cached=wire(official,model,"auto",evidence);
+    assert(kind(cached)=="prefix");
+    for(auto text:{"NOTE_MARKER","OLD_MARKER","Calculate 6"}) {
+        assert(cached.at("system").dump().find(text)==std::string::npos);
+        assert(cached.at("messages").dump().find(text)!=std::string::npos);
+    }
+    auto plain=wire(official,model,"off",evidence);
+    assert(cached.at("system")[0].at("text")==plain.at("system"));
+    cached["system"]=plain.at("system");
+    assert(cached==plain);
+
+    Mock m;
+    auto s=demoService();
+    s.update({{"provider","anthropic"},{"baseURL",official},{"model",model},{"apiKey",""}});
+    auto save=[&] {return m.call({{"op","service.save"},{"value",s}}).at("services").at(0);};
+    for(auto policy:{"conversation","prefix","off"}) {
+        s["messageCache"]=policy;
+        save();
+        s["name"]="Display name";
+        assert(save().at("messageCache")==policy);
+        s["model"]="claude-opus-5-6";
+        assert(save().at("messageCache")=="off");
+        s["baseURL"]=gateway;
+        assert(save().at("messageCache")=="off");
+        s["model"]=model;s["baseURL"]=official;save();
+    }
+    s["messageCache"]="persistent";
+    m.call({{"op","service.save"},{"value",s}},"invalid");
+    std::cout<<"Messages cache roots, isolation, exact prefix and settings reset passed.\n";
+}
+
 void cacheReceipts() {
     for(int variant=0;variant<5;++variant) {
         Mock m;
@@ -1511,6 +1662,50 @@ void deepSeekWeb() {
         assert(m.requests.size()==1&&prompts(m)==0);
         end(m,q);
     }
+    for(const std::string mode:{"correct","repeat","unknown","mixed","revoked"}) {
+        Mock m;
+        save(m,root);
+        auto q=make(m);
+        int models=0,searches=0,reads=0;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(!req.modelRequest) {
+                if(req.url==root+"/v1/tools/search")++searches;
+                else ++reads;
+                return response(req,sink);
+            }
+            if(++models==1)return search(sink);
+            const auto body=Json::parse(req.body);
+            if(models==2) {
+                assert(readerSchema(body)==refSchema);
+                Json args={{"url",mode=="unknown"?page+"/unknown":page}};
+                if(mode=="mixed")args["ref"]="p1";
+                return callTool(sink,"page_read",args,"bad");
+            }
+            const auto& last=body.at("messages").back();
+            if(models==3) {
+                const auto receipt=Json::parse(last.at("content").get<std::string>());
+                assert(receipt.at("error")=="web_reference_required"&&reads==0);
+                if(mode=="repeat")return callTool(sink,"page_read",{{"url",page}},"repeat");
+                if(mode=="revoked") {
+                    auto prefs=Json::parse(m.data.at("data-prefs"));
+                    prefs["confirmEvery"]=true;
+                    m.data["data-prefs"]=prefs.dump();
+                }
+                return callTool(sink,"page_read",{{"ref","p1"}},"correct");
+            }
+            assert(models==4);
+            if(mode=="repeat")assert(!body.contains("tools")&&reads==0&&last.at("role")=="user");
+            else assert(mode=="correct"&&reads==1&&last.at("role")=="tool"&&
+                        Json::parse(last.at("content").get<std::string>()).at("results").size()==1);
+            return plain(sink,"Done.");
+        };
+        const bool bad=mode=="unknown"||mode=="mixed";
+        const auto reply=m.call(q,bad?"tool":mode=="revoked"?"consent":"");
+        assert(searches==1&&reads==(mode=="correct")&&prompts(m)==0);
+        assert(models==(bad?2:mode=="revoked"?3:4));
+        if(!bad&&mode!="revoked")assert(reply.at("text")=="Done.");
+        end(m,q);
+    }
     // URL-only branches never publish labels. Test the wire after a public
     // result too, so no later operation silently changes the advertised type.
     for(const std::string mode:{"user-url","literal","manual","strict","temporary","research","zero-workers","attachment",
@@ -1775,6 +1970,8 @@ void deepSeekWeb() {
     for(const auto& example:std::map<std::string,bool>{
         {"site:docs.example.com library hours",true},{"library hours site:example.com",true},
         {"site:example.com",false},{"site:example.com weather",false},{"site:example.com unrelated",false},
+        {"library hours ticket prices",true},{"library hours 個人情報",false},
+        {"library hours 官方资料未公开",false},{"library privateName 時間",false},
         {"library site:first.com site:second.com",false},{"library site:http://example.com",false},
         {"library site:example.com/path",false},{"library site:127.0.0.1",false},{"library site:host.local",false},
         {"library site:host.corp",false},{"library site:-odd.com",false},{"library site:one..com",false},
@@ -2823,6 +3020,65 @@ void longWindows() {
     std::cout<<"Known and legacy windows, candidate order, opt-in, approval, local boundary, images, proxy, research and compaction passed.\n";
 }
 
+void modelRejections() {
+    for(bool stream:{false,true}) {
+        Mock m;
+        auto model=demoService();
+        model["stream"]=stream;
+        m.call({{"op","service.save"},{"value",model}});
+        const auto settings=m.data.at("services");
+        auto reject=[&](int status,const std::string& body,const char* expected) {
+            for(bool probe:{false,true}) {
+                const auto before=m.requests.size();
+                m.transport=[&](const Request& req,const Sink&) {
+                    assert(req.modelRequest==!probe && req.modelDiscovery==probe);
+                    return Response{status,0,{},{},body};
+                };
+                m.call(probe?Json{{"op","probe"},{"serviceId","model"}}:chat(),expected);
+                assert(m.requests.size()==before+1 && m.data.at("services")==settings);
+            }
+        };
+        for(const auto& p:std::vector<std::pair<int,Json>>{
+            {400,{{"code","Arrearage"}}},{402,{{"type","insufficient_balance_error"}}},
+            {403,{{"code","insufficient_balance"}}},{429,{{"code","credit_balance_exhausted"}}}}) {
+            Json packet{{"error",p.second}};
+            packet["error"]["message"]="syntheticSecret";
+            reject(p.first,packet.dump(),"balance_rejected");
+            reject(401,packet.dump(),"http");
+            reject(407,packet.dump(),"http");
+            reject(p.first,packet.dump()+std::string(8192,' '),"http");
+            packet["choices"]=Json::array({{{"text","model output"}}});
+            reject(p.first,packet.dump(),"http");
+            reject(p.first,"","http");
+        }
+        reject(429,R"({"error":{"code":"rate_limit_exceeded","message":"credit_balance_exhausted"}})","http");
+        reject(403,R"({"error":{"code":"invalid_api_key"}})","http");
+        reject(403,std::string(1,char(0xff)),"http");
+        m.transport=[](const Request& req,const Sink& sink) {
+            assert(req.modelDiscovery);
+            sink(R"({"data":[{"id":"example"}],"error":{"code":"credit_balance_exhausted"}})");
+            return Response{200,0,{},{}};
+        };
+        m.call({{"op","probe"},{"serviceId","model"}},"provider");
+        auto probe=[&](std::string payload,std::string expected="") {
+            m.transport=[payload](const Request& request,const Sink& sink) {
+                assert(request.modelDiscovery && !request.modelRequest);
+                sink(payload);
+                return Response{200,0,{},{}};
+            };
+            return m.call({{"op","probe"},{"serviceId","model"}},expected);
+        };
+        const auto rows=R"([{"type":"chat","id":"provider/small","running":false},
+            {"type":"audio","id":"sound"},{"id":"provider/small"},{"type":"chat","id":"second"}])";
+        assert(probe(rows).at("models")==Json::array({"provider/small","second"}));
+        assert(probe(R"({"models":[{"name":"models/first"},{"id":"other"}]})").at("models")==
+               Json::array({"first","other"}));
+        probe(R"({"data":[],"data":[{"id":"wrong"}]})","provider");
+        probe(R"({"data":null})","provider");
+    }
+    std::cout<<"Model and listing rejection hints, redaction and no-replay checks passed.\n";
+}
+
 void creditFailures() {
     for(bool stream:{false,true}) {
         Mock m;
@@ -3406,6 +3662,234 @@ void pageContinuations() {
     std::cout<<"Bounded page continuations, exact framing, consent races and mixed-batch effects passed.\n";
 }
 
+// Model and transport fixtures only. Compact the current batch after the
+// earlier tool messages have already been delivered to the model.
+void searchContinuations() {
+    const std::string marker="\n[search excerpt shortened locally]\n";
+    const std::string pageGap="\n[page text shortened locally]\n",base="https://example.com/library";
+    const auto charge=[](Json message,const std::string& name) {
+        if(message.at("role")=="tool")message["name"]=name;
+        size_t basic=0,wide=0;
+        for(unsigned char c:message.dump()) {
+            if(c<128)++basic;
+            else if((c&0xc0)!=0x80)++wide;
+        }
+        return (basic+2)/3+(wide*3+1)/2+4;
+    };
+    auto scenario=[&](std::string mode,size_t budget,bool streaming=false) {
+        Mock m;
+        const bool history=mode=="history",refs=mode=="refs"||mode=="late";
+        const bool mixed=mode=="page"||mode=="both";
+        const bool excluded=mode=="review"||mode=="private"||mode=="locator"||mode=="local";
+        const bool stop=excluded||mode=="over"||mode=="pending"||mode=="screen"||mode=="cancel"||mode=="invalid";
+        if(!refs)webFixtures(m);
+        auto model=demoService();
+        model["stream"]=streaming;
+        if(mode=="window")model["contextWindow"]=4096;
+        if(refs)model.update({{"baseURL","https://api.deepseek.com"},{"provider","deepseek"},{"model","deepseek-v4-flash"}});
+        auto cfg=m.call({{"op","service.save"},{"value",model}});
+        const auto revision=cfg.at("revision");
+        const std::string selected=refs?"model":"exa";
+        Json prefs{{"model","model"},{"modelVersion",cfg.at("services")[0].at("routeVersion")}};
+        if(!refs)prefs.update({{"searchId",selected},{"searchVersion",cfg.at("services")[1].at("routeVersion")},
+            {"readId",selected},{"readVersion",cfg.at("services")[1].at("routeVersion")},{"confirmEvery",mode=="review"}});
+        m.data["data-prefs"]=prefs.dump();
+        auto q=chat();
+        const std::string question="Check library hours and news. "+(mixed?base:std::string{});
+        q["messages"][0]["content"]=question;
+        q.update({{"budget",budget},{"publicReads",true},{"searchId",selected},{"toolQuery",question},
+                  {"incremental",mode!="local"}});
+        if(mixed||history||refs)q["readId"]=selected;
+        auto preview=q;
+        preview.update({{"op","context.preview"},{"revision",revision}});
+        const auto decision=m.call(preview);
+        q["approvedContext"]=decision;
+        if(refs)q["webTurn"]=m.call({{"op","web.begin"},{"serviceId","model"},{"revision",revision},
+                                     {"search",true},{"read",true}});
+        const size_t limit=decision.at("input_budget");
+        if(mode=="window")assert(limit==3072);
+        size_t used=decision.at("estimated");
+        int turns=0,searches=0,reads=0,permissions=0;
+        m.grant=true;
+        m.pendingApproval=[&](const Json&){++permissions;};
+        if(mode=="screen")m.restricted=[](std::string_view s){return s.find("TEST-MARKER")!=s.npos;};
+        if(mode=="cancel")m.onWebStatus=[&](const Json& status){
+            if(status.at("stage")=="results")cancel(m.events.back().at("id"));
+        };
+        // Four ordinary public searches and a page. The last five-hit
+        // batch needs space after two already-delivered batches.
+        const std::vector<std::vector<size_t>> sizes{
+            {2290,2570,1497,1498,1497},{1499,1499,659,765,2664},{2347,1497,1498,1339},{1396,1499,1135,1996,1703}};
+        const auto build=[&](size_t n,const std::string& unit) {
+            std::string text="HEAD";
+            while(text.size()+unit.size()+4<=n)text+=unit;
+            text.resize(n-4,'x');
+            return text+"TAIL";
+        };
+        const std::vector<std::string> queries{"library guide","library hours","library news","library today"};
+        const auto propose=[&](const Sink& sink,const std::string& sequence) {
+            Json calls=Json::array();
+            for(char code:sequence) {
+                const bool page=code=='P',local=code=='L';
+                const std::string name=page?"page_read":local?"calculate":"web_search";
+                const Json args=page?Json{{"url",base}}:local?Json{{"expression","6*7"}}:
+                    Json{{"query",mode=="private"?"payment details":queries.at(code-'A')}};
+                calls.push_back({{"id",std::string("call-")+code},{"type","function"},
+                    {"function",{{"name",name},{"arguments",args.dump()}}}});
+            }
+            Json message{{"role","assistant"},{"content",""},{"tool_calls",calls}};
+            Json choice{{streaming?"delta":"message",message},{"finish_reason","tool_calls"}};
+            auto wire=Json{{"choices",Json::array({choice})}}.dump();
+            sink(streaming?"data: "+wire+"\n\ndata: [DONE]\n\n":wire);
+            return Response{200,0,{},{}};
+        };
+        Json prefix,original=Json::array();
+        bool cut=false;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            if(!req.modelRequest) {
+                if(req.url=="https://api.exa.ai/contents") {
+                    assert(body.at("urls")==Json::array({base})&&++reads==1);
+                    Json row{{"url",base},{"title","Document"},{"text",build(12000,"海")}};
+                    original.push_back(Json::array({row}));
+                    sink(Json{{"results",original.back()}}.dump());
+                } else {
+                    assert(req.url==(refs?"https://api.deepseek.com/v1/tools/search":"https://api.exa.ai/search"));
+                    auto bytes=history?sizes.at(searches):std::vector<size_t>{2980,2711,2499,2898,42};
+                    if(mode=="page")bytes={840};
+                    if(mode=="pair"&&searches==0)bytes={1499};
+                    if(mode=="small"||mode=="boundary")bytes={2999};
+                    const std::string unit=mode=="escaped"?"é🧭\n\\\"\t朝":history?"富士山の\"文化的な景観\"\n":"海";
+                    Json entries=Json::array();
+                    for(size_t i=0;i<bytes.size();++i) {
+                        const std::string url=i?base+std::to_string(i):mode=="locator"?base+"?key=sample":base;
+                        auto title=mode=="over"?std::string(490,'\\'):"Guide \"海\" 🧭";
+                        entries.push_back({{"url",url},{"title",title},{"publishedDate","2026-01-01"},
+                            {"text",build(bytes[i],unit)}});
+                    }
+                    ++searches;
+                    if(mode=="invalid") {
+                        sink("{\"results\":[{\"text\":\""+std::string(1,char(0x80))+"\"}]}");
+                        return Response{200,0,{},{}};
+                    }
+                    if(mode=="screen")entries[0]["text"]=std::string(1200,'x')+"TEST-MARKER"+std::string(1200,'x');
+                    original.push_back(entries);
+                    if(refs)for(auto& e:entries) {
+                        e["snippet"]=e.at("text");e.erase("text");
+                        e["date"]=e.at("publishedDate");e.erase("publishedDate");
+                    }
+                    sink(Json{{"type","text"},{"results",entries}}.dump());
+                }
+                return Response{200,0,{},{}};
+            }
+            ++turns;
+            const auto& messages=body.at("messages");
+            const bool terminal=!body.contains("tools");
+            if(turns==1) {
+                prefix=messages;
+                assert(!terminal);
+                return propose(sink,history||mode=="pair"||mode=="pending"?"AB":mixed?"PA":mode=="local"?"AL":"A");
+            }
+            assert(turns<=(history?4:2));
+            const bool last=!history||turns==4;
+            Json outputs=Json::array();
+            if(refs) {
+                assert(terminal&&!body.contains("tool_choice"));
+                auto text=messages.back().at("content").get<std::string>();
+                auto start=text.find('\n')+1,end=text.find("\n\nOriginal user request\n");
+                const auto evidence=Json::parse(text.substr(start,end-start));
+                assert(evidence.size()==1&&evidence[0].at("tool")=="web_search");
+                outputs.push_back(evidence[0].at("result"));
+            } else {
+                assert(messages.size()>prefix.size()+1&&std::equal(prefix.begin(),prefix.end(),messages.begin()));
+                const auto& assistant=messages[prefix.size()];
+                used+=charge(assistant,"");
+                const auto& calls=assistant.at("tool_calls");
+                for(size_t i=prefix.size()+1;i<messages.size();++i) {
+                    const auto& call=calls[i-prefix.size()-1];
+                    assert(messages[i].at("tool_call_id")==call.at("id"));
+                    used+=charge(messages[i],call.at("function").at("name"));
+                    outputs.push_back(messages[i].at("content"));
+                }
+                assert(used<=limit&&outputs.size()==calls.size());
+                prefix=messages;
+            }
+            for(size_t i=0;i<outputs.size();++i) {
+                const auto result=Json::parse(outputs[i].get<std::string>());
+                const auto& rows=result.at("results");
+                const auto& before=original.at(original.size()-outputs.size()+i);
+                assert(rows.size()==before.size()&&result.at("failedCount")==0);
+                bool reduced=false;
+                for(size_t j=0;j<rows.size();++j) {
+                    auto row=rows[j];
+                    if(refs) {
+                        assert(row.at("ref")=="p"+std::to_string(j+1));
+                        row.erase("ref");
+                    }
+                    const auto& old=before[j].at("text").get_ref<const std::string&>();
+                    const auto text=row.at("text").get<std::string>();
+                    if(text!=old) {
+                        const bool page=old.size()==12000;
+                        const auto& gap=page?pageGap:marker;
+                        const size_t pos=text.find(gap);
+                        assert(last&&pos!=text.npos&&text.size()<old.size()&&text.size()>=gap.size()+(page?1024:128));
+                        auto suffix=text.substr(pos+gap.size());
+                        assert(pos&&suffix.size()&&old.substr(0,pos)==text.substr(0,pos)&&
+                               old.substr(old.size()-suffix.size())==suffix);
+                        assert(row.at("shortened")==true);
+                        if(page&&mode=="both")assert(text.size()<=1030+gap.size());
+                        if(!page)cut=true;
+                        row.erase("shortened");
+                        row["text"]=old;
+                        reduced=true;
+                    }
+                    assert(row==before[j]);
+                }
+                assert(result.at("truncated")==reduced);
+            }
+            if(!last) {
+                assert(!terminal);
+                return propose(sink,turns==2?"CP":"D");
+            }
+            if(mode=="late")return propose(sink,"B");
+            if(mode=="page")assert(!cut);
+            if(!refs)assert(terminal==(cut||limit-used<512));
+            return streaming?stream(sink):plain(sink,"Done");
+        };
+        const auto error=mode=="invalid"?"invalid":mode=="screen"?"restricted_request":
+            mode=="cancel"?"cancelled":stop?"context":mode=="late"?"loop":"";
+        auto answer=m.call(q,error);
+        int partial=0;
+        for(const auto& event:m.events) {
+            assert(event.dump().find("HEAD")==std::string::npos);
+            if(event.at("event")=="webPartial")++partial;
+        }
+        if(refs)m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
+        assert(permissions==(mode=="review"||mode=="private"?1:0));
+        assert(reads==(history||mixed?1:0)&&searches==(history?4:mode=="pair"?2:1));
+        assert(turns==(history?4:stop?1:2));
+        assert(partial==(cut||mode=="page"?1:0));
+        if(!stop&&mode!="page"&&mode!="boundary")assert(cut);
+        if(!stop&&mode!="late") {
+            assert(answer.at("info").at("calls")==reads+searches);
+            assert(answer.at("text")==Json(streaming?"Good 晚上":"Done"));
+        }
+        return used;
+    };
+    for(bool stream:{false,true}) {
+        const auto full=scenario("boundary",16384,stream);
+        for(const size_t remaining:{0,511,512})assert(scenario("boundary",full+remaining,stream)==full);
+        assert(scenario("boundary",full-1,stream)<full);
+        scenario("history",24576,stream);
+        scenario("small",1024,stream);
+        scenario("window",16384,stream);
+        for(auto mode:{"page","both","pair","escaped","refs","late","pending","over","private","local",
+                       "review","locator","screen","cancel","invalid"})
+            scenario(mode,3072,stream);
+    }
+    std::cout<<"Current-batch search fitting, reference preservation and terminal scope passed.\n";
+}
+
 // Exercise actual request serialization, page fitting and terminal dispatch.
 // Include an unexpected terminal call with ample input room, so the
 // context gate alone cannot hide an incremental dispatch regression.
@@ -3659,21 +4143,25 @@ void contentChecks() {
 }
 
 int main() {
+    modelEndpointsAndStreamBursts();
     contentChecks();
     unavailableProposal();
     leadingSpace();
     visibleOutcomes();
     continuationLimits();
     pageContinuations();
+    searchContinuations();
     webClosure();
     researchWindows();
     recordBoundaries();
     outputCaps();
     longWindows();
     creditFailures();
+    modelRejections();
     contextFailures();
     sourceIsolation();
     combinedTools();
+    messageCaching();
     cacheReceipts();
     expressionLoop();
     selectedReads();

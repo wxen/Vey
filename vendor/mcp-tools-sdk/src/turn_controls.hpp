@@ -62,7 +62,12 @@ struct TurnControls {
                 const auto end = s.find(close,pos + open.size());
                 if (end == std::string::npos) break;
                 const auto lead = Text(s).substr(pos > 48 ? pos-48 : 0, std::min<size_t>(pos,48));
-                if ((open == "《" && !lead.empty() && lead.substr(lead.size() >= 3 ? lead.size()-3 : 0) == "叫") ||
+                const auto tail = Text(s).substr(end + close.size());
+                const bool meaning = any(lead, {"解释", "解釋", "解读", "解讀"}) &&
+                    (tail.substr(0, Text("的含义").size()) == "的含义" ||
+                     tail.substr(0, Text("的含義").size()) == "的含義" ||
+                     tail.substr(0, Text("的意思").size()) == "的意思");
+                if (meaning || (open == "《" && !lead.empty() && lead.substr(lead.size() >= 3 ? lead.size()-3 : 0) == "叫") ||
                     any(lead,{"called ", "titled ", "title is ", "named ", "title of ", "书名","标题",
                               "題名","タイトル","という題","作品名","叫做","名为","名字叫"}))
                     std::fill(s.begin()+pos, s.begin()+end+close.size(), ' ');

@@ -142,7 +142,19 @@ async function selectedLookups(platform) {
       ["/v1/chat/completions","/search","/v1/chat/completions","/extract","/v1/chat/completions"]);
     assert(!host.app.requests.some(r=>r.op==="answer"));
     assert(!JSON.stringify(await host.run("read",{record:"prefs"})).includes(url));
-    console.log(platform+" selected search + result read: 3 model calls, 2 public reads, 0 prompts.");
+    for(const [question,query] of [
+      ["港湾音乐厅周末什么时候开？","港湾音乐厅 营业时间"],
+      ["星空公園はいくらですか。","星空公園料金"],
+      ["When does Harbor Hall open?","site:example.com Harbor Hall hours"]
+    ]) {
+      await api.freshChat();
+      await host.run("fixture.feed",{feeds:{...feed,[config.baseURL+"/chat/completions"]:[
+        tool("web_search",{query}),tool("page_read",{url}),result({role:"assistant",content:"OK"},"stop")]}});
+      assert.equal(await host.turn(question),0);
+      assert.deepEqual((await host.run("fixture.trace")).slice(-5).map(r=>new URL(r.url).pathname),
+        ["/v1/chat/completions","/search","/v1/chat/completions","/extract","/v1/chat/completions"]);
+    }
+    console.log(platform+" selected searches and result reads in three languages required no prompts.");
   } finally {await host.close();}
 }
 async function deepSeekLookups(platform) {

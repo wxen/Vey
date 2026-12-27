@@ -325,10 +325,51 @@ struct DepthPicker: View {
     }
 }
 
+/// Keep stream observations in the current row. Existing messages do not
+/// depend on each text update and stable paragraphs keep their identity.
+private struct ReplyPreview: View {
+    @Environment(Session.self) private var app
+    let reply: ReplyStream
+    var body: some View {
+        let settled = reply.blocks
+        if !settled.isEmpty || !reply.tail.isEmpty {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(settled) { item in
+                    ReplyFragment(index: item.id, value: item.value, continuedCode: item.continuedCode).equatable()
+                        .padding(.top, gap(item.id, item.continuedCode, settled))
+                }
+                if !reply.tail.isEmpty {
+                    ReplyFragment(index: settled.count, value: reply.tail, continuedCode: reply.continuedCode).equatable()
+                        .padding(.top, gap(settled.count, reply.continuedCode, settled))
+                }
+            }
+        }
+    }
+
+    private func gap(_ index: Int, _ code: Bool, _ blocks: [ReplyStream.Block]) -> CGFloat {
+        guard index > 0, !code else { return 0 }
+        return blocks[index - 1].value.hasSuffix("\n\n") ? 12 : app.prefs.theme.lineGap
+    }
+}
+
+private struct ReplyFragment: View, Equatable {
+    let index: Int
+    let value: String
+    let continuedCode: Bool
+    var body: some View { RichText(value: value, streaming: true, continuedCode: continuedCode, streamIndex: index) }
+}
+
 struct TranscriptView: View {
     @Environment(Session.self) var app
     @State private var following = true
     @State private var showDown = false
+    /// Ignore subpixel changes and keep the previous state close to the edge.
+    private enum BottomEdge: Equatable {
+        case near, between, away
+        init(distance: CGFloat) {
+            self = distance <= 12 ? .near : distance >= 44 ? .away : .between
+        }
+    }
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -348,9 +389,7 @@ struct TranscriptView: View {
                     }
                     if app.running {
                         VStack(alignment: .leading, spacing: 9) {
-                            if !app.response.isEmpty {
-                                RichText(value: app.response, streaming: true)
-                            }
+                            ReplyPreview(reply: app.streamed)
                             if !app.phase.isEmpty {
                                 HStack(spacing: 9) {
                                     ProgressView().controlSize(.small)
@@ -361,21 +400,41 @@ struct TranscriptView: View {
                                 Text(latest).font(.caption).foregroundStyle(.secondary)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: Int.self, of: { Int($0.size.height.rounded(.up)) }) { _ in
+                            if following { proxy.scrollTo("end", anchor: .bottom) }
+                        }
                     }
+                    // This is only a scroll target. Lifecycle callbacks on a
+                    // lazy item can alternate while the keyboard resizes the
+                    // viewport, even when the user has not scrolled at all.
                     Color.clear.frame(height: 2).id("end")
-                        .onAppear {
-                            following = true; showDown = false
-                        }.onDisappear { showDown = true }
                 }
                 .padding(.horizontal, Platform.desktop ? 26 : 19)
                 .padding(.top, 15).padding(.bottom, 3)
                 .frame(maxWidth: app.prefs.theme.contentWidth)
                 .frame(maxWidth: .infinity)
+                .onGeometryChange(for: BottomEdge.self, of: { content in
+                    guard let viewport = content.bounds(of: .scrollView), viewport.height > 0 else {
+                        return .between
+                    }
+                    return BottomEdge(distance: content.size.height - viewport.maxY)
+                }) { edge in
+                    switch edge {
+                    case .near:
+                        if !following { following = true }
+                        if showDown { showDown = false }
+                    case .away:
+                        if !showDown { showDown = true }
+                    case .between: break
+                    }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 12).onChanged { value in
-                    if value.translation.height > 10 { following = false }
+                    if value.translation.height > 10 && following { following = false }
+                }.onEnded { _ in
+                    if !showDown && !following { following = true }
                 }
             )
             .overlay(alignment: .bottomTrailing) {
@@ -396,8 +455,6 @@ struct TranscriptView: View {
             .onChange(of: app.messages.last?.id) { _, _ in
                 if app.messages.last?.role == "user" { following = true }
                 if following { proxy.scrollTo("end", anchor: .bottom) }
-            }
-            .onChange(of: app.response.utf8.count) { _, _ in if following { proxy.scrollTo("end", anchor: .bottom) }
             }
         }
     }

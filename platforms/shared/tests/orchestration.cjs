@@ -11,11 +11,12 @@ const local=["calculate","local_time"];
 const web=[...local,"page_read","web_search"];
 const all=[...web,"remote__lookup"];
 const names=row=>(row.sent.tools||[]).map(t=>t.function.name);
-function native(q) {
+function native(q,error="") {
   const proc=spawnSync(driver,[],{encoding:"utf8",input:JSON.stringify(q)+"\n"});
   assert.equal(proc.status,0,proc.stderr);
   const result=JSON.parse(proc.stdout);
-  assert(result.reply.ok,JSON.stringify(result.reply));
+  assert.equal(result.reply.ok,!error,JSON.stringify(result.reply));
+  if(error)assert.equal(result.reply.error,error);
   return result;
 }
 function open(platform,lang,temporary=false,preferences=routes) {
@@ -142,7 +143,7 @@ async function lengthFallback(platform,lang,mode) {
   await app.decide("send");await send;
   const calls=requests.filter(q=>q.op==="chat"),workers=calls.filter(q=>q.researchWorker);
   const main=calls.filter(q=>!q.researchWorker),answer=api.scope().state.messages.at(-1);
-  const fallback=["two","three","mainFailure"].includes(mode);
+  const fallback=["two","three","mainFailure","manual"].includes(mode);
   assert.equal(workers.length,mode==="three"?3:2);
   assert.equal(main.length,Number(fallback));
   assert(!requests.some(q=>q.op==="merge"));
@@ -150,6 +151,7 @@ async function lengthFallback(platform,lang,mode) {
     const q=main[0];
     assert.equal(q.messages.length,1);assert.equal(q.messages[0].content,question);
     assert.equal(q.instructions,instructions);
+    assert.equal(!!q.countOnlyReply,mode==="manual");
     assert(!q.mcpId&&!q.readId&&!q.searchId&&!q.workerMode&&!q.approvedWorker&&!q.committedSources&&
       !q.approvedMainTools.mcpId&&!q.approvedMainTools.searchId&&!q.approvedMainTools.readId);
     if(mode==="mainFailure")return assert.equal(answer.failure.error,"timeout");
@@ -162,6 +164,60 @@ async function lengthFallback(platform,lang,mode) {
     assert.equal(answer.failure.error,({worker_refused:"worker_refused",restricted_reply:"restricted_reply",
       cancelled:"cancelled",timeout:"provider"})[mode]||"research_output_limit");
   }
+}
+// Exercise the new confirmation against actual parsed length failures, including
+// pre-existing recipient approval, missing scope, and a stray tool request.
+async function countOnly(platform,lang,mode) {
+  const app=open(platform,lang);
+  const {api,ids,t,bridge,requests}=app;
+  const profile={revision:3,services:api.scope().config.services.map(s=>({...s,apiKey:"",stream:false})),proxies:[]};
+  if(mode==="cap")bridge["effort.preview"]=(q,done)=>done({...native(q).reply.value,restriction:"custom"});
+  if(mode==="oldScope")bridge["context.preview"]=(q,done)=>{
+    const preview=native(q).reply.value;
+    delete preview.toolScope.researchPlan;
+    done(preview);
+  };
+  await choose(app,"3",mode==="angle"?"Challenge the wording":"");
+  ids.draft.value="Quartz Station hours";
+  bridge.chat=(command,reply,emit)=>{
+    if(command.researchWorker) {
+      assert(!command.countOnlyReply);
+      const testResponse=JSON.stringify({choices:[{message:{role:"assistant",content:"OMIT_PARTIAL"},finish_reason:"length"}]});
+      const result=native({testProfile:profile,testResponse,command},"worker_length");
+      assert.equal(result.calls,1);
+      for(const e of result.events)emit(e.event,e.value);
+      if(mode==="declined")emit("searchDeclined",true);
+      if(mode==="priorRound")emit("requestAttempt","model");
+      if(mode==="mixed"&&command.reviewPosition===2)return reply(null,"timeout");
+      return reply(null,"worker_length");
+    }
+    assert(command.countOnlyReply&&!command.committedSources&&command.approvedMainTools.mcpId==="mcp");
+    assert.equal(command.messages.at(-1).content,"Quartz Station hours");
+    assert(!JSON.stringify(command).includes("OMIT_PARTIAL"));
+    for(const changed of [{approvedMainTools:null},{research:false},{committedSources:["S1"]}]) {
+      const result=native({...command,...changed},"consent");
+      assert.equal(result.calls+result.discovery,0);
+    }
+    const call={id:"synthetic",type:"function",function:{name:"calculate",arguments:'{"expression":"3*6"}'}};
+    const testResponse=JSON.stringify({choices:[{message:{role:"assistant",tool_calls:[call]},finish_reason:"tool_calls"}]});
+    const result=mode==="tool"?native({testProfile:profile,testResponse,command},"loop"):native(command);
+    assert.equal(result.calls,1);
+    assert.equal(result.discovery,0);
+    assert.deepEqual(names(result),[]);
+    reply(result.reply.value,result.reply.error);
+  };
+  const sending=api.sendMessage();
+  await app.decide(mode==="cancel"?"cancel":"send",d=>{
+    assert(d.textContent.includes(t("researchPlannedCalls")+" · 4"));
+    assert.equal(d.textContent.includes(t("researchCountLimit")),!["angle","cap","oldScope"].includes(mode));
+  });
+  await sending;
+  const calls=requests.filter(q=>q.op==="chat"),answer=api.scope().state.messages.at(-1);
+  if(mode==="cancel")return assert.equal(calls.length,0);
+  assert(!requests.some(q=>q.op==="merge")&&!JSON.stringify(answer).includes("OMIT_PARTIAL"));
+  assert.equal(calls.length,["ok","tool"].includes(mode)?4:3);
+  if(mode==="ok")assert(answer.partial&&answer.workerLimitFallback&&!answer.failure);
+  else assert.equal(answer.failure.error,({tool:"loop",mixed:"provider"})[mode]||"research_output_limit");
 }
 async function usage() {
   const profile={revision:3,services:[{id:"local",provider:"deepseek",name:"Flash",model:"deepseek-flash",
@@ -199,6 +255,8 @@ async function usage() {
     await run(platform,lang,"Three independent reviews",1,"1");
     await run(platform,lang,"Simple question",1,"auto","Only check the date");
     await scopes(platform,lang);
+    for(const mode of ["ok","tool","cancel","cap","angle","oldScope","mixed","declined","priorRound"])
+      await countOnly(platform,lang,mode);
     for(const mode of ["two","three","manual","oneAttempt","declined","worker_refused","restricted_reply",
       "cancelled","timeout","mainFailure"])await lengthFallback(platform,lang,mode);
   }

@@ -242,7 +242,7 @@ struct ServiceEditor: View {
     @State private var raw = ""
     @State private var clearKey = false
     @State private var clearAlternate = false
-    @State private var testing = false
+    @State private var testing: ServiceCheck?
     @State private var check: Task<Void, Never>?
     @State private var revision = 0
     @State private var choosingKey = false
@@ -301,6 +301,12 @@ struct ServiceEditor: View {
                     }
                     if value.kind == .chat && !value.isLocalConnector {
                         ModelWindowControl(service: $value)
+                        if value.supportsMessageCache {
+                            MessageCacheControl(service: $value, changingRecipient: original.map {
+                                !value.sharesCredentialScope(with: $0) || value.model != $0.model
+                                    || clearKey || !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            } ?? false)
+                        }
                     }
                     if value.kind == .speech || value.kind == .duplex {
                         TextField(L("Voice ID"), text: $value.voice)
@@ -395,14 +401,29 @@ struct ServiceEditor: View {
                         Button {
                             test()
                         } label: {
-                            if testing {
+                            if testing == .listing {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Label(
                                     L(value.kind == .search ? "Test search" : "Check connection"),
                                     systemImage: "arrow.triangle.2.circlepath")
                             }
-                        }.disabled(testing).accessibilityIdentifier("test-service")
+                        }.disabled(testing != nil).accessibilityIdentifier("test-service")
+                    }
+                    if value.kind == .chat && !local {
+                        Button {
+                            test(.reply)
+                        } label: {
+                            if testing == .reply {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label(L("Test reply"), systemImage: "text.bubble")
+                            }
+                        }
+                        .disabled(testing != nil || value.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("test-reply")
+                        Text(L("Sends only “Reply with OK.” to this model, with a 128-token output limit. Charges may apply."))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     if let result {
                         Text(verbatim: result).font(.callout).textSelection(.enabled)
@@ -467,6 +488,7 @@ struct ServiceEditor: View {
                 if current.kind == .chat && (current.model != previous.model || current.provider != previous.provider
                     || current.baseURL != previous.baseURL) {
                     value.contextWindow = nil
+                    if original != nil && value.messageCache != nil { value.messageCache = .off }
                 }
                 if !current.sharesCredentialScope(with: previous) {
                     key = ""; alternate = ""; keyImported = false
@@ -485,6 +507,7 @@ struct ServiceEditor: View {
             .onChange(of: raw) { _, _ in invalidate() }
             .onChange(of: original) { _, _ in invalidate() }
             .onChange(of: app.prefs.proxies) { _, _ in invalidate() }
+            .onChange(of: app.prefs.installed) { _, _ in invalidate() }
             .onChange(of: closing) { _, completed in if completed { dismiss() } }
             .onDisappear { invalidate() }
             #if os(macOS)
@@ -575,49 +598,46 @@ struct ServiceEditor: View {
         check?.cancel()
         check = nil
         revision &+= 1
-        testing = false
+        testing = nil
         result = nil
         models = []
     }
 
-    private func test() {
+    private func test(_ operation: ServiceCheck = .listing) {
+        guard testing == nil, !closing else { return }
         invalidate()
         let ticket = revision
         let settings = app.prefs
         let snapshot = value
         let old = original
         var service = normalized()
-        service.enabled = true
-        if service.model.isEmpty && service.requiresModel { service.model = "discovery" }
+        let removingKey = clearKey
+        if removingKey { service.keyID = nil }
         let secret = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let override = local ? "" : raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clearKey || !secret.isEmpty { service.keyID = nil }
-        if !override.isEmpty { service.proxyID = nil }
-        testing = true
+        let current: @MainActor @Sendable () -> Bool = {
+            ticket == revision && !closing && snapshot == value && old == original && removingKey == clearKey &&
+                secret == key.trimmingCharacters(in: .whitespacesAndNewlines) &&
+                override == (local ? "" : raw.trimmingCharacters(in: .whitespacesAndNewlines)) &&
+                settings.proxies == app.prefs.proxies && settings.installed == app.prefs.installed
+        }
+        testing = operation
         check = Task {
-            defer { if ticket == revision { testing = false; check = nil } }
+            defer { if ticket == revision { testing = nil; check = nil } }
             do {
-                try Task.checkCancellation()
-                service = try service.validated()
-                if service.keyID != nil {
-                    guard let old, service.sharesCredentialScope(with: old), service.keyID == old.keyID else {
-                        throw NetworkFault.originMismatch
-                    }
-                }
-                guard ticket == revision, snapshot == value, old == original,
-                    settings.proxies == app.prefs.proxies else { return }
-                let listing = try await Connectors.models(
+                guard current(), !Task.isCancelled else { return }
+                let report = try await operation.perform(
                     service, prefs: settings, transientKey: secret.isEmpty ? nil : secret,
-                    transientProxy: override.isEmpty ? nil : override)
-                guard !Task.isCancelled, ticket == revision, snapshot == value, old == original,
-                    settings.proxies == app.prefs.proxies else { return }
-                let counters = listing.counters.keys.sorted().map { "\($0)  \(listing.counters[$0] ?? 0)" }.joined(
-                    separator: " · ")
-                models = listing.models
-                let unit = models.count == 1 ? L("entry") : L("entries")
-                result = L("Connected") + " · \(models.count) " + unit + (counters.isEmpty ? "" : "  " + counters)
+                    transientProxy: override.isEmpty ? nil : override,
+                    validate: {
+                        try Task.checkCancellation()
+                        guard await current() else { throw CancellationError() }
+                    })
+                guard !Task.isCancelled, current() else { return }
+                models = report.models
+                result = report.summary
             } catch {
-                if ticket == revision && !Task.isCancelled { result = describe(error) }
+                if !Task.isCancelled && current() { result = describe(error) }
             }
         }
     }
@@ -673,6 +693,41 @@ struct ContextCountPicker: View {
             Button(L("Apply")) { if let parsed { count = parsed } }.disabled(parsed == nil)
         } message: {
             Text(verbatim: "1,024 – " + limit.formatted() + " " + L("Tokens"))
+        }
+    }
+}
+
+private struct MessageCacheControl: View {
+    @Binding var service: Service
+    let changingRecipient: Bool
+    var body: some View {
+        Picker(L("Prompt caching"), selection: $service.messageCache) {
+            Text(L("Auto")).tag(nil as MessageCacheMode?)
+            Text(L("Disabled")).tag(MessageCacheMode.off as MessageCacheMode?)
+            Text(L("System and tools")).tag(MessageCacheMode.prefix as MessageCacheMode?)
+            Text(L("Include chat history")).tag(MessageCacheMode.conversation as MessageCacheMode?)
+        }
+        .disabled(changingRecipient)
+        .accessibilityIdentifier("message-cache-policy")
+        if changingRecipient {
+            Text(L("Save the new account or model before choosing a cache setting."))
+                .font(.caption).foregroundStyle(.secondary)
+        } else if service.messageCache == nil {
+            Text(service.automaticMessageCache
+                 ? L("Auto requests short-term caching of built-in instructions and tools only. Custom instructions or external tools turn it off.")
+                 : L("Auto sends no cache request for this model or endpoint."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if !changingRecipient && service.messageCache == .conversation {
+            Text(L("The service can also cache messages, attached content and tool results."))
+                .font(.caption).foregroundStyle(.secondary)
+        } else if !changingRecipient && service.messageCache == .prefix {
+            Text(L("The service can cache instructions and tool definitions, including custom ones."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if service.messageCache != .off && (service.automaticMessageCache || service.messageCache != nil) {
+            Text(L("The provider may charge for short-term cache writes. Private chats skip these requests."))
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

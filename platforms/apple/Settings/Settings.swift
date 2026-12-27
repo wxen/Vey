@@ -1,5 +1,27 @@
 import SwiftUI
 
+/// Mirror the effective policy without overwriting the saved choice while
+/// strict mode takes precedence. A pre-existing opt-out stays off.
+struct PublicReadControl: View {
+    @Environment(Session.self) private var app
+    var body: some View {
+        let strict = app.prefs.confirmEveryTime
+        Toggle(L("Allow public searches and link reads without asking"), isOn: Binding(
+            get: { !app.prefs.confirmEveryTime && app.prefs.alwaysAllowReadTools },
+            set: { enabled in
+                guard !app.prefs.confirmEveryTime else { return }
+                app.prefs.alwaysAllowReadTools = enabled
+            }
+        ))
+        .accessibilityIdentifier("public-web-without-confirmation")
+        .disabled(strict)
+        if strict {
+            Text(L("Turn off “Confirm each model request” in Privacy to allow automatic public lookups."))
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
 extension Panel {
     var name: String {
         switch self {
@@ -198,6 +220,7 @@ struct SettingsPage: View {
             Section(L("Privacy")) {
                 Toggle(L("Confirm each model request"), isOn: $app.prefs.confirmEveryTime)
                     .accessibilityIdentifier("confirm-each-model")
+                PublicReadControl()
                 Button(L("Forget saved approvals")) { app.prefs.approvals = [] }.disabled(
                     app.prefs.approvals.isEmpty)
             }

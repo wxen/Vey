@@ -90,7 +90,17 @@ def main():
     parser.add_argument("--build", type=Path, default=apk.ROOT / ".build/android-bundle")
     parser.add_argument("--output", type=Path, required=True, help="New unsigned .aab output")
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--native-symbols", type=Path,
+                        help="Also export a new private, ABI-indexed symbol table ZIP")
+    parser.add_argument("--llvm-objcopy", type=Path,
+                        help="Trusted llvm-objcopy executable, default is the selected NDK tool")
     args = parser.parse_args()
+    apk.configure_symbols(args)
+    if args.native_symbols is not None:
+        import native_symbols
+        args.native_symbols = args.native_symbols.absolute()
+        require(args.native_symbols.suffix == ".zip" and not args.native_symbols.exists()
+                and not args.native_symbols.is_symlink(), "Select a new private .zip path")
     tool = args.bundletool.resolve(strict=True)
     require(digest(tool) == BUNDLETOOL_SHA256, "Incorrect bundletool SHA-256")
     output = args.output.absolute()
@@ -158,6 +168,8 @@ def main():
                         "Unexpected build or staging marker in " + name)
             require(z.read("base/dex/classes.dex") == (work / "classes.dex").read_bytes(),
                     "Changed DEX payload")
+        if args.native_symbols is not None:
+            native_symbols.write(bundle, work / "symbols", args.native_symbols)
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open("xb") as dest, bundle.open("rb") as source:
             shutil.copyfileobj(source, dest)

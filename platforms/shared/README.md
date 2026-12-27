@@ -122,7 +122,9 @@ Presets require the matching official API root and a supported reasoning setting
 
 Refused and incomplete analyses are excluded without automatic retries. The local merge keeps up to 4096 UTF-8 bytes per completed report. For longer reports, Vey keeps the beginning and end, marks the omitted middle and identifies the shortened analysis in Research details. A correction in the middle can still be lost. See the [offline checks](../../docs/shared-research-merge.md).
 
-When no report completes, Vey skips the merge. For an automatic plan with at least two attempted analyses, if every analysis reaches its output limit and no lookup was declined, the already approved main request can answer the original question without worker data. The reply is marked partial with the reason. This preserves its original tool permissions and shared web budget. Manual plans, cancellations, refusals, ambiguous truncations and mixed failures do not trigger this path. The current SDK can report incomplete Responses streams without a specific cause. Vey leaves those failures unclassified.
+When no report completes, Vey skips the merge. For an automatic plan with at least two attempted analyses, if every analysis reaches its output limit and no lookup was declined, the already approved main request can answer the original question without worker data. The reply is marked partial with the reason. This preserves its original tool permissions and shared web budget. Cancellations, refusals, ambiguous truncations and mixed failures cannot trigger this path.
+
+A count-only plan with two or three standard analyses has a separate recovery rule. When its confirmation explicitly covers the fallback and each first worker request hits its output ceiling, the primary model can answer once without the incomplete reports or further tool calls. The same recipient must still be selected. Custom settings, a refused or partial lookup and a previous approval cannot activate this recovery. The current SDK can report incomplete Responses streams without a specific cause. Vey leaves those failures unclassified.
 
 ## Model windows and input budgets
 

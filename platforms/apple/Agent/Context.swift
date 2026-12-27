@@ -306,7 +306,7 @@ struct ContextPlan: Sendable {
 }
 
 /// A pending assistant response and its ordered results form an indivisible
-/// provider exchange. Only newly read, trusted-origin page text can be reduced.
+/// provider exchange. Only new public page text and search snippets can be reduced.
 /// The caller has already charged previous messages, schemas and wire-only data.
 struct FollowUpBatch {
     private struct Page {
@@ -333,6 +333,9 @@ struct FollowUpBatch {
     // shortened page must still contain at least 1 KiB of the source after
     // removing the marker and both partial UTF-8 boundaries.
     static let minimumText = 96
+    // Reserve room for the marker and two partial UTF-8 boundaries in
+    // addition to 128 bytes of the actual search excerpt.
+    private static let minimumSearch = 168
     static let minimumExcerpt = 1064
     let publicBatch: Bool
     private let minimums: [Int]
@@ -341,6 +344,81 @@ struct FollowUpBatch {
     private var bytes: Int
     private var batch: [Object]
     private var pages = [Page]()
+    private var structuredSearch: Bool
+
+    // Only complete, normalized search envelopes in this new batch can
+    // participate. Keep every result, its order, URL, title, date and ref.
+    // Earlier model-visible messages are never parsed or rewritten.
+    private struct Search {
+        let index: Int
+        let count: Int
+        let whole: Int
+
+        func projection(_ text: String, fitting room: Int, maximum: Int = 16_000) throws -> String? {
+            guard room < whole, text.utf8.count <= 16_000,
+                let rows = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Object],
+                rows.count == count, (1...5).contains(count)
+            else { return nil }
+            let keys: Set<String> = ["url", "title", "text", "publishedDate", "shortened", "ref"]
+            guard rows.allSatisfy({ row in
+                !row.isEmpty && row.keys.allSatisfy(keys.contains)
+                    && row.allSatisfy { key, item in key == "shortened" ? item is Bool : item is String }
+            }) else { return nil }
+
+            // Work in encoded bytes. A quote in a snippet is escaped in
+            // both JSON layers. Never slice the serialized array itself.
+            var lower = FollowUpBatch.minimumSearch
+            var upper = min(maximum, rows.map { $0.string("text").utf8.count }.max() ?? 0)
+            var best: String?
+            while lower <= upper {
+                try Task.checkCancellation()
+                let bound = lower + (upper - lower) / 2
+                var compact = rows
+                for i in compact.indices {
+                    let fragment = compact[i].string("text")
+                    if fragment.utf8.count > bound {
+                        compact[i]["text"] = ResearchDraft.excerpt(fragment, maxBytes: bound)
+                        compact[i]["shortened"] = true
+                    }
+                }
+                let value = try Native.json(compact)
+                if try FollowUpBatch.encoded(value) <= room {
+                    best = value
+                    lower = bound + 1
+                } else { upper = bound - 1 }
+            }
+            return best
+        }
+    }
+    private var searches = [Search]()
+    private(set) var shortenedSearchCount = 0
+    private(set) var shortenedPageIndices = Set<Int>()
+    var shortenedPage: Bool { !shortenedPageIndices.isEmpty }
+
+    // Reserve existing page minima first. On overflow, shorten the
+    // largest search envelopes first. Do not make a subsequent tool
+    // invocation possible by reducing a result during dispatch.
+    private mutating func fitSearches() throws {
+        let ordered = searches.sorted { $0.whole > $1.whole }
+        for (position, search) in ordered.enumerated() where bytes < 0 {
+            let raw = batch[search.index].string("content")
+            let limit = search.whole + bytes
+            var reduced = try search.projection(raw, fitting: limit)
+            if reduced == nil, position + 1 < ordered.count {
+                // If one large envelope cannot cover the entire deficit,
+                // retain its complete metadata and the smallest excerpts.
+                reduced = try search.projection(raw, fitting: search.whole - 1, maximum: Self.minimumSearch)
+            }
+            if let reduced {
+                let released = search.whole - (try Self.encoded(reduced))
+                guard released > 0 else { continue }
+                batch[search.index]["content"] = reduced
+                bytes += released
+                shortenedSearchCount += search.count
+            }
+        }
+    }
+
 
     /// The size of a JSON string within an existing pair of quotes.
     private static func encoded(_ text: String) throws -> Int {
@@ -363,6 +441,8 @@ struct FollowUpBatch {
                   bench.selected.contains(where: { $0.string("name") == name }) else { return false }
             return PublicReadTrail.standard(name == "page_read" ? bench.pageSource : bench.searchSource)
         }
+        structuredSearch = publicBatch && !bench.privateMode && !bench.researchTurn
+            && bench.searchSource.service?.officialWeb == true
         let count = pending.count + 1
         guard capacity >= 16 * count else { throw VeyFault.native("context_followup") }
         let shells: [Object] = pending.map {
@@ -394,16 +474,24 @@ struct FollowUpBatch {
               batch[index].string("name") == value.name else { throw VeyFault.malformed }
         received += 1
         batch[index] = value.message
+        structuredSearch = structuredSearch && value.automaticPublicRead
         bytes += minimums[offset]
         let whole = try Self.encoded(value.content)
         if publicBatch, let page = try Self.page(value, index: index, whole: whole) {
             pages.append(page)
             bytes -= page.minimum
         } else {
+            if structuredSearch, value.name == "web_search",
+                case .matches(let count) = value.outcome,
+                case .results(let delivered, _) = value.web, delivered == count {
+                searches.append(Search(index: index, count: count, whole: whole))
+            }
             bytes -= whole
         }
-        // A large immutable result may consume the headroom of a later action.
-        guard bytes >= 0 else { throw VeyFault.native("context_followup") }
+        // A result cannot buy permission or headroom for a later action.
+        guard bytes >= 0 || (structuredSearch && received == minimums.count && !searches.isEmpty) else {
+            throw VeyFault.native("context_followup")
+        }
     }
 
     private static func page(_ value: ToolDelivery, index: Int, whole: Int) throws -> Page? {
@@ -428,12 +516,12 @@ struct FollowUpBatch {
         return Page(index: index, body: body, header: header, minimum: minimum, whole: whole)
     }
 
-    /// Use the ordinary answer round when a public page filled the turn or
-    /// even one more useful excerpt and a small call/receipt would not fit.
+    /// Use the ordinary answer round when a public batch filled the turn
+    /// or another useful page and its receipt would no longer fit.
     /// No effect on remote methods, mixed batches or an initial request.
     func needsAnswer(shortened: Bool, remaining: Int) -> Bool {
         let minimumRead = (Self.minimumExcerpt + 2 * Self.minimumText) / 2 + 2 * 16
-        return publicBatch && !pages.isEmpty && (shortened || remaining < minimumRead)
+        return publicBatch && (shortened || (!pages.isEmpty && remaining < minimumRead))
     }
 
     mutating func finish(capacity: Int) throws -> (messages: [Object], charge: Int, shortened: Bool) {
@@ -442,9 +530,10 @@ struct FollowUpBatch {
         }
         // A reviewed read can replace reference-only schemas with URL schemas.
         bytes += 2 * (capacity - reservedCapacity)
-        guard bytes >= 0 else { throw VeyFault.native("context_followup") }
         let full = try ContextPlan.toolAllowance(batch)
         if full <= capacity { return (batch, full, false) }
+        if bytes < 0, structuredSearch, !searches.isEmpty { try fitSearches() }
+        guard bytes >= 0 else { throw VeyFault.native("context_followup") }
         // Spend remaining bytes evenly. A short source returns its unused
         // share before longer sources divide the remaining space.
         let sorted = pages.sorted { $0.whole - $0.minimum < $1.whole - $1.minimum }
@@ -452,7 +541,10 @@ struct FollowUpBatch {
             try Task.checkCancellation()
             let extra = min(bytes / (sorted.count - position), page.whole - page.minimum)
             let limit = page.minimum + extra
-            if limit < page.whole { batch[page.index]["content"] = try page.excerpt(fitting: limit) }
+            if limit < page.whole {
+                batch[page.index]["content"] = try page.excerpt(fitting: limit)
+                shortenedPageIndices.insert(page.index)
+            }
             bytes -= extra
         }
         let charge = try ContextPlan.toolAllowance(batch)

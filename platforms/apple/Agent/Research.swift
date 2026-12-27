@@ -155,6 +155,7 @@ struct Research {
         var candidates = local.candidates
         let origins = local.origins
         var web = [Object]()
+        var searchIssue = false
         // Automatic analysis never sends the question to an external search
         // service in advance. The main model may request a reviewed lookup.
         if !plan.automatic, plan.search, prefs.enabledTools, let search = prefs.endpoint(.research, privateMode: privateMode, chat: service).service,
@@ -176,11 +177,16 @@ struct Research {
                     web = batch.items
                     if search.officialWeb { await readTrail.record(web.map { $0.string("url") }) }
                     if batch.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
-                    if batch.failedCount > 0 { await events(.notice(L("Some web results were unavailable."))) }
+                    if batch.failedCount > 0 {
+                        searchIssue = true
+                        await events(.notice(L("Some web results were unavailable.")))
+                    }
                 } catch is CancellationError { throw CancellationError() } catch {
+                    searchIssue = true
                     await events(.notice(describe(error)))
                 }
             } else {
+                searchIssue = true
                 await events(.notice(L("Search was declined.")))
             }
         }
@@ -253,10 +259,13 @@ struct Research {
             }
         }
         try Task.checkCancellation()
-        // The original synthesis remains in the approved budget. If every
-        // auto-selected worker exhausted its allowance, answer from the
-        // question and permitted sources. Never reuse an incomplete report.
-        let mainOnly = plan.automatic && jobs.count >= 2 && reports.count == jobs.count
+        // A count alone keeps the standard plan and its approved synthesis.
+        // Any other plan change, custom cap or failed lookup keeps the old stop.
+        var standard = ResearchPlan()
+        standard.count = jobs.count
+        let countOnly = plan == standard && !searchIssue && !service.isLocalChat
+            && service.extra.isEmpty && prefs.longTokenLimit == 0 && worker.limit == ResearchWorkerMode.standard.limit
+        let mainOnly = (plan.automatic || countOnly) && jobs.count >= 2 && reports.count == jobs.count
             && reports.allSatisfy { $0["failure"] == "length" && $0["text"] == nil }
         if mainOnly {
             await events(.notice(L("All analyses reached their output limit. The main model will answer without them.")))

@@ -1,5 +1,16 @@
 # Changes
 
+## 1.6.1
+
+- Fix a keyboard-triggered loop in the Apple conversation view. Pace sparse text batches without postponing the first fragment, final content, cancellation or error delivery. Keep numeric ranges and multiplication signs intact and render bounded Markdown tables.
+- Keep public reads in ordinary chat under the selected policy. Recognize public article paths and year intervals, keep sensitive input and strict preferences behind review, and avoid dispatching a guessed page.
+- On Apple platforms, carry verified previous tool outcomes and a limited set of page hosts for one follow-up. Keep the visible transcript, source paths and earlier model messages separate.
+- Add [reply diagnostics and prompt caching](docs/chat-diagnostics.md). Keep discovery and generation checks separate. Distinguish account credit failures from connectivity and preserve confirmed usage when a stream disconnects.
+- When a user sets only the number of independent analyses, let the approved primary model finish once if every standard worker runs out of output space. Identify the missing reports and omit every partial answer.
+- Parse long histories without repeated sibling scans. Preserve the original request size, duplicate-key checks, depth limits and tool schemas. Track the final live voice usage receipt when the provider supplies it.
+- Prevent duplicate automatic notes during simultaneous saves. Protect existing notes and manual duplicates. Keep generated excerpts within the approved follow-up budget.
+- Support optional native Android symbols produced from the exact linked objects. Include a build-ID and segment check for the signed bundle.
+
 ## 1.6.0
 
 - Keep configured tools available in ordinary chat and show explicit exclusions. Reject incomplete MCP catalogs and keep unrelated complete sources usable.

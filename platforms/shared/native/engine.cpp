@@ -186,6 +186,18 @@ Json provider(const Json& input) {
     return sdk(aip_call(input.dump().c_str()), aip_free, "provider");
 }
 
+// The SDK sees the complete original bytes so duplicate keys or malformed
+// UTF-8 cannot turn into an actionable error after another JSON conversion.
+bool balanceRejected(const std::string& format, int status, const Bytes& body) {
+    if(body.empty() || body.size()>modelErrorLimit ||
+       (status!=400 && status!=402 && status!=403 && status!=429))return false;
+    try {
+        auto result=provider({{"op","classifyModelRejection"},{"provider",format},{"status",status},{"data",body}});
+        return result.value("reason","")=="balance_rejected";
+    } catch(const Failure&) {return false;}
+      catch(const Json::exception&) {return false;}
+}
+
 struct Work {
     std::atomic_bool cancelled{false};
     std::mutex mutex;
@@ -302,12 +314,41 @@ const std::string deepSeekRoot="https://api.deepseek.com";
 // chat path itself. Never rewrite a custom endpoint or infer the provider.
 std::string chatBase(const Json& service) {
     auto base=service.at("baseURL").get<std::string>();
-    if(service.value("provider","")=="deepseek") {
+    const auto kind=service.value("provider","");
+    if(kind=="deepseek") {
         if(base==deepSeekRoot+"/chat/completions")return deepSeekRoot;
         if(base==deepSeekRoot+"/v1/chat/completions")return deepSeekRoot+"/v1";
     }
+    if((kind=="openai"&&base=="https://api.openai.com/v1/chat/completions")||
+       (kind=="openai-responses"&&base=="https://api.openai.com/v1/responses")||
+       ((kind=="openai"||kind=="openai-responses")&&base=="https://api.openai.com"))
+        return "https://api.openai.com/v1";
+    if(kind=="anthropic"&&base=="https://api.anthropic.com/v1/messages")
+        return "https://api.anthropic.com/v1";
     return base;
 }
+// The native Messages cache boundary includes tools and system text. The
+// stable planner keeps history and selected notes in user messages, but
+// appends custom instructions to system. Never rewrite that boundary.
+std::string messageCache(const Json& service,const Json& input,const Json& scope) {
+    if(service.value("provider","")!="anthropic"||!input.value("interactiveChat",false)||
+       input.value("temporary",false)||input.value("private",false)||input.value("privateMode",false)||
+       input.value("research",false)||input.value("researchWorker",false)||input.value("researchPlan",false)||
+       scope.value("noMemory",false)||scope.value("noRecord",false)||scope.value("currentOnly",false))
+        return {};
+    const auto policy=service.value("messageCache","auto");
+    if(policy=="prefix"||policy=="conversation")return policy;
+    if(policy!="auto"||!input.value("instructions","").empty()||!scope.value("mcpId","").empty())
+        return {};
+    const auto root=service.value("baseURL","");
+    if(root!="https://api.anthropic.com/v1"&&root!="https://api.openai-proxy.org/anthropic/v1")
+        return {};
+    const auto model=service.value("model","");
+    for(std::string_view family:{"claude-opus-","claude-sonnet-","claude-haiku-"})
+        if(model.size()>family.size()&&model.compare(0,family.size(),family)==0)return "prefix";
+    return {};
+}
+
 bool modelProvider(const std::string& type) {
     return !type.empty()&&type!="mcp"&&type!="registry"&&!webRoots.count(type);
 }
@@ -676,6 +717,18 @@ Json update(Host& host, const Json& input, const std::string& op) {
             item["images"] = data.value("images",false) && (providerName=="openai" ||
                 providerName=="openai-responses" || providerName=="google" || providerName=="anthropic");
             bindPlugin(config,data,old,item);
+            // Retain an opt-out. An active manual selection belongs to a
+            // particular provider, API root, account and model.
+            const auto previous=old.value("messageCache","auto");
+            if(providerName=="anthropic") {
+                auto policy=data.value("messageCache",previous);
+                check(policy=="auto"||policy=="off"||policy=="prefix"||policy=="conversation");
+                const bool moved=exists&&(old.value("provider","")!=providerName||
+                    old.value("baseURL","")!=base||old.value("model","")!=item.at("model")||
+                    old.value("apiKey","")!=apiKey);
+                if(moved&&(previous!="auto"||policy!="auto"))policy="off";
+                if(policy!="auto")item["messageCache"]=policy;
+            } else if(previous!="auto")item["messageCache"]="off";
             item["legacy"] = data.value("legacy",false);
             if(loop) {
                 // Never carry an operator key to a different target, or let a
@@ -1003,6 +1056,9 @@ struct Task {
         if (failure) std::rethrow_exception(failure);
         if (reply.proxyStatus >= 300) fail("proxy_auth",reply.proxyStatus);
         if (reply.status < 200 || reply.status >= 300) {
+            if(req.acceptsModelError() && reply.error.empty() && !received &&
+               balanceRejected(route.service.value("provider",""),reply.status,reply.modelError))
+                fail("balance_rejected",reply.status);
             if(req.modelRequest&&reply.error.empty()&&!received&&(reply.status==400||reply.status==422)&&
                contextFailure(reply.modelError))fail("provider_context",reply.status);
             if (reply.status) fail("http",reply.status);
@@ -1148,20 +1204,19 @@ struct Task {
         check(modelProvider(s.value("provider","")),"provider");
         auto q = s;
         q["op"] = "models";
+        q["baseURL"] = chatBase(s);
         auto p = provider(q);
-        auto raw = buffer(route,{"","GET",p.at("url"),p.at("headers"),{},{}},4*1024*1024);
-        auto data = decode(raw,"provider");
-        Json names = Json::array();
-        Json list = data.value("data",data.value("models",Json::array()));
-        check(list.is_array(), "provider");
-        for (const auto& model : list) {
-            if (!model.is_object()) continue;
-            auto label = model.value("id",model.value("name",""));
-            if (label.rfind("models/",0)==0) label.erase(0,7);
-            if (!label.empty() && printable(label) && label.size() <= 256) names.push_back(label);
-            if (names.size() >= 512) break;
+        Request listing{"","GET",p.at("url"),p.at("headers"),{},{}};
+        listing.modelDiscovery=true;
+        auto raw=buffer(route,std::move(listing),4*1024*1024);
+        auto data=provider({{"op","parseModels"},{"provider",s.at("provider")},{"data",std::move(raw)}});
+        Json names=Json::array();
+        for(const auto& item:data.at("models")) {
+            const auto& label=item.get_ref<const std::string&>();
+            if(label.size()<=256 && printable(label))names.push_back(label);
+            if(names.size()>=512)break;
         }
-        Json result{{"models",names}};
+        Json result{{"models",std::move(names)}};
         if (s.value("plugin","") == "sub2api") {
             auto addr = s.value("baseURL","");
             if (addr.size() < 3 || addr.substr(addr.size()-3) != "/v1") addr += "/v1";
@@ -2065,8 +2120,8 @@ struct Task {
         text=text.substr(0,end)+divider+text.substr(tail);
     }
 
-    // Only hold the current, built-in page batch. Keep the original result for
-    // each trial so no excerpt can compound an earlier cut or edit history.
+    // Hold only this batch of built-in public web results. Every trial
+    // starts from the original result and leaves past messages untouched.
     struct PendingPage {
         Json message;
         const Json& result;
@@ -2074,6 +2129,11 @@ struct Task {
         static constexpr char marker[]="\n[page text shortened locally]\n";
         // Each of the two UTF-8 cuts can move inward by up to three bytes.
         static constexpr size_t minBytes=1024,minKeep=minBytes+6;
+        static constexpr char searchMarker[]="\n[search excerpt shortened locally]\n";
+        static constexpr size_t searchKeep=128+6;
+        // Leave space for the marker's nested escapes and the shortened flag.
+        static constexpr size_t searchOverhead=sizeof(searchMarker)+32;
+        bool fitSearch=false;
 
         // A denial is the smallest receipt before dispatch. Reserve a
         // useful page only after fitting becomes necessary. A search
@@ -2091,6 +2151,18 @@ struct Task {
 
         Json excerpt(size_t keep) const {
             Json out=result;
+            if(fitSearch) {
+                for(auto& row:out.at("results")) {
+                    auto field=row.find("text");
+                    if(field==row.end())continue;
+                    auto& text=field->get_ref<std::string&>();
+                    if(text.size()<=keep+searchOverhead)continue;
+                    retainEnds(text,keep/2,keep-keep/2,searchMarker);
+                    row["shortened"]=true;
+                    out["truncated"]=true;
+                }
+                return out;
+            }
             auto& row=out.at("results").front();
             auto& text=row.at("text").get_ref<std::string&>();
             retainEnds(text,keep/2,keep-keep/2,marker);
@@ -2106,8 +2178,8 @@ struct Task {
         size_t floorCost() {
             if(minimum)return minimum;
             minimum=full;
-            // A search hit can look exactly like a page. Preserve the
-            // entire search message, all denials and every short page.
+            // Keep searches intact on the first pass, including a search
+            // returning a single page-shaped result.
             if(message.at("name")!="page_read"||result.contains("error"))return minimum;
             check(result.contains("results")&&result.at("results").is_array()&&
                   result.at("results").size()==1&&result.value("failedCount",-1)==0&&
@@ -2122,25 +2194,50 @@ struct Task {
             }
             return minimum;
         }
+        // Normalized native rows only. Preserve rows without text, small
+        // excerpts and every locator, publication date, title and ref.
+        bool prepareSearch() {
+            if(message.at("name")!="web_search")return true;
+            if(!result.is_object()||result.contains("error")||!result.contains("results")||
+               !result.at("results").is_array()||result.at("results").size()>5||
+               !result.contains("truncated")||!result.at("truncated").is_boolean()||
+               !result.contains("failedCount")||!result.at("failedCount").is_number_integer())return false;
+            for(const auto& row:result.at("results")) {
+                if(!row.contains("url")||!row.at("url").is_string()||
+                   !safePage(row.at("url").get_ref<const std::string&>()))return false;
+                auto field=row.find("text");
+                if(field==row.end())continue;
+                if(!field->is_string())return false;
+                const auto bytes=field->get_ref<const std::string&>().size();
+                if(bytes>searchKeep+searchOverhead)maxKeep=std::max(maxKeep,bytes-searchOverhead);
+            }
+            fitSearch=maxKeep!=0;
+            return true;
+        }
+        size_t searchFloor() {
+            if(fitSearch)minimum=std::min(full,cost(searchKeep));
+            return minimum;
+        }
     };
 
-    void fitPages(std::vector<PendingPage>& pages,size_t room) {
-        // Find the largest common token allowance. Small pages return their
-        // unused share, while every large page retains a meaningful excerpt.
+    void fitPages(std::vector<PendingPage>& pages,size_t room,bool searchPass) {
+        // Find the largest common token allowance. On the second pass
+        // reserve page minima before apportioning space among searches.
         size_t low=0,high=room;
         while(low<high) {
             const auto share=low+(high-low+1)/2;
             size_t total=0;
-            for(const auto& page:pages)total+=std::clamp(share,page.minimum,page.full);
+            for(const auto& page:pages)
+                total+=searchPass&&!page.fitSearch?page.minimum:std::clamp(share,page.minimum,page.full);
             if(total<=room)low=share;
             else high=share-1;
         }
         for(auto& page:pages) {
             live();
-            const auto cap=std::max(low,page.minimum);
+            const auto cap=searchPass&&!page.fitSearch?page.minimum:std::max(low,page.minimum);
             if(page.full<=cap)continue;
             // Charge the nested JSON, including escapes, URL, ID and marker.
-            size_t keep=PendingPage::minKeep,last=page.maxKeep;
+            size_t keep=page.fitSearch?PendingPage::searchKeep:PendingPage::minKeep,last=page.maxKeep;
             while(keep<last) {
                 const auto mid=keep+(last-keep+1)/2;
                 if(page.cost(mid)<=cap)keep=mid;
@@ -2312,31 +2409,63 @@ struct Task {
     bool currentSearch(const std::string& raw,const Json& prefs) const {
         auto text=lowerASCII(raw);
         if(!publicText(text))return false;
-        if(deepSeekSearch) {
-            const auto at=text.find("site:");
-            if(at!=text.npos&&(!at||text[at-1]==' ')) {
-                const auto end=text.find(' ',at);
-                const auto host=text.substr(at+5,end-(at+5));
-                if(!publicSite(host)||hiddenFragment(text,customInstructions)||
-                   hiddenFragment(text,prefs.value("instructions","")))return false;
-                text.erase(at,end-at);
-                if(text.find('.')!=text.npos)return false;
-            }
+        // Official, explicitly bound search engines share the public-query
+        // contract. A domain filter alone is never authority to send text.
+        const auto at=text.find("site:");
+        if(at!=text.npos&&(!at||text[at-1]==' ')) {
+            const auto end=text.find(' ',at);
+            const auto host=text.substr(at+5,end-(at+5));
+            if(!publicSite(host)||hiddenFragment(text,customInstructions)||
+               hiddenFragment(text,prefs.value("instructions","")))return false;
+            text.erase(at,end-at);
+            if(text.find('.')!=text.npos)return false;
         }
         if(text.find_first_of(":/?#&+<>")!=text.npos)return false;
         // Keep model-generated terms tied to the current question. Never
         // grant arbitrary text copied from history or a retrieved web page.
         static const std::set<std::string> general{"the","a","and","in","of","on","for","official","site","source",
             "news","price","prices","hours","opening","time","times","schedule","latest","today","weather","forecast",
-            "documentation","guide","docs","官网","官方","新闻","最新","天气","预报","営業時間","公式","天気"};
+            "documentation","guide","docs","ticket","tickets","date","dates","report","reports"};
+        // An uninterrupted CJK term can combine a topic and ordinary lookup
+        // words. Recognize only fixed qualifiers and one continuous topic
+        // copied from this question. Never grant a novel name or private data.
+        static constexpr std::string_view qualifiers[]{
+            "官方网站","开放时间","营业时间","开放日期","天气预报","官网","官方","新闻","最新","天气","预报",
+            "今天","今日","价格","票价","时间","日期","日程","公告","报告","来源","文档","指南",
+            "公式サイト","営業時間","開館時間","天気予報","ニュース","公式","天気","予報","料金","価格","時刻",
+            "時間","日付","資料","案内","報告","情報"};
+        const auto current=[&](const std::string& word,bool& matched) {
+            if(publicQuestion.find(word)!=std::string::npos){matched|=word.size()>1;return true;}
+            if(general.count(word))return true;
+            std::string_view term=word;
+            // At most two affixes and a copied anchor of at least three bytes.
+            for(int i=0;i<2;++i) {
+                const auto before=term.size();
+                for(const auto qualifier:qualifiers) {
+                    if(term==qualifier)return true;
+                    if(term.size()<=qualifier.size())continue;
+                    if(term.substr(0,qualifier.size())==qualifier) {
+                        term.remove_prefix(qualifier.size());
+                        break;
+                    }
+                    if(term.substr(term.size()-qualifier.size())==qualifier) {
+                        term.remove_suffix(qualifier.size());
+                        break;
+                    }
+                }
+                if(term.size()==before)break;
+                if(term.size()>=3&&publicQuestion.find(term)!=std::string::npos) {
+                    matched=true;
+                    return true;
+                }
+            }
+            return false;
+        };
         bool matched=false;
         for(size_t i=0;i<text.size();) {
             const auto end=text.find_first_of(" ,.'()-",i);
             const auto word=text.substr(i,end-i);
-            if(!word.empty()) {
-                if(publicQuestion.find(word)!=publicQuestion.npos)matched|=word.size()>1;
-                else if(!general.count(word))return false;
-            }
+            if(!word.empty()&&!current(word,matched))return false;
             if(end==text.npos)break;
             i=end+1;
         }
@@ -2408,7 +2537,7 @@ struct Task {
     }
 
     Json webLookup(Route target,const Route& model,const std::string& name,const Json& args,
-                   bool temporary,ResearchMaterials& materials) {
+                   bool temporary,ResearchMaterials& materials,bool& automaticBatch) {
         const bool read=name=="page_read";
         const auto& service=target.service;
         const auto type=service.at("provider").get<std::string>();
@@ -2455,6 +2584,7 @@ struct Task {
             check(checkTurn(target,readConfig(host)),"web_limit");
         }
         const auto decision=decideRead(target,model,read,value);
+        if(decision!=WebDecision::allow)automaticBatch=false;
         if(target.pageReference)check(decision==WebDecision::allow,"consent");
         if(decision==WebDecision::searchFirst)return {{"error","web_source_required"},{"message",
             "Tool unavailable. No page was requested. Copy an exact public HTTPS URL from the current "
@@ -2621,6 +2751,12 @@ struct Task {
         const bool automatic=input.value("routeLonger",false);
         const auto runBudget=budgetFor(s,input.value("depth","auto"));
         const bool extended=!runBudget.is_null();
+        // This flag only narrows execution. Require the original research
+        // approval and validate its complete tool scope as usual below.
+        const bool singleReply=input.value("countOnlyReply",false);
+        if(singleReply)check(research&&!worker&&!loop&&!extended&&input.value("researchPlan",false)&&
+            input.contains("approvedMainTools")&&!input.contains("committedSources")&&
+            !customWorkerLimit(s)&&!s.value("fallback",false),"consent");
         if(extended)check(!worker&&!loop&&
             (research?input.contains("approvedMainTools"):input.contains("approvedContext")),"consent");
         check((source==target&&!automatic)||(!research&&automatic&&input.contains("approvedContext")),"consent");
@@ -2722,7 +2858,9 @@ struct Task {
         // Build the prompt and schemas from the same initial allowance. A
         // Messages pause must retain this menu even when it started empty.
         const auto initial=allowance(runBudget);
-        if(extended&&!initial.value("allow_tools",false)) {
+        // Do not spend the reviewed tool allowance on additional history.
+        const int withheld=singleReply?schemaCost(selected.at("tools")):0;
+        if(singleReply||(extended&&!initial.value("allow_tools",false))) {
             selected.at("tools").clear();
             selected.at("bindings").clear();
         } else if (!mcp.empty()) {
@@ -2746,13 +2884,13 @@ struct Task {
         auto schemas=selected.at("tools");
         deepSeekSearch=search.web==DeepSeekWeb::search&&selected.at("bindings").contains("web_search");
         auto otherMenu=referenceMenu(input,selected,s,messages);
-        if(deepSeekSearch&&!research)customInstructions=input.value("instructions","");
+        if(!searchId.empty()&&!research)customInstructions=input.value("instructions","");
         const bool isolated=temporary||worker;
         Versions versions;
         auto requested=plannerInput(input,messages,!schemas.empty(),schemas,s);
         if(extended)requested["depth"]=decision.at("depth");
         const int totalWindow=contextWindow(s);
-        const int schemaCharge=std::max(schemaCost(schemas),schemaCost(otherMenu));
+        const int schemaCharge=singleReply?withheld:std::max(schemaCost(schemas),schemaCost(otherMenu));
         const int inputLimit=totalWindow?decision.at("input_budget").get<int>():inputBudget(input);
         check(inputLimit>=128+schemaCharge,"context");
         requested["budget"]=inputLimit-schemaCharge;
@@ -2822,6 +2960,8 @@ struct Task {
         };
         const auto modelBase=chatBase(s);
         const bool officialDeepSeek=mode=="deepseek"&&(modelBase==deepSeekRoot||modelBase==deepSeekRoot+"/v1");
+        // Never carry a source service's choice to another context route.
+        const auto cache=source==target&&!extended&&token.empty()?messageCache(s,input,access):std::string{};
         const bool messageRun=extended&&mode=="anthropic";
         bool closeUnavailable=false,closeWeb=false,resuming=false,beta=false;
         int stalledWebRounds=0;
@@ -2838,12 +2978,13 @@ struct Task {
             bool stream = s.value("stream",true);
             // A last request can produce an answer but can never start an operation
             // whose result has no remaining model round.
-            const bool terminal = (extended?!grant.value("allow_tools",false):round==5)||closeUnavailable||closeWeb;
+            const bool terminal = singleReply||(extended?!grant.value("allow_tools",false):round==5)||closeUnavailable||closeWeb;
             bool incremental = input.value("incremental",false) && !terminal && !extended;
             Json parameters{{"op","request"},{"provider",mode},{"scope",scope},
                 {"baseURL",modelBase},{"model",s.at("model")},{"apiKey",s.at("apiKey")},
                 {"messages",messages},{"system",plan.at("system")},{"tools",schemas},
                 {"effort",plan.at("depth")},{"stream",stream},{"allowLocalHTTP",loop}};
+            if(!cache.empty())parameters["messageCache"]=cache;
             // The SDK accepts this only for specific first-party Responses models.
             if(mode=="openai-responses" && officialAPI(s))parameters["developerPrefix"]=true;
             // Request a final usage frame rather than interpreting its absence as zero.
@@ -2894,7 +3035,10 @@ struct Task {
             bool visible=visibleContent(text);
             if(resuming)++resumes;
             resuming=false;
-            auto last = Clock::now();
+            // Keep a short burst ready for the renderer's next paint. Bounded
+            // credit prevents a fast producer flooding the host bridge.
+            constexpr auto frameInterval=16ms;
+            auto nextDelta=Clock::now()-3*frameInterval;
             auto flush = [&](){
                 if(pending.empty())return;
                 if(host.restricted) {
@@ -2906,10 +3050,13 @@ struct Task {
                 }
                 progress("delta",pending);
                 pending.clear();
-                last=Clock::now();
+                const auto now=Clock::now();
+                // Size and terminal flushes cannot borrow future frame time.
+                if(now>=nextDelta)nextDelta=std::max(nextDelta,now-3*frameInterval)+frameInterval;
             };
             Json calls = Json::array(),roundUsage=Json::object();
             std::map<std::string,Json> results;
+            bool automaticBatch=true;
             auto execute = [&](const Json& call, bool early) {
                 const auto key = field(call,"id",256);
                 if (results.count(key)) return;
@@ -2922,6 +3069,28 @@ struct Task {
                     results[key]={{"error","tool_unavailable"},{"message",
                         "This function is not offered for this turn. Do not repeat it."}};
                     return;
+                }
+                // A model can copy a delivered URL even though this route
+                // exposes only page_read(ref). Decline that proposal locally.
+                // An actual read requires a fresh call under the original
+                // schema, permission checks and shared per-turn limits.
+                if(officialDeepSeek&&referenceReader&&!terminal&&publishedRefs&&
+                   calls.size()==1&&call.at("name")=="page_read") {
+                    const auto& args=call.at("arguments");
+                    auto link=args.find("url");
+                    if(args.size()==1&&link!=args.end()&&link->is_string()) {
+                        const auto& url=link->get_ref<const std::string&>();
+                        const auto end=pageRefs.begin()+publishedRefs;
+                        if(publicPages.count(url)&&std::find(pageRefs.begin(),end,url)!=end) {
+                            if(early)return;
+                            check(issued.insert(key).second&&++callsMade<=maxCalls,"loop");
+                            results[key]={{"error","web_reference_required"},{"message",
+                                "No page was requested. Use page_read with only the exact ref from "
+                                "a completed search result in this turn. Do not send a URL."}};
+                            webOutcome("page_read",results.at(key),true);
+                            return;
+                        }
+                    }
                 }
                 auto valid = tool({{"op","validate"},{"tools",schemas},
                                    {"name",call.at("name")},{"arguments",call.at("arguments")}});
@@ -2947,7 +3116,7 @@ struct Task {
                 } else if(name=="web_search"||name=="page_read") {
                     check(!valid.value("partial",false),"tool");
                     try {
-                        results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials);
+                        results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,automaticBatch);
                     } catch(const Failure& error) {
                         if(error.code!="web_limit")throw;
                         progress("webPartial",true);
@@ -2993,7 +3162,8 @@ struct Task {
                 if(!worker&&visible) {
                     if(first)pending=text;
                     else pending+=chunk;
-                    if(first || Clock::now() - last >= 40ms || pending.size() >= 8192) flush();
+                    if(first || Clock::now()>=nextDelta || pending.size()>=8192 ||
+                       fragment.value("done",false)||(fragment.contains("calls")&&!fragment.at("calls").empty()))flush();
                 }
                 if (fragment.contains("usage") && fragment["usage"].is_object())
                     roundUsage.update(fragment["usage"]);
@@ -3194,12 +3364,14 @@ struct Task {
             // Only native public queries can share a batch with fitted
             // pages. All other proposals retain the original per-result gate.
             const auto& bindings=selected.at("bindings");
-            const bool pageBatch=!worker&&!readId.empty()&&
-                std::any_of(calls.begin(),calls.end(),[](const Json& call){return call.at("name")=="page_read";})&&
+            const bool hasPage=!readId.empty()&&
+                std::any_of(calls.begin(),calls.end(),[](const Json& call){return call.at("name")=="page_read";});
+            const bool allowSearch=!research&&!temporary&&!publicQuestion.empty()&&!searchId.empty();
+            const bool webBatch=!worker&&(hasPage||allowSearch)&&
                 std::all_of(calls.begin(),calls.end(),[&](const Json& call){
                     const auto& name=call.at("name").get_ref<const std::string&>();
                     const bool read=name=="page_read";
-                    if(!read&&(name!="web_search"||searchId.empty()))return false;
+                    if(read?readId.empty():(name!="web_search"||searchId.empty()))return false;
                     const auto binding=bindings.find(name);
                     if(binding==bindings.end()||binding->at("source")!=""||binding->at("name")!=name)return false;
                     const auto& service=read?reader.service:search.service;
@@ -3217,11 +3389,16 @@ struct Task {
             const auto room=static_cast<size_t>(inputLimit)-charged;
             std::vector<PendingPage> pages;
             size_t reserved=0;
-            if(pageBatch) {
+            if(webBatch) {
                 for(const auto& call:calls)reserved+=PendingPage::pendingCost(call);
                 check(reserved<=room,"context");
             }
+            const auto prepareSearch=[&] {
+                return allowSearch&&automaticBatch&&
+                    std::all_of(pages.begin(),pages.end(),[](PendingPage& item){return item.prepareSearch();});
+            };
             size_t full=0;
+            bool searchPass=false;
             for (const auto& call : calls) {
                 live();
                 canFinish();
@@ -3230,7 +3407,7 @@ struct Task {
                 screenValues(result);
                 Json message{{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
                              {"content",result.dump()}};
-                if(!pageBatch) {
+                if(!webBatch) {
                     appendContinuation(std::move(message));
                     continue;
                 }
@@ -3243,14 +3420,23 @@ struct Task {
                     size_t needed=0;
                     for(size_t i=pages.size();i<calls.size();++i)needed+=PendingPage::pendingCost(calls[i],true);
                     for(auto& item:pages)needed+=item.floorCost();
+                    if(needed>room) {
+                        // Never use a shorter search to authorize another
+                        // lookup. Rescue only an already completed batch.
+                        check(pages.size()==calls.size()&&prepareSearch(),"context");
+                        needed=0;
+                        for(auto& item:pages)needed+=item.searchFloor();
+                        searchPass=true;
+                    }
                     check(needed<=room,"context");
                 }
             }
-            if(full>room)fitPages(pages,room);
+            if(full>room)fitPages(pages,room,searchPass);
             // The minimum useful page costs roughly 417 units before its
             // call, locator and ID. An exact fit can be as final as a cut.
-            const bool tightPage=full>room||(room-full<512&&
-                std::any_of(pages.begin(),pages.end(),[](PendingPage& p){return p.floorCost()<p.full;}));
+            const bool tightWeb=full>room||(room-full<512&&(
+                std::any_of(pages.begin(),pages.end(),[](PendingPage& p){return p.floorCost()<p.full;})||
+                (prepareSearch()&&std::any_of(pages.begin(),pages.end(),[](const PendingPage& p){return p.fitSearch;}))));
             for(auto& item:pages)appendContinuation(std::move(item.message));
             if(full>room)progress("webPartial",true);
             ++toolBatches;
@@ -3270,7 +3456,7 @@ struct Task {
                 return true;
             });
             stalledWebRounds=stalledWeb?stalledWebRounds+1:0;
-            closeWeb=tightPage||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
+            closeWeb=tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
             // An entirely unbound batch has no actionable branch. A single
             // answer-only request can use the original evidence and denial.
             closeUnavailable=officialDeepSeek&&!worker&&!schemas.empty()&&

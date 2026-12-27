@@ -348,6 +348,99 @@ extension Integration {
         print("Twenty delayed cancellation, approval and stale dismissal sequences passed")
     }
 
+    static func countOnlyChecks() async throws {
+        let store = LocalStore(at: URL(fileURLWithPath:CommandLine.arguments[1]+".count"), origin:"count")
+        let question = "Quartz Station hours"
+        let note = Recall(id:"original", title:question, text:question + " ORIGINAL-PASSAGE")
+        let source = webService("exa")
+        let notice = L("All analyses reached their output limit. The main model will answer without them.")
+        for mode in ["three","web","single","angle","limit","search","memory","extended","fast","sustained",
+                     "denied","unavailable","interrupted","refused","cancel","rate","tool","revoked"] {
+            var plan = ResearchPlan()
+            plan.count = mode == "three" ? 3 : mode == "single" ? 1 : 2
+            var model = Service.preset(.chat,"deepseek")
+            model.stream = false
+            var prefs = Preferences()
+            let online = ["web","denied","unavailable"].contains(mode)
+            switch mode {
+            case "angle": plan.angles[0] = "Independent direction"
+            case "limit": model.extra = #"{"max_tokens":2048}"#
+            case "search": plan.search = false
+            case "memory": plan.memory = false
+            case "extended": plan.worker = .extended
+            case "fast": plan.worker = .fast
+            case "sustained": prefs.sustainedTokens = 32768
+            case "rate": model.alternateKeyID = "fixture-web-key"
+            default: break
+            }
+            prefs.selectedChat = model.id
+            prefs.services = [model,source,contextService("backup", window:32768, priority:9)]
+            prefs.autoFallback = true
+            prefs.useDocuments = true
+            prefs.enabledTools = true
+            prefs.choose(online ? .binding(source) : .disabled, for:.research)
+            let chat = Conversation(id:"count",title:"Fixture",privateMode:mode != "revoked")
+            let history = [Message(role:"user",text:"PRIOR-QUESTION",time:1),
+                           Message(role:"assistant",text:"PRIOR-REPLY",time:2),Message(role:"user",text:question)]
+            if mode == "revoked" {
+                try await store.save(note,document:true)
+                try await store.persist(chat,messages:history)
+            }
+            let turn = UserTurn(conversation:chat,history:history,research:true,image:nil,mime:nil,researchPlan:plan)
+            let agent = Agent(prefs:prefs,store:store,events:{ event in
+                await WebLog.shared.activity(event)
+                if case .researchReview(let review) = event {
+                    precondition(review.successCount == 0 && review.completed.count == turn.researchPlan.count)
+                    if mode == "web" { precondition(review.materials.first?.address?.absoluteString == WebResponder.target) }
+                    if mode == "revoked" {
+                        precondition(review.materials.first?.text.contains("ORIGINAL-PASSAGE") == true)
+                        try! await store.remove("document",id:note.id)
+                    }
+                }
+            }, allow:{ await WebLog.shared.decide($0,allow:mode != "denied") })
+            await WebLog.shared.clear()
+            if mode == "unavailable" { await WebLog.shared.setResponse(503) }
+            let final = ["three":"stop","web":"stop","rate":"rate","tool":"calculator"][mode]
+            var inputs = Array(repeating:"worker-thinking-only",count:plan.count)
+            if mode == "web" { inputs[0] = "partial" }
+            if mode == "interrupted" { inputs[0] = "interrupted" }
+            if mode == "refused" { inputs[0] = "denied" }
+            if mode == "cancel" { inputs[0] = "canceled" }
+            if let final { inputs.append(final) }
+            await Fixture.shared.reset(inputs)
+            do {
+                try await agent.run(turn)
+                precondition(final == "stop")
+            } catch let issue as VeyFault {
+                let errors: [String:VeyFault] = ["revoked":.native("memory_changed"),"tool":.native("limit"),
+                    "interrupted":.unavailable,"refused":.native("provider_refused")]
+                precondition(final != "stop" && issue == (errors[mode] ?? .native("research_output_limit")), mode)
+            } catch is CancellationError { precondition(mode == "cancel") }
+            catch NetworkFault.http(429) { precondition(mode == "rate") }
+            let (calls,_) = await Fixture.shared.result()
+            let (approvals,web) = await WebLog.shared.data()
+            let notices = await WebLog.shared.notices
+            precondition((mode == "cancel" ? (1...2).contains(calls.count) : calls.count == inputs.count)
+                && notices.contains(notice) == (final != nil || mode == "revoked"),mode)
+            precondition(approvals.count == (online ? 1 : 0) && web.count == (online && mode != "denied" ? 1 : 0))
+            if final != nil {
+                let bodies = try calls.map { try Native.object($0) }
+                let answer = bodies.last!
+                let text = String(decoding:calls.last!,as:UTF8.self)
+                precondition(bodies.dropLast().allSatisfy { $0.integer("max_tokens") == 2048 })
+                precondition(answer.integer("max_tokens") == 16384 && answer.objects("tools").isEmpty)
+                precondition(text.contains(question) && text.contains("PRIOR-REPLY") && !text.contains("DO-NOT-MERGE")
+                    && text.contains("No independent analysis completed.") && !text.contains("unverified reports"))
+                if mode == "web" { precondition(text.contains("[S1]") && text.contains("日本語")) }
+                if mode == "three" {
+                    let usage = await WebLog.shared.tokens
+                    precondition(usage.count == 4 && usage.prefix(3).allSatisfy { $0[1] == 2048 })
+                }
+            }
+        }
+        print("Count-only synthesis, approved excerpts, refusal, revocation and single-call bounds passed.")
+    }
+
     static func researchWebScope() async throws {
         let query = "  查找展览资料。\n\t比较两个日期。\r\n参考链接  "
         let normalized = "查找展览资料。 比较两个日期。 参考链接"
@@ -557,6 +650,70 @@ extension Integration {
             precondition(asked.count == (temporary || strict || !auto ? 2 : 0))
             precondition(sent.map{$0.url?.path} == ["/search","/extract"])
         }
+        // Two enabled routes with no pin still have one visibly selected
+        // recipient. Stale explicit choices and transfers to backups stay gated.
+        let unpinned = Session()
+        var preferred = model
+        preferred.keyID = "fixture-web-key"
+        unpinned.prefs.services = [preferred, second, source]
+        unpinned.prefs.autoFallback = true
+        unpinned.draft = "Library hours"
+        let visible = try unpinned.disclosure(.chat)!
+        precondition(unpinned.selected?.id == model.id && visible.automaticText)
+        unpinned.prefs.selectedChat = "removed"
+        let missing = try unpinned.disclosure(.chat)!
+        precondition(!missing.automaticText)
+
+        let receipt = PublicReadTrail()
+        let article = "https://example.org/news/the-restoration-of-an-early-internet-project"
+        let publicItems = [
+            article, "https://example.org/archive/202505/t20250530_960335.html",
+            "https://example.org/archive/20201201/report.html",
+            "https://example.org/news/city-announces-a-120km-route-through-the-valley",
+            "https://example.org/news/a-new-screen-uses-3d-lighting-in-2026",
+            "https://example.org/news/midwinter-average-temperature-stays-above-5c",
+            "https://support.example.org/docs/answer/10059070",
+            "https://support.example.org/docs/thread/333869549/how-we-count-content-in-the-library",
+        ]
+        let untouched = [
+            "https://example.org/account/20250112/report.html", "https://example.org/records/18005550123",
+            "https://example.org/credentials/the-restoration-of-an-early-internet-project",
+            "https://example.org/sign-out/20250112/report.html",
+            "https://example.org/news/sk-public-example",
+            "https://example.org/news/city-announces-a-120km2-route-through-the-valley",
+            "https://example.org/news/city-announces-a-84881234km-route-through-the-valley",
+            "https://example.org/news/city-announces-a-120secret-route-through-the-valley",
+            "https://example.org/news/city-announces-a-120km-route-through-the-valley?pass=word",
+            "https://example.org/login/one-long-label-in-the-park-12km",
+            "https://example.org/news/reset-this-setting-for-an-existing-account",
+            "https://example.org/news/3f449ac5-c314-4424-a98f-215ab89752a2",
+            "https://example.org/news/deadbeef-abcd-eeee-bbbb-eaeaeaeaeaea",
+            "https://example.org/news/a-secure-private-id?key=value",
+            "https://example.org/news/202513/t20251331_123456.html",
+            "https://example.org/user/202505/t20250530_960335.html",
+        ]
+        await receipt.record(publicItems + untouched, resultCount: publicItems.count)
+        await receipt.confirmDelivery()
+        for item in publicItems + untouched {
+            let permitted = await receipt.permits("page_read", value:item)
+            precondition(permitted == publicItems.contains(item), item)
+        }
+        let altered = await receipt.permits("page_read", value:article + "-extra")
+        precondition(!altered)
+        await receipt.restrict()
+        let afterReview = await receipt.permits("page_read", value:article)
+        precondition(!afterReview)
+
+        var publicTools = ToolBench(prefs:standard, store:store, memories:[], documents:[],
+            events:{_ in}, allow:{_ in preconditionFailure("No approval for a guessed public page")}, exchangeID:uuid())
+        publicTools.chat = model
+        try await publicTools.setup("Library opening hours", research:false)
+        await WebLog.shared.clear()
+        let guessed = try await publicTools.run(["id":uuid(),"name":"page_read","arguments":["url":article]])
+        let (_, contacts) = await WebLog.shared.data()
+        precondition(guessed.outcome == .unavailable && contacts.isEmpty && guessed.content.contains("No page was requested"))
+        precondition(publicTools.selected.contains { $0.string("name") == "web_search" })
+
         let thread = Conversation(title:"Backup")
         let item = Message(role:"user",text:"A question")
         try await store.persist(thread,messages:[item])
@@ -891,6 +1048,17 @@ extension Integration {
         for key in ["Library opening times 2026-12-24","2026-12-24 winter holidays","Python 3.14","带日期的资料 2026-11-22"] {
             precondition(PublicReadTrail.publicQuery(key),key)
         }
+        for query in ["annual growth against 1991-2020 average", "地表温度 1850-1900 年间", "平年値 1981-2010 比較",
+                      "Index baseline (1961-1990) report", "average 1991-2020 vs 1951-1980"] {
+            precondition(PublicReadTrail.publicQuery(query), query)
+        }
+        for query in ["1991-2020", "code 1991-2020", "tel 1991-2020", "会员编号 1991-2020",
+                      "personal number 1991-2020", "注文番号 1991-2020", "public 19912020", "figure 1991 2020",
+                      "annual 1991-2020-23", "index 1991-2020 3476", "index 19 1991-2020", "report 2020-1920",
+                      "index 1991-2020 87654321", "PIN 1991-2020", "report-1991-2020", "access_token=1991-2020"] {
+            precondition(!PublicReadTrail.publicQuery(query), query)
+        }
+        precondition(!PublicReadTrail.publicLink("https://example.org/report/1991-2020"))
         for path in ["sign-out","confirm-email","log_in","reset-password","checkout/now"] {
             precondition(!PublicReadTrail.publicLink("https://example.com/" + path),path)
         }

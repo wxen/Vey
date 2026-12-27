@@ -27,6 +27,21 @@ def toolchain() -> Path:
     return ndk / "toolchains/llvm/prebuilt" / tag / "bin"
 
 
+def configure_symbols(args):
+    if not args.native_symbols:
+        if args.llvm_objcopy is not None:
+            raise ValueError("Select native symbol support before specifying llvm-objcopy")
+        return
+    if getattr(args, "staging", False):
+        raise ValueError("Use a production reference for symbol-enabled releases")
+    name = "llvm-objcopy.exe" if os.name == "nt" else "llvm-objcopy"
+    if args.llvm_objcopy is None:
+        args.llvm_objcopy = toolchain() / name
+    if not args.llvm_objcopy.is_file() or not os.access(args.llvm_objcopy, os.X_OK):
+        raise ValueError("Select a trusted executable llvm-objcopy for native symbols")
+    args.llvm_objcopy = args.llvm_objcopy.absolute()
+
+
 def shared_objects(args, work: Path) -> list[tuple[Path,str]]:
     outputs = []
     for abi in args.abis:
@@ -34,9 +49,15 @@ def shared_objects(args, work: Path) -> list[tuple[Path,str]]:
         objects = compile_core(compiler, args.build/abi,[HERE/"bridge.cpp"],
                                ["-fPIC","-D_FORTIFY_SOURCE=2","-fvisibility-inlines-hidden"],args.jobs)
         library = work/f"{abi}.so"
+        keep = bool(getattr(args, "native_symbols", False))
+        linked = work / (abi + "-linked.so") if keep else library
+        symbol_flag = "-Wl,--build-id=sha1" if keep else "-s"
         subprocess.run([compiler,"-shared","-static-libstdc++","-Wl,--gc-sections,--exclude-libs,ALL",
                         "-Wl,-z,max-page-size=16384,-z,relro,-z,now,--no-undefined",
-                        "-Wl,-soname,libvey.so","-s",*objects,"-o",library],check=True)
+                        "-Wl,-soname,libvey.so",symbol_flag,*objects,"-o",linked],check=True)
+        if keep:
+            import native_symbols
+            native_symbols.split(abi, linked, library, work / "symbols", args.llvm_objcopy)
         outputs.append((library,f"lib/{abi}/libvey.so"))
     return outputs
 
@@ -110,7 +131,11 @@ def main():
     p.add_argument("--jobs",type=int,default=3)
     p.add_argument("--keystore",type=Path)
     p.add_argument("--alias",default="vey")
+    p.add_argument("--symbol-reference", action="store_true", dest="native_symbols",
+                   help="Match the library layout of a bundle built with --native-symbols")
+    p.add_argument("--llvm-objcopy", type=Path, help="Trusted llvm-objcopy for --symbol-reference")
     args = p.parse_args()
+    configure_symbols(args)
     args.build = args.build.resolve()
     args.build.mkdir(parents=True,exist_ok=True)
     default = "Vey-staging.apk" if args.staging else "Vey.apk" if args.keystore else "Vey-development.apk"

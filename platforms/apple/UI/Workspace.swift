@@ -200,22 +200,30 @@ struct Sidebar: View {
                     Button {
                         app.fresh(); onChoose()
                     } label: {
-                        Label(L("New chat"), systemImage: "square.and.pencil")
+                        Label { Text(L("New chat")) } icon: {
+                            Image(systemName: "square.and.pencil").foregroundStyle(app.prefs.theme.actionColor)
+                        }
                     }
                     Button {
                         app.panel = .library
                     } label: {
-                        Label(L("Library"), systemImage: "books.vertical")
+                        Label { Text(L("Library")) } icon: {
+                            Image(systemName: "books.vertical").foregroundStyle(app.prefs.theme.actionColor)
+                        }
                     }
                     Button {
                         app.panel = .memory
                     } label: {
-                        Label(L("Memory"), systemImage: "brain.head.profile")
+                        Label { Text(L("Memory")) } icon: {
+                            Image(systemName: "brain.head.profile").foregroundStyle(app.prefs.theme.actionColor)
+                        }
                     }
                     Button {
                         app.panel = .services
                     } label: {
-                        Label(L("Services"), systemImage: "square.stack.3d.up")
+                        Label { Text(L("Services")) } icon: {
+                            Image(systemName: "square.stack.3d.up").foregroundStyle(app.prefs.theme.actionColor)
+                        }
                     }
                 }
                 .buttonStyle(.plain).font(.system(size: Platform.desktop ? 14 : 16, weight: .medium))

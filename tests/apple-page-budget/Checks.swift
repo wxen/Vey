@@ -222,6 +222,7 @@ enum Fixture {
         let args = CommandLine.arguments
         let store = LocalStore(at: URL(fileURLWithPath: args[1]), origin: "fixture")
         try await boundaries(store)
+        try await searchProjection(store)
         for provider in ["openai-responses", "deepseek"] {
             for stream in [false, true] {
                 try await exercise(store, provider, stream)
@@ -309,7 +310,10 @@ enum Fixture {
                     continue
                 }
                 precondition(belong.count == size + 3 && queries == 2 && pages == 2 && text == "Verified.")
-                precondition(prompts == (size == 0 ? 3 : 2))
+                // Only the three (or one) sensitive queries reach review.
+                // r3 is a guessed public URL, outside the ten search results.
+                // It must not prompt or create a third network read.
+                precondition(prompts == (size == 0 ? 3 : 1))
                 precondition(sizes == (size == 0 ? [9251, 9210, 11758, 12059] : [7558, 9667, 12059, 11758]))
                 let modelPackets = try belong.suffix(3).map { try Native.object($0) }
                 let menu = try Native.json(modelPackets[0].objects("tools"))
@@ -354,8 +358,12 @@ enum Fixture {
                     let rows = try JSONSerialization.jsonObject(with: Data(content.utf8)) as? [Object]
                     precondition(content.utf8.count == sizes[i] && rows?.count == 5)
                 }
-                for id in size == 0 ? ["s3", "s4", "s5"] : ["s3", "r3"] {
+                for id in size == 0 ? ["s3", "s4", "s5"] : ["s3"] {
                     precondition(byID[id]?.utf8.count == 39)
+                }
+                if size > 0 {
+                    precondition(byID["r3"]?.contains("No page was requested.") == true)
+                    precondition(!byID["r3"]!.contains(Network.url(11)))
                 }
                 let note = L("Page excerpts were shortened to fit the remaining context.")
                 let count = notices.filter { $0 == note }.count
@@ -382,6 +390,127 @@ enum Fixture {
                     byID["r1"]!.utf8.count, byID["r2"]!.utf8.count)
             }
         }
+    }
+
+    static func searchProjection(_ store: LocalStore) async throws {
+        var prefs = Preferences()
+        let model = Service.preset(.chat, "openai-responses")
+        var search = Service.preset(.search, "tavily")
+        search.webTrial = true
+        prefs.services = [model, search]
+        prefs.selectedChat = model.id
+        prefs.choose(.binding(search), for: .search)
+        var bench = ToolBench(
+            prefs: prefs, store: store, memories: [], documents: [], events: { _ in }, allow: { _ in false },
+            exchangeID: uuid())
+        bench.chat = model
+        try await bench.setup("Check the public schedules.", research: false)
+        precondition(bench.selected.contains { $0.string("name") == "web_search" })
+        let text = "Start 通知 🌾 " + String(repeating: "時刻 \n \"\n🌱 / ", count: 78) + " End 終了"
+        let rows: [Object] = (0..<5).map { i in
+            ["url": "https://news.example.org/reports/route-\(i)", "ref": "p\(i + 1)",
+             "title": "Route \(i) · \"北\" / Café", "publishedDate": "2025-09-08", "text": i == 0 ? "Short." : text]
+        }
+        let source = try Native.json(rows)
+        precondition(source.utf8.count < 16_000)
+        func action(_ id: String) -> Object {
+            ["id": id, "name": "web_search", "arguments": ["query": "public schedules"]]
+        }
+        func delivery(_ id: String, _ content: String, _ count: Int = 5) -> ToolDelivery {
+            ToolDelivery(id: id, name: "web_search", content: content, outcome: .matches(count),
+                         evidence: RequestEvidence(), web: .results(count, shortened: false), automaticPublicRead: true)
+        }
+        func start(_ limit: Int, _ ids: [String], _ service: ToolBench) throws -> FollowUpBatch {
+            let calls = ids.map(action)
+            return try FollowUpBatch(assistant: ["role": "assistant", "content": "", "calls": calls],
+                                     pending: calls, capacity: limit, bench: service)
+        }
+        for n in [1, 2] {
+            let ids = Array(["one", "two"].prefix(n))
+            // Compute the actual charge of the smallest loss-aware projection.
+            // The UTF-8 and escape-heavy rows require more room than a Latin-only fixture.
+            var smallest = rows
+            for i in 1..<smallest.count {
+                smallest[i]["text"] = ResearchDraft.excerpt(text, maxBytes: 168)
+                smallest[i]["shortened"] = true
+            }
+            let summary = try Native.json(smallest)
+            let assistant: Object = ["role": "assistant", "content": "", "calls": ids.map(action)]
+            let floor = try ContextPlan.toolAllowance([assistant] + ids.map { delivery($0, summary).message })
+            precondition(floor > 200 && floor < 3000)
+            for capacity in [floor - 1, floor, 1850, 2153, 3900, 9200, 28000] {
+                var b = try start(30_000, ids, bench)
+                for (index, id) in ids.enumerated() { try b.append(delivery(id, source), at: index) }
+                if capacity < floor {
+                    do {
+                        _ = try b.finish(capacity: capacity)
+                        preconditionFailure("The batch lost mandatory evidence")
+                    } catch VeyFault.native("context_followup") {}
+                    continue
+                }
+                let result = try b.finish(capacity: capacity)
+                let charged = try ContextPlan.toolAllowance(result.messages)
+                precondition(charged == result.charge && charged <= capacity)
+                precondition(b.publicBatch && !b.shortenedPage)
+                precondition(result.shortened == (b.shortenedSearchCount > 0))
+                precondition(b.needsAnswer(shortened: result.shortened, remaining: capacity - charged)
+                             == result.shortened)
+                precondition((capacity < 3900) ? result.shortened : (capacity != 28000 || !result.shortened))
+                for (index, message) in result.messages.dropFirst().enumerated() {
+                    precondition(message.string("tool_call_id") == ids[index])
+                    let content = message.string("content")
+                    if !result.shortened { precondition(content == source) }
+                    let after = try JSONSerialization.jsonObject(with: Data(content.utf8)) as! [Object]
+                    precondition(after.count == rows.count)
+                    for (before, reduced) in zip(rows, after) {
+                        for key in ["title", "url", "ref", "publishedDate"] {
+                            precondition(reduced.string(key) == before.string(key))
+                        }
+                        let body = reduced.string("text")
+                        if body != before.string("text") {
+                            precondition(body.hasPrefix("Start 通知") && body.hasSuffix("End 終了"))
+                            precondition(body.contains("[excerpt shortened locally]") && !body.contains("�"))
+                            let original = body.replacingOccurrences(of: "\n[excerpt shortened locally]\n", with: "")
+                            precondition(original.utf8.count >= 128 && reduced.flag("shortened"))
+                        }
+                    }
+                }
+            }
+        }
+        var tail = try start(1940, ["one"], bench)
+        try tail.append(delivery("one", source), at: 0)
+        let compact = try tail.finish(capacity: 1940)
+        precondition(compact.shortened && tail.shortenedSearchCount == 5)
+
+        // Do not reduce a result to enable an additional pending action.
+        do {
+            var b = try start(1900, ["one", "two"], bench)
+            try b.append(delivery("one", source), at: 0)
+            preconditionFailure("Pending dispatch was allowed after an oversized result")
+        } catch VeyFault.native("context_followup") {}
+        var reviewed = delivery("manual", source)
+        reviewed.automaticPublicRead = false
+        do {
+            var batch = try start(1940, ["manual"], bench)
+            try batch.append(reviewed, at: 0)
+            _ = try batch.finish(capacity: 1940)
+            preconditionFailure("A manually reviewed source was changed")
+        } catch VeyFault.native("context_followup") {}
+        var remote = bench
+        remote.bindings["web_search"] = ["name": "web_search", "source": "other"]
+        var foreign = rows
+        foreign[1]["unknown"] = "Other provider state"
+        let unexpected = try Native.json(foreign)
+        for (selection, content, count) in [(bench, unexpected, 5), (bench, source, 4),
+                                             (remote, source, 5), (bench, String(source.dropLast()), 5)] {
+            do {
+                var b = try start(1880, ["one"], selection)
+                try b.append(delivery("one", content, count), at: 0)
+                _ = try b.finish(capacity: 1880)
+                preconditionFailure("Foreign or malformed content was projected")
+            } catch VeyFault.native("context_followup") {}
+        }
+        print("Structured searches retained all URLs, references, dates and short excerpts")
     }
 
     static func boundaries(_ store: LocalStore) async throws {

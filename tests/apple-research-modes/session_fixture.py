@@ -20,6 +20,7 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var delivery: DeliveryReview?
     var token = uuid()
     var originalSelection: String?
+    var previousTools: ToolContinuity.Bound?
     var lastPlan: ResearchPlan?
     init() { prefs = Preferences() }
     func resetTurn() { token = uuid(); pendingPrompt = nil }
@@ -28,6 +29,7 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var pendingPrompt: PendingPrompt?
     var conversations = [Conversation]()
     var phase = ""
+    let streamed = ReplyStream()
     var response = ""
     var run: Task<Void, Never>?
     private var resume: CheckedContinuation<Bool, Never>?
@@ -35,7 +37,12 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     func fail(_ error: Error) { self.error = describe(error) }
     func persist(_ entry: Conversation) async {}
     var savedNotes=[Recall]()
-    func addRecall(_ note: Recall, document: Bool) async { savedNotes.append(note) }
+    func addRecall(_ note: Recall, document: Bool, automatic: Bool = false) async {
+        if automatic {
+            guard !document, (try? await store.insertAutomaticNote(note)) == true else { return }
+        }
+        savedNotes.append(note)
+    }
 '''+section('    func stop() {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    let voiceBoundary')+section('    var maySend: Bool','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
         _ = (runID, thread, snapshot, verifyBackup)
         lastPlan = selectedPlan

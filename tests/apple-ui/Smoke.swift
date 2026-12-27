@@ -1089,6 +1089,13 @@ extension Smoke {
         sendLocalQuestion(LocalChatFixture.followUp, expecting: LocalChatFixture.lastAnswer, fixture: fixture)
         shot("Only the local clock was offered")
         XCTAssertEqual(fixture.verifiedCount, 3, fixture.diagnostic)
+        // Refocusing the composer used to spin the lazy transcript's
+        // appearance callbacks indefinitely during keyboard presentation.
+        let draft = find("composer")
+        draft.tap()
+        draft.typeText("Next")
+        XCTAssertTrue(draft.waitForExistence(timeout: 4))
+        XCTAssertEqual(draft.value as? String, "Next")
     }
 }
 

@@ -641,14 +641,17 @@ struct ToolHints {
                                   "no external calls", "no network requests", "keep this offline",
                                   "不要联网", "请勿联网", "别联网", "禁止联网", "不联网回答", "仅限离线", "只在本机",
                                   "不准联网", "仅限本地", "不要访问外部", "不要访问互联网", "不要访问网络",
+                                  "不用联网", "无需联网", "不必联网", "不要上网", "别上网", "不用上网", "不许联网",
+                                  "don't go online", "don’t go online", "do not use network services",
+                                  "ネットを使わず", "インターネットを使わず", "ネットに繋がず",
                                   "完全离线", "仅用本地", "只用本地", "不访问网络", "不要使用网络", "只用我提供的",
                                   "do not use the internet", "no external tools", "オフラインで", "ネットに接続せず", "通信しないで"});
         no_web = offline || has({"do not search", "do not browse", "don't search", "don't browse",
                                 "without searching", "without browsing", "no web search",
-                                "不必搜索", "不用联网", "别搜索", "不要搜索", "无需联网", "不要上网",
-                                "不要查网页", "不需要搜索", "禁止搜索", "不许搜索", "别查网页", "不必联网",
+                                "不必搜索", "别搜索", "不要搜索",
+                                "不要查网页", "不需要搜索", "禁止搜索", "不许搜索", "别查网页",
                                 "don’t browse", "don’t search", "no online search", "ウェブ検索しない",
-                                "别上网", "不用搜索", "不要检索网页", "検索しないで", "検索せず", "ネット検索不要"});
+                                "不用搜索", "不要检索网页", "検索しないで", "検索せず", "ネット検索不要"});
     }
     bool permitted(const S &source, const S &name) const {
         if (no_tools) return false;

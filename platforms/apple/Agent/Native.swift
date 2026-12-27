@@ -53,6 +53,22 @@ enum Native {
     static func provider(_ value: Object) throws -> Object {
         try unpack(aip_call(json(value)), aip_free)
     }
+    static func modelRoute(_ supplied: ServiceRoute) -> ServiceRoute {
+        var route = supplied
+        let format = route.provider
+        guard ["openai", "openai-responses", "anthropic", "google", "deepseek"].contains(format) else {
+            return route
+        }
+        route.balanceRejected = { status, bytes in
+            guard [400, 402, 403, 429].contains(status), !bytes.isEmpty, bytes.count <= 8192,
+                let text = String(data: bytes, encoding: .utf8) else { return false }
+            let diagnosis = try? Native.provider([
+                "op": "classifyModelRejection", "provider": format, "status": status, "data": text,
+            ])
+            return diagnosis?.string("reason") == "balance_rejected"
+        }
+        return route
+    }
     static func request(_ packet: Object, for route: ServiceRoute) throws -> URLRequest {
         guard let url = URL(string: packet.string("url")), route.accepts(url) else {
             throw NetworkFault.originMismatch

@@ -45,6 +45,11 @@ enum ServiceKind: String, CaseIterable, Codable, Sendable {
         }
     }
 }
+/// Nil in older profiles means automatic. Only an explicit choice includes chat history.
+enum MessageCacheMode: String, Codable, Sendable {
+    case off, prefix, conversation
+}
+
 struct Service: Identifiable, Codable, Equatable, Sendable {
     var id = uuid()
     var name = ""
@@ -76,6 +81,39 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
     /// Zero explicitly leaves the window unknown. A gateway can impose its own limit.
     var contextWindow: Int?
     var longerCandidate: Bool?
+    var messageCache: MessageCacheMode?
+
+    private static let messagesRoots = ["https://api.anthropic.com/v1", "https://api.openai-proxy.org/anthropic/v1"]
+    var chatRoot: String {
+        if kind == .chat, provider == "deepseek", Self.isDeepSeekRoot(baseURL), baseURL.hasSuffix("/chat/completions") {
+            return String(baseURL.dropLast("/chat/completions".count))
+        }
+        if kind == .chat, provider == "anthropic", baseURL.hasSuffix("/messages") {
+            let root = String(baseURL.dropLast("/messages".count))
+            if Self.messagesRoots.contains(root) { return root }
+        }
+        return baseURL
+    }
+    var supportsMessageCache: Bool {
+        kind == .chat && provider == "anthropic" && !isLocalChat
+    }
+    var automaticMessageCache: Bool {
+        supportsMessageCache && pluginID == nil && Self.messagesRoots.contains(chatRoot)
+            && ["claude-opus-", "claude-sonnet-", "claude-haiku-"].contains { model.hasPrefix($0) }
+    }
+    /// Histories, recalled notes and attachments live after the system block.
+    /// Automatic caching is limited to Vey's built-in prompt and schemas.
+    func cachePolicy(privateMode: Bool, research: Bool, customInstructions: Bool,
+                     externalTools: Bool, originalRecipient: Bool) -> MessageCacheMode? {
+        guard supportsMessageCache, !privateMode, !research, originalRecipient else { return nil }
+        switch messageCache {
+        case .off: return nil
+        case .prefix: return .prefix
+        case .conversation: return .conversation
+        case nil:
+            return automaticMessageCache && !customInstructions && !externalTools ? .prefix : nil
+        }
+    }
     var title: String { name.isEmpty ? (model.isEmpty ? provider : model) : name }
     static let localRoot = "http://127.0.0.1:19648/v1"
     var isOfficialCatalog: Bool {
@@ -414,8 +452,7 @@ struct Preferences: Codable, Equatable, Sendable {
         let raw = try transientProxy ?? proxy.map { try Vault.read($0.secretID) }
         // The chat codec appends the resource path. Accept pasted first-party
         // completion URLs without sending to a doubled path.
-        let root = s.provider == "deepseek" && s.kind == .chat && Service.isDeepSeekRoot(s.baseURL) && s.baseURL.hasSuffix("/chat/completions")
-            ? String(s.baseURL.dropLast("/chat/completions".count)) : s.baseURL
+        let root = s.chatRoot
         return ServiceRoute(
             id: s.id, provider: s.provider, model: s.model, baseURL: root, apiKey: token, voice: s.voice,
             proxyID: transientProxy == nil ? s.proxyID : "unsaved-proxy",

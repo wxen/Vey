@@ -24,6 +24,7 @@ xcrun swiftc -j 1 -whole-module-optimization -parse-as-library -swift-version 5 
    platforms/apple/{Agent,Network,Localization}/*.swift platforms/apple/Storage/{Store,Models}.swift \
    platforms/apple/Integrations/Connectors.swift platforms/apple/Settings/Services.swift \
    platforms/apple/Media/{MediaEngine,MediaBytes}.swift "$work"/*.o -lc++ -lsqlite3 \
+   platforms/apple/Files/TransferMarker.swift platforms/apple/Transfer/PortablePacket.swift \
    tests/apple-built-in-web/Probe.swift -o "$probe"
 mkdir "$work/profile"
 HOME="$work/profile" CFFIXED_USER_HOME="$work/profile" TMPDIR="$work/profile" "$probe" "$out"

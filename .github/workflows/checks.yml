@@ -50,6 +50,8 @@ jobs:
       - run: node platforms/shared/tests/orchestration.cjs
       - run: node platforms/shared/tests/progress.cjs
       - run: node platforms/shared/tests/turn-controls.cjs
+      - run: node platforms/shared/tests/message-cache.cjs
+      - run: node platforms/shared/tests/numeric-markdown.cjs
       - run: node platforms/shared/tests/history.cjs --large
       # Match the Android build toolchain and keep Java 8 compatibility warnings strict.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -91,6 +93,9 @@ jobs:
       - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh
       - run: bash tests/apple-research-modes/run.sh
+      - run: bash tests/apple-service-check/run.sh
+      - run: bash tests/apple-markdown/run.sh
+      - run: bash tests/apple-page-budget/run.sh
       - run: python3 -IB tests/apple-transport/run.py --require-cache-split
       - run: python3 -B tests/apple-evidence/run.py . "$RUNNER_TEMP/vey-evidence.json" --cost
       - run: tests/apple-media/run.sh

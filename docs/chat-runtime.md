@@ -50,7 +50,7 @@ A supplied address, separate provider or reviewed source uses the ordinary `url`
 
 A focused request can run through the main agent alone, including in research mode. A request for distinct lines of inquiry may add two or three analyses. A manually selected count takes precedence. All analyses share the per-message web budget. A worker limit includes all generated tokens the provider counts, so a small limit can end before a usable answer. Incomplete reports cannot be compressed into facts.
 
-If all automatic workers finish solely by exhausting their output limits, the main agent can use its already planned request without the unfinished reports. The host does not silently rerun workers or turn a refusal into an additional generation. The [research controls](research-plans.md) explain per-platform defaults and manual plans.
+If all automatic workers finish solely by exhausting their output limits, the main agent can use its already planned request without the unfinished reports. The same principle covers an eligible count-only plan with an approved main request and a single tool-free answer. The host does not silently rerun workers or turn a refusal into an additional generation. The [research controls](research-plans.md) explain per-platform defaults and manual plans.
 
 ## Timing and accounting
 

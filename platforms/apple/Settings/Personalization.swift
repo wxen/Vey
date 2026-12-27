@@ -431,7 +431,7 @@ struct ChatToolPreferences: View {
             Section {
                 Destination(.services)
                 Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
-                Toggle(L("Allow public searches and link reads without asking"), isOn: $app.prefs.alwaysAllowReadTools)
+                PublicReadControl()
             } footer: {
                 Text(L("Automatic search prefers Exa. With only official DeepSeek configured, each message allows up to two paid searches and two paid page reads on that account. Otherwise built-in search can use DuckDuckGo."))
             }
@@ -507,7 +507,7 @@ struct DeveloperPage: View {
                 DisclosureGroup(L("Chat tools")) { ChatToolSettings() }
                 Toggle(L("Start completed read-only calls while streaming"), isOn: $app.prefs.incremental)
                 Toggle(L("Offer built-in web search without an API key"), isOn: $app.prefs.builtInSearch)
-                Toggle(L("Allow public searches and link reads without asking"), isOn: $app.prefs.alwaysAllowReadTools)
+                PublicReadControl()
                 Stepper(L("Tool rounds") + "   \(app.prefs.maxRounds)", value: $app.prefs.maxRounds, in: 1...24)
                 ContextCountPicker(label: "Context budget", presets: ContextSize.developer, hint: nil, input: true,
                                    count: Binding(get: { app.prefs.boundedInput },

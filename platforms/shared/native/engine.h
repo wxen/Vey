@@ -25,6 +25,8 @@ struct Request {
     // Zero preserves host defaults. A positive value is native-only and
     // bounded by the remaining wall time of an approved sustained answer.
     int timeoutMillis=0;
+    bool modelDiscovery=false;
+    bool acceptsModelError() const { return modelRequest || modelDiscovery; }
 };
 
 inline constexpr size_t modelErrorLimit=8192;
@@ -35,7 +37,7 @@ struct Response {
     int proxyStatus = 0;
     std::string error;
     std::string session;
-    // Transient, bounded HTTP 400/422 body. Never passed to the stream
+    // Transient, bounded model rejection body. Never passed to the stream
     // decoder, web view, event log, or saved history.
     Bytes modelError{};
 };

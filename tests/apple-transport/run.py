@@ -53,6 +53,15 @@ def main():
         local.write_text(source.replace(seam,seam+"\n        c.protocolClasses = [OfflineProtocol.self]"))
         run(*swift,local,HERE/"Proxy.swift",*objects,"-lc++","-o",temp/"proxy")
         run(temp/"proxy")
+        run(*swift,local,APPLE/"Agent/ChatTransport.swift",APPLE/"Agent/Activity.swift",
+            APPLE/"Localization/Language.swift",HERE/"Host.swift",HERE/"Balance.swift",
+            *objects,"-lc++","-o",temp/"balance")
+        run(temp/"balance")
+
+        run(*swift,local,APPLE/"Agent/ChatTransport.swift",APPLE/"Agent/Activity.swift",
+            APPLE/"Localization/Language.swift",HERE/"Host.swift",HERE/"Interruptions.swift",
+            *objects,"-lc++","-o",temp/"interruptions")
+        run(temp/"interruptions")
 
         if args.baseline_wire:
             for name,wire,flag in [("before",args.baseline_wire,"BASELINE"),("after",WIRE,"POOLED")]:

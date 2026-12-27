@@ -13,7 +13,13 @@ Vey is a local-first AI chat app for iPhone, iPad, Mac, Windows and Android. Con
 
 Mac and iPad (10th generation), captured on real devices in English. Android examples show a [local calculator conversation](docs/screenshots/android-en-chat.png) and the [tools available in that chat](docs/screenshots/android-en-tools.png). The example model is simulated.
 
-## What changed in 1.6
+## What changed in 1.6.1
+
+- On iPhone, keep typing after a reply without the transcript getting stuck as the keyboard opens. On Apple devices, the current reply renders incoming text in small batches and keeps number ranges intact in Markdown tables.
+- Check whether a service can actually generate a reply. In **Settings → Services** on Apple devices, **Test reply** sends a short sample without chat history. The provider may bill it.
+- Choose [provider caching](docs/chat-diagnostics.md) on compatible native Messages connections. Auto can reuse built-in instructions and tool definitions. Including chat content requires a separate choice.
+
+## More in 1.6
 
 - **Ask in ordinary chat.** A compatible model can [search the web, open a source](docs/web-routing.md) and calculate in a single reply. Use **Tools** beside the composer to inspect or change eligibility. No research mode is required.
 - **Give a longer task a budget.** [Sustained thinking](docs/sustained-turns.md) has separate time, output and tool limits. The model may finish early. When space runs short, Vey can shorten a public page, keep its source and ask for a final answer.

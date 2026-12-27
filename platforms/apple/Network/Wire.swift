@@ -4,7 +4,7 @@ import Network
 
 enum NetworkFault: Error, Equatable {
     case badEndpoint, invalidProxy, missingKey, originMismatch, redirect, response, overloaded, tooLarge
-    case http(Int), contextLimit
+    case http(Int), contextLimit, insufficientBalance(Int)
 }
 
 /// One physical attempt. The zero point is a monotonic clock, never a user timestamp.
@@ -54,7 +54,12 @@ struct ServiceRoute: Sendable {
     var webTrial = false
     // Only a non-private chat can opt in. Discovery, media and WebSockets remain independent.
     var poolChat = false
+    // Restricted to model traffic by the caller. A match provides an
+    // explanation only and never enters HTTP retry or key rotation.
+    var balanceRejected: (@Sendable (Int, Data) -> Bool)?
     var onHeaders: (@Sendable () async -> Void)?
+    // Only interactive iOS chat opts in. A waiting task has not been sent.
+    var networkWait: (@Sendable (Bool) async -> Void)?
     var onTiming: (@Sendable (WireTiming) -> Void)?
     /// Revalidate revocable evidence after waiting for all client rate and concurrency slots.
     var beforeResume: (@Sendable () async throws -> Void)?
@@ -102,6 +107,19 @@ struct TrafficCount: Codable, Sendable {
     var lastCode = 0
     var lastMilliseconds = 0
     var lastDate: Date?
+    // Optional fields keep older counter snapshots decodable. A terminal
+    // report is one cumulative duration for one session, never an estimate.
+    var reportedLiveSeconds: Double?
+    var liveReceipts: Int?
+
+    mutating func recordLiveDuration(_ seconds: Double?) {
+        guard let seconds, seconds.isFinite, seconds >= 0 else { return }
+        let total = (reportedLiveSeconds ?? 0) + seconds
+        let (count, overflow) = (liveReceipts ?? 0).addingReportingOverflow(1)
+        guard total.isFinite, !overflow else { return }
+        reportedLiveSeconds = total
+        liveReceipts = count
+    }
 }
 
 actor Traffic {
@@ -191,7 +209,8 @@ actor Traffic {
         notify(route)
     }
     func release(
-        _ r: ServiceRoute, code: Int, sent: Int, received: Int, start: TimeInterval, fallback: Bool, failed: Bool
+        _ r: ServiceRoute, code: Int, sent: Int, received: Int, start: TimeInterval, fallback: Bool, failed: Bool,
+        liveSeconds: Double? = nil
     ) {
         for id in [r.id, r.proxyID].compactMap({ $0 }) {
             inUse[id] = max(0, (inUse[id] ?? 1) - 1)
@@ -200,6 +219,9 @@ actor Traffic {
             values.failures += (failed || (code != 101 && !(200...299).contains(code))) ? 1 : 0
             values.sent += sent
             values.received += received
+            if r.provider == "openai-live", code == 101, !failed {
+                values.recordLiveDuration(liveSeconds)
+            }
             values.lastDate = .now
             values.lastCode = code
             values.directFallbacks += fallback ? 1 : 0
@@ -222,14 +244,42 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
     enum Part {
         case response(HTTPURLResponse, TimeInterval), bytes(Packet, TimeInterval)
         case transaction(WireTiming.Transaction)
+        case connectivity(Bool)
     }
     let output: AsyncThrowingStream<Part, Error>.Continuation?
     private let lock = NSLock()
     private var pending: Packet?
     private var remaining: Int
+    private var waiting = false
     init(_ output: AsyncThrowingStream<Part, Error>.Continuation? = nil, limit: Int = 0) {
         self.output = output
         remaining = max(0, limit)
+    }
+    func urlSession(_ session: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+        guard let output, task.countOfBytesSent == 0,
+            lock.withLock({ if waiting { return false }; waiting = true; return true })
+        else { return }
+        output.yield(.connectivity(true))
+        // The first iOS wireless permission sheet can precede the first
+        // connection. Keep the original task, never resubmit a paid POST.
+        let timeout = min(15.0, max(1, task.originalRequest?.timeoutInterval ?? 15))
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { [weak self, weak task] in
+            guard let self, let task, task.state == .running, task.countOfBytesSent == 0,
+                  self.finishWaiting() else { return }
+            self.output?.finish(throwing: URLError(.notConnectedToInternet))
+            task.cancel()
+        }
+    }
+    private func finishWaiting() -> Bool {
+        lock.withLock {
+            guard waiting else { return false }
+            waiting = false
+            return true
+        }
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        if totalBytesSent > 0 && finishWaiting() { output?.yield(.connectivity(false)) }
     }
     func take(_ packet: Packet) -> Data {
         lock.withLock {
@@ -253,6 +303,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
             return
         }
         if output == nil { completionHandler(.allow); return }
+        if finishWaiting() { output?.yield(.connectivity(false)) }
         lock.withLock { pending = nil }
         output?.yield(.response(r, ProcessInfo.processInfo.systemUptime))
         completionHandler(.allow)
@@ -302,6 +353,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
             waitMS: elapsed(m.requestEndDate, m.responseStartDate))))
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        _ = finishWaiting()
         output?.finish(throwing: error)
     }
 }
@@ -368,7 +420,7 @@ private final class ChatSessions: @unchecked Sendable {
         // all actual headers as well as route credentials, even for providers using query auth.
         var fields = [route.provider, route.model, route.baseURL, route.apiKey, route.proxyID ?? "",
                       route.proxyURL ?? "", String(route.directOnProxyAuth), String(route.timeout),
-                      url.absoluteString, String(request.timeoutInterval)]
+                      url.absoluteString, String(request.timeoutInterval), String(configuration.waitsForConnectivity)]
         for (name, value) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) {
             fields += [name, value]
         }
@@ -451,13 +503,16 @@ enum Wire {
             c.timeoutIntervalForRequest = remaining
             c.timeoutIntervalForResource = remaining
         }
-        c.waitsForConnectivity = false
+        // Avoid delaying revoked evidence and avoid enrolling probes, tools
+        // or private requests in the chat-specific connectivity wait.
+        c.waitsForConnectivity = route.networkWait != nil && route.poolChat && route.beforeResume == nil
         if let host = URL(string: route.baseURL)?.host?.lowercased(),
             ["127.0.0.1", "[::1]", "::1", "localhost"].contains(host)
         {
             guard route.proxyID == nil, route.proxyURL == nil, !route.directOnProxyAuth else {
                 throw NetworkFault.invalidProxy
             }
+            c.waitsForConnectivity = false
             // Do not inherit HTTP, HTTPS, SOCKS or PAC settings for a loopback request.
             // This dictionary belongs solely to the new ephemeral URLSession.
             c.connectionProxyDictionary = [
@@ -538,6 +593,8 @@ enum Wire {
                 for try await part in pair.stream {
                     try Task.checkCancellation()
                     switch part {
+                    case .connectivity(let pending):
+                        await route.networkWait?(pending)
                     case .transaction(let observation):
                         timing.transaction = observation
                     case .response(let r, let arrived):
@@ -556,7 +613,10 @@ enum Wire {
                         guard received <= limit else { throw NetworkFault.tooLarge }
                         if let status = response?.statusCode, (200...299).contains(status) {
                             try await receive(data)
-                        } else if let status = response?.statusCode, (status == 400 || status == 422), received <= 32_768 {
+                        } else if let status = response?.statusCode,
+                            ((status == 400 || status == 422) && received <= 32_768)
+                                || (route.balanceRejected != nil && [402, 403, 429].contains(status) && received <= 8192)
+                        {
                             rejection.append(data)
                         }
                     }
@@ -567,6 +627,11 @@ enum Wire {
                 pair.continuation.finish(throwing: CancellationError())
             }
             guard let response else { throw NetworkFault.response }
+            if received == rejection.count && !rejection.isEmpty && received <= 8192,
+                route.balanceRejected?(response.statusCode, rejection) == true
+            {
+                throw NetworkFault.insufficientBalance(response.statusCode)
+            }
             if received == rejection.count && !rejection.isEmpty
                 && ["openai", "openai-responses", "anthropic", "google", "deepseek"].contains(route.provider)
                 && Self.isContextRejection(status: response.statusCode, data: rejection)

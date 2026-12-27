@@ -11,7 +11,7 @@ const clone=value=>JSON.parse(JSON.stringify(value)),next=()=>new Promise(resolv
 let checks=0;
 function check(pass,key){checks++;if(!pass)throw Error("Context check failed: "+key);}
 function outbound(packet) {
-  const proc=spawnSync(driverPath("outbound"),[],{input:JSON.stringify(packet)+"\n",encoding:"utf8"});
+  const proc=spawnSync(driverPath("outbound"),[],{input:JSON.stringify(packet)+"\n",encoding:"utf8",timeout:20000});
   check(!proc.error&&!proc.status,"native outbound fixture");
   const result=JSON.parse(proc.stdout);
   check(result.reply.ok,"native accepted");
@@ -834,32 +834,46 @@ async function evidenceLimits() {
   check(replies.every(m=>!api.turn(m,1).querySelector(".research-button")),"thread change clears all reviews");
 }
 
+// Time each flow independently. The native fixture is started for each
+// request and instrumentation can make the total vary substantially on CI.
+// A missing callback or an unresolved approval must still fail promptly.
+async function runFlow(flow,...args) {
+  const label=[flow.name,...args].join("/");
+  let timer;
+  try {
+    await Promise.race([flow(...args),new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error("Incomplete context flow "+label+" after "+checks+" checks")),30000);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function main() {
   const keys=Array.from(read("words").matchAll(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*\[/gm),x=>x[1]);
   check(new Set(keys).size===keys.length,"no duplicated strings");
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
-    await assignmentFlow(host,lang);
-    await effortFlow(host,lang);
-    await memoryFlow(host,lang);
-    await legacyFlow(host,lang);
-    await privateFlow(host,lang);
-    await defaultResearch(host,lang);
-    await grantedResearch(host,lang);
-    await grantedResearch(host,lang,true);
+    await runFlow(assignmentFlow,host,lang);
+    await runFlow(effortFlow,host,lang);
+    await runFlow(memoryFlow,host,lang);
+    await runFlow(legacyFlow,host,lang);
+    await runFlow(privateFlow,host,lang);
+    await runFlow(defaultResearch,host,lang);
+    await runFlow(grantedResearch,host,lang);
+    await runFlow(grantedResearch,host,lang,true);
   }
-  await metadataErrors();
-  await evidenceLimits();
-  await dynamicResearch();
-  await staleResearch();
-  await workerOutcomes();
-  await expiredPrompt();
-  for(const mode of ["stop","all","merge","changed","final"])await interruptedResearch(mode);
-  await writeRace();
+  await runFlow(metadataErrors);
+  await runFlow(evidenceLimits);
+  await runFlow(dynamicResearch);
+  await runFlow(staleResearch);
+  await runFlow(workerOutcomes);
+  await runFlow(expiredPrompt);
+  for(const mode of ["stop","all","merge","changed","final"])await runFlow(interruptedResearch,mode);
+  await runFlow(writeRace);
   replan();
   console.log(checks+" offline effort, note-context and research checks passed across two host profiles and three languages.");
 }
 module.exports={setup};
 if(require.main===module) {
-  const watchdog=setTimeout(()=>{throw Error("An approval or a synthetic response never completed");},30000);
-  main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));
+  main().catch(e=>{console.error(e);process.exitCode=1;});
 }

@@ -151,31 +151,125 @@ actor PublicReadTrail {
     // Bound automatic forwarding without treating a standalone ISO date as a
     // long private number. Explicit review is still available for uncertain data.
     private static let sensitive = try? NSRegularExpression(
-        pattern: #"(?i)(?:\b(?:bearer|password|passcode|passphrase|authorization|(?:access|refresh|auth|bot)[_ -]?token|api[_ -]?key|secret|cookie|sessionid)\b|(?:^|[^a-z0-9])(?:token|basic|pin|otp|one[- ]time (?:code|password)|verification code|security code|private key)\s*[:=： ]\s*\S+|(?:^|[^a-z0-9])(?:sk[-_]|gh[pours]_|github_pat_|xox[baprs]-|hf_|rk_live_|AKIA|AIza|glpat-|xapp-|sk_live_|eyJ)[a-z0-9_.-]{8,}|密码|密钥|验证码|口令|令牌|パスワード|認証コード|暗証番号|秘密鍵|(?:\d[\s()-]*){8,}|[a-zA-Z0-9_=-]{28,}|[\p{Cf}])"#)
+        pattern: #"(?i)(?:\b(?:bearer|password|passcode|passphrase|authorization|(?:access|refresh|auth|bot)[_ -]?token|api[_ -]?key|secret|cookie|sessionid)\b|(?:^|[^a-z0-9])(?:token|basic|pin|otp|one[- ]time (?:code|password)|verification code|security code|private key)\s*[:=： ]\s*\S+|(?:^|[^a-z0-9])(?:sk[-_]|gh[pours]_|github_pat_|xox[baprs]-|hf_|rk_live_|AKIA|AIza|glpat-|xapp-|sk_live_|eyJ)[a-z0-9_.-]{8,}|密码|密钥|验证码|口令|令牌|パスワード|認証コード|暗証番号|秘密鍵|[\p{Cf}])"#)
+    private static let opaque = try? NSRegularExpression(
+        pattern: #"(?:\d[\s()-]*){8,}|[a-zA-Z0-9_=-]{28,}"#)
     static func publicQuery(_ value: String) -> Bool {
-        guard let sensitive, (1...512).contains(value.utf8.count), !value.contains("@"), !value.contains("://"),
+        screened(value, search: true)
+    }
+
+    // A date range in a public search can look like an eight-digit number
+    // after punctuation is stripped. Recognize a bounded pair of years
+    // only in topical prose. A URL or a bare identifier never gets this rule.
+    private static let interval = try? NSRegularExpression(
+        pattern: #"(?<![a-zA-Z0-9_+=/.-])((?:18|19|20)[0-9]{2})-((?:18|19|20)[0-9]{2})(?![a-zA-Z0-9_=/+-])"#)
+    private static let personalLocator = try? NSRegularExpression(
+        pattern: #"(?i)(?:\b(?:id|key|code|pass|account|mobile|tel|telephone|phone|contact|address|postcode|number|order|voucher|payment|invoice|card|member|pin|customer)\b|账号|帐号|电话|手机|联系方式|编号|号码|订单|卡号|票号|密码|凭证|验证|邮编|会員|電話|携帯|番号|郵便|識別|確認)"#)
+    private static func searchProse(_ text: String) -> String {
+        guard text.contains("-"), let interval, let personalLocator,
+            text.unicodeScalars.lazy.filter({ CharacterSet.letters.contains($0) }).prefix(4).count == 4
+        else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        guard personalLocator.firstMatch(in: text, range: range) == nil else { return text }
+        var result = text
+        for match in interval.matches(in: text, range: range).reversed() {
+            guard let bounds = Range(match.range, in: text),
+                let left = Range(match.range(at: 1), in: text), let right = Range(match.range(at: 2), in: text),
+                let start = Int(text[left]), let end = Int(text[right]), end > start && end - start <= 200
+            else { continue }
+            // A range must stand alone, not split a longer run of digits.
+            let before = text[..<bounds.lowerBound].last(where: { !$0.isWhitespace })
+            let after = text[bounds.upperBound...].first(where: { !$0.isWhitespace })
+            if before?.isNumber == true || after?.isNumber == true || before == "+" || before == "-" || after == "-" { continue }
+            guard let original = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(original, with: "YEARS")
+        }
+        return result
+    }
+
+    // A provider key or action must never become public by splitting its
+    // punctuation. Check the original value before classifying its shape.
+    private static func screened(_ value: String, locator: String? = nil, search: Bool = false) -> Bool {
+        guard let sensitive, let opaque, (1...512).contains(value.utf8.count), !value.contains("@"), !value.contains("://"),
             value.rangeOfCharacter(from: .controlCharacters) == nil else { return false }
-        let line = value.precomposedStringWithCompatibilityMapping.replacingOccurrences(
+        let raw = value.precomposedStringWithCompatibilityMapping
+        guard sensitive.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)) == nil else { return false }
+        let line = (locator ?? (search ? searchProse(raw) : raw)).replacingOccurrences(
             of: #"(?<![\d-])(?:19|20)\d\d-(?:0[1-9]|1[012])-(?:0[1-9]|[12]\d|3[01])(?![\d-])"#,
             with: "DATE", options: .regularExpression)
-        return sensitive.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) == nil
+        return opaque.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) == nil
+    }
+
+    private static func publicationWord(_ value: Substring) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 16 else { return false }
+        let digits = value.utf8.prefix { (48...57).contains($0) }.count
+        guard digits <= 4 else { return false }
+        let letters = value.utf8.dropFirst(digits)
+        // Headlines often attach a unit to a quantity. Keep opaque strings
+        // and alternating digits and letters out of this classification.
+        return (digits == 0 || letters.count <= 5) && letters.allSatisfy { (97...122).contains($0) }
+    }
+    static func publicationSlug(_ piece: Substring) -> Bool {
+        guard piece.utf8.count >= 28, piece.utf8.contains(where: { (103...122).contains($0) }) else { return false }
+        let words = piece.split(separator: "-", omittingEmptySubsequences: false)
+        return words.count >= 4 && words.allSatisfy(publicationWord)
+            && words.filter({ $0.utf8.first.map { (97...122).contains($0) } == true }).count >= 4
+    }
+
+    // This representation never leaves the classifier. Retain the exact
+    // supplied URL for provenance, permissions, requests and citations.
+    private static func publicationPath(host: String, path: String) -> String {
+        let pieces = path.split(separator: "/", omittingEmptySubsequences: false)
+        var inspected = host
+        for index in pieces.indices.dropFirst() {
+            let piece = String(pieces[index])
+            inspected.append("/")
+            if publicationSlug(pieces[index]) {
+                inspected += piece.replacingOccurrences(of: "-", with: " ")
+                continue
+            }
+            if index > 1, ["answer", "thread"].contains(pieces[index - 1]),
+                host.hasPrefix("support."), (8...10).contains(piece.utf8.count),
+                piece.utf8.allSatisfy({ (48...57).contains($0) }) {
+                inspected += "ARTICLE"
+                continue
+            }
+            if index > 1, let match = piece.range(
+                of: #"^(?:t)?(?:19|20)\d\d(?:0[1-9]|1[012])(?:0[1-9]|[12]\d|3[01])(?=$|_\d{1,6}\.s?html?$)"#,
+                options: .regularExpression) {
+                let date = String(piece[match].suffix(8))
+                let namedArticle = index + 1 < pieces.count &&
+                    [".htm", ".html", ".shtml"].contains { pieces[index + 1].hasSuffix($0) }
+                if (piece == date && namedArticle) || pieces[index - 1] == date.prefix(6) {
+                    inspected += "DATE" + piece[match.upperBound...]
+                    continue
+                }
+            }
+            inspected += piece
+        }
+        return inspected
     }
     static func publicLink(_ address: String) -> Bool {
         guard WebRequest.shareable(address), let url = URL(string: address), Wire.accepts(url),
             let host = url.host?.lowercased(), host.contains("."), host.utf8.count <= 253,
             !host.contains(":"), !host.hasSuffix("."), !host.allSatisfy({ $0.isNumber || $0 == "." }),
             host.split(separator:".").last?.allSatisfy({ $0.isLetter }) == true,
-            ![".local",".localhost",".internal",".home",".lan",".test",".invalid",".onion"]
+            ![".local",".localhost",".internal",".home",".lan",".test",".invalid",".onion",".example"]
                 .contains(where: { host.hasSuffix($0) }) else { return false }
         let path = url.path.lowercased()
         let actions: Set<Substring> = ["delete","remove","logout","unsubscribe","confirm","activate","reset",
             "invite","authorize","callback","admin","login","signout","checkout","buy","purchase","payment",
             "pay","transfer","approve","revoke","redeem","submit","update","cancel","billing"]
-        return publicQuery(host + path) && !path.split(separator: "/").contains(where: {
+        guard !path.split(separator: "/").contains(where: {
             let slug = $0.split(separator: ".", maxSplits: 1).first ?? $0
             let parts = slug.split(whereSeparator: { $0 == "-" || $0 == "_" })
             return parts.contains(where: actions.contains) || actions.contains(Substring(parts.joined()))
-        })
+        }) else { return false }
+        if screened(host + path) { return true }
+        let privatePaths: Set<Substring> = ["account","accounts","profile","settings","users","messages","private",
+            "members","user","otp","pin","verify","verification","access","auth","download","api","key"]
+        guard privatePaths.isDisjoint(with: path.split(separator: "/")) else { return false }
+        return screened(host + path, locator: publicationPath(host: host, path: url.path))
     }
     static func standard(_ endpoint: WebEndpoint) -> Bool {
         endpoint == .builtin || endpoint.service?.officialWeb == true
@@ -216,8 +310,11 @@ struct ToolBench {
     var hasFiles = false
     var restrictedDocuments = false
     var researchTurn = false
+    var singleResearchReply = false
     var researchCanReadLinks = false
     var contextPlan: ContextPlan?
+    var priorToolHeader = ""
+    var cacheableChat = false
 
     var chat: Service?
     var alternateAccount = false
@@ -435,11 +532,14 @@ struct ToolBench {
         var resolvedLink: String?
         var localSources = RequestEvidence()
         var web: WebProgress?
+        var automaticPublicRead = false
+        var enteredHandler = false
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
                 id: id, name: name, content: String(value.prefix(16000)),
                 outcome: outcome, evidence: localSources, web: web,
-                localPageURL: source.isEmpty && origin == "page_read" && outcome == .completed ? args.string("url") : nil)
+                localPageURL: source.isEmpty && origin == "page_read" && outcome == .completed ? args.string("url") : nil,
+                automaticPublicRead: automaticPublicRead, enteredHandler: enteredHandler)
         }
         do {
             try Task.checkCancellation()
@@ -503,8 +603,9 @@ struct ToolBench {
             if standardWeb && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime && !privateMode
                 && !externalContext && attachmentCount == 0 && evidence.memories.isEmpty && evidence.documents.isEmpty {
                 trusted = await readTrail.permits(origin, value: args.string(origin == "web_search" ? "query" : "url"))
-                if !trusted, origin == "page_read", pageSource.service?.includesDeepSeekWeb == true,
-                    searchSource.offered, await readTrail.isGuessedPublicLink(args.string("url")) {
+                if !trusted, origin == "page_read", searchSource.offered,
+                    PublicReadTrail.standard(searchSource), !bindings.object("web_search").isEmpty,
+                    await readTrail.isGuessedPublicLink(args.string("url")) {
                     // Do not contact or ask the user to approve a guessed address.
                     // Only the model may choose the next step. No automatic retry.
                     await events(.notice(origin + " · " + L("This link was not in the message or the search results.")))
@@ -516,6 +617,7 @@ struct ToolBench {
             if !source.isEmpty || origin == "calendar_list" {
                 await readTrail.restrict()
             }
+            automaticPublicRead = standardWeb && trusted && !valid.flag("partial")
             if !trusted || valid.flag("partial") {
                 let destination = remote.map { prefs.webRecipient($0) } ?? target(for: origin, args: args)
                 // Show the complete validated arguments, including any trailing
@@ -541,10 +643,12 @@ struct ToolBench {
             var status = ToolOutcome.completed
             if !source.isEmpty {
                 guard let peer = peers[source] else { throw VeyFault.toolDenied }
+                enteredHandler = true
                 let response = try await peer.call(name: origin, args: args)
                 answer = response.text
                 if response.failed { status = .unavailable }
             } else {
+                enteredHandler = true
                 (answer, status) = try await local(origin, args: args, evidence: &localSources, web: &web)
             }
             try Task.checkCancellation()
@@ -614,6 +718,9 @@ struct ToolBench {
             let rows = packet.objects("records")
             let selected = Set(rows.map { $0.string("id") })
             evidence.memories = notes.items.filter { selected.contains($0.id) }
+            if rows.isEmpty {
+                return ("No saved notes matched this query. This does not establish that the notebook is empty.", .empty)
+            }
             return (rows.map { $0.string("text") }.joined(separator: "\n").prefixString(8192), .found(rows.count))
         case "document_find":
             let q = args.string("query")

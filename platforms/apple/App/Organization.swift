@@ -36,16 +36,22 @@ extension Session {
             let note = try? await ChatTransport.short(
                 service, prefs: approved, system: prompt, messages: [["role": "user", "content": combined]], limit: 280
             ),
-            !note.isEmpty, !note.uppercased().contains("NONE"), note.count < 420, note.utf8.count <= 8192,
-            PortablePacket.canShareText(note), (try? await store.alreadySaved(note)) == false,
+            !note.isEmpty,
+            note.range(of: #"(?i)(?<![a-z])none(?![a-z])"#, options: .regularExpression) == nil,
+            note.count < 420, note.utf8.count <= 8192,
+            PortablePacket.canShareText(note),
             approved.approvedMemoryService(current: prefs) == service, !Task.isCancelled,
             conversations.contains(where: { $0.id == thread.id })
         else { return }
-        await addRecall(Recall(text: note, source: thread.id), document: false)
+        await addRecall(Recall(text: note, source: thread.id), document: false, automatic: true)
     }
-    func addRecall(_ value: Recall, document: Bool) async {
+    func addRecall(_ value: Recall, document: Bool, automatic: Bool = false) async {
         do {
-            try await store.save(value, document: document)
+            if automatic {
+                guard !document, try await store.insertAutomaticNote(value) else { return }
+            } else {
+                try await store.save(value, document: document)
+            }
             notebookCounts = try await store.notebookCounts()
             notebookRevision &+= 1
         } catch { fail(error) }
@@ -113,6 +119,10 @@ extension Session {
         do {
             service.keyID = try secret(key, old: original?.keyID, drop: removeKey)
             service.alternateKeyID = try secret(alternate, old: original?.alternateKeyID, drop: removeAlternate)
+            if let original, original.messageCache != nil || service.messageCache != nil,
+                !service.sharesCredentialScope(with: original) || service.keyID != original.keyID || service.model != original.model {
+                service.messageCache = .off
+            }
             if service.isLocalConnector && service.keyID == nil { throw NetworkFault.missingKey }
             if !inlineProxy.isEmpty {
                 let address = try Wire.validateProxy(inlineProxy)

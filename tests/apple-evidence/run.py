@@ -44,7 +44,13 @@ def isolate(source, work):
     # Reuse the pinned provider request builder for direct pre-network probes.
     source_text=(source/"platforms/apple/Agent/ChatTransport.swift").read_text(encoding="utf-8")
     begin=source_text.index("        var params: Object = [",source_text.index("    static func receive("))
-    end=source_text.index("        var answer = Answer()",begin)
+    # The main receiver now creates Answer before request construction so
+    # terminal usage survives a disconnect. End the offline projection just
+    # before marking the request ready. Older snapshots used Answer here.
+    ends=[source_text.find(mark,begin) for mark in
+          ("        timing.requestReadyMS = timing.now()", "        var answer = Answer()")]
+    require(any(n>=0 for n in ends),"missing end of request builder")
+    end=min(n for n in ends if n>=0)
     body=source_text[begin:end]
     # Older snapshots returned an immutable request. The sustained path
     # additionally sets its remaining timeout. Both must stop before I/O.
@@ -59,7 +65,8 @@ extension ChatTransport {
     static func preflight(_ exchange: Exchange, route: ServiceRoute, service: Service,
         system: String, messages: [Object], tools: [Object], effort: String, stream: Bool,
         incremental: Bool = false, budget: Int, comparison: Bool = false, finishOnly: Bool = false,
-        sustainedSeconds: Double? = nil, resume: Bool = false) throws -> URLRequest {
+        sustainedSeconds: Double? = nil, resume: Bool = false, researchWorker: Bool = false,
+        messageCache: String? = nil) throws -> URLRequest {
 """+body+"""        return request
     }
 }
@@ -77,6 +84,8 @@ def build(source, work, env, cost):
            "platforms/apple/Storage/Store.swift","platforms/apple/Settings/Services.swift",
            "platforms/apple/Integrations/Connectors.swift","platforms/apple/Media/MediaBytes.swift",
            "platforms/apple/Media/MediaEngine.swift"]
+    for path in ("platforms/apple/Files/TransferMarker.swift", "platforms/apple/Transfer/PortablePacket.swift"):
+        if (source/path).is_file(): swift.append(path)
     for folder in ("Agent","Localization"):
         swift.extend(str(file.relative_to(source)) for file in sorted((source/"platforms/apple"/folder).glob("*.swift")))
     objects=[]

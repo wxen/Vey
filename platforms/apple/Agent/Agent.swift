@@ -12,6 +12,7 @@ struct UserTurn: Sendable {
     var staged = false
     // A normal send names one model. A different provider is a distinct disclosure.
     var verifyBackup = false
+    var toolContinuity: ToolContinuity?
     var query: String { history.last?.text ?? "" }
     var previousInstruction: String? { TurnContextPolicy.previous(in: history.dropLast()) }
     var runsAnalyses: Bool { research && researchPlan.runsAnalyses }
@@ -154,6 +155,7 @@ struct Agent: Sendable {
         // Exclude the typed reader before its schema enters routing estimates.
         bench.externalContext = turn.image != nil || context.rows.contains { $0.attachmentExcerpt?.isEmpty == false }
         bench.chat = first
+        bench.cacheableChat = !turn.research && !turn.conversation.privateMode && !policy.noRecord && !bench.externalContext
         if prefs.enabledTools && prefs.maxRounds > 0 && first.useTools,
            try ModelCapacity.canStartTools(first, preferences: prefs) {
             try await bench.setup(turn.query, research: turn.research, previous: turn.previousInstruction)
@@ -218,6 +220,7 @@ struct Agent: Sendable {
         var prep: Object
         if let draft = researchDraft {
             let (projection, reduced) = try draft.prepare(&input)
+            bench.singleResearchReply = draft.reports.isEmpty && !turn.researchPlan.automatic
             prep = projection
             if reduced { await events(.notice(L("Research excerpts were shortened to fit the selected context."))) }
         } else {
@@ -292,6 +295,12 @@ struct Agent: Sendable {
                 ["type": "image", "mimeType": turn.mime ?? "image/jpeg", "data": image.base64EncodedString()],
             ]
             base[base.count - 1]["content"] = parts
+        }
+        if !policy.currentOnly, !bench.externalContext, let continuity = turn.toolContinuity {
+            let siteRoom = used.isEmpty && !bench.researchTurn && prefs.allowsChatTool("page_read")
+                && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime
+                ? prefs.contextBudget - prep.integer("estimated_tokens") : 0
+            bench.priorToolHeader = continuity.header(turn, stored: context.rows, projected: base, siteRoom: siteRoom)
         }
         return (prep, base, bench)
     }
@@ -391,13 +400,23 @@ struct Agent: Sendable {
                                              preferences: bench.prefs)
             var sustained = capacity.sustained
             sustained?.start = start
-            let maxRounds = sustained?.rounds ?? bench.prefs.maxRounds
+            // A count-only recovery spends just the original main request, with no new tool rounds.
+            let maxRounds = bench.singleResearchReply ? 0 : (sustained?.rounds ?? bench.prefs.maxRounds)
             let remaining = capacity.available(prefs.boundedInput)
             var schemaCost = try ContextPlan.toolAllowance(bench.selected)
             var inputCount = required
             await events(.route(service.title))
             var messages = base
+            // Charge only spare capacity on the same recipient after routing.
+            // Never trim input or switch destinations to fit this local record.
+            let sameRoute = service == preparedBench.chat && !alternate && service.id == turn.conversation.modelID
+            if sameRoute {
+                inputCount += ToolContinuity.attach(bench.priorToolHeader, to: &messages,
+                                                   room: remaining - required - schemaCost)
+            }
+            var toolLog = ToolContinuity.Log()
             var evidence = bench.evidence
+            var pendingTiming: ChatTiming?
             do {
                 let exchange = try Exchange()
                 var lastReview: ActivityReview?
@@ -455,8 +474,20 @@ struct Agent: Sendable {
                         // connection is checked a second time at the handoff.
                         let step = nextStep
                         var callRoute = route
-                        if sustained != nil && (continuation || round > 0) { callRoute.directOnProxyAuth = false }
+                        if bench.singleResearchReply || (sustained != nil && (continuation || round > 0)) {
+                            callRoute.directOnProxyAuth = false
+                        }
                         let isFirst = round == 0 && !continuation
+                        #if os(iOS)
+                            if !turn.conversation.privateMode && !turn.research && !service.isLocalChat
+                                && !bench.externalContext && validate == nil && sustained == nil {
+                                callRoute.networkWait = { pending in
+                                    await events(.phase(pending
+                                        ? L("Waiting for network access. Check the wireless data prompt.")
+                                        : L("Working on your request")))
+                                }
+                            }
+                        #endif
                         answer = try await ChatTransport.receive(
                             exchange, route: callRoute, service: service, system: system, messages: messages,
                             tools: available, effort: step?.effort ?? depth, stream: service.stream,
@@ -464,11 +495,19 @@ struct Agent: Sendable {
                             budget: step?.output ?? capacity.maximumOutput, finishOnly: projectResults || freezeMenu,
                             sustainedSeconds: step?.timeLeft, resume: continuation,
                             validate: validate, accountForEmpty: true, reuseConnection: !turn.conversation.privateMode,
+                            messageCache: service.cachePolicy(
+                                privateMode: turn.conversation.privateMode, research: turn.research,
+                                customInstructions: !preparedBench.instructionOptions.string("instructions").isEmpty,
+                                externalTools: !available.isEmpty && bench.availableTools.count != available.count,
+                                originalRecipient: bench.cacheableChat && sustained == nil
+                                    && !alternate && service == preparedBench.chat
+                            )?.rawValue,
                             onHeaders: {
                                 if isFirst && prefs.diagnostics && !turn.conversation.privateMode {
                                     await events(.detail(L("Response headers")))
                                 }
                             },
+                            displayPaced: true, onTiming: { pendingTiming = $0 },
                             onDelta: { value in
                                 reporter?.cancel()
                                 hasStarted = true
@@ -485,6 +524,7 @@ struct Agent: Sendable {
                                 }
                             })
                         reporter?.cancel()
+                        pendingTiming = nil
                         let u = ReportedUsage(answer.usage, provider: route.provider)
                         sustained?.record(output: u.charge(upTo: answer.effortReceipt?.outputLimit),
                                           resumed: continuation)
@@ -537,7 +577,15 @@ struct Agent: Sendable {
                             : L("The provider returned an incomplete reply.")))
                     }
                     if answer.refused { await events(.refused(service.id)) }
-                    if answer.calls.isEmpty { return }
+                    if answer.calls.isEmpty {
+                        if let continuity = turn.toolContinuity, sameRoute, !turn.research,
+                            !turn.conversation.privateMode, !bench.externalContext, !answer.refused,
+                            !answer.incomplete, started.isEmpty,
+                            evidence.memories.isEmpty, evidence.documents.isEmpty {
+                            await continuity.receive(toolLog)
+                        }
+                        return
+                    }
                     guard !lastBatch, !available.isEmpty, !answer.incomplete else { throw VeyFault.native("limit") }
                     if round > 0 { await bench.readTrail.confirmDelivery() }
                     hasStarted = true
@@ -564,6 +612,9 @@ struct Agent: Sendable {
                     // Reserve the whole batch before executing even the first
                     // operation. Do not count a rejected batch as performed.
                     let pending = next.objects("pending")
+                    if !started.keys.allSatisfy({ key in pending.contains { $0.string("id") == key } }) {
+                        toolLog.invalidate()
+                    }
                     try sustained?.reserve(calls: pending.count)
                     try sustained?.requireFollowUp()
                     let wireCharge = sustained == nil ? 0 : max(answer.assistantWireBytes, extraCharge)
@@ -576,6 +627,7 @@ struct Agent: Sendable {
                     var batch = try FollowUpBatch(assistant: messages[priorCount], pending: pending,
                                                   capacity: allowance, bench: bench)
                     var outcomes = [ToolOutcome]()
+                    var sites = [ToolContinuity.PageCandidate]()
                     var web: WebProgress?
                     for (offset, call) in pending.enumerated() {
                         try Task.checkCancellation()
@@ -587,6 +639,15 @@ struct Agent: Sendable {
                             result = try await bench.run(call)
                         }
                         try batch.append(result, at: offset)
+                        if turn.toolContinuity != nil {
+                            let reader = result.name == "page_read" && result.automaticPublicRead &&
+                                sameRoute && bench.cacheableChat && !turn.research &&
+                                bench.pageSource.service?.pluginID == nil && PublicReadTrail.standard(bench.pageSource) &&
+                                (prep["used_memories"] as? [String])?.isEmpty == true
+                            if let site = toolLog.record(result, bindings: bench.bindings, standardReader: reader) {
+                                sites.append(site)
+                            }
+                        }
                         evidence.append(result.evidence)
                         outcomes.append(result.outcome)
                         web = result.web
@@ -597,9 +658,17 @@ struct Agent: Sendable {
                     }
                     let finalRoom = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
                     let projected = try batch.finish(capacity: finalRoom)
+                    if !sites.isEmpty {
+                        toolLog.project(sites, calls: pending, messages: projected.messages,
+                                        shortened: batch.shortenedPageIndices)
+                    }
                     messages.append(contentsOf: projected.messages.dropFirst())
                     inputCount += projected.charge + correction
-                    if projected.shortened {
+                    if batch.shortenedSearchCount > 0 {
+                        web = .results(batch.shortenedSearchCount, shortened: true)
+                        await events(.notice(L("Some search excerpts were shortened.")))
+                    }
+                    if batch.shortenedPage {
                         web = .page(shortened: true)
                         await events(.notice(L("Page excerpts were shortened to fit the remaining context.")))
                     }
@@ -630,6 +699,18 @@ struct Agent: Sendable {
                 throw VeyFault.native("limit")
             } catch {
                 try Task.checkCancellation()
+                if let timing = pendingTiming, timing.attempts.last?.resumed != nil,
+                    (error as? URLError)?.code == .networkConnectionLost
+                        || (error as? VeyFault) == .native("truncated_stream")
+                {
+                    // A lost POST can already have incurred usage. Do not
+                    // present earlier rounds as a complete total or replay it.
+                    await events(.usage(timing.terminalUsage ?? ReportedUsage([:], provider: route.provider)))
+                    if prefs.diagnostics && !turn.conversation.privateMode {
+                        await events(.detail(timing.details))
+                    }
+                    throw error
+                }
                 if case NetworkFault.contextLimit = error {
                     guard !longerUsed, !hasStarted, index == 0, !alternate,
                         let next = try await ContextPlan.afterLimit(
@@ -647,6 +728,7 @@ struct Agent: Sendable {
                     try await publish(L("The provider declined the request."))
                     return
                 }
+                if bench.singleResearchReply { throw error }
                 let next = ChatTransport.next(
                     error, hasKey: !alternate && service.alternateKeyID != nil,
                     hasProvider: prefs.autoFallback && index + 1 < routes.count, started: hasStarted)

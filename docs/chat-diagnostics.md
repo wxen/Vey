@@ -1,0 +1,69 @@
+# Check a connection, a tool call or a cache reading
+
+## Test the configured model
+
+On Apple devices, open **Settings → Services**, select a remote chat model and choose **Check connection**. Reading a catalog shows which IDs the endpoint advertises. A service can still reject a request to generate a reply because the selected model, account or billing plan is unavailable.
+
+**Test reply** sends the fixed sample “Reply with OK.” using the selected API format, model, credential, proxy and streaming setting. It requests an output limit of 128 tokens. The service may charge for the test. Vey omits the transcript, attachments, tools, custom sampling fields and cache markers. It checks for a complete visible answer, discards the text and shows the outcome. It never switches to a backup key, replays an interrupted request or retries a proxy refusal over a direct connection. Some reasoning models can use up this small allowance without producing visible text.
+
+When a test fails, use the reported category to decide what to check.
+
+| What Vey observed | What to check |
+| --- | --- |
+| No network connection | On first use, allow the networks you want the app to use in the system dialog. Look at the app’s wireless data permission in Settings. |
+| Address could not be resolved | Check the host spelling and the current network. A failed lookup alone cannot establish the cause. |
+| Connection refused | Verify the host, port, route and whether the service accepts connections. |
+| Key rejected | Confirm the endpoint, API format and access to the selected model. |
+| Insufficient credit | Check account billing. A public model list can remain available while credit is exhausted. |
+| Rate limit | Consult the provider’s limits and wait before trying again. |
+| Timeout or lost connection | The provider may already have received the request. Check activity and usage before starting it again. |
+
+For an ordinary iOS chat without pending evidence validation, a connection can wait briefly for wireless access. The wait belongs to the original task. **Stop** cancels it. Opening a tool, selecting another recipient and retrying a completed action are separate decisions.
+
+## Prompt caching on native Messages
+
+Use a remote chat service with the Anthropic Messages API format. Select the cache setting in its editor. A short-lived cache entry can carry a separate write price. Services can impose size thresholds and vary their own retention rules.
+
+| Setting | What Vey asks the service to cache |
+| --- | --- |
+| Auto | The built-in instructions and tool definitions on selected Claude families using a recognized API or relay. Custom instructions and attached external tools disable this automatic request. |
+| Off | Vey adds no cache marker. The service may still operate its own cache. |
+| System and tools | The current system block and earlier tool schemas, including any custom content. |
+| Include chat history | The prefix and eligible messages, including prior replies, supplied notes and tool results. |
+
+These controls apply to ordinary supported chat requests. Private chats, separate research workers and connection checks do not request these markers. Review the setting again after changing an account or destination. Other protocols use their own caching mechanisms.
+
+Open the reply’s **Message actions → Details** on Apple devices. The input count for a Messages request includes ordinary input, cache reads and cache writes when the service reports all three. A first request may write a new prefix and read zero tokens. The next model request can reuse that prefix, including after a tool returns. A changed menu, system block, endpoint or cache lifetime can cause another write. A missing count stays unknown. The reported read percentage uses input tokens as its denominator. It is not a percentage discount on the invoice.
+
+## Check what actually ran
+
+Open **Tools** beside the composer to inspect the configured menu. Compatible models can combine calculations, searches and public page reads in ordinary chat. Keep the services enabled and check the individual tool switches. A request to exclude a capability for one message can narrow the menu.
+
+On Apple devices, expand **Activity** below a reply. A completed search can produce excerpts without a separate page read. A page read can return a partial document. Only a limited set of verified public site names can appear with the latest reply. A listed site does not guarantee that every line was read or that a particular claim was supported.
+
+The next message can carry a small in-memory record of supported tool outcomes for the same conversation and recipient. Vey excludes raw arguments, source paths and tool response bodies. Cutting the previous exchange out of context, changing the recipient or leaving the chat invalidates the corresponding evidence. A missing receipt cannot prove that a tool was never used.
+
+To review every send or lookup, keep the strict confirmation switch on. For routine public lookups on Apple devices, check the separate privacy preference for public searches and page reads. An explicit opt-out from an earlier version is preserved. Vey still checks sensitive operations independently. See [web routing](web-routing.md), [research plans](research-plans.md) and the [privacy policy](../PRIVACY.md).
+
+## Local verification
+
+Run the following from the repository root on a Mac with Xcode and the pinned SDK sources.
+
+```sh
+bash tests/apple-service-check/run.sh
+bash tests/apple-research-modes/run.sh
+bash tests/apple-markdown/run.sh
+bash tests/apple-page-budget/run.sh
+python3 -IB tests/apple-transport/run.py --require-cache-split
+```
+
+The shared native and renderer suites exercise the Android and Windows code paths against in-memory services.
+
+```sh
+sh platforms/shared/tests/build.sh
+node platforms/shared/tests/message-cache.cjs
+node platforms/shared/tests/numeric-markdown.cjs
+node platforms/shared/tests/orchestration.cjs
+```
+
+The [runtime stress suite](../tests/runtime-stress/README.md) covers cancellation, queue pressure, long histories and sustained work. These checks use synthetic data. Live availability, real cache hits and device behavior require separate verification on a user-configured endpoint.

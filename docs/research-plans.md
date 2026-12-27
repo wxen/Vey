@@ -43,6 +43,10 @@ If a chosen document changed, was deleted, became unavailable to this chat or ex
 
 The [selection tests](../tests/apple-research-modes/README.md) and [precision study](../tests/apple-research-inputs/precision/README.md) explain the distinction between suggestions and selected inputs. The [paired attribution study](../tests/research-attribution/README.md) stopped after two service failures. It did not justify changing the default instruction. These are controlled checks of a limited set of cases.
 
-## Automatic worker exhaustion
+## When every analysis reaches its output ceiling
 
-If every analysis in an automatically sized plan reaches the output limit, Vey discards every unfinished report and keeps the single planned primary request. It uses the original question and any permitted evidence. It never retries workers to increase the budget. A refusal, cancellation or transport failure cannot trigger this path. When you explicitly choose the number of analyses, the turn still stops if none completes.
+If every analysis in an automatically sized plan reaches the output limit, Vey discards every unfinished report and keeps the single planned primary request. It uses the original question and any permitted evidence. It never retries workers to increase the budget. A refusal, cancellation or transport failure cannot trigger this path.
+
+Starting in 1.6.1, the approved main request can also answer after a count-only choice of two or three standard analyses. Each analysis must have ended solely at its output limit. A custom angle, a failed pre-search, a custom cap or an incompatible route prevents this recovery. The shared client requires the current confirmation to describe this behavior. A previous grant cannot enable it.
+
+This recovery runs the main model once with the original question and the permitted material that fits. It omits unfinished reports, starts no new tool round and cannot select a backup. Review the completed count before relying on independent verification. If the service spends the entire allowance on reasoning, a larger per-analysis ceiling can leave space for visible findings. Check the limit and possible cost before sending.

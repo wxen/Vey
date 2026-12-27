@@ -8,6 +8,7 @@ struct MessageCell: View {
     @State private var details = false
     @State private var copied = false
     @State private var showInitialNotes = false
+    @State private var showingActivity = false
     @State private var showResearch = false
     private var outgoing: Bool { message.role == "user" }
     var body: some View {
@@ -17,11 +18,29 @@ struct MessageCell: View {
                     .padding(9).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 11))
             }
             if !outgoing && app.prefs.theme.showToolActivity && !message.notes.isEmpty {
-                DisclosureGroup(L("Activity")) {
+                DisclosureGroup(L("Activity"), isExpanded: $showingActivity) {
                     ForEach(message.notes.indices, id: \.self) { i in
                         Text(message.notes[i]).frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    if showingActivity {
+                        let sites = app.recentPageSites(for: message.id)
+                        if !sites.isEmpty {
+                            Divider()
+                            ForEach(sites, id: \.call) { site in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: site.host).fontWeight(.medium).textSelection(.enabled)
+                                    Text(L(site.shortened ? "Only part of the page was received." : "Page text received"))
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("returned-page-site")
+                            }
+                            Text(L("Only eligible sites that returned page text are shown. Search snippets are separate."))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }.foregroundStyle(.secondary).font(.caption)
+                .accessibilityIdentifier("message-activity")
             }
             if outgoing {
                 Text(verbatim: message.text).font(
@@ -276,29 +295,42 @@ struct RichText: View {
     @Environment(Session.self) var app
     let value: String
     var streaming = false
+    var continuedCode = false
+    var streamIndex: Int? = nil
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 17
     var body: some View {
-        let parts = value.components(separatedBy: "```")
+        let parts = streaming ? value.components(separatedBy: "```") : ReplyMarkdown.fenced(value)
         VStack(alignment: .leading, spacing: 12) {
             ForEach(parts.indices, id: \.self) { i in
-                if i % 2 == 0 {
+                if (i % 2 == 0) != continuedCode {
                     content(parts[i].trimmingCharacters(in: .newlines))
                 } else {
                     let rows = parts[i].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-                    let source = rows.count > 1 ? String(rows[1]) : parts[i]
+                    let continuation = continuedCode && i == 0
+                    let source = !continuation && rows.count > 1 ? String(rows[1]) : parts[i]
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(rows.count > 1 ? String(rows[0]) : L("Code")).font(.caption.monospaced())
-                            Spacer()
-                            Button(L("Copy")) { Platform.copy(source) }.buttonStyle(.borderless).font(.caption)
-                        }.foregroundStyle(.secondary)
+                        if !continuation {
+                            HStack {
+                                Text(rows.count > 1 ? String(rows[0]) : L("Code")).font(.caption.monospaced())
+                                Spacer()
+                                Button(L("Copy")) {
+                                    let rest = i + 1 == parts.count
+                                        ? streamIndex.map { app.streamed.codeRemainder(after: $0) } : nil
+                                    Platform.copy(source + (rest ?? ""))
+                                }.buttonStyle(.borderless).font(.caption)
+                            }.foregroundStyle(.secondary)
+                        }
                         ScrollView(.horizontal) {
                             Text(verbatim: source.trimmingCharacters(in: .newlines)).font(
                                 .system(.callout, design: .monospaced)
                             )
                             .textSelection(.enabled).fixedSize(horizontal: true, vertical: false)
                         }
-                    }.padding(14).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 15))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, continuation ? 0 : 14)
+                    .padding(.bottom, streaming && i + 1 == parts.count ? 0 : 14)
+                    .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 15))
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -306,7 +338,10 @@ struct RichText: View {
     @ViewBuilder private func content(_ text: String) -> some View {
         if !text.isEmpty {
             let size = app.prefs.theme.textSize * Double(scale) / 17.0
-            if streaming && text.utf8.count > 12000 {
+            if !streaming {
+                ReplyBlocks(text: text, size: size, design: app.prefs.theme.design,
+                            gap: app.prefs.theme.lineGap, radius: app.prefs.theme.radius).equatable()
+            } else if text.utf8.count > 12000 {
                 Text(verbatim: text).font(.system(size: size, design: app.prefs.theme.design)).textSelection(
                     .enabled)
             } else {
@@ -315,10 +350,7 @@ struct RichText: View {
                     let line = lines[i]
                     let heading = line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ")
                     let stripped = heading ? String(line.drop(while: { $0 == "#" || $0 == " " })) : line
-                    let rich =
-                        (try? AttributedString(
-                            markdown: stripped, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                        ?? AttributedString(stripped)
+                    let rich = ReplyMarkdown.inline(stripped)
                     Text(rich).font(
                         .system(
                             size: size + (heading ? 3 : 0), weight: heading ? .semibold : .regular,
@@ -328,6 +360,264 @@ struct RichText: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+        }
+    }
+}
+
+// MARK: - Static reply markup
+
+/// The stored Markdown remains the copy/share source. Only completed
+/// messages build tables. The stream formats its active fragment inline.
+enum ReplyMarkdown {
+    enum Column { case leading, center, trailing }
+    struct Table {
+        let source: String
+        let columns: [Column]
+        let rows: [[String]]
+    }
+    enum Block { case prose(String), table(Table) }
+
+    /// A value-only override on static Text can hide the actual cell text
+    /// in the accessibility tree. Keep the heading and the visible value.
+    static func spoken(_ value: AttributedString, under heading: AttributedString?) -> String {
+        let text = String(value.characters)
+        guard let heading else { return text }
+        let label = String(heading.characters)
+        return label.isEmpty || label == text ? text : label + ", " + text
+    }
+
+    // The existing code view expects alternating prose and fenced bodies,
+    // with a language line before each code payload. Preserve the raw payload.
+    static func fenced(_ value: String) -> [String] {
+        guard value.utf8.contains(96) || value.utf8.contains(126) else { return [value] }
+        var parts = [String](), start = value.startIndex
+        var marker: Character?, width = 0, language = ""
+        var cursor = start
+        while cursor < value.endIndex {
+            let end = value[cursor...].firstIndex(where: \.isNewline) ?? value.endIndex
+            let next = end == value.endIndex ? end : value.index(after: end)
+            let line = value[cursor..<end].drop(while: { $0 == " " })
+            defer { cursor = next }
+            guard value.utf8.distance(from: cursor, to: line.startIndex) <= 3,
+                let sign = line.first, sign == "`" || sign == "~" else { continue }
+            let run = line.prefix(while: { $0 == sign })
+            guard run.count >= 3 else { continue }
+            guard parts.count < 256 else { return [value] }
+            let rest = line[run.endIndex...].trimmingCharacters(in: .whitespaces)
+            if let open = marker {
+                guard open == sign, run.count >= width, rest.isEmpty else { continue }
+                parts.append(language + "\n" + value[start..<cursor])
+                marker = nil
+            } else {
+                guard sign != "`" || !rest.contains("`") else { continue }
+                parts.append(String(value[start..<cursor]))
+                language = rest
+                marker = sign
+                width = run.count
+            }
+            start = next
+        }
+        parts.append((marker == nil ? "" : language + "\n") + value[start...])
+        return parts
+    }
+
+    // Visit unescaped characters outside matching inline code spans.
+    private static func scan(_ text: String, _ visit: (String.Index, String.Index) -> Void) -> Bool {
+        var index = text.startIndex, ticks = 0
+        while index < text.endIndex {
+            let here = index, ch = text[here]
+            text.formIndex(after: &index)
+            if ch == "\\", ticks == 0, index < text.endIndex {
+                text.formIndex(after: &index)
+            } else if ch == "`" {
+                let run = text[here...].prefix(while: { $0 == "`" })
+                if ticks == 0 { ticks = run.count } else if ticks == run.count { ticks = 0 }
+                index = run.endIndex
+            } else if ticks == 0 { visit(here, index) }
+        }
+        return ticks == 0
+    }
+
+    private static func fields(_ line: Substring) -> [String]? {
+        guard line.utf8.count <= 8192, line.utf8.contains(124) else { return nil }
+        let text = line.trimmingCharacters(in: .whitespaces)
+        var fields = [String](), start = text.startIndex
+        let balanced = scan(text) { here, next in
+            if text[here] == "|" && fields.count <= 16 {
+                if here != text.startIndex { fields.append(text[start..<here].trimmingCharacters(in: .whitespaces)) }
+                start = next
+            }
+        }
+        if start < text.endIndex { fields.append(text[start...].trimmingCharacters(in: .whitespaces)) }
+        return balanced && (2...16).contains(fields.count) ? fields : nil
+    }
+
+    private static func column(_ value: String) -> Column? {
+        let left = value.hasPrefix(":"), right = value.hasSuffix(":")
+        let rule = value.dropFirst(left ? 1 : 0).dropLast(right ? 1 : 0)
+        guard rule.count >= 3, rule.allSatisfy({ $0 == "-" }) else { return nil }
+        return right ? (left ? .center : .trailing) : .leading
+    }
+
+    static func blocks(_ text: String) -> [Block] {
+        guard text.utf8.count <= 262144, text.utf8.contains(124), text.contains("---"),
+            !text.contains("```"), !text.contains("~~~") else {
+            return [.prose(text)]
+        }
+        let lines = text.split(maxSplits: 8192, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard lines.count <= 8192 else { return [.prose(text)] }
+        var result = [Block](), start = text.startIndex, index = 0, remaining = 256
+        while index + 2 < lines.count && remaining >= 4 {
+            let first = index
+            index += 1
+            guard lines[index].contains("---"), let rule = fields(lines[index]),
+                let header = fields(lines[first]), header.count == rule.count,
+                header.contains(where: { !$0.isEmpty }) else { continue }
+            let columns = rule.compactMap(column)
+            guard columns.count == rule.count else { continue }
+            var rows = [header], end = index + 1
+            while end < lines.count, let row = fields(lines[end]), row.count == header.count {
+                // Leave the entire oversized table as selectable prose.
+                if (rows.count + 1) * header.count > remaining {
+                    result.append(.prose(String(text[start...])))
+                    return result
+                }
+                rows.append(row)
+                end += 1
+            }
+            guard rows.count > 1 else { continue }
+            let lower = lines[first].startIndex, upper = lines[end - 1].endIndex
+            if start < lower { result.append(.prose(String(text[start..<lower]))) }
+            result.append(.table(Table(source: String(text[lower..<upper]), columns: columns, rows: rows)))
+            remaining -= rows.count * header.count
+            start = upper
+            index = end
+        }
+        if start < text.endIndex { result.append(.prose(String(text[start...]))) }
+        return result
+    }
+
+    // Foundation may pair two unrelated ranges across several lines and
+    // display "10~20" as "1020". Numeric entities also preserve URL targets.
+    private static func numbers(_ text: String) -> String {
+        guard text.utf8.contains(126) || text.utf8.contains(42) else { return text }
+        var start = text.startIndex, output = ""
+        _ = scan(text) { here, next in
+            let ch = text[here]
+            guard (ch == "~" || ch == "*"), here > text.startIndex, next < text.endIndex,
+                text[text.index(before: here)].isNumber, text[next].isNumber else { return }
+            output += text[start..<here]
+            output += ch == "~" ? "&#126;" : "&#42;"
+            start = next
+        }
+        return output.isEmpty ? text : output + text[start...]
+    }
+
+    // Foundation leaves the delimiters visible in "**Label:**text". Give
+    // only these paired delimiters a neutral inside edge during parsing.
+    private static let labels = try? NSRegularExpression(
+        pattern: #"(?<![\\*])\*\*((?=\S)[^*\\\r\n`]{0,255}(?![*\\`])[\p{P}\p{S}])\*\*(?=[\p{L}\p{N}])"#)
+    static func inline(_ text: String) -> AttributedString {
+        // Avoid the Markdown parser for unusually long literal-only output.
+        if text.utf8.count > 16384, !text.utf8.contains(where: { byte in
+            switch byte {
+            case 38, 42, 58, 60, 91, 92, 95, 96, 126: true
+            default: false
+            }
+        }) { return AttributedString(text) }
+        func parse(_ value: String) -> AttributedString {
+            (try? AttributedString(markdown: numbers(value), options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                ?? AttributedString(value)
+        }
+        let edge = "\u{E001}"
+        guard text.utf8.count <= 16384, text.contains("**"), !text.contains(edge), !text.contains("&#"),
+            let labels else { return parse(text) }
+        let range = NSRange(text.startIndex..., in: text)
+        let count = labels.numberOfMatches(in: text, range: range)
+        guard (1...32).contains(count) else { return parse(text) }
+        let source = labels.stringByReplacingMatches(in: text, range: range, withTemplate: "**\(edge)$1\(edge)**")
+        var rendered = parse(source)
+        for _ in 0..<(2 * count) {
+            // An edit inside a link destination is invisible. Reject the
+            // entire repair in that case and preserve Foundation's original.
+            guard let token = rendered.range(of: edge) else { return parse(text) }
+            rendered.removeSubrange(token)
+        }
+        return rendered
+    }
+}
+
+/// A completed paragraph has no dependency on token, status or speech updates.
+private struct ReplyBlocks: View, Equatable {
+    let text: String
+    let size: Double
+    let design: Font.Design
+    let gap: Double
+    let radius: Double
+
+    var body: some View {
+        let sections = ReplyMarkdown.blocks(text)
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(sections.indices, id: \.self) { index in
+                switch sections[index] {
+                case .prose(let source):
+                    let trimmed = source.trimmingCharacters(in: .newlines)
+                    let paragraphs = trimmed.utf8.count > 65536 ? [trimmed] : trimmed.components(separatedBy: "\n\n")
+                    ForEach(paragraphs.indices, id: \.self) { i in
+                        let line = paragraphs[i]
+                        if !line.isEmpty {
+                            let heading = line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ")
+                            let stripped = heading ? String(line.drop(while: { $0 == "#" || $0 == " " })) : line
+                            Text(ReplyMarkdown.inline(stripped))
+                                .font(.system(size: size + (heading ? 3 : 0),
+                                              weight: heading ? .semibold : .regular, design: design))
+                                .lineSpacing(gap).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                case .table(let data): table(data)
+                }
+            }
+        }
+    }
+
+    private func table(_ data: ReplyMarkdown.Table) -> some View {
+        let rows = data.rows.map { $0.map(ReplyMarkdown.inline) }
+        let shape = RoundedRectangle(cornerRadius: min(radius, 12), style: .continuous)
+        return VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal) {
+                Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+                    ForEach(rows.indices, id: \.self) { i in
+                        GridRow(alignment: .top) {
+                            ForEach(data.columns.indices, id: \.self) { j in
+                                let col = data.columns[j]
+                                let align: Alignment = col == .center ? .center : col == .trailing ? .trailing : .leading
+                                Text(rows[i][j])
+                                    .font(.system(size: size, weight: i == 0 ? .semibold : .regular, design: design))
+                                    .lineSpacing(gap)
+                                    .multilineTextAlignment(col == .center ? .center : col == .trailing ? .trailing : .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(minWidth: size * 2.5, maxWidth: size * 16, alignment: align)
+                                    .padding(.horizontal, 10).padding(.vertical, 8)
+                                    .accessibilityAddTraits(i == 0 ? .isHeader : [])
+                                    .accessibilityLabel(Text(verbatim: ReplyMarkdown.spoken(
+                                        rows[i][j], under: i == 0 ? nil : rows[0][j])))
+                            }
+                        }
+                        .background(Color.primary.opacity(i == 0 ? 0.065 : 0))
+                        if i + 1 < rows.count { Divider().gridCellUnsizedAxes(.horizontal) }
+                    }
+                }
+                .textSelection(.enabled)
+                .background(.primary.opacity(0.018), in: shape)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(.primary.opacity(0.14)).allowsHitTesting(false))
+                .accessibilityElement(children: .contain)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            Button(L("Copy table"), systemImage: "doc.on.doc") { Platform.copy(data.source) }
+                .font(.caption).buttonStyle(.borderless).foregroundStyle(.secondary)
+                .accessibilityIdentifier("copy-reply-table")
         }
     }
 }

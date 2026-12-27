@@ -262,7 +262,10 @@ private actor LiveSession {
             let bytes = try await socket.next()
             try checkActive()
             let frame = try LiveCodec.decode(route.provider, data: bytes)
-            if frame.done { return .ended }
+            if frame.done {
+                ready = false   // The peer already ended the session.
+                return .ended
+            }
             if frame.reconnect { return .reconnect }
             if frame.interrupted { await audio.flush() }
             if let audioBytes = frame.audio { try await audio.play(audioBytes) }
@@ -288,6 +291,7 @@ private actor LiveSession {
             await cleanup.value
             return
         }
+        if !failed && ready { socket?.prepareToClose() }
         stopped = true
         frames = nil
         let channel = socket

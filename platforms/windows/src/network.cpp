@@ -60,7 +60,7 @@ struct Transfer {
             if (self.cancelled) return 0;
             long code=0;
             curl_easy_getinfo(self.curl,CURLINFO_RESPONSE_CODE,&code);
-            if (self.modelRequest&&(code==400||code==422)) {
+            if (self.modelRequest&&(code==400||code==402||code==403||code==422||code==429)) {
                 if(size*count>modelErrorLimit-self.problem.size())return 0;
                 self.problem.append(ptr,size*count);
                 return size*count;
@@ -96,7 +96,7 @@ Response sendHTTP(const Request& req,const Sink& sink,const std::atomic_bool& ca
     // The redirect is never logged and provider headers never cross origins.
     bool catalog=req.method=="GET" && req.body.empty() && req.headers.empty() &&
                  req.url=="https://gitee.com/wxever/vey-plugins/raw/main/index.json";
-    Transfer tx{handle.get(),sink,cancelled,{},catalog,{},req.modelRequest};
+    Transfer tx{handle.get(),sink,cancelled,{},catalog,{},req.acceptsModelError()};
     Headers headers;
     for (const auto& h : req.headers.items()) headers.add(h.key()+": "+h.value().get<std::string>());
     headers.add("Expect:");

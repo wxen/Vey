@@ -248,7 +248,10 @@ extension Session {
                 prefs.singleTimeline && prefs.retrieveEarlier,
             ].map { $0 ? "1" : "0" })
         let preferred = current.modelID ?? prefs.selectedChat
-        let intended = preferred.map { $0 == first.id } ?? (candidates.count == 1)
+        // With no pin, a fresh chat visibly selects the first configured
+        // model. An unavailable explicit pin still needs review.
+        let intended = preferred.map { $0 == first.id } ?? (candidates.count == 1 ||
+            (messages.isEmpty && selected?.id == first.id && prefs.configured(first)))
         let ordinary = kind == .chat && intended && !additionalRecipient && !current.privateMode
             && attachment == nil && !changed
             && (plan == nil || (plan?.automatic == true && plan?.runsAnalyses == false))

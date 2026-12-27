@@ -19,6 +19,7 @@
 		07B2FC68D5B1BB48CC3C52AE /* DraftFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0E27A54BFEDB7F5FD5CA23 /* DraftFiles.swift */; };
 		07FF8D410DD1C125D90057B1 /* ai_providers.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 859D0EA419D692DB363CCD6F /* ai_providers.cpp */; };
 		09B9F3E9AEEA69571CBD84BF /* VoiceReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 913896978DF93C6F4D0D0A01 /* VoiceReader.swift */; };
+		0A903669E33C9EC84837303F /* ToolContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD49BB33B139A8DC3F5AEE7B /* ToolContinuity.swift */; };
 		0AA43D4AEE75976F82796DD9 /* Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = B75216218AEF73D8E5E006ED /* Tools.swift */; };
 		0AFBBD68D6BF69BE289E4B4F /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB51B9957C921D7ED31D7380 /* Services.swift */; };
 		0B8DAB3FB849E52AB919F39B /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = E53134B826E6E2846D0B2FA2 /* Library.swift */; };
@@ -27,6 +28,7 @@
 		0C38C50302AF52659AF2ADA5 /* MessageCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = C158CE2096A1FAF0246A1716 /* MessageCell.swift */; };
 		0DF6D9C17EEBB81CE78A0225 /* Messaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8B47922F9967EE4431A664 /* Messaging.swift */; };
 		0E96505DB3996446F184E233 /* Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04B56467576824112EA77A5 /* Tasks.swift */; };
+		0F564D4927B6D1A1F876D0E3 /* ToolContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD49BB33B139A8DC3F5AEE7B /* ToolContinuity.swift */; };
 		0F862528B5BFFC60A2F87F3E /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18695DADD1338882C6BF1DF3 /* Vault.swift */; };
 		0FBB7C6ED8EF32D4967BEE8D /* DraftFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0E27A54BFEDB7F5FD5CA23 /* DraftFiles.swift */; };
 		11851EEAF6B9B5A4C53BC3BF /* Research.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE97075B1C3D8433066D0E5 /* Research.swift */; };
@@ -95,6 +97,7 @@
 		430BE0411EB9E5651D1D8FD5 /* Notices.txt in Resources */ = {isa = PBXBuildFile; fileRef = F322A76A248E14DFC1CFE2A9 /* Notices.txt */; };
 		44D0A4D7632CE4BB995B5FD9 /* VeyActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F26A83E9D4E7189B6B20B6AB /* VeyActivity.swift */; };
 		455C8520A60D74CA4A35B2AC /* ServiceList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D368F6F7F47E36E0F3F6332 /* ServiceList.swift */; };
+		456E939563C59DB74C07EDDA /* ToolContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD49BB33B139A8DC3F5AEE7B /* ToolContinuity.swift */; };
 		474D6AED01FCE4EFD3006F8F /* DocumentReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A258A5D28A364B0128E3492 /* DocumentReader.swift */; };
 		4892411A234C323BEDE67244 /* ShareIn.tsv in Resources */ = {isa = PBXBuildFile; fileRef = AFC5640360FD7D4BD2261942 /* ShareIn.tsv */; };
 		49B3142422BD150C60484193 /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 268E3EBE8BF18F9F2A37C577 /* WidgetViews.swift */; };
@@ -517,6 +520,7 @@
 		F8C623A7658A84CD55B472F7 /* agents.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = agents.cpp; sourceTree = "<group>"; };
 		F9BF04BA4E122E1BED922723 /* PortableFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortableFile.swift; sourceTree = "<group>"; };
 		FC88B4626B9E354E0B3F1C55 /* Vey.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Vey.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FD49BB33B139A8DC3F5AEE7B /* ToolContinuity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolContinuity.swift; sourceTree = "<group>"; };
 		FEB76605F81B50C75D0801BF /* Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -800,6 +804,7 @@
 				6FA9A2C0E0B18D66A2DCED6E /* Native.swift */,
 				4BE97075B1C3D8433066D0E5 /* Research.swift */,
 				D51C6F24AC21DEE54E5FF0D7 /* ResearchPlan.swift */,
+				FD49BB33B139A8DC3F5AEE7B /* ToolContinuity.swift */,
 				E5EFA1D864D53767BBA113E3 /* ToolDiscovery.swift */,
 				B75216218AEF73D8E5E006ED /* Tools.swift */,
 			);
@@ -1338,6 +1343,7 @@
 				CD4FADF367097575B6356806 /* Surfaces.swift in Sources */,
 				0E96505DB3996446F184E233 /* Tasks.swift in Sources */,
 				75FF3A2A480149F0C6202B2F /* Theme.swift in Sources */,
+				456E939563C59DB74C07EDDA /* ToolContinuity.swift in Sources */,
 				ED92510F216C289913A730F2 /* ToolDiscovery.swift in Sources */,
 				0AA43D4AEE75976F82796DD9 /* Tools.swift in Sources */,
 				5B4978D6497F0AFF213CE3F4 /* TransferMarker.swift in Sources */,
@@ -1430,6 +1436,7 @@
 				A7C632819A579BC087203BF5 /* Surfaces.swift in Sources */,
 				BB612CC2A5F6E72A3D7748A6 /* Tasks.swift in Sources */,
 				5F994EA789C0E48D6DDA6C63 /* Theme.swift in Sources */,
+				0A903669E33C9EC84837303F /* ToolContinuity.swift in Sources */,
 				AEFF759738B7A269F44EAD95 /* ToolDiscovery.swift in Sources */,
 				05BE2D7BD7B2DE3C2921B3EE /* Tools.swift in Sources */,
 				ABA6BFE2FC593D232F677CEC /* TransferMarker.swift in Sources */,
@@ -1543,6 +1550,7 @@
 				38E94FA9137D15AE31245B06 /* Surfaces.swift in Sources */,
 				51507D109C7BE6EE51F7CDBE /* Tasks.swift in Sources */,
 				898EC2E2258EE89D8B178726 /* Theme.swift in Sources */,
+				0F564D4927B6D1A1F876D0E3 /* ToolContinuity.swift in Sources */,
 				59EE8FA9CA23CA7179142E7D /* ToolDiscovery.swift in Sources */,
 				2E4281D399352FB9D03D4FFE /* Tools.swift in Sources */,
 				3CF68E21915DB94B967F02B9 /* TransferMarker.swift in Sources */,
@@ -1825,7 +1833,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -1860,7 +1868,7 @@
 				INFOPLIST_FILE = platforms/apple/Resources/App.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1974,7 +1982,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -2003,7 +2011,7 @@
 				INFOPLIST_FILE = platforms/apple/Resources/App.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.wxen.vey;

@@ -123,6 +123,9 @@ struct ChatTiming: Sendable {
     var firstToolMS: Int?
     var elapsedMS: Int?
     var attempts: [WireTiming] = []
+    // Preserve only provider-reported counters from a decoded terminal
+    // frame if the HTTP stream fails before the answer can be returned.
+    var terminalUsage: ReportedUsage?
 
     func now() -> Int { WireTiming.ms(began, ProcessInfo.processInfo.systemUptime) }
 }
@@ -209,9 +212,14 @@ struct Answer {
 /// Hold leading indentation for the first printable chunk. A throttle
 /// must never make that chunk wait for a later provider event.
 struct TextDeliveryBuffer {
+    // A display-paced consumer owns its wake-up schedule. Holding a second
+    // delta here would strand it until the next network packet or EOF.
+    private let displayPaced: Bool
+    init(displayPaced: Bool = false) { self.displayPaced = displayPaced }
     private var pending = ""
     private var last: TimeInterval?
     mutating func take(_ delta: String, end: Bool, now: TimeInterval) -> String? {
+        if displayPaced && last != nil { return delta.isEmpty ? nil : delta }
         pending += delta
         guard !pending.isEmpty else { return nil }
         if let last {
@@ -241,11 +249,13 @@ enum ChatTransport {
         incremental: Bool = false, budget: Int = 8192, comparison: Bool = false, researchWorker: Bool = false, finishOnly: Bool = false,
         sustainedSeconds: Double? = nil, resume: Bool = false,
         validate: (@Sendable () async throws -> Void)? = nil,
-        accountForEmpty: Bool = false, reuseConnection: Bool = false, onHeaders: (@Sendable () async -> Void)? = nil,
-        onTiming: ((ChatTiming) -> Void)? = nil,
+        accountForEmpty: Bool = false, reuseConnection: Bool = false, messageCache: String? = nil,
+        onHeaders: (@Sendable () async -> Void)? = nil,
+        displayPaced: Bool = false, onTiming: ((ChatTiming) -> Void)? = nil,
         onDelta: (String) async throws -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
-        var route = route
+        var route = Native.modelRoute(route)
+        var answer = Answer()
         let attempts = AttemptCollector()
         var timing = ChatTiming()
         route.poolChat = reuseConnection && !comparison && !researchWorker && sustainedSeconds == nil
@@ -266,6 +276,7 @@ enum ChatTransport {
                 if timing.elapsedMS == nil {
                     timing.elapsedMS = timing.now()
                     timing.attempts = attempts.snapshot
+                    if answer.done { timing.terminalUsage = ReportedUsage(answer.usage, provider: route.provider) }
                 }
                 onTiming(timing)
             }
@@ -287,6 +298,9 @@ enum ChatTransport {
             if resume { params["resume"] = true }
         }
         if !tools.isEmpty { params["tools"] = tools }
+        if let messageCache, route.provider == "anthropic", !comparison, !researchWorker {
+            params["messageCache"] = messageCache
+        }
         var extras = service.extra.isEmpty ? Object() : try Native.object(Data(service.extra.utf8))
         if finishOnly {
             if directResponses(route.provider, root: route.baseURL) {
@@ -307,7 +321,6 @@ enum ChatTransport {
         }
         var request = try Native.request(packet, for: route)
         if let seconds = sustainedSeconds { request.timeoutInterval = seconds }
-        var answer = Answer()
         timing.requestReadyMS = timing.now()
         answer.effort = packet.string("appliedEffort")
         answer.effortReceipt = EffortReceipt(packet)
@@ -315,7 +328,7 @@ enum ChatTransport {
             let decoder = try exchange.stream(route.provider, incremental: incremental)
             // Sustained turns reserve the entire decoded batch before any tool can start.
             let callLimit = sustainedSeconds == nil ? 32 : 128
-            var buffered = Data(), output = TextDeliveryBuffer()
+            var buffered = Data(), output = TextDeliveryBuffer(displayPaced: displayPaced)
             var firstEvent = FirstEvent()
             func drain(_ batch: Object, force: Bool) async throws {
                 if timing.firstToolMS == nil && !batch.objects("calls").isEmpty { timing.firstToolMS = timing.now() }
@@ -332,7 +345,7 @@ enum ChatTransport {
                     for call in batch.objects("calls") { await onCall(call) }
                 }
             }
-            let response = try await Wire.stream(request, route: route) { bytes in
+            func consume(_ bytes: Data) async throws {
                 try Task.checkCancellation()
                 if timing.firstEventMS == nil && firstEvent.consume(bytes) { timing.firstEventMS = timing.now() }
                 buffered.append(bytes)
@@ -342,9 +355,22 @@ enum ChatTransport {
                     try await drain(batch, force: false)
                 }
             }
-            guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
-            if timing.firstEventMS == nil && firstEvent.consume(Data(), end: true) { timing.firstEventMS = timing.now() }
-            try await drain(decoder.push(buffered, end: true), force: true)
+            do {
+                let response = try await Wire.stream(request, route: route, receive: consume)
+                guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
+                if timing.firstEventMS == nil && firstEvent.consume(Data(), end: true) { timing.firstEventMS = timing.now() }
+                try await drain(decoder.push(buffered, end: true), force: true)
+            } catch {
+                // Flush only previously decoded text from the display throttle.
+                // Never finish an incomplete frame or emit a tool on a failed POST.
+                if !Task.isCancelled, timing.firstTextMS != nil,
+                    (error as? URLError)?.code == .networkConnectionLost ||
+                        (error as? VeyFault) == .native("truncated_stream"),
+                    let tail = output.take("", end: true, now: ProcessInfo.processInfo.systemUptime) {
+                    try await onDelta(tail)
+                }
+                throw error
+            }
         } else {
             let data = try await Connectors.fetch(request, route: route, limit: 12 * 1024 * 1024)
             let raw = try Native.object(data)
@@ -411,6 +437,10 @@ enum ChatTransport {
         ]
         if case NetworkFault.http(let code) = error {
             fields["status"] = code
+        } else if case NetworkFault.insufficientBalance(429) = error {
+            // Preserve the existing HTTP 429 backup policy. A precise label on
+            // a different status must never make a rejection replayable.
+            fields["failure"] = "quota"
         } else if case VeyFault.native("quota") = error {
             // Responses can signal depleted credit in an HTTP 200 stream.
             // Use only the adapter's structured error, never a text match.

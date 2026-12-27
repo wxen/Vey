@@ -5,7 +5,23 @@ protocol LiveTransport: Sendable {
     func open(_ request: URLRequest, route: ServiceRoute) async throws
     func send(_ text: String) async throws
     func next() async throws -> Data
+    func prepareToClose()
     func close(event: String?, failed: Bool) async
+}
+
+extension LiveTransport {
+    func prepareToClose() {}
+}
+
+/// Stopping capture cancels the pump. Protect a pending receive only when a
+/// normal shutdown has already reserved it for a bounded terminal drain.
+private final class LiveDrainGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var closing = false
+    func prepare() { lock.withLock { closing = true } }
+    func onCancel(_ cancel: () -> Void) {
+        if !lock.withLock({ closing }) { cancel() }
+    }
 }
 
 protocol BinaryInputTransport: LiveTransport {
@@ -21,6 +37,13 @@ actor LiveSocket: BinaryInputTransport {
     private var sent = 0
     private var received = 0
     private var closed = false
+    private nonisolated let drain = LiveDrainGate()
+    private var reading = false
+    private var handoff: AsyncStream<Data>.Continuation?
+    private(set) var closeConfirmed = false
+    private(set) var finalUsageSeconds: Double?
+
+    nonisolated func prepareToClose() { drain.prepare() }
 
     func open(_ request: URLRequest, route: ServiceRoute) async throws {
         guard !closed, socket == nil, let url = request.url, url.scheme == "wss",
@@ -52,8 +75,8 @@ actor LiveSocket: BinaryInputTransport {
         try Task.checkCancellation()
         try await withTaskCancellationHandler {
             try await socket.send(.string(text))
-        } onCancel: {
-            socket.cancel(with: .goingAway, reason: nil)
+        } onCancel: { [drain] in
+            drain.onCancel { socket.cancel(with: .goingAway, reason: nil) }
         }
         sent += text.utf8.count
     }
@@ -63,8 +86,8 @@ actor LiveSocket: BinaryInputTransport {
         try Task.checkCancellation()
         try await withTaskCancellationHandler {
             try await socket.send(.data(bytes))
-        } onCancel: {
-            socket.cancel(with: .goingAway, reason: nil)
+        } onCancel: { [drain] in
+            drain.onCancel { socket.cancel(with: .goingAway, reason: nil) }
         }
         sent += bytes.count
     }
@@ -72,19 +95,78 @@ actor LiveSocket: BinaryInputTransport {
     func next() async throws -> Data {
         guard !closed, let socket else { throw CancellationError() }
         try Task.checkCancellation()
+        guard !reading else { throw NetworkFault.overloaded }
+        reading = true
+        defer {
+            reading = false
+            handoff?.finish()
+            handoff = nil
+        }
         let message = try await withTaskCancellationHandler {
             try await socket.receive()
-        } onCancel: {
-            socket.cancel(with: .goingAway, reason: nil)
+        } onCancel: { [drain] in
+            drain.onCancel { socket.cancel(with: .goingAway, reason: nil) }
         }
+        let bytes = try Self.payload(message)
+        if closed {
+            handoff?.yield(bytes)
+            throw CancellationError()
+        }
+        received += bytes.count
+        return bytes
+    }
+
+    private static func payload(_ message: URLSessionWebSocketTask.Message) throws -> Data {
         let bytes: Data
         switch message {
         case .data(let data): bytes = data
         case .string(let text): bytes = Data(text.utf8)
         @unknown default: throw NetworkFault.response
         }
-        received += bytes.count
         return bytes
+    }
+
+    // Exactly one reader owns a frame. During normal shutdown, drain control
+    // messages without playing queued audio or displaying late transcripts.
+    private func finish(
+        _ socket: URLSessionWebSocketTask, route: ServiceRoute, event: String,
+        pending: AsyncStream<Data>?, terminal: Bool
+    ) async -> Bool {
+        do {
+            try await socket.send(.string(event))
+            sent += event.utf8.count
+            guard terminal else { return true }
+            for index in 0..<192 {
+                try Task.checkCancellation()
+                let bytes: Data
+                if index == 0, let pending {
+                    var it = pending.makeAsyncIterator()
+                    guard let next = await it.next() else { return false }
+                    bytes = next
+                } else {
+                    bytes = try Self.payload(await socket.receive())
+                }
+                received += bytes.count
+                let frame = try Native.object(bytes)
+                let kind = frame.string(route.provider == "openai-live" ? "type" : "event_type")
+                if kind == "error" || frame.string("status") == "failed" { return false }
+                if route.provider == "google-live" {
+                    if kind == "interaction.cancelled" { return false }
+                    if kind == "interaction.completed" { return true }
+                } else if kind == "session.closed" {
+                    let result = try Native.provider(["op": "parse", "provider": route.provider, "data": frame])
+                    let seconds = (result.object("usage")["durationSeconds"] as? NSNumber)?.doubleValue
+                    let reason = frame.string("reason")
+                    // Local compatible voice engines may omit both fields.
+                    if URL(string: route.baseURL)?.host?.lowercased() == "api.openai.com" {
+                        guard seconds != nil, reason == "close_requested" else { return false }
+                    } else if !reason.isEmpty && reason != "close_requested" { return false }
+                    finalUsageSeconds = seconds
+                    return true
+                }
+            }
+        } catch { return false }
+        return false
     }
 
     func close(event: String?, failed: Bool) async {
@@ -93,20 +175,34 @@ actor LiveSocket: BinaryInputTransport {
         guard let socket, let route else { return }
         self.socket = nil
         self.route = nil
+        let control = event.flatMap { try? Native.object(Data($0.utf8)) }
+        let terminal = !failed && (
+            (route.provider == "openai-live" && control?.string("type") == "session.close")
+            || (route.provider == "google-live" && control?.string("event_type") == "interaction.complete"))
         if let event, socket.state == .running {
-            // Give the provider a short opportunity to end the session before tearing down TLS.
-            let delivered = await withTaskGroup(of: Bool.self) { group -> Bool in
-                group.addTask { (try? await socket.send(.string(event))) != nil }
+            let pending: AsyncStream<Data>?
+            if terminal && reading {
+                let pair = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
+                handoff = pair.continuation
+                pending = pair.stream
+            } else {
+                pending = nil
+            }
+            let confirmed = await withTaskGroup(of: Bool.self) { group -> Bool in
                 group.addTask {
-                    try? await Task.sleep(for: .milliseconds(350))
+                    await self.finish(socket, route: route, event: event, pending: pending, terminal: terminal)
+                }
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(terminal ? 3500 : 350))
                     return false
                 }
-                let sent = await group.next() ?? false
-                socket.cancel(with: .normalClosure, reason: nil)
+                let outcome = await group.next() ?? false
+                socket.cancel(with: outcome ? .normalClosure : .goingAway, reason: nil)
                 group.cancelAll()
-                return sent
+                return outcome
             }
-            if delivered { sent += event.utf8.count }
+            closeConfirmed = terminal && confirmed
+            if !closeConfirmed { finalUsageSeconds = nil }
         } else {
             socket.cancel(with: failed ? .goingAway : .normalClosure, reason: nil)
         }
@@ -115,7 +211,8 @@ actor LiveSocket: BinaryInputTransport {
         let status = (socket.response as? HTTPURLResponse)?.statusCode ?? (received > 0 ? 101 : 0)
         await Traffic.shared.release(
             route, code: status, sent: sent, received: received,
-            start: start, fallback: false, failed: failed)
+            start: start, fallback: false, failed: failed || (terminal && !closeConfirmed),
+            liveSeconds: closeConfirmed ? finalUsageSeconds : nil)
     }
 }
 

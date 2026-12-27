@@ -5,6 +5,68 @@ struct ModelListing: Sendable {
     var counters = [String: Double]()
 }
 
+/// The model list and a single reply are distinct diagnostics. Neither one
+/// participates in chat routing, tool execution or the saved transcript.
+enum ServiceCheck: Sendable {
+    case listing, reply
+
+    func perform(
+        _ input: Service, prefs: Preferences, transientKey: String? = nil, transientProxy: String? = nil,
+        validate: (@Sendable () async throws -> Void)? = nil
+    ) async throws -> (summary: String, models: [String]) {
+        try Task.checkCancellation()
+        var service = input
+        service.enabled = true
+        if self == .listing && service.model.isEmpty && service.requiresModel { service.model = "discovery" }
+        if transientKey != nil { service.keyID = nil }
+        if transientProxy != nil { service.proxyID = nil }
+        service = try service.validated()
+        let saved = prefs.services.first(where: { $0.id == service.id })
+        if service.keyID != nil {
+            guard let saved, service.sharesCredentialScope(with: saved), service.keyID == saved.keyID else {
+                throw NetworkFault.originMismatch
+            }
+        }
+        switch self {
+        case .listing:
+            let listing = try await Connectors.models(
+                service, prefs: prefs, transientKey: transientKey, transientProxy: transientProxy)
+            try Task.checkCancellation()
+            let counters = listing.counters.keys.sorted().map { "\($0)  \(listing.counters[$0] ?? 0)" }
+                .joined(separator: " · ")
+            let label = service.kind == .chat && !service.isLocalChat
+                ? L("Model list received. Reply generation not tested.") : L("Connected")
+            let unit = listing.models.count == 1 ? L("entry") : L("entries")
+            return (label + " · \(listing.models.count) " + unit + (counters.isEmpty ? "" : "  " + counters), listing.models)
+        case .reply:
+            guard service.kind == .chat, !service.isLocalChat, saved?.isLocalChat != true else {
+                throw VeyFault.config
+            }
+            // Never forward custom generation fields, activate a backup
+            // credential or retry a refused proxy connection directly.
+            service.extra = ""
+            service.alternateKeyID = nil
+            service.directOnProxyAuth = false
+            let route = try prefs.route(service, transientKey: transientKey, transientProxy: transientProxy)
+            let answer = try await ChatTransport.receive(
+                Exchange(), route: route, service: service, system: "",
+                messages: [["role": "user", "content": "Reply with OK."]],
+                tools: [], effort: "none", stream: service.stream, budget: 128, validate: validate)
+            try Task.checkCancellation()
+            if answer.refused { throw VeyFault.native("provider_refused") }
+            if answer.outputLimitReached { throw VeyFault.native("model_output_limit") }
+            guard answer.done, !answer.incomplete, !answer.resumable else {
+                throw VeyFault.native("truncated_stream")
+            }
+            let invisible = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+            guard answer.calls.isEmpty, answer.text.rangeOfCharacter(from: invisible.inverted) != nil else {
+                throw VeyFault.native("no_text")
+            }
+            return (L("Test reply received."), [])
+        }
+    }
+}
+
 enum Connectors {
     static func auth(_ url: URL, route: ServiceRoute) throws -> URLRequest {
         guard route.accepts(url) else { throw NetworkFault.originMismatch }
@@ -21,7 +83,8 @@ enum Connectors {
     static func models(
         _ s: Service, prefs: Preferences, transientKey: String? = nil, transientProxy: String? = nil
     ) async throws -> ModelListing {
-        let route = try prefs.route(s, transientKey: transientKey, transientProxy: transientProxy)
+        var route = try prefs.route(s, transientKey: transientKey, transientProxy: transientProxy)
+        if s.kind == .chat { route = Native.modelRoute(route) }
         guard let url = URL(string: route.baseURL) else { throw NetworkFault.badEndpoint }
         if s.kind == .mcp {
             let client = MCPPeer(route)
@@ -37,7 +100,9 @@ enum Connectors {
         if prefs.connector(for: s)?.adapter == "sub2api" {
             let r = try auth(url.appendingPathComponent("models"), route: route)
             let data = try await fetch(r, route: route)
-            let names = try Native.object(data).objects("data").compactMap { $0["id"] as? String }
+            let listing = try Native.object(data)
+            guard listing["error"] == nil || listing["error"] is NSNull else { throw VeyFault.native("provider_error") }
+            let names = listing.objects("data").compactMap { $0["id"] as? String }
             var counters = [String: Double]()
             let usage = try auth(url.appendingPathComponent("usage"), route: route)
             if let raw = try? await fetch(usage, route: route), let values = try? Native.object(raw) {
@@ -56,8 +121,9 @@ enum Connectors {
         for _ in 0..<8 {
             let request = try Native.request(Native.provider(opts), for: route)
             let data = try await fetch(request, route: route, limit: 4 * 1024 * 1024)
+            guard let raw = String(data: data, encoding: .utf8) else { throw NetworkFault.response }
             let decoded = try Native.provider([
-                "op": "parseModels", "provider": s.provider, "data": JSONSerialization.jsonObject(with: data),
+                "op": "parseModels", "provider": s.provider, "data": raw,
             ])
             names += decoded["models"] as? [String] ?? []
             let field = decoded.string("nextPageToken").isEmpty ? "after" : "nextPageToken"
