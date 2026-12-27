@@ -576,6 +576,15 @@ extension Integration {
         standard.services = [model, source]
         for use in WebUse.allCases { standard.choose(.binding(source), for: use) }
         precondition(!standard.confirmEveryTime && standard.alwaysAllowReadTools)
+        func reason(_ name: String, standardEndpoint: Bool = true, context: Bool = false) -> LookupReview? {
+            LookupReview.reason(for: name, prefs: standard, privateMode: false,
+                                standard: standardEndpoint, extraContext: context)
+        }
+        precondition(reason("web_search") == .terms && reason("page_read") == .address)
+        precondition(reason("web_search", context: true) == .context)
+        precondition(reason("page_read", standardEndpoint: false) == .destination)
+        precondition(reason("calendar_list") == nil && reason("Backup") == nil)
+        precondition(Decision(name: "page_read", destination: "fixture", preview: "{}").lookupReview == nil)
         let bytes = try JSONEncoder().encode(standard)
         var transitions = 0
         for _ in 0..<3 {
@@ -648,6 +657,9 @@ extension Integration {
             }).run(turn)
             let (asked,sent) = await WebLog.shared.data()
             precondition(asked.count == (temporary || strict || !auto ? 2 : 0))
+            let why: LookupReview = temporary ? .temporary : (strict ? .strict : .manual)
+            precondition(asked.allSatisfy { $0.lookupReview == why && !$0.preview.isEmpty })
+            precondition(!why.explanation.isEmpty && !why.explanation.contains(input.text))
             precondition(sent.map{$0.url?.path} == ["/search","/extract"])
         }
         // Two enabled routes with no pin still have one visibly selected
@@ -666,7 +678,13 @@ extension Integration {
 
         let receipt = PublicReadTrail()
         let article = "https://example.org/news/the-restoration-of-an-early-internet-project"
+        let record = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12345678/"
+        let news = "https://www.academy.edu.cn/campus_news/library/"
+        let issue = news + "202402/t20240229_7654321.shtml"
+        precondition(PublicReadTrail.userLinks(in: "Read " + record + " and " + issue) == [record, issue])
+        precondition(!PublicReadTrail.publicQuery("Look up PMC12345678"))
         let publicItems = [
+            record, issue, "https://press.agency.gov.cn/news-items/202508/t20250831_1234567.htm",
             article, "https://example.org/archive/202505/t20250530_960335.html",
             "https://example.org/archive/20201201/report.html",
             "https://example.org/news/city-announces-a-120km-route-through-the-valley",
@@ -676,6 +694,17 @@ extension Integration {
             "https://support.example.org/docs/thread/333869549/how-we-count-content-in-the-library",
         ]
         let untouched = [
+            "https://example.org/articles/PMC12345678/",
+            "https://pmc.ncbi.nlm.nih.gov/articles/12345678/",
+            "https://pmc.ncbi.nlm.nih.gov/articles/PMC123456789/",
+            record + "private", record + "?id=12", record + "#section",
+            news + "202402/t20240301_7654321.shtml", news + "202302/t20230229_7654321.shtml",
+            news + "202402/t20240229_76543210.shtml", news + "private/202402/t20240229_7654321.shtml",
+            news + "202402/t20240229_7654321.shtml/confirm", news + "login/202402/t20240229_7654321.html",
+            news + "my-account/202402/t20240229_7654321.html", news + "202402/20240229_7654321.html",
+            "https://staff.academy.edu.cn/news/202402/t20240229_7654321.html",
+            "https://example.org/news/202402/t20240229_7654321.shtml",
+            "https://apnews.com/article/a-long-headline-about-a-library-abcdef0123456789abcdef0123456789",
             "https://example.org/account/20250112/report.html", "https://example.org/records/18005550123",
             "https://example.org/credentials/the-restoration-of-an-early-internet-project",
             "https://example.org/sign-out/20250112/report.html",
@@ -698,6 +727,9 @@ extension Integration {
             let permitted = await receipt.permits("page_read", value:item)
             precondition(permitted == publicItems.contains(item), item)
         }
+        let missingSlash = await receipt.permits("page_read", value:String(record.dropLast()))
+        let otherRecord = await receipt.permits("page_read", value:"https://pmc.ncbi.nlm.nih.gov/articles/PMC12345679/")
+        precondition(!missingSlash && !otherRecord)
         let altered = await receipt.permits("page_read", value:article + "-extra")
         precondition(!altered)
         await receipt.restrict()

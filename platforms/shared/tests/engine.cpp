@@ -1778,6 +1778,8 @@ void deepSeekWeb() {
         save(m,root);
         auto q=make(m);
         auto url=[](int n) {
+            if(n==1)return std::string("https://pmc.ncbi.nlm.nih.gov/articles/PMC12345678/");
+            if(n==2)return std::string("https://press.example.edu.cn/news/202402/t20240229_1234567.shtml");
             const std::string path=n%2?"/zh-CN/News/":"/ja/Docs/";
             return "https://press.example.org"+path+"Issue_"+std::to_string(n)+"-A.html";
         };
@@ -2392,8 +2394,8 @@ void terminalEvidence() {
 }
 
 void selectedReads() {
-    const std::string publicURL="https://example.com/docs/visits";
-    auto scenario=[&](const std::string& mode,int expected,int webCount) {
+    auto scenario=[&](const std::string& mode,int expected,int webCount,
+                      const std::string& publicURL="https://example.com/docs/visits") {
         Mock m;
         webFixtures(m);
         auto cfg=m.call({{"op","config"}});
@@ -2404,25 +2406,28 @@ void selectedReads() {
         };
         auto prefs=Json{{"model","model"},{"modelVersion",version("model")},
             {"searchId","trial"},{"readId","trial"},{"searchVersion",version("trial")},{"readVersion",version("trial")},
-            {"confirmEvery",mode=="strict"}};
+            {"confirmEvery",mode=="strict"||mode=="typed-strict"}};
         if(mode=="stale")prefs["searchVersion"]=-1;
         if(mode=="unselected")prefs["readId"]="";
         m.data["data-prefs"]=prefs.dump();
         auto q=chat();
         const bool adjacent=mode=="adjacent"||mode=="longer-path"||mode=="longer-word";
-        const bool direct=mode=="typed"||mode=="unrelated"||mode=="unselected"||adjacent;
+        const bool direct=mode.find("typed")==0||mode=="unrelated"||mode=="unselected"||adjacent;
         const std::string news="https://example.com/news";
         const std::map<std::string,std::string> queries{
             {"otp","OTP 123456"},{"pin","PIN 4321"},{"code","verification code 123456"},
             {"refresh","refresh_token=SampleOnly"},{"date","2026-12-24 winter holidays"}};
         const std::string question=queries.count(mode)?queries.at(mode):
             adjacent?"请读"+news+(mode=="longer-path"?"/detail。":mode=="longer-word"?"更多。":"。"):
+            mode=="typed-otp"?"OTP 123456 Read "+publicURL:mode=="typed-number"?"Read "+publicURL+" 12345678":
+            mode=="typed-extra"?"Read "+publicURL+"/more":mode=="typed-zh"?"请读"+publicURL+"。":
+            mode=="with-search"?"Find the library hours. "+publicURL:
             direct?"Read "+publicURL:"Find the library hours.";
         q["messages"][0]["content"]=question;
         q.update({{"toolQuery",question},{"searchId","trial"},{"readId","trial"},
                   {"temporary",mode=="temporary"},{"publicReads",mode!="one-shot"}});
-        if(mode=="history-setting"||mode=="recovered")q["recoverHistory"]=true;
-        if(mode=="recovered") {
+        if(mode=="history-setting"||mode=="recovered"||mode=="typed-recovered")q["recoverHistory"]=true;
+        if(mode=="recovered"||mode=="typed-recovered") {
             q["historyOffset"]=2;
             q["historyEvidence"]=Json::array({{{"index",0},{"user","Earlier stop"},{"assistant","An older excerpt"}}});
         }
@@ -2446,7 +2451,8 @@ void selectedReads() {
             mode=="confirm-email"?"https://example.com/confirm-email":
             mode=="updates"?"https://example.com/updates/library":
             mode=="nested-action"?"https://example.com/updates/update-account":publicURL;
-        const std::string target=mode=="foreign"?"https://example.org/docs/visits":
+        const std::string target=mode=="typed-other"?"https://pmc.ncbi.nlm.nih.gov/articles/PMC12345679/":
+            mode=="foreign"?"https://example.org/docs/visits":
             mode=="unrelated"?"https://example.com/docs/other":link;
         const std::string term=queries.count(mode)?question:mode=="stale-query"||denied?"Different subject":
             mode=="sensitive"?"Library payment":"library hours";
@@ -2469,6 +2475,7 @@ void selectedReads() {
             ++contacts;
             assert(!denied&&req.url.rfind("https://api.tavily.com/",0)==0);
             const bool page=req.url=="https://api.tavily.com/extract";
+            if(page)assert(Json::parse(req.body).at("urls")==Json::array({target}));
             Json row{{"url",page?target:link},{page?"raw_content":"content","Public schedule."}};
             sink(Json{{"results",Json::array({row})}}.dump());
             return Response{200,0,{},{}};
@@ -2476,7 +2483,10 @@ void selectedReads() {
         assert(m.call(q).at("text")=="Done.");
         int prompts=0;
         for(const auto& event:m.events) {
-            if(event.at("event")=="permission")++prompts;
+            if(event.at("event")=="permission") {
+                ++prompts;
+                if(mode=="with-search")assert(event.at("value").at("tool")=="web_search");
+            }
             if(mode=="worker")assert(event.at("event")!="webStatus");
         }
         std::cout<<"Web case "<<mode<<" prompts "<<prompts<<", requests "<<contacts<<std::endl;
@@ -2507,6 +2517,47 @@ void selectedReads() {
     scenario("sensitive",2,2);
     scenario("stale-query",2,2);
     scenario("denied",2,0);
+
+    const std::string pmc="https://pmc.ncbi.nlm.nih.gov/articles/PMC12345678/";
+    const std::string archive="https://www.academy.edu.cn/news_items/press/library/"
+        "campus_news/202402/t20240229_7654321.shtml";
+    for(const auto& article:{pmc,archive}) {
+        scenario("ordinary",0,2,article);
+        scenario("typed",0,1,article);
+        scenario("typed-zh",0,1,article);
+        scenario("typed-extra",1,1,article);
+        scenario("strict",2,2,article);
+        scenario("typed-strict",1,1,article);
+        scenario("typed-other",1,1,article);
+        scenario("stale-query",2,2,article);
+        scenario("typed-otp",1,1,article);
+        scenario("typed-number",1,1,article);
+        scenario("typed-recovered",1,1,article);
+        scenario("with-search",1,2,article);
+    }
+    scenario("ordinary",0,2,"https://press.example.edu.cn/news/202402/t20240229_1234.html");
+    scenario("ordinary",0,2,"https://example.gov.cn/archive/202402/20240229_123456.htm");
+    for(const auto link:{"https://example.org/articles/PMC12345678/",
+                         "https://pmc.ncbi.nlm.nih.gov/articles/PMC123456789/",
+                         "https://pmc.ncbi.nlm.nih.gov/articles/PMC12345678/file",
+                         "https://press.example.org/news/202402/t20240229_1234567.shtml",
+                         "https://mail.example.edu.cn/news/202402/t20240229_1234567.shtml",
+                         "https://press.example.edu.cn/news/202402/20240229_1234567.shtml",
+                         "https://press.example.edu.cn/news/202403/t20240229_123.shtml",
+                         "https://press.example.edu.cn/news/202502/t20250229_123.shtml",
+                         "https://press.example.edu.cn/news/202413/t20241301_123.shtml",
+                         "https://press.example.edu.cn/news/202406/t20240631_123.shtml",
+                         "https://press.example.edu.cn/news/202402/t20240229_123x.shtml",
+                         "https://press.example.edu.cn/news/202402/t20240229_12345678.shtml",
+                         "https://press.example.edu.cn/private/202402/t20240229_123.shtml",
+                         "https://press.example.edu.cn/users/202402/t20240229_123.shtml",
+                         "https://press.example.edu.cn/archive/202402/t20240229_123.shtml/other",
+                         "https://press.example.edu.cn/approve/202402/t20240229_123.shtml",
+                         "https://press.example.edu.cn/news-submit/202402/t20240229_123.shtml",
+                         "https://press.example.edu.cn/news_private/202402/t20240229_123.shtml",
+                         "https://press.example.edu.cn/confirm/202402/t20240229_123.shtml",
+                         "https://press.example.edu.cn/news/12345678/202402/t20240229_123.shtml"})
+        scenario("ordinary",1,2,link);
 }
 
 void webRoutes() {
@@ -2657,6 +2708,7 @@ void webBoundaries() {
     for(const auto link:{"p1","http://example.com/a","https://127.0.0.1/a","https://u:p@example.com",
                         "https://private.home/a","https://example.com/hidden?token=masked","https://example.com/a#x",
                         "https://example.com/secret","https://example.com/0123456789abcdef0123456789abcdef",
+                        "https://press.example.org/article/ordinary-public-story-c194ca5934911efbce801363f28e8c04",
                         "https://private.invalid/a","https://localhost/a","https://[::1]/","https://example.com/%2e%2e"}) {
         m.transport=[&](const Request& r,const Sink& sink) {
             assert(r.url=="https://gateway.example/v1/chat/completions");

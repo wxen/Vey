@@ -2,7 +2,7 @@
 
 A search sends words to a search engine. Reading a page sends a full link to a reading service or opens that site from the device. Select each one independently. A keyless lookup still leaves the device. A saved notebook can be searched offline.
 
-This page describes the unreleased development branch. Older builds can use different defaults. [API contracts](https://github.com/wxen/ai-providers-sdk/blob/main/docs/web.md) and the [provider comparison](web-capabilities.md) cover available operations and possible future work.
+These controls apply to Vey 1.6.1. Older builds can use different defaults. [API contracts](https://github.com/wxen/ai-providers-sdk/blob/main/docs/web.md) and the [provider comparison](web-capabilities.md) cover available operations and possible future work.
 
 ## Supported operations
 
@@ -22,6 +22,8 @@ The clients register at most one canonical `web_search` and one `page_read`. Bot
 ## Automatic use and controls
 
 A new profile sends ordinary text and relevant chat context to the selected model without a separate route confirmation. This also works in a new chat. A short public search can run without another prompt. A related public link can be read when it was supplied by the user or returned by a search in this turn. Sensitive input, attachments, saved material used in the request, temporary sessions, unknown recipients and untrusted operations keep separate checks. Previously saved strict settings remain effective. To review ordinary sends, enable the per-message confirmation preference.
+
+For a link to qualify, its original address must still be present in the current question or the current turn’s usable search results. A public article can have a long numeric record number. Vey recognizes complete PMC article paths on the official archive and a limited set of dated institutional publication paths. The article classifier never changes the address sent to the reader. A recognized article number in a URL does not make a bare number in a search query public. Private pages, action links and opaque identifiers may need a separate review or be unavailable to the selected reader.
 
 When the current model is explicitly configured with the DeepSeek adapter, a saved key and an official address, and there is no saved web service, an automatic web operation can use the same account and proxy. The host recognizes the official HTTPS origin with optional /v1 and chat completion resource paths. A compatible gateway, plugin or model name alone does not qualify. A different selected provider, a disabled operation, an explicit built-in choice and a local-only conversation take priority. A tool error cannot authorize a new recipient.
 

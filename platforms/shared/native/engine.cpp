@@ -2355,8 +2355,81 @@ struct Task {
         }
         return true;
     }
+    // Limit the dated-archive convention to institutional publication sites
+    // and plain section names. A date by itself is not a public locator.
+    static bool archiveSection(std::string_view prefix) {
+        auto next=prefix.find('/');
+        auto word=prefix.substr(0,next);
+        if(word.size()<=7)return false;
+        const auto zone=word.substr(word.size()-7);
+        if(zone!=".edu.cn"&&zone!=".gov.cn")return false;
+        word.remove_suffix(zone.size());
+        const auto dot=word.find('.');
+        if(dot!=word.npos) {
+            const auto sub=word.substr(0,dot);
+            if(sub!="www"&&sub!="news"&&sub!="press"&&sub!="research")return false;
+            word.remove_prefix(dot+1);
+        }
+        for(;;) {
+            if(word.empty()||word.find_first_not_of("abcdefghijklmnopqrstuvwxyz")!=word.npos)return false;
+            for(auto part:{"profile","settings","user","users","message","messages","private","member","members",
+                           "otp","pin","verify","verification","access","key","invite","activate","approve","redeem",
+                           "cancel","billing","share","secure","auth","download","api","account","accounts","login",
+                           "confirm","update","admin","personal","email","inbox","pay","buy","order","cart",
+                           "remove","add","submit","execute","revoke","action"})
+                if(word==part)return false;
+            if(next==prefix.npos)return true;
+            prefix.remove_prefix(next+1);
+            next=prefix.find_first_of("/_-");
+            word=prefix.substr(0,next);
+        }
+    }
+    // Return the first byte of a bounded publication locator. Keep every
+    // other digit run, including the host and parent path, under publicText.
+    static size_t publicationStart(std::string_view page) {
+        constexpr std::string_view pmc="https://pmc.ncbi.nlm.nih.gov/articles/PMC";
+        auto decimal=[](std::string_view s){return s.find_first_not_of("0123456789")==s.npos;};
+        if(page.substr(0,pmc.size())==pmc) {
+            auto number=page.substr(pmc.size());
+            if(!number.empty()&&number.back()=='/')number.remove_suffix(1);
+            return number.size()>=7&&number.size()<=8&&number.front()!='0'&&decimal(number)?pmc.size():page.npos;
+        }
+        // /YYYYMM/tYYYYMMDD_serial.shtml and the corresponding HTML archives.
+        if(page.substr(0,8)!="https://")return page.npos;
+        const auto site=page.substr(8);
+        const auto slash=site.rfind('/');
+        if(slash==site.npos||slash<8||site[slash-7]!='/')return page.npos;
+        auto file=site.substr(slash+1);
+        const bool tagged=!file.empty()&&file.front()=='t';
+        if(tagged)file.remove_prefix(1);
+        const auto dot=file.find('.');
+        if(dot<10||dot>16||file[8]!='_'||!decimal(file.substr(0,8))||file.substr(0,6)!=site.substr(slash-6,6))
+            return page.npos;
+        const auto serial=file.substr(9,dot-9);
+        if(!decimal(serial)||(serial.size()==7&&!tagged))return page.npos;
+        const auto ext=file.substr(dot);
+        if(ext!=".htm"&&ext!=".html"&&ext!=".shtml")return page.npos;
+        auto pair=[&](size_t i){return 10*(file[i]-'0')+(file[i+1]-'0');};
+        const auto year=100*pair(0)+pair(2),month=pair(4),day=pair(6);
+        constexpr int days[]={0,31,28,31,30,31,30,31,31,30,31,30,31};
+        const bool leap=year%4==0&&(year%100!=0||year%400==0);
+        if(year<1900||year>2099||month<1||month>12||day<1||day>days[month]+(month==2&&leap))return page.npos;
+        return archiveSection(site.substr(0,slash-7))?page.size()-file.size():page.npos;
+    }
+    static bool publicPageText(const std::string& text,std::string_view page) {
+        if(page.empty()||text.size()>1024)return false;
+        auto inspected=lowerASCII(text);
+        if(publicText(inspected))return true;
+        const auto at=text.find(page),start=publicationStart(page);
+        if(at==text.npos||start==page.npos)return false;
+        // Only this copy is screened. Keep the exact address for provenance,
+        // route selection, requests, references and citations.
+        for(auto i=at+start;i<at+page.size();++i)
+            if(inspected[i]>='0'&&inspected[i]<='9')inspected[i]='x';
+        return publicText(inspected);
+    }
     static bool safePage(const std::string& raw) {
-        if(!displaySource(raw)||!publicText(lowerASCII(raw)))return false;
+        if(!displaySource(raw)||!publicPageText(raw,raw))return false;
         const auto host=lowerASCII(origin(raw).substr(8));
         // Do not auto-read local networks, numeric aliases or ambiguous hosts.
         if(host.find("xn--")!=host.npos||host.find(".local.")!=host.npos||
@@ -2490,8 +2563,10 @@ struct Task {
         }
         return false;
     }
-    Json publicReadPrefs(const Route& model) {
-        if(publicQuestion.empty()||model.service.value("fallback",false))return {};
+    Json publicReadPrefs(const Route& model,const std::string* page=nullptr) {
+        // A pasted publication can qualify only that read, never a search.
+        if(model.service.value("fallback",false)||
+           (publicQuestion.empty()&&(!page||!publicPageText(typedQuestion,*page))))return {};
         Lock guard(storageMutex);
         const auto bytes=host.read("data-prefs");
         if(bytes.empty())return {};
@@ -2505,7 +2580,7 @@ struct Task {
         if(customExa(target.service)||target.service.value("fallback",false))return WebDecision::review;
         const auto provider=target.service.value("provider","");
         if(provider!="exa"&&provider!="tavily"&&target.web==DeepSeekWeb::none)return WebDecision::review;
-        const auto prefs=publicReadPrefs(model);
+        const auto prefs=publicReadPrefs(model,read?&value:nullptr);
         if(prefs.is_null())return WebDecision::review;
         if(!read&&!currentSearch(value,prefs))return WebDecision::review;
         if(read&&!namedPage(value)) {
@@ -2902,7 +2977,10 @@ struct Task {
         trackNotes(input,references);
         // The preference alone is not a recovered excerpt. Check the final
         // prepared context before any automatic public lookup is possible.
-        if(!references.empty()||!plan.value("recovered_turns",Json::array()).empty())publicQuestion.clear();
+        if(!references.empty()||!plan.value("recovered_turns",Json::array()).empty()) {
+            publicQuestion.clear();
+            typedQuestion.clear();
+        }
         referenceReader=!otherMenu.empty()&&deepSeekSearch&&reader.web==DeepSeekWeb::read&&
             !plan.value("omitted_messages",size_t(0))&&publicReadPrefs(route).is_object();
         if(referenceReader)schemas.swap(otherMenu);

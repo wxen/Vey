@@ -45,6 +45,14 @@ The next message can carry a small in-memory record of supported tool outcomes f
 
 To review every send or lookup, keep the strict confirmation switch on. For routine public lookups on Apple devices, check the separate privacy preference for public searches and page reads. An explicit opt-out from an earlier version is preserved. Vey still checks sensitive operations independently. See [web routing](web-routing.md), [research plans](research-plans.md) and the [privacy policy](../PRIVACY.md).
 
+## When a lookup asks for confirmation
+
+A previous version may have saved a choice to review public requests. On Apple devices, open **Settings → Privacy** and check **Allow public searches and link reads without asking**. The setting **Confirm each model request** takes precedence. An existing choice remains in effect after an upgrade.
+
+The lookup sheet can explain which setting is active, whether a private chat or extra context is involved, or whether the service, address or query needs a closer check. Read the exact destination and arguments before deciding. Allowing one transfer does not change later permissions.
+
+An HTTP response can contain a browser verification screen instead of the requested document. The built-in Apple reader recognizes one specific English verification notice when its title, entire message and host agree. Vey reports no article text in that case. It does not attempt to solve the challenge, retry it or switch readers. Other access pages may still need manual inspection.
+
 ## Local verification
 
 Run the following from the repository root on a Mac with Xcode and the pinned SDK sources.

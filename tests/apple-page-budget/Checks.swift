@@ -10,6 +10,11 @@ extension ChatTransport {
 }
 extension Connectors { typealias Wire = WebResponder }
 
+private let checkTitle = "Checking your browser - reCAPTCHA"
+private let checkMessage = "Checking your browser before accessing example.org ... "
+    + "Click here if you are not automatically redirected after 5 seconds."
+private let checkPage = "<html><head><title>\(checkTitle)</title></head><body>\(checkMessage)</body></html>"
+
 /// Only declared fixtures can answer model and tool requests. Successful
 /// searches are normalized by the production SDK and pages by the HTML reader.
 private actor Network {
@@ -69,6 +74,7 @@ private actor Network {
         let read = reads
         reads += 1
         precondition(request.url?.absoluteString == Self.url(read + 1) && request.httpMethod == "GET")
+        if branch == "browser-check" { return Data(checkPage.utf8) }
         let target = ((workers == 0 ? read == 1 : read == 0) ? 12500 : 11758)
         let lead = "Lead-\(read) "
         let unit = branch == "escaped" ? "朝🏝️\"\\" : "x"
@@ -101,6 +107,24 @@ private actor Network {
         let phase = sequence - workers
         if phase < 0 {
             text = "Independent observation " + String(sequence) + " " + String(repeating: "t", count: width)
+        } else if branch.hasPrefix("space-") {
+            if phase == 0 && branch != "space-none" {
+                for n in 1...2 {
+                    calls.append(try tool("q\(n)", "web_search", ["query": "Transit dates \(n)"]))
+                }
+            } else if phase == 1 && branch != "space-none" {
+                calls.append(try tool("declined", "page_read", ["url": "https://example.org/news?preview=true"]))
+                calls.append(try tool("private", "web_search", ["query": "Verification code 123456"]))
+            } else if phase == (branch == "space-none" ? 0 : 2) {
+                if branch == "space-text" { text = "Already visible." }
+                calls.append(try tool("proposed", "page_read", ["url": Self.url(1)]))
+                if branch == "space-mixed" {
+                    calls.append(try tool("math", "calculate", ["expression": "1+2"]))
+                }
+            } else if branch == "space-retry" {
+                precondition(phase == 3)
+                calls.append(try tool("again", "page_read", ["url": Self.url(2)]))
+            } else { text = "Synthesis." }
         } else if branch.hasPrefix("denied") {
             let turns = branch == "denied-twice" || branch == "denied-ignore" ? 2 : 1
             if phase < turns {
@@ -221,6 +245,8 @@ enum Fixture {
     static func main() async throws {
         let args = CommandLine.arguments
         let store = LocalStore(at: URL(fileURLWithPath: args[1]), origin: "fixture")
+        try await pageReserve(store)
+        try await readingStatus(store)
         try await boundaries(store)
         try await searchProjection(store)
         for provider in ["openai-responses", "deepseek"] {
@@ -230,6 +256,116 @@ enum Fixture {
             }
         }
         print("Tool receipts, immutable history, source retention, short budgets and final synthesis passed.")
+    }
+
+    static func pageReserve(_ store: LocalStore) async throws {
+        let note = L("Page reading did not start because too little context remained. Answering from earlier results.")
+        for stream in [false, true] {
+            for kind in ["space-small", "space-room", "space-text", "space-mixed", "space-none", "space-retry"] {
+                var model = Service.preset(.chat, "deepseek")
+                model.stream = stream
+                var source = Service.preset(.search, "tavily")
+                source.webTrial = true
+                var prefs = Preferences()
+                prefs.services = [model, source]
+                prefs.selectedChat = model.id
+                prefs.choose(.binding(source), for: .research)
+                prefs.choose(.builtin, for: .read)
+                prefs.contextBudget = kind == "space-none" ? 4050 : (kind == "space-room" ? 14200 : 13200)
+                prefs.incremental = stream
+                let conversation = Conversation(title: "Read reserve")
+                let user = Message(role: "user", text: "Three independent reviews " + Network.url(1))
+                try await store.persist(conversation, messages: [user])
+                let turn = UserTurn(conversation: conversation, history: [user], research: true, image: nil, mime: nil)
+                let log = Network.shared
+                await log.reset(3, 2257, kind)
+                let agent = Agent(prefs: prefs, store: store, events: { await log.notice($0) }, allow: { await log.grant($0) })
+                let skipped = kind == "space-small" || kind == "space-retry"
+                let stopped = ["space-text", "space-mixed", "space-none"].contains(kind)
+                do {
+                    try await agent.run(turn)
+                    precondition(!stopped && kind != "space-retry")
+                } catch VeyFault.native("context_followup") {
+                    precondition(stopped)
+                } catch VeyFault.native("limit") {
+                    precondition(kind == "space-retry")
+                }
+                let (requests, _, notices, text, searches, pages, prompts) = await log.getStatus()
+                precondition(searches == (kind == "space-none" ? 0 : 2) && prompts == searches)
+                precondition(notices.filter { $0 == note }.count == (skipped ? 1 : 0))
+                precondition(pages == (skipped ? 0 : 1))
+                if stopped {
+                    precondition(requests.count == (kind == "space-none" ? 4 : 6))
+                    precondition(text == (kind == "space-text" ? "Already visible." : ""))
+                    continue
+                }
+                precondition(requests.count == 7 && text == (kind == "space-retry" ? "" : "Synthesis."))
+                let packets = try requests.suffix(4).map { try Native.object($0) }
+                let before = packets[2].objects("messages").filter { $0.string("role") == "tool" }
+                let menu = try Native.json(packets[0].objects("tools"))
+                for packet in packets.prefix(3) {
+                    let current = try Native.json(packet.objects("tools"))
+                    precondition(current == menu && !packet.objects("tools").isEmpty)
+                }
+                let final = packets[3]
+                precondition(final["tools"] == nil && final.string("model") == model.model)
+                let body = final.objects("messages").last!.string("content")
+                let raw = body.components(separatedBy: "\n")[1]
+                let results = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as! [Object]
+                precondition(before.count == 4 && results.count == (skipped ? 4 : 5))
+                precondition(before.map { $0.string("content") } == results.prefix(4).map { $0.string("result") })
+                precondition(body.contains(user.text))
+                if skipped {
+                    precondition(!notices.contains("page_read · " + L("Completed")))
+                } else {
+                    precondition(results.last!.string("result").contains("[excerpt shortened locally]"))
+                }
+            }
+        }
+        print("Page preflight preserved earlier tool outcomes and the existing answer limit.")
+    }
+
+    static func readingStatus(_ store: LocalStore) async throws {
+        let header = "<head><title>\(checkTitle)</title></head>"
+        for (html, expected) in [
+            ("<article><h1>Transit</h1><p>Trains run daily.</p></article>", "Transit\nTrains run daily."),
+            ("Open.", "Open."),
+            ("<article>\(checkMessage)</article>", checkMessage),
+            ("<!--\(header)--><article>\(checkMessage)</article>", checkMessage),
+            (header + "<article>\(checkMessage) This message is an example.</article>",
+                checkMessage + " This message is an example."),
+            (header + "<p>Open.</p>", "Open."),
+        ] {
+            let page = try WebEvidence.page(html, reading: "example.org")
+            precondition(page.text == expected && !page.shortened)
+        }
+        for delay in ["1 second", "3 seconds", "5 seconds", "10 seconds"] {
+            let notice = checkPage.replacingOccurrences(of: "5 seconds", with: delay)
+            do {
+                _ = try WebEvidence.page(notice, reading: "example.org")
+                preconditionFailure("A browser notice is not a delivered article")
+            } catch VeyFault.unavailable {}
+        }
+        let search = try WebEvidence.page(checkPage)
+        let otherHost = try WebEvidence.page(checkPage, reading: "other.example.org")
+        precondition(search.text == checkMessage && otherHost.text == checkMessage)
+
+        var prefs = Preferences()
+        prefs.services = []
+        prefs.choose(.builtin, for: .read)
+        let url = Network.url(1)
+        let log = Network.shared
+        await log.reset(0, 0, "browser-check")
+        var bench = ToolBench(
+            prefs: prefs, store: store, memories: [], documents: [], events: { _ in },
+            allow: { $0.name == "page_read" }, exchangeID: uuid())
+        try await bench.setup("Read this page. " + url, research: false)
+        let delivery = try await bench.run(["id": "check", "name": "page_read", "arguments": ["url": url]])
+        let (requests, _, _, _, queries, reads, _) = await log.getStatus()
+        precondition(requests.isEmpty && queries == 0 && reads == 1)
+        precondition(delivery.outcome == .unavailable && delivery.web == .unread)
+        precondition(delivery.localPageURL == nil && !delivery.content.contains("Checking your browser"))
+        print("Ordinary text preserved and browser check reported as unread.")
     }
 
     static func denied(_ store: LocalStore, _ provider: String, _ stream: Bool) async throws {

@@ -424,6 +424,9 @@ struct Agent: Sendable {
                     && Service.isDeepSeekRoot(route.baseURL)
                 let directResponses = service.useTools && !bench.selected.isEmpty &&
                     ChatTransport.directResponses(route.provider, root: route.baseURL)
+                var publicOnly = canClose && service == preparedBench.chat && !alternate && sustained == nil
+                var hasPublicSearch = false
+                var priorPages = Set<String>()
                 var stalledWebRounds = 0
                 var closeNow = false
                 for round in 0...maxRounds {
@@ -624,8 +627,25 @@ struct Agent: Sendable {
                     let correction = max(0, wireCharge - assistantCharge)
                     let needsMenu = round + 1 < maxRounds || canClose || (sustained != nil && route.provider == "anthropic")
                     let allowance = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
-                    var batch = try FollowUpBatch(assistant: messages[priorCount], pending: pending,
-                                                  capacity: allowance, bench: bench)
+                    publicOnly = publicOnly && answer.text.isEmpty && !answer.refused && started.isEmpty
+                    let mayFinish = publicOnly && hasPublicSearch && evidence.memories.isEmpty
+                        && evidence.documents.isEmpty && messages.dropLast().last?.string("role") == "tool"
+                    let reserve = mayFinish ? await bench.automaticPages(pending, excluding: priorPages) : false
+                    var batch: FollowUpBatch
+                    do {
+                        batch = try FollowUpBatch(assistant: messages[priorCount], pending: pending,
+                                                  capacity: allowance, bench: bench, reservePageExcerpts: reserve)
+                    } catch VeyFault.native("context_followup") where reserve {
+                        // No call in this proposal has started. Retain every earlier
+                        // exchange and consume the existing answer-only round.
+                        try Task.checkCancellation()
+                        messages.removeLast()
+                        closeNow = true
+                        lastReview = nil
+                        await events(.notice(L("Page reading did not start because too little context remained. Answering from earlier results.")))
+                        continue
+                    }
+                    publicOnly = publicOnly && batch.publicBatch
                     var outcomes = [ToolOutcome]()
                     var sites = [ToolContinuity.PageCandidate]()
                     var web: WebProgress?
@@ -639,6 +659,14 @@ struct Agent: Sendable {
                             result = try await bench.run(call)
                         }
                         try batch.append(result, at: offset)
+                        if publicOnly {
+                            if result.name == "page_read" { priorPages.insert(call.object("arguments").string("url")) }
+                            if result.name == "web_search", result.enteredHandler, result.automaticPublicRead,
+                                case .matches(let count) = result.outcome, count > 0,
+                                case .results(let delivered, _) = result.web, delivered == count {
+                                hasPublicSearch = true
+                            }
+                        }
                         if turn.toolContinuity != nil {
                             let reader = result.name == "page_read" && result.automaticPublicRead &&
                                 sameRoute && bench.cacheableChat && !turn.research &&

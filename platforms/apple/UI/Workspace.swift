@@ -140,9 +140,16 @@ struct Workspace: View {
                 Text(v.name).font(.headline)
                 Text(v.destination).foregroundStyle(.secondary)
                 ScrollView {
-                    Text(verbatim: v.preview).font(.system(.callout, design: .monospaced)).frame(
-                        maxWidth: .infinity, alignment: .leading
-                    ).textSelection(.enabled).padding(12)
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let reason = v.lookupReview {
+                            Text(reason.explanation).font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("lookup-review-reason")
+                            Divider()
+                        }
+                        Text(verbatim: v.preview).font(.system(.callout, design: .monospaced))
+                            .textSelection(.enabled)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 }
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
                 HStack {

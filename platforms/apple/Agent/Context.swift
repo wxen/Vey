@@ -425,7 +425,8 @@ struct FollowUpBatch {
         try Native.json([text]).utf8.count - 4
     }
 
-    init(assistant: Object, pending: [Object], capacity: Int, bench: ToolBench) throws {
+    init(assistant: Object, pending: [Object], capacity: Int, bench: ToolBench,
+         reservePageExcerpts: Bool = false) throws {
         guard !pending.isEmpty, pending.count <= 128, capacity <= ContextSize.maximumInput else {
             throw VeyFault.malformed
         }
@@ -451,6 +452,18 @@ struct FollowUpBatch {
         batch = [assistant] + shells
         // Invert exactly floor(serialized bytes / 2) + 16 per message.
         bytes = 2 * (capacity - 16 * count) + 1 - (try Native.json(batch).utf8.count)
+        // Check the cost of a useful page before dispatch. Keep the ordinary
+        // status reserves during execution so a short result still fits intact.
+        if reservePageExcerpts {
+            let marker = bench.pageSource == .builtin ? WebEvidence.partialMarker : WebEvidence.excerptMarker
+            let required = try pending.reduce(0) { total, call in
+                let header = "Source URL\n" + call.object("arguments").string("url") + "\n\n" + marker
+                // Allow for the two escaped newlines in the local excerpt marker.
+                // Additional escaping in actual content is charged on receipt.
+                return try total + Self.encoded(header) + Self.minimumExcerpt + 2
+            }
+            guard bytes >= required else { throw VeyFault.native("context_followup") }
+        }
         // Reject an already impossible exchange before a paid lookup,
         // permission prompt or remote action. Only local reads can run early.
         minimums = try pending.map { call in
@@ -499,7 +512,7 @@ struct FollowUpBatch {
               let url = value.localPageURL, WebRequest.shareable(url) else { return nil }
         var header = "Source URL\n" + url + "\n\n"
         var body = value.content.hasPrefix(header) ? String(value.content.dropFirst(header.count)) : value.content
-        for marker in ["[Page excerpt shortened]\n", "[Only a partial page was read. The ending may be missing.]\n"]
+        for marker in [WebEvidence.excerptMarker, WebEvidence.partialMarker]
             where body.hasPrefix(marker) {
             header += marker
             body.removeFirst(marker.count)

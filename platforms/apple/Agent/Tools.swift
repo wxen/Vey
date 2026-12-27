@@ -7,6 +7,36 @@ struct Decision: Identifiable, Sendable {
     let destination: String
     let preview: String
     var capacityChange = false
+    var lookupReview: LookupReview?
+}
+
+/// Displayed only when the existing policy has already requested a review.
+/// Never turn an explanation into a grant or include the actual query in it.
+enum LookupReview: Sendable {
+    case temporary, strict, manual, destination, context, address, terms
+
+    static func reason(for action: String, prefs: Preferences, privateMode: Bool,
+                       standard: Bool, extraContext: Bool) -> Self? {
+        guard action == "web_search" || action == "page_read" else { return nil }
+        if privateMode { return .temporary }
+        if prefs.confirmEveryTime { return .strict }
+        if !standard { return .destination }
+        if !prefs.alwaysAllowReadTools { return .manual }
+        if extraContext { return .context }
+        return action == "page_read" ? .address : .terms
+    }
+
+    var explanation: String {
+        switch self {
+        case .temporary: return L("Private chats ask before each online lookup.")
+        case .strict: return L("“Confirm each model request” is on in Privacy.")
+        case .manual: return L("Automatic public lookups are off. You can turn them on in Privacy.")
+        case .destination: return L("This service requires separate approval for online lookups.")
+        case .context: return L("This turn uses additional context. Check what this service will receive.")
+        case .address: return L("Vey could not confirm that this address is a public page from this turn.")
+        case .terms: return L("Vey could not confirm that all search terms are public.")
+        }
+    }
 }
 enum TurnEvent: Sendable {
     case phase(String), delta(String), notice(String), route(String), detail(String), usage(ReportedUsage)
@@ -35,8 +65,8 @@ actor PublicReadTrail {
 
     // Count actual dispatch attempts, including an explicitly allowed proxy
     // retry. The same actor outlives pre-search, workers and all model rounds.
-    func available(_ action: WebOperation) -> Bool {
-        (action == .search ? searches : reads) < 2
+    func available(_ action: WebOperation, count: Int = 1) -> Bool {
+        count > 0 && count <= 2 - (action == .search ? searches : reads)
     }
     private func reserve(_ action: WebOperation) throws {
         guard available(action) else { throw VeyFault.native("web_turn_limit") }
@@ -249,6 +279,30 @@ actor PublicReadTrail {
         }
         return inspected
     }
+
+    // Only remove the number from the classifier's copy. Match the complete
+    // supplied spelling and leave the host and section subject to screening.
+    private static func recordLocator(_ address: String, privatePaths: Set<Substring>) -> String? {
+        if address.wholeMatch(of: #/https://pmc\.ncbi\.nlm\.nih\.gov/articles/PMC[1-9][0-9]{7}/?/#) != nil {
+            return "pmc.ncbi.nlm.nih.gov/articles/PMC"
+        }
+        // Seven-digit articles need an institutional publisher and a dated
+        // archive. The directory and the filename must name the same month.
+        let archive = #/
+            https:// (?<host>(?:(?:www|news|press|research)\.)?[a-z]{1,63}\.(?:edu|gov)\.cn)
+            (?<section>(?:/[a-z]+(?:[-_][a-z]+)*)*)
+            /(?<year>(?:19|20)[0-9]{2})(?<month>[0-9]{2})
+            /t\k<year>\k<month>(?<day>[0-9]{2})_[0-9]{7}\.(?:htm|html|shtml)
+            /#
+        guard let issue = address.wholeMatch(of: archive),
+            let year = Int(issue.year), let month = Int(issue.month), let day = Int(issue.day),
+            DateComponents(calendar: Calendar(identifier: .gregorian), year: year, month: month, day: day).isValidDate
+        else { return nil }
+        let denied = privatePaths.union(["message","member","share","secure","personal","email","inbox"])
+        guard denied.isDisjoint(with: issue.section.split(whereSeparator: { "/-_".contains($0) })) else { return nil }
+        return issue.host + issue.section + "/DATE_ARTICLE"
+    }
+
     static func publicLink(_ address: String) -> Bool {
         guard WebRequest.shareable(address), let url = URL(string: address), Wire.accepts(url),
             let host = url.host?.lowercased(), host.contains("."), host.utf8.count <= 253,
@@ -269,7 +323,9 @@ actor PublicReadTrail {
         let privatePaths: Set<Substring> = ["account","accounts","profile","settings","users","messages","private",
             "members","user","otp","pin","verify","verification","access","auth","download","api","key"]
         guard privatePaths.isDisjoint(with: path.split(separator: "/")) else { return false }
-        return screened(host + path, locator: publicationPath(host: host, path: url.path))
+        let locator = recordLocator(address, privatePaths: privatePaths)
+            ?? publicationPath(host: host, path: url.path)
+        return screened(host + path, locator: locator)
     }
     static func standard(_ endpoint: WebEndpoint) -> Bool {
         endpoint == .builtin || endpoint.service?.officialWeb == true
@@ -522,6 +578,29 @@ struct ToolBench {
             && binding.string("source").isEmpty && binding.string("name") == name
             && selected.contains { $0.string("name") == name }
     }
+    // A space check cannot stand in for a permission decision. Only consider
+    // fresh, validated URL reads that already qualify for automatic dispatch.
+    func automaticPages(_ calls: [Object], excluding earlier: Set<String>) async -> Bool {
+        let name = "page_read"
+        let binding = bindings.object(name)
+        guard !calls.isEmpty, !privateMode, !externalContext, attachmentCount == 0,
+            evidence.memories.isEmpty, evidence.documents.isEmpty, !referenceOnly,
+            prefs.alwaysAllowReadTools, !prefs.confirmEveryTime, prefs.allowsChatTool(name),
+            binding.string("source").isEmpty, binding.string("name") == name,
+            PublicReadTrail.standard(pageSource),
+            let schema = selected.first(where: { $0.string("name") == name }) else { return false }
+        if pageSource.service?.includesDeepSeekWeb == true,
+            !(await readTrail.available(.read, count: calls.count)) { return false }
+        var seen = earlier
+        for call in calls {
+            let args = call.object("arguments"), address = args.string("url")
+            guard call.string("name") == name, args.count == 1, seen.insert(address).inserted,
+                let check = try? Native.tools(["op": "validate", "name": name, "arguments": args, "tools": [schema]]),
+                !check.flag("partial"), await readTrail.permits(name, value: address) else { return false }
+        }
+        return true
+    }
+
     func run(_ call: Object) async throws -> ToolDelivery {
         let name = call.string("name"), id = call.string("id")
         let binding = bindings.object(name)
@@ -622,8 +701,13 @@ struct ToolBench {
                 let destination = remote.map { prefs.webRecipient($0) } ?? target(for: origin, args: args)
                 // Show the complete validated arguments, including any trailing
                 // write target, in the existing scrollable review.
+                let reason = source.isEmpty && !valid.flag("partial")
+                    ? LookupReview.reason(for: origin, prefs: prefs, privateMode: privateMode, standard: standardWeb,
+                                          extraContext: externalContext || attachmentCount > 0
+                                            || !evidence.memories.isEmpty || !evidence.documents.isEmpty)
+                    : nil
                 let request = Decision(
-                    name: origin, destination: destination, preview: try Native.json(args))
+                    name: origin, destination: destination, preview: try Native.json(args), lookupReview: reason)
                 guard await allow(request) else { throw VeyFault.toolDenied }
                 // A reviewed query may contain private text. Its result links
                 // are evidence, never standing permission for another transfer.
@@ -783,7 +867,7 @@ struct ToolBench {
                 guard let row = pages.items.first, !row.string("text").isEmpty else { throw VeyFault.unavailable }
                 web = .page(shortened: pages.shortened)
                 if pages.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
-                let marker = pages.shortened ? "[Page excerpt shortened]\n" : ""
+                let marker = pages.shortened ? WebEvidence.excerptMarker : ""
                 return (marker + row.string("text"), .completed)
             }
             guard pageSource == .builtin else { throw VeyFault.noProvider }
@@ -841,7 +925,7 @@ struct ToolBench {
         request.setValue("text/html,text/plain", forHTTPHeaderField: "Accept")
         let data = try await Connectors.fetch(request, route: route, limit: 1_400_000)
         guard let html = String(data: data, encoding: .utf8) else { throw VeyFault.invalidFile }
-        let parsed = try WebEvidence.page(html)
+        let parsed = try WebEvidence.page(html, reading: search ? nil : host)
         if parsed.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
         if !search {
             web = .page(shortened: parsed.shortened)
@@ -874,6 +958,9 @@ extension String { func prefixString(_ n: Int) -> String { String(prefix(n)) } }
 
 /// Normalize supported web fields locally. Never cut a JSON string or a source URL in half.
 enum WebEvidence {
+    static let excerptMarker = "[Page excerpt shortened]\n"
+    static let partialMarker = "[Only a partial page was read. The ending may be missing.]\n"
+
     static func query(_ text: String, characters: Int) -> String {
         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return HistoryNotes.clipped(line.prefixString(characters), bytes: 4096)
@@ -925,13 +1012,31 @@ enum WebEvidence {
         return (try Native.json(records), records.count, reduced)
     }
 
-    static func page(_ html: String) throws -> (text: String, shortened: Bool) {
+    // A short article can quote this notice. Require both the complete message
+    // for the requested host and the matching page title before discarding it.
+    private static func isBrowserCheck(_ html: String, text: String, host: String) -> Bool {
+        guard text.utf8.count <= 512 else { return false }
+        let body = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        let notice = "checking your browser before accessing \(host) ... "
+            + "click here if you are not automatically redirected after "
+        guard body.hasPrefix(notice),
+            body.dropFirst(notice.count).wholeMatch(of: #/(?:1 second|[1-9][0-9]{0,2} seconds)\./#) != nil
+        else { return false }
+        let head = String(decoding: html.utf8.prefix(8192), as: UTF8.self)
+        let title = #"^\s*(?:<!doctype\s+html\s*>\s*)?(?:<html\b[^>]*>\s*)?"#
+            + #"<head\b[^>]*>\s*(?:<(?:meta|link|base)\b[^>]*>\s*)*"#
+            + #"<title\s*>\s*Checking your browser - reCAPTCHA\s*</title\s*>"#
+        return head.range(of: title, options: [.caseInsensitive, .regularExpression]) != nil
+    }
+
+    static func page(_ html: String, reading host: String? = nil) throws -> (text: String, shortened: Bool) {
         let result = try Native.tools([
             "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": 12000,
         ])
         let text = result.string("text")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VeyFault.unavailable }
+        if let host, isBrowserCheck(html, text: text, host: host) { throw VeyFault.unavailable }
         guard result.flag("truncated") else { return (text, false) }
-        return ("[Only a partial page was read. The ending may be missing.]\n" + text, true)
+        return (partialMarker + text, true)
     }
 }

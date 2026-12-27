@@ -238,6 +238,14 @@ struct Welcome: View {
                             .foregroundStyle(.secondary).accessibilityIdentifier(app.selected == nil ? "connect-model" : "finish-model-setup")
                     }
                 }
+                #if VEY_INTERNAL
+                    if !small && !app.current.privateMode && app.current.id == app.presetHintThread && app.chatReady {
+                        Text(L("Tap the model name at the top to switch models."))
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .padding(.horizontal, 20).padding(.top, 10)
+                            .accessibilityIdentifier("preset-switch-hint")
+                    }
+                #endif
                 if !small && !desktop && app.prefs.showSuggestions && !app.current.privateMode {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 9) { SuggestionButtons() }.fixedSize()

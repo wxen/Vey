@@ -242,6 +242,10 @@ final class ReplyStream {
 @Observable @MainActor
 final class Session {
     @ObservationIgnored private var activity = ActivityCursor()
+    #if VEY_INTERNAL
+        // Only the empty chat present at the first import gets the switch hint.
+        var presetHintThread: String?
+    #endif
     var prefs: Preferences {
         didSet {
             if prefs.language != oldValue.language {
@@ -729,6 +733,9 @@ final class Session {
             stopVoice()
             delivery = nil
         }
+        #if VEY_INTERNAL
+            presetHintThread = nil
+        #endif
         researchPlan.changeModel(from: selected, to: choice)
         prefs.selectedChat = id
         current.modelID = id
@@ -844,6 +851,9 @@ final class Session {
 
     func send(approved: String? = nil) {
         guard maySend, delivery == nil else { return }
+        #if VEY_INTERNAL
+            presetHintThread = nil
+        #endif
         let text = deliveryQuestion
         let attach = attachment
         var action = mode

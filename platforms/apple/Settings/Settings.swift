@@ -284,7 +284,12 @@ struct SettingsPage: View {
                     Spacer()
                     Button(L("Unlock")) {
                         do {
+                            let first = !InternalImport.keepsSettings(app.prefs)
                             app.prefs = try InternalImport.apply(code: code, to: app.prefs)
+                            if first && app.messages.isEmpty && !app.current.privateMode
+                                && app.prefs.ordered(.chat).count > 1 {
+                                app.presetHintThread = app.current.id
+                            }
                             code = ""; closing = true
                         } catch { failure = true }
                     }.buttonStyle(.borderedProminent).disabled(code.isEmpty)

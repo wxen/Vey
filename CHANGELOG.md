@@ -7,6 +7,10 @@
 - On Apple platforms, carry verified previous tool outcomes and a limited set of page hosts for one follow-up. Keep the visible transcript, source paths and earlier model messages separate.
 - Add [reply diagnostics and prompt caching](docs/chat-diagnostics.md). Keep discovery and generation checks separate. Distinguish account credit failures from connectivity and preserve confirmed usage when a stream disconnects.
 - When a user sets only the number of independent analyses, let the approved primary model finish once if every standard worker runs out of output space. Identify the missing reports and omit every partial answer.
+- Keep the original research angles on the official DeepSeek Flash route. With an explicit standard count of three on Apple devices, ask each worker for one decisive finding or gap within the existing output ceiling.
+- Let the main model cite any original excerpt that fits its actual request, including one that the independent reports omitted. Keep the list of sources a worker mentioned separate.
+- Recognize specific publication numbers in public links. Explain why an online lookup still needs a review on Apple devices. Treat a recognized browser verification page as unread.
+- Reserve space for a useful excerpt before opening another eligible public page on DeepSeek. If it cannot fit, mark it unread and use the remaining response with the results already received.
 - Parse long histories without repeated sibling scans. Preserve the original request size, duplicate-key checks, depth limits and tool schemas. Track the final live voice usage receipt when the provider supplies it.
 - Prevent duplicate automatic notes during simultaneous saves. Protect existing notes and manual duplicates. Keep generated excerpts within the approved follow-up budget.
 - Support optional native Android symbols produced from the exact linked objects. Include a build-ID and segment check for the signed bundle.

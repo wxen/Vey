@@ -78,6 +78,7 @@ Connect a live model to talk.	接入实时模型即可开始通话。	リアル�
 Connect a model	接入模型	モデルに接続
 Connected	已连接	接続済み
 Model list received. Reply generation not tested.	已读取模型列表，尚未验证回复生成。	モデル一覧を取得しました。応答の生成は未確認です。
+Tap the model name at the top to switch models.	点顶部的模型名即可切换模型。	画面上部のモデル名をタップすると、モデルを切り替えられます。
 Test reply	测试回复	応答をテスト
 Test reply received.	已收到完整测试回复。	テスト応答を受信しました。
 Sends only “Reply with OK.” to this model, with a 128-token output limit. Charges may apply.	只向当前模型发送“Reply with OK.”，输出上限为 128 个令牌。服务商可能收费。	このモデルに「Reply with OK.」だけを送信します。出力の上限は128トークンです。料金が発生する場合があります。
@@ -763,6 +764,7 @@ Drafts on this device	本机草稿	この端末の下書き
 Unsent draft	未发送的草稿	未送信の下書き
 Kept in memory until Vey closes.	仅在内存中暂存，退出 Vey 后清除。	Vey を終了するまでメモリ内でのみ保持します。
 Page excerpts were shortened to fit the remaining context.	为适应剩余上下文，已缩短网页摘录。	残りのコンテキストに収まるよう、ウェブページの抜粋を短くしました。
+Page reading did not start because too little context remained. Answering from earlier results.	剩余上下文不足，未开始本次网页读取。将根据已有结果回答。	残りのコンテキストが不足しているため、今回のページの読み込みは開始しませんでした。これまでの結果をもとに回答します。
 Reported live time · %.2f s · %ld receipts	实时语音已报告 %.2f 秒 · %ld 份回执	リアルタイム音声の報告時間 %.2f 秒 · 受信 %ld 件
 Turn off “Confirm each model request” in Privacy to allow automatic public lookups.	在“隐私”中关闭“每次发送前都确认”后，即可设置公开网页免确认。	公開情報の検索を自動で許可するには、プライバシーで「送信のたびに確認」をオフにしてください。
 Prompt caching	提示缓存	プロンプトキャッシュ
@@ -777,3 +779,10 @@ Waiting for network access. Check the wireless data prompt.	正在等待网络�
 Save the new account or model before choosing a cache setting.	请先保存新的账号或模型，再选择缓存设置。	新しいアカウントまたはモデルを保存してからキャッシュ設定を選んでください。
 Copy table	复制表格	表をコピー
 Only eligible sites that returned page text are shown. Search snippets are separate.	这里只列出可确认返回正文的部分站点，不包含仅提供搜索摘要的站点。	本文の取得を確認できた一部のサイトのみを表示します。検索結果の抜粋だけのサイトは含みません。
+Private chats ask before each online lookup.	临时对话每次联网查询前都会确认。	一時チャットでは、オンライン検索やページの読み込みのたびに確認します。
+“Confirm each model request” is on in Privacy.	你在隐私设置中开启了「每次发送前都确认」。	プライバシー設定で「送信のたびに確認」がオンになっています。
+Automatic public lookups are off. You can turn them on in Privacy.	公开网页搜索和读取的免确认选项已关闭。可在隐私设置中开启。	公開情報の検索とリンクの読み込みには確認が必要です。プライバシー設定で変更できます。
+This service requires separate approval for online lookups.	使用这项服务联网查询需要单独确认。	このサービスでオンライン検索やページの読み込みを行うには個別の確認が必要です。
+This turn uses additional context. Check what this service will receive.	这轮对话使用了额外资料，请核对将发给此服务的内容。	このやりとりでは追加の資料を使用しています。サービスへの送信内容を確認してください。
+Vey could not confirm that this address is a public page from this turn.	Vey 无法确认这是本轮对话中可直接读取的公开页面，请核对地址。	このアドレスが今回のやりとりで自動的に読み込める公開ページかどうか確認できませんでした。
+Vey could not confirm that all search terms are public.	Vey 无法确认搜索词是否全是公开信息，请核对后再发送。	検索語がすべて公開情報かどうか確認できませんでした。

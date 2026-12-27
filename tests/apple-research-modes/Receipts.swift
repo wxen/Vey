@@ -81,6 +81,8 @@ extension Integration {
             receipt(page(link),source:"another"),receipt(page(link),scope:false),
             receipt(page(link),id:"mismatch"),receipt(page(link,automatic:false)),
             receipt(page(link,started:false,response:.declined)),receipt(page(link,response:.unavailable)),
+            receipt(page("https://pmc.ncbi.nlm.nih.gov/articles/PMC12345678/")),
+            receipt(page("https://www.academy.edu.cn/campus_news/library/202402/t20240229_7654321.shtml")),
             receipt(page("https://staff.academy.edu/portal")),receipt(page("https://news.academy.edu/data?token=x")),
             receipt(page("https://127.0.0.1/t")),receipt(page("https://news.academy.edu/login")),
             receipt(page("https://news.academy.edu/team/a2c384a3")),receipt(page("https://news.academy.edu/archive/utm-source"))

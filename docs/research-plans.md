@@ -26,6 +26,12 @@ Fast applies only to the official DeepSeek endpoint and the `deepseek-flash` and
 
 A nondefault setting is for one run. Review its effect before sending. Changing the model clears that setting. Canceling the confirmation keeps the draft. If every analysis explicitly ends at an output limit, narrow the angles or try a different ceiling. A refusal or a broken connection needs a different diagnosis. Vey does not replay a research worker automatically. [Windows and Android details](../platforms/shared/README.md) include the limits on the text retained for synthesis.
 
+## What each analysis contributes
+
+On Apple devices, an explicit count of three with the otherwise unchanged plan on the official DeepSeek Flash or V4 Flash service asks each analysis for one pivotal finding or evidence gap. The request asks for at most 70 words and keeps the original source IDs, units and exceptions. The provider can still use its full 2,048-token allowance. The three angles, review, permitted sources and final model stay the same. Automatic planning, custom angles, alternate endpoints, plugin services and custom budgets keep their existing instructions.
+
+When original excerpts fit in the final request, the primary model can use any of those records, even if every worker overlooked one. Labels in an independent report cannot make a missing excerpt available. A completed analysis means a report arrived. Inspect its sources separately to judge whether the conclusion holds.
+
 ## Choose particular documents on Apple devices
 
 1. Enable knowledge, save documents you want to use and enter your question in a regular chat.
@@ -42,6 +48,12 @@ If a chosen document changed, was deleted, became unavailable to this chat or ex
 ## What the evidence supports
 
 The [selection tests](../tests/apple-research-modes/README.md) and [precision study](../tests/apple-research-inputs/precision/README.md) explain the distinction between suggestions and selected inputs. The [paired attribution study](../tests/research-attribution/README.md) stopped after two service failures. It did not justify changing the default instruction. These are controlled checks of a limited set of cases.
+
+## When one more page cannot fit
+
+During a supported DeepSeek turn on Apple devices, Vey can reserve room for a useful extract before starting another automatic public page read. If an earlier search has already supplied results and the new page cannot fit, Vey shows a notice and uses its existing final response allowance. A page skipped this way is unread. Check whether the earlier results actually support the answer.
+
+This check applies only before the new batch starts, on the same eligible route and with no visible text yet. It does not remove earlier exchanges, spend an extra round, substitute another account or turn a denied operation into an approval. Mixed batches, reviewed or private requests and sustained turns keep their existing limits. Escaping can add bytes to the actual response. An unusual result can still exceed the budget after a read starts.
 
 ## When every analysis reaches its output ceiling
 

@@ -124,6 +124,27 @@ extension Checks {
         precondition(reduced && projection.integer("estimated_tokens") <= 4096)
         precondition(content.hasSuffix(question) && content.contains("Fact D") && content.contains("Fact B"))
         precondition(content.contains("Missing reports: 1") && !content.contains("�"))
+        let listing = try Native.json(sources)
+        precondition(content.contains("Allowed citation labels: " + listing + "\n"))
+        precondition(!content.contains(#"Allowed citation labels: ["[S2]"]"#))
+        // Host evidence is authoritative. Missing, empty and budget-excluded
+        // passages never become citable from a worker's text alone.
+        let bounds = ResearchDraft(
+            question: question,
+            reports: [["id": "w1", "text": "Only [S3] is mentioned."]],
+            sources: ["[S1]", "[S2]", "[S3]", "[S4]"],
+            materials: [
+                ResearchExcerpt(id: "S1", label: "First", text: "Front door"),
+                ResearchExcerpt(id: "S2", label: "Empty", text: "  \n"),
+                ResearchExcerpt(id: "S3", label: "Third", text: "Side door"),
+            ])
+        let uncut = try bounds.render(maxBytes: 192)
+        precondition(uncut.reduced && uncut.text.contains(#"Allowed citation labels: ["[S1]","[S3]"]"#))
+        let clipped = try bounds.render(maxBytes: 10)
+        precondition(clipped.reduced && clipped.text.contains(#"Allowed citation labels: ["[S1]"]"#))
+        precondition(!clipped.text.contains("Side door") && !clipped.text.contains("Empty"))
+        let noExcerpt = try bounds.render(maxBytes: 3)
+        precondition(noExcerpt.text.contains("No original source labels") && !noExcerpt.text.contains("Allowed citation labels:"))
         let review = ResearchReview(
             topics: options.topics, completed: [true, false], materials: set.materials, reduced: true)
         precondition(review.successCount == 1 && review.materials.map { "[" + $0.id + "]" } == sources)

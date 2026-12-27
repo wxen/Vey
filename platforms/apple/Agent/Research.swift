@@ -136,6 +136,33 @@ struct Research {
         return (candidates, origins, required)
     }
 
+    // Keep the reviewed scope and original excerpt allocation. A tighter
+    // instruction never earns a larger source set or a different wire cap.
+    private func assignments(
+        _ jobs: [Object], plan: ResearchPlan, worker: ResearchWorkerReceipt,
+        question: String, evidence: String, budget: Int
+    ) throws -> [Object] {
+        var standard = ResearchPlan()
+        standard.count = 3
+        guard plan == standard, jobs.count == 3, prefs.longTokenLimit == 0,
+            service.provider == "deepseek", Service.isDeepSeekRoot(service.baseURL), service.pluginID == nil,
+            ["deepseek-flash", "deepseek-v4-flash"].contains(service.model), service.extra.isEmpty,
+            worker.limit == ResearchWorkerMode.standard.limit else { return jobs }
+        let focused = jobs.map { job in
+            var copy = job
+            copy["system"] =
+                "Report one decisive finding or gap for your angle in at most 70 words. "
+                + "Keep source IDs, units and key exceptions. Leave the overall judgment to the parent."
+            return copy
+        }
+        do {
+            for job in focused { try ResearchPlan.check(job, evidence: evidence, budget: budget) }
+        } catch VeyFault.native("context_overflow") {
+            return jobs
+        }
+        return focused
+    }
+
     func collect(
         question: String, documents: [Recall], attachedID: String? = nil, scope: String = "",
         plan: ResearchPlan = ResearchPlan(), store: LocalStore, attachmentCount: Int, privateMode: Bool = false
@@ -163,7 +190,11 @@ struct Research {
         {
             let query = WebEvidence.query(question, characters: 1000)
             guard !query.isEmpty else { throw VeyFault.config }
-            let request = Decision(name: "web_search", destination: prefs.webRecipient(search), preview: query)
+            let request = Decision(
+                name: "web_search", destination: prefs.webRecipient(search), preview: query,
+                lookupReview: LookupReview.reason(for: "web_search", prefs: prefs, privateMode: privateMode,
+                                                  standard: search.officialWeb,
+                                                  extraContext: attachmentCount > 0 || !documents.isEmpty))
             let automatic = !privateMode && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime
                 && search.officialWeb && attachmentCount == 0 && documents.isEmpty
                 && PublicReadTrail.publicQuery(query)
@@ -225,10 +256,12 @@ struct Research {
         } else {
             await events(.notice("\(sources.count) " + L("sources available")))
         }
+        let requests = try assignments(
+            jobs, plan: plan, worker: worker, question: question, evidence: evidence, budget: workerBudget)
         await events(.phase(L("Independent analyses") + " · \(jobs.count)"))
         var reports = [[String: String]]()
         try await withThrowingTaskGroup(of: [String: String].self) { group in
-            for job in jobs.prefix(3) {
+            for job in requests.prefix(3) {
                 let id = job.string("id"), system = job.string("system")
                 let body = ResearchPlan.workerText(job, evidence: evidence)
                 group.addTask {
@@ -354,22 +387,16 @@ struct ResearchDraft: Sendable {
                 "sources": references.filter { text.contains($0) },
             ]
         }
-        let merge: Object
-        if reports.isEmpty {
-            merge = ["system": "No independent analysis completed. Address the original request from the available "
-                + "context and verified evidence. Be clear about any unresolved point.",
-                "messages": [["role": "user", "content": question]]]
-        } else {
-            merge = try Native.agent(["op": "merge", "query": question, "reports": entries])
-        }
+        var projectedLabels = [String]()
         let sourceList: String
         if !materials.isEmpty {
             // Keep original excerpts ahead of the unverified reports. Every label
             // below originates locally, independent of worker-generated citations.
             let amount = min(12_288, maxBytes * 3)
             let usable = materials.filter { references.contains("[\($0.id)]") }
-            let rows = usable.map { item -> [String: String] in
+            let rows = usable.compactMap { item -> [String: String]? in
                 let text = Self.excerpt(item.text, maxBytes: amount / max(1, usable.count))
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 if text != item.text || item.shortened { reduced = true }
                 var row = ["source": "[\(item.id)]", "excerpt": text]
                 let labelLimit = max(48, min(512, maxBytes / 3))
@@ -382,6 +409,9 @@ struct ResearchDraft: Sendable {
                 }
                 return row
             }
+            // The parent can cite the originals it actually sees, including
+            // a counterexample that every independent report overlooked.
+            projectedLabels = rows.compactMap { $0["source"] }
             if rows.count != materials.count { reduced = true }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -395,6 +425,16 @@ struct ResearchDraft: Sendable {
                 references.isEmpty
                 ? "No source excerpts were supplied. Do not invent citations.\n\n"
                 : "Original source list\n" + references.joined(separator: "\n") + "\n\n"
+        }
+        let merge: Object
+        if reports.isEmpty {
+            merge = ["system": "No independent analysis completed. Address the original request from the available "
+                + "context and verified evidence. Be clear about any unresolved point.",
+                "messages": [["role": "user", "content": question]]]
+        } else {
+            var request: Object = ["op": "merge", "query": question, "reports": entries]
+            if !materials.isEmpty { request["available_source_labels"] = projectedLabels }
+            merge = try Native.agent(request)
         }
         let content = merge.objects("messages").map { $0.string("content") }.joined(separator: "\n")
         return (merge.string("system") + "\n" + sourceList + content, reduced)

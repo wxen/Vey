@@ -4,6 +4,12 @@ Run `bash tests/apple-research-modes/run.sh` on macOS with Xcode, Python 3 and a
 
 The approval fixture takes the real selection, model change, send, review and plan snapshot code from Session. It replaces unrelated persistence, device side effects and application startup. The user interface is compiled but never mounted. The agent exercises real storage and request projections independently. See the [interface checks](../apple-ui/README.md) for what is tested in a simulator.
 
+## Worker instructions and lookup reviews
+
+The request fixture verifies the scoped Flash instruction only for an explicit count of three on the eligible official route. It checks all three topic strings, Unicode source text, the reasoning field, effective limits, partial output exclusion and preservation of the main response. It also checks that changing the model, endpoint, sources, angle, count or effort, or using the ordinary chat path, retains its original projection.
+
+The lookup tests distinguish private sessions, strict review, an earlier opt-out and unknown public material. Exact publication URLs through a current review remain subject to the original source and permission rules. Only fictional requests are used.
+
 ## Controls
 
 - Eighteen request sequences check compatibility, extended and fast analyses, custom limits, single answers, synthesis, a mixture of incomplete and completed workers, refusals, interruption and cancellation. Empty terminal reports still contribute reported usage. A partial answer includes a sentinel that must not reach synthesis.

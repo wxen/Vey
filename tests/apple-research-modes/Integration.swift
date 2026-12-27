@@ -334,6 +334,7 @@ actor Fixture {
         try await replyStorageChecks()
         try await automaticChecks()
         try await countOnlyChecks()
+        try await workerScopeChecks()
         try await automaticWebChecks()
         try await publicAccessChecks()
         try await stagedContextChecks()
@@ -443,6 +444,89 @@ extension Integration {
         print("Messages cache boundaries, two-request tool use, privacy, custom roots and usage passed.")
     }
 
+    static func workerScopeChecks() async throws {
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".scope"), origin: "fixture")
+        let question = "Three independent reviews\n石英站 9–12 日の開館時間、\"17:00\" って？"
+        let scoped = "Report one decisive finding or gap for your angle in at most 70 words. "
+            + "Keep source IDs, units and key exceptions. Leave the overall judgment to the parent."
+        for mode in ["explicit", "source", "partial", "alias", "ordinary", "auto", "one", "two", "angle",
+                     "typedDefault", "extended", "fast", "search", "memory", "knowledge", "otherModel",
+                     "otherHost", "customCap", "small", "otherProvider", "sustained"] {
+            var service = Service.preset(.chat, "deepseek")
+            service.stream = false
+            var prefs = Preferences()
+            var plan = ResearchPlan()
+            plan.count = 3
+            switch mode {
+            case "alias": service.model = "deepseek-v4-flash"
+            case "otherModel": service.model = "deepseek-v4-pro"
+            case "otherProvider": service.provider = "openai"; service.baseURL = "https://fixture.invalid/v1"
+            case "otherHost": service.baseURL = "https://fixture.invalid/v1"
+            case "customCap": service.extra = #"{"max_tokens":2048}"#
+            case "small": service.contextWindow = 4096
+            case "auto": plan = ResearchPlan().resolved(for: question)
+            case "one": plan.count = 1
+            case "two": plan.count = 2
+            case "angle": plan.angles[1] = "Compare the last departures."
+            case "typedDefault": plan.angles[0] = ResearchPlan.defaults[0]
+            case "extended": plan.worker = .extended
+            case "fast": plan.worker = .fast
+            case "search": plan.search = false
+            case "memory": plan.memory = false
+            case "knowledge": plan.knowledge = false
+            case "sustained": prefs.sustainedTokens = 32768
+            default: break
+            }
+            prefs.services = [service]
+            prefs.selectedChat = service.id
+            prefs.enabledTools = false
+            prefs.useMemory = false
+            prefs.useDocuments = true
+            let excerpt = mode == "source" ? "EXCERPT-原文 [S9] \"17:00\"\n二行目" : nil
+            let history = [Message(role: "user", text: "PRIOR-QUESTION"),
+                           Message(role: "assistant", text: "PRIOR-REPLY"),
+                           Message(role: "user", text: question, filename: excerpt == nil ? nil : "Station.txt",
+                                   attachmentExcerpt: excerpt)]
+            if mode == "auto" { precondition(plan.automatic && plan.count == 3) }
+            let research = mode != "ordinary"
+            let jobs = try research ? plan.jobs(question: question) : []
+            let turn = UserTurn(conversation: Conversation(title: "Fixture", privateMode: true), history: history,
+                                research: research, image: nil, mime: nil, researchPlan: plan)
+            let expected = ["explicit", "source", "partial", "alias"].contains(mode)
+            let agent = Agent(prefs: prefs, store: store, events: { event in
+                if case .researchReview(let review) = event {
+                    precondition(review.topics == turn.researchPlan.topics)
+                    precondition(review.successCount == jobs.count - (mode == "partial" ? 1 : 0))
+                }
+            }, allow: { _ in preconditionFailure("Unexpected permission") })
+            var answers = Array(repeating: "stop", count: jobs.count + 1)
+            if mode == "partial" { answers[0] = "partial" }
+            await Fixture.shared.reset(answers)
+            try await agent.run(turn)
+            let (calls, _) = await Fixture.shared.result()
+            precondition(calls.count == answers.count, mode)
+            let main = String(decoding: calls.last!, as: UTF8.self)
+            precondition(main.contains("PRIOR-REPLY") && !main.contains(scoped) && !main.contains("DO-NOT-MERGE"))
+            var angles = Set<String>()
+            for data in calls.dropLast() {
+                let packet = try Native.object(data)
+                let messages = packet.objects("messages")
+                precondition(messages.count == 2 && messages[0].string("role") == "system")
+                precondition(messages[0].string("content") == (expected ? scoped : jobs[0].string("system")), mode)
+                let body = messages[1].string("content")
+                let json = try Native.object(Data(body.prefix { $0 != "\n" }.utf8))
+                precondition(json.string("question") == question && angles.insert(json.string("angle")).inserted)
+                precondition(!body.contains("PRIOR-REPLY") && packet.objects("tools").isEmpty)
+                if let excerpt { precondition(body.contains("[S1]") && body.contains(excerpt)) }
+                if expected {
+                    precondition(packet.integer("max_tokens") == 2048 && packet.string("reasoning_effort") == "high")
+                    precondition(packet.object("thinking").string("type") == "enabled")
+                }
+            }
+            if research { precondition(angles == Set(plan.topics)) }
+        }
+        print("Worker instruction scope, evidence, caps and partial report handling passed.")
+    }
     @MainActor static func automaticChecks() async throws {
         var model = Service.preset(.chat, "deepseek")
         model.stream = false
