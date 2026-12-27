@@ -6,6 +6,7 @@ import Foundation
 /// non-Codable. Neither a translated notice nor a model utterance is a receipt.
 struct ToolContinuity: Sendable {
     let previous: Bound?
+    var reportCounts = true
     let receive: @MainActor @Sendable (Log) -> Void
 
     /// The site of a returned page is separate from the reading service,
@@ -81,10 +82,33 @@ struct ToolContinuity: Sendable {
         fileprivate let identity: Data
     }
 
+    /// Display only. These counts never contribute to a prompt, permission,
+    /// spill file, transcript, tool-use claim or synchronized record.
+    struct Counts: Equatable, Sendable {
+        let offered: Int
+        fileprivate(set) var proposed = 0
+        fileprivate(set) var started = 0
+    }
+
     struct Log: Sendable {
         private enum Name: String { case local_time, calculate, web_search, page_read }
         private var entries = [String]()
         private var complete = true
+        fileprivate var counts: Counts?
+
+        mutating func recordResponse(offered: Int, proposed: Int) {
+            if counts == nil { counts = Counts(offered: offered) }
+            counts?.proposed += proposed
+        }
+
+        mutating func loseAccounting() {
+            // A speculative job was not reconciled with its final proposal.
+            // A later round cannot make the earlier turn count trustworthy.
+            counts = nil
+            accountingLost = true
+            invalidate()
+        }
+        fileprivate var accountingLost = false
         fileprivate var pages = [PageSite]()
 
         mutating func invalidate() {
@@ -96,6 +120,7 @@ struct ToolContinuity: Sendable {
         @discardableResult
         mutating func record(_ delivery: ToolDelivery, bindings: Object,
                              standardReader: Bool = false) -> PageCandidate? {
+            if delivery.enteredHandler { counts?.started += 1 }
             guard complete else { return nil }
             let binding = bindings.object(delivery.name)
             guard entries.count < 8, let name = Name(rawValue: delivery.name),
@@ -176,6 +201,13 @@ struct ToolContinuity: Sendable {
             self.user = Stamp(user)
             self.reply = Stamp(reply)
             self.log = log
+        }
+
+        func activity(_ chat: Conversation, user: Message, reply: Message) -> Counts? {
+            guard !chat.privateMode, Self.eligible(user, "user"), Self.eligible(reply, "assistant"),
+                matches(chat, user, reply), !log.accountingLost, let counts = log.counts,
+                counts.started <= counts.proposed else { return nil }
+            return counts
         }
 
         func pageSites(_ chat: Conversation, user: Message, reply: Message) -> [PageSite] {

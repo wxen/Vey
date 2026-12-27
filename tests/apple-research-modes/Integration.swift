@@ -326,6 +326,7 @@ actor Fixture {
 
     static func main() async throws {
         try localReceipts()
+        try await activityReceipts()
         try await cacheChecks()
         try await replyStreamChecks()
         try await creditChecks()

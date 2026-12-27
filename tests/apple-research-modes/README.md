@@ -34,6 +34,10 @@ These are local Swift and C++ checks. They require no live account or device and
 
 The ordinary DeepSeek reader fixture also checks the advertised schema on a real serialized request. It exercises exact resolution through two reorderings, same-batch rejection, expired and wrong-account references, mixed parameters and transition back to typed addresses after individual approval. A previously submitted file keeps its review boundary even when the latest question has no attachment. The input preparation test checks that a user changing the draft during review cannot carry an authorization to that draft.
 
+## Live tool counts
+
+The [receipt tests](Receipts.swift) compare the number of functions on the first serialized request with the counts available in reply details. They exercise an ordinary local model, a disabled menu, a successful calculator call, a denial, an unavailable operation, no-record controls, interruptions and a changed recipient. The [device test](../apple-ui/Smoke.swift) also compares the visible numbers before and after disabling the calculator, using an on-device HTTP fixture.
+
 ## Billing and replay
 
 The Responses fixture sends a structured credit failure inside a successful HTTP exchange. When the operator configured a backup credential, a fresh answer can try it once. A failed backup, missing backup, unrelated error message, visible output or completed tool operation must not trigger another attempt. This also exercises the buffered response form. No real service is contacted. The separate [web budget checks](../apple-page-budget/README.md) cover continuation near the input ceiling.

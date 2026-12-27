@@ -580,6 +580,11 @@ struct Agent: Sendable {
                             : L("The provider returned an incomplete reply.")))
                     }
                     if answer.refused { await events(.refused(service.id)) }
+                    // Count only the menu actually supplied to the first request.
+                    // A rejected proposal still counts, a denied operation never starts.
+                    if turn.toolContinuity?.reportCounts == true {
+                        toolLog.recordResponse(offered: available.count, proposed: answer.calls.count)
+                    }
                     if answer.calls.isEmpty {
                         if let continuity = turn.toolContinuity, sameRoute, !turn.research,
                             !turn.conversation.privateMode, !bench.externalContext, !answer.refused,
@@ -616,7 +621,7 @@ struct Agent: Sendable {
                     // operation. Do not count a rejected batch as performed.
                     let pending = next.objects("pending")
                     if !started.keys.allSatisfy({ key in pending.contains { $0.string("id") == key } }) {
-                        toolLog.invalidate()
+                        toolLog.loseAccounting()
                     }
                     try sustained?.reserve(calls: pending.count)
                     try sustained?.requireFollowUp()

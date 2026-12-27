@@ -106,4 +106,118 @@ extension Integration {
         precondition(header(overflow,conv,history,projection,room).contains("unknown"))
         print("Ephemeral tool receipts, source eligibility, shortening, prior-message and budget boundaries passed.")
     }
+
+    @MainActor static func activityReceipts() async throws {
+        final class Capture { var log: ToolContinuity.Log? }
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1]+".activity"), origin: "fixture")
+        for scenario in ["plain","off","calculator","denied","unoffered","partial","temporary","isolated","interrupted","local","noRecord"] {
+            let local = scenario == "local"
+            var service = Service.preset(.chat, local ? "openai" : "deepseek")
+            service.stream = false
+            if local {
+                service.baseURL = Service.localRoot
+                service.model = "vey-local"
+                service.useTools = false
+            }
+            service = try service.validated()
+            var prefs = Preferences()
+            prefs.services = [service]
+            prefs.selectedChat = service.id
+            prefs.useMemory = false
+            prefs.useDocuments = false
+            prefs.enabledTools = scenario != "off"
+            prefs.alwaysAllowReadTools = false
+            if scenario == "denied" {
+                let source = webService("tavily",trial:true)
+                prefs.services.append(source)
+                for use in WebUse.allCases { prefs.choose(.binding(source), for: use) }
+            }
+            var thread = Conversation(title:"Activity",privateMode:scenario == "temporary")
+            thread.modelID = service.id
+            thread.deviceOnly = local
+            thread.chatRecipientRevision = prefs.chatRevision(service)
+            let query = scenario == "isolated" ? "Use only this message."
+                : scenario == "noRecord" ? "Do not remember this." : "Library hours"
+            let user = Message(role:"user",text:query)
+            let reply = Message(role:"assistant",text:"verified")
+            if !thread.privateMode { try await store.persist(thread,messages:[user]) }
+            var turn = UserTurn(conversation:thread, history:[user], research:false, image:nil, mime:nil)
+            let capture = Capture()
+            if !thread.privateMode && scenario != "isolated" {
+                turn.toolContinuity = ToolContinuity(
+                    previous:nil, reportCounts: !TurnContextPolicy(query).noRecord
+                ) { value in capture.log = value }
+            }
+            let answers: [String]
+            switch scenario {
+            case "calculator","unoffered": answers = [scenario,"stop"]
+            case "denied": answers = ["lookup","stop"]
+            case "partial","interrupted": answers = [scenario]
+            default: answers = ["stop"]
+            }
+            await Fixture.shared.reset(answers)
+            await WebLog.shared.clear()
+            do {
+                try await Agent(prefs:prefs,store:store,events:{_ in},allow:{ decision in
+                    precondition(decision.name == "web_search")
+                    return false
+                }).run(turn)
+                precondition(scenario != "interrupted")
+            } catch {
+                guard scenario == "interrupted" else { throw error }
+            }
+            let (bodies,_) = await Fixture.shared.result()
+            precondition(bodies.count == answers.count)
+            let (_,network) = await WebLog.shared.data()
+            precondition(network.isEmpty)
+            let app = Session()
+            app.current = thread
+            app.prefs = prefs
+            app.messages = [user, reply]
+            app.previousTools = ToolContinuity.Bound(capture.log,thread:thread,user:user,reply:reply)
+            let activity = app.recentToolActivity(for:reply.id)
+            if ["temporary","isolated","interrupted","partial","noRecord"].contains(scenario) {
+                precondition(activity == nil)
+                continue
+            }
+            guard let activity else { preconditionFailure(scenario) }
+            let offered = try Native.object(bodies[0]).objects("tools").count
+            precondition(activity.offered == offered)
+            precondition((offered == 0) == (scenario == "off" || local))
+            precondition(activity.proposed == (answers.count == 2 ? 1 : 0))
+            precondition(activity.started == (scenario == "calculator" ? 1 : 0))
+            for body in bodies {
+                let wire = String(decoding:body, as:UTF8.self)
+                precondition(!wire.contains("Tool calls started") && !wire.contains("toolActivity"))
+            }
+            precondition(app.recentToolActivity(for:user.id) == nil)
+            app.running = true
+            precondition(app.recentToolActivity(for:reply.id) == nil)
+            app.running = false
+            app.prefs.services[0].model = "other-recipient"
+            precondition(app.recentToolActivity(for:reply.id) == nil)
+            app.prefs = prefs
+            app.messages[1].text += " changed"
+            precondition(app.recentToolActivity(for:reply.id) == nil)
+            app.messages = [user,reply]
+            app.current.id = "branch"
+            precondition(app.recentToolActivity(for:reply.id) == nil)
+            app.current = thread
+            app.current.privateMode = true
+            precondition(app.recentToolActivity(for:reply.id) == nil)
+            app.current = thread
+            app.messages[0].importedHistory = true
+            precondition(app.recentToolActivity(for:reply.id) == nil)
+        }
+        let t = Conversation(title:"Uncertain", chatRecipientRevision:"a")
+        let user = Message(role:"user",text:"Hello")
+        let reply = Message(role:"assistant",text:"Hi")
+        var missing = ToolContinuity.Log()
+        precondition(ToolContinuity.Bound(missing,thread:t,user:user,reply:reply)?.activity(t,user:user,reply:reply) == nil)
+        missing.recordResponse(offered:3,proposed:1)
+        missing.loseAccounting()
+        missing.recordResponse(offered:0,proposed:0)
+        precondition(ToolContinuity.Bound(missing,thread:t,user:user,reply:reply)?.activity(t,user:user,reply:reply) == nil)
+        print("First tool menu, proposals, starts, denials, zero vs missing and ephemeral message binding passed.")
+    }
 }

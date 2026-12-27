@@ -4,7 +4,8 @@ import Foundation
 // Only Connectors.fetch uses this alias. No URLSession or device credentials are involved.
 extension Connectors { typealias Wire = WebResponder }
 
-private actor WebLog {
+// Shared with the reply diagnostics fixture to verify zero network dispatch.
+actor WebLog {
     static let shared = WebLog()
     var approvals = [Decision]()
     var requests = [URLRequest]()

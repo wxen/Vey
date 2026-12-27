@@ -1050,6 +1050,15 @@ extension Smoke {
         XCTAssertTrue(find("send-Stop").waitForNonExistence(timeout: 5))
     }
 
+    private func checkToolActivity(_ offered: Int, _ proposed: Int, _ started: Int) {
+        let row = find("message-tool-activity")
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        for value in ["Tools in the first request · \(offered)", "Tool calls proposed · \(proposed)",
+                      "Tool calls started · \(started)"] {
+            XCTAssertTrue(row.label.contains(value), value)
+        }
+    }
+
     /// Run alone on a disposable iPhone profile. The model lives in this UI test runner.
     func testOnDeviceLocalStreaming() throws {
         executionTimeAllowance = 120
@@ -1069,6 +1078,7 @@ extension Smoke {
         press("message-details")
         XCTAssertTrue(find("message-usage").waitForExistence(timeout: 6))
         XCTAssertTrue(find("message-usage").isHittable)
+        checkToolActivity(2, 1, 1)
         shot("Usage shown below the latest reply")
         press("new-chat")
         XCTAssertTrue(app.staticTexts[LocalChatFixture.answer].firstMatch.waitForNonExistence(timeout: 5))
@@ -1087,6 +1097,9 @@ extension Smoke {
         shot("Calculator disabled for the next ordinary chat")
         press("done-panel")
         sendLocalQuestion(LocalChatFixture.followUp, expecting: LocalChatFixture.lastAnswer, fixture: fixture)
+        press("assistant-actions")
+        press("message-details")
+        checkToolActivity(1, 0, 0)
         shot("Only the local clock was offered")
         XCTAssertEqual(fixture.verifiedCount, 3, fixture.diagnostic)
         // Refocusing the composer used to spin the lazy transcript's

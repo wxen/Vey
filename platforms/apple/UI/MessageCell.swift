@@ -139,6 +139,17 @@ struct MessageCell: View {
                         Text(usage).fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("message-usage")
                     }
+                    if !outgoing, let tools = app.recentToolActivity(for: message.id) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L("Tools in the first request") + " · " + String(tools.offered))
+                            Text(L("Tool calls proposed") + " · " + String(tools.proposed))
+                            Text(L("Tool calls started") + " · " + String(tools.started))
+                            if tools.started > 0 { Text(L("A tool can start without returning a result.")) }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("message-tool-activity")
+                    }
                     Text(message.id)
                 }.textSelection(.enabled).font(.caption.monospaced()).foregroundStyle(.secondary)
             }

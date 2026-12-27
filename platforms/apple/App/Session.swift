@@ -744,6 +744,13 @@ final class Session {
         if !messages.isEmpty { let saved = current; Task { await persist(saved) } }
     }
     /// On-demand local projection for the latest visible reply only.
+    func recentToolActivity(for replyID: String) -> ToolContinuity.Counts? {
+        guard !running, !current.privateMode, messages.count >= 2, let reply = messages.last,
+            reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected)
+        else { return nil }
+        return previousTools?.activity(current, user: messages[messages.count - 2], reply: reply)
+    }
+
     func recentPageSites(for replyID: String) -> [ToolContinuity.PageSite] {
         guard !running, !current.privateMode, messages.count >= 2, let reply = messages.last,
             reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected),
@@ -970,7 +977,9 @@ final class Session {
                         image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan, staged: staged,
                         verifyBackup: verifyBackup)
                     if action == .chat, !thread.privateMode, input.policy?.currentOnly != true, attach == nil {
-                        turn.toolContinuity = ToolContinuity(previous: self.previousTools) { [weak self] log in
+                        turn.toolContinuity = ToolContinuity(
+                            previous: self.previousTools, reportCounts: input.policy?.noRecord == false
+                        ) { [weak self] log in
                             guard let self, self.token == runID, self.running, !Task.isCancelled else { return }
                             self.finishedTools = log
                         }
