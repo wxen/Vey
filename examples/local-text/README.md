@@ -4,6 +4,8 @@ Run a small model in the foreground and select it in Vey. Once the program, weig
 
 Use this **offline option for short, low-stakes tasks**. Check extracted numbers, names and instructions. In the [notebook trial](measurements/README.md) the model frequently included an expected word but failed to follow the requested format. Its performance does not establish parity with a hosted model.
 
+The sample test runners exit with a failure if the host or transport fails. A zero exit status alone cannot establish accuracy. Check the per-case completion and answer fields, including the results of any local tools.
+
 ## Build and run
 
 Use an Apple Silicon Mac with macOS 14 or newer, Xcode command line tools, CMake, Ninja and Python 3.13. The reviewed host ran macOS 27.2.1. Native instructions depend on the build host, so build on the target Mac. Reserve at least 2 GiB for a fresh build.
@@ -51,8 +53,9 @@ Requests must be complete JSON bodies with a known size up to 512 KiB. Responses
 .venv/bin/python -IB tests/test_adapter.py
 .venv/bin/python -IB tests/holdout/verify.py
 .venv/bin/python -IB measurements/score.py
+bash tests/run.sh prepare
 ```
 
-These commands need no model or account. With your local instance on port 19648, use `bash tests/run.sh smoke < ~/.config/vey-text/access.key` to exercise the client. Review [the results](measurements/README.md) for scope.
+These commands need no model or account. The preparation check exercises the same local-only route and input selection as the notebook trial. It stops before generation, reads no key and reports a nonzero exit code on a failed preparation. With your local instance on port 19648, use `bash tests/run.sh smoke < ~/.config/vey-text/access.key` to exercise the client. Review [the results](measurements/README.md) for scope.
 
 The [pinned llama.cpp source](https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf) uses its [MIT license](https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/LICENSE) and has separately attributed components. The 639,446,688-byte [official Qwen3 model](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/23749fefcc72300e3a2ad315e1317431b06b590a) carries its own [Apache 2.0 license](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/LICENSE). The source repository includes neither binary. Review the full applicable upstream and third-party notices before distributing a build.

@@ -6,10 +6,10 @@ umask 077
 cd "$(dirname "$0")/../../.."
 case "${1:-}" in
     smoke) test_file=VeyMac ;;
-    notes|long) test_file=Notebook ;;
-    *) echo 'Choose smoke, notes or long.' >&2; exit 2 ;;
+    prepare|notes|long) test_file=Notebook ;;
+    *) echo 'Choose prepare, smoke, notes or long.' >&2; exit 2 ;;
 esac
-if test -t 0; then echo 'Pipe the dedicated local test token into the script.' >&2; exit 2; fi
+if test "$1" != prepare && test -t 0; then echo 'Pipe the dedicated local test token into the script.' >&2; exit 2; fi
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/vey-local-test-XXXXXXXX")"
 cleanup() { rm -rf -- "$scratch"; }
 trap cleanup EXIT
@@ -36,6 +36,10 @@ case "$test_file" in
             python3 -IB examples/local-text/tests/table_cases.py </dev/null >"$scratch/input.json"
             source="$scratch/input.json"
         fi
-        "$scratch/test" 19648 "$scratch" "$source" "${2:-auto}"
+        if test "$1" = prepare; then
+            "$scratch/test" 19648 "$scratch" "$source" prepare </dev/null
+        else
+            "$scratch/test" 19648 "$scratch" "$source" "${2:-auto}"
+        fi
         ;;
 esac

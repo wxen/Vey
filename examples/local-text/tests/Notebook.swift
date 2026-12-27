@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Each pair has the same available synthetic facts. The second arm exercises
 // actual local storage and the production Vey host's context selection.
+import Darwin
 import Foundation
 
 enum Vault {
@@ -22,7 +23,7 @@ struct NotebookTrial {
             + "\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}")
     static let depths = ["auto", "low", "medium", "high", "max"]
     private static func measure(
-        _ item: Object, port: Int, folder: URL, retrieve: Bool, level: Int
+        _ item: Object, port: Int, folder: URL, retrieve: Bool, level: Int, prepareOnly: Bool
     ) async throws -> Object {
         let question = item.string("question")
         let target = item.string("expected")
@@ -44,7 +45,7 @@ struct NotebookTrial {
         var model = Service.preset(.chat, "openai")
         model.model = "vey-local"
         model.baseURL = "http://127.0.0.1:\(port)/v1"
-        model.keyID = "local"
+        if !prepareOnly { model.keyID = "local" }
         model.extra = #"{"temperature":0,"max_completion_tokens":64}"#
         model.useTools = false
         model.stream = false
@@ -57,9 +58,11 @@ struct NotebookTrial {
         prefs.autoRemember = false
         prefs.depth = level
         prefs.autoFallback = false
-        prefs.services = [try model.validated()]
-        let route = try prefs.route(model)
-        guard route.proxyID == nil, route.proxyURL == nil, !route.directOnProxyAuth else { throw VeyFault.config }
+        // Use the exact validated service for preparation and transport.
+        // Loopback validation records the local-only route on the value.
+        model = try model.validated()
+        guard model.isLocalChat && model.loopbackOnly == true else { throw VeyFault.config }
+        prefs.services = [model]
         let host = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
         let turn = UserTurn(conversation: thread, history: [message], research: false, image: nil, mime: nil)
         var row: Object = [
@@ -75,6 +78,13 @@ struct NotebookTrial {
             row["estimated"] = projection.integer("estimated_tokens")
             let selected = projection["used_memories"] as? [String] ?? []
             row["included"] = selected.count
+            let route = try prefs.route(model)
+            guard route.proxyID == nil, route.proxyURL == nil, !route.directOnProxyAuth else { throw VeyFault.config }
+            if prepareOnly {
+                row["prepared"] = true
+                row["targetInPrompt"] = try Native.json(messages).contains(target)
+                return row
+            }
             let response = try await ChatTransport.receive(
                 Exchange(), route: route, service: model, system: projection.string("system"),
                 messages: messages, tools: [], effort: projection.string("depth"), stream: false, budget: 8192)
@@ -101,28 +111,37 @@ struct NotebookTrial {
     }
 
     static func main() async throws {
+        let prepareOnly = CommandLine.arguments.last == "prepare"
         guard CommandLine.arguments.count == 5,
             let port = Int(CommandLine.arguments[1]), [19648, 19745].contains(port),
-            let level = depths.firstIndex(of: CommandLine.arguments[4])
+            let level = depths.firstIndex(of: prepareOnly ? "auto" : CommandLine.arguments[4])
         else { throw VeyFault.config }
         let folder = URL(fileURLWithPath: CommandLine.arguments[2])
         guard folder.lastPathComponent.hasPrefix("vey-local-test-") else { throw VeyFault.config }
-        let key = FileHandle.standardInput.readData(ofLength: 130)
-        Vault.key = String(decoding: key, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Vault.key.range(of: #"^[0-9A-Za-z_-]{43}$"#, options: .regularExpression) != nil else {
-            throw VeyFault.config
+        if !prepareOnly {
+            let key = FileHandle.standardInput.readData(ofLength: 130)
+            Vault.key = String(decoding: key, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard Vault.key.range(of: #"^[0-9A-Za-z_-]{43}$"#, options: .regularExpression) != nil else {
+                throw VeyFault.config
+            }
         }
         let bytes = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3]))
         let list = try Native.object(bytes).objects("cases")
         guard list.count <= 80, !list.isEmpty else { throw VeyFault.config }
+        var unavailable = false
         for (index, item) in list.enumerated() {
             for notebook in (index.isMultiple(of: 2) ? [false, true] : [true, false]) {
                 let row = try await measure(
                     item, port: port, folder: folder, retrieve: notebook,
-                    level: level)
+                    level: level, prepareOnly: prepareOnly)
+                if !row.flag(prepareOnly ? "prepared" : "received") || row.flag("credentialDetected") || row.flag("marker") {
+                    unavailable = true
+                }
                 print(try Native.json(row))
                 fflush(stdout)
             }
         }
+        // A wrong answer is an observation. A failed run cannot count as a successful test.
+        if unavailable { exit(1) }
     }
 }

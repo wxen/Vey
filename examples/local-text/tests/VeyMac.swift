@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // A local test client. Only the operator's temporary loopback key can enter this process.
+import Darwin
 import Foundation
 
 enum Vault {
@@ -73,6 +74,7 @@ private actor Output {
             ),
         ]
         let store = LocalStore(at: home.appendingPathComponent("offline.sqlite"), origin: "fixture")
+        var unavailable = false
         for streaming in [true, false] {
             for (name, earlier, answer, question, expected) in cases {
                 var settings = Preferences()
@@ -115,8 +117,13 @@ private actor Output {
                 }
                 var row = await result.result(expected)
                 row["case"] = name; row["stream"] = streaming; row["ok"] = success; row["status"] = failure
+                if !success || row.flag("credentialDetected") || row.flag("markupDetected") {
+                    unavailable = true
+                }
                 print(try Native.json(row)); fflush(stdout)
             }
         }
+        // A wrong answer is an observation. A failed run cannot count as a successful test.
+        if unavailable { exit(1) }
     }
 }
