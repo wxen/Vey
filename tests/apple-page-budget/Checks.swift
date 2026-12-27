@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
+import CoreGraphics
+import CoreText
 import Foundation
+import PDFKit
 
 enum Vault {
     static func read(_ key: String) throws -> String { fatalError("No account may be used") }
@@ -15,8 +18,65 @@ private let checkMessage = "Checking your browser before accessing example.org .
     + "Click here if you are not automatically redirected after 5 seconds."
 private let checkPage = "<html><head><title>\(checkTitle)</title></head><body>\(checkMessage)</body></html>"
 
+/// Synthetic reports built entirely in memory. Permissions are set at creation.
+private enum Reports {
+    enum Access { case standard, locked, noCopy }
+
+    static func pdf(_ pages: [[String]], access: Access = .standard, scan: CGImage? = nil) -> Data {
+        let bytes = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 1000, height: 840)
+        var options: [String: Any] = [:]
+        if access != .standard {
+            options[kCGPDFContextOwnerPassword as String] = "fixture-owner"
+            if access == .locked { options[kCGPDFContextUserPassword as String] = "fixture-reader" }
+            if access == .noCopy { options[kCGPDFContextAllowsCopying as String] = false }
+        }
+        let sink = CGDataConsumer(data: bytes)!
+        let pdf = CGContext(consumer: sink, mediaBox: &box, options as CFDictionary)!
+        let font = CTFontCreateWithName("Helvetica" as CFString, 12, nil)
+        for lines in pages {
+            pdf.beginPDFPage(nil)
+            if let scan { pdf.draw(scan, in: CGRect(x: 20, y: 600, width: 500, height: 120)) }
+            for (i, line) in lines.enumerated() {
+                let value = NSAttributedString(string: line, attributes: [
+                    NSAttributedString.Key(kCTFontAttributeName as String): font
+                ])
+                pdf.textPosition = CGPoint(x: 20, y: 810 - 18 * i)
+                CTLineDraw(CTLineCreateWithAttributedString(value), pdf)
+            }
+            pdf.endPDFPage()
+        }
+        pdf.closePDF()
+        return bytes as Data
+    }
+
+    static let report = pdf([["Transit report"]])
+    // The all-ASCII header of a partial response passes UTF-8 validation.
+    static let header = Data(report.prefix(while: { $0 < 128 }))
+    static let oversized = report + Data(repeating: 32, count: 1_400_001 - report.count)
+    static let locked = pdf([["HIDDEN_BODY"]], access: .locked)
+    static let noCopy = pdf([["HIDDEN_BODY"]], access: .noCopy)
+    static let scanned: Data = {
+        let bitmap = CGContext(data: nil, width: 500, height: 120, bitsPerComponent: 8, bytesPerRow: 0,
+                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        bitmap.setFillColor(gray: 1, alpha: 1)
+        bitmap.fill(CGRect(x: 0, y: 0, width: 500, height: 120))
+        let line = NSAttributedString(string: "HIDDEN BODY 4827", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 34, nil)
+        ])
+        bitmap.textPosition = CGPoint(x: 20, y: 40)
+        CTLineDraw(CTLineCreateWithAttributedString(line), bitmap)
+        return pdf([[], ["2"]], scan: bitmap.makeImage()!)
+    }()
+    static let reference = "https://archive.academy.edu/other"
+    static let literal = "Transit <script>Policy</script> &amp; " + reference
+    static let mixed = pdf([[literal], [], ["3"], ["Final note"]])
+    static let long = pdf(Array(repeating: Array(repeating: String(repeating: "é", count: 71), count: 27), count: 5))
+    static let many = pdf((1...33).map { ["Section \($0)"] })
+}
+
 /// Only declared fixtures can answer model and tool requests. Successful
-/// searches are normalized by the production SDK and pages by the HTML reader.
+/// searches are normalized by the production SDK and pages by the direct reader.
 private actor Network {
     static let shared = Network()
     var calls = [Data]()
@@ -48,10 +108,19 @@ private actor Network {
     }
     static func url(_ i: Int) -> String { "https://example.org/report-" + String(i) }
     static let article = "https://news.academy.edu/transit"
+    func headers(for request: URLRequest) -> [String: String]? {
+        guard request.url?.absoluteString == Self.article else { return nil }
+        switch branch {
+        case "direct-pdf-report", "direct-pdf-disguised": return ["Content-Type": "Application/PDF; charset=binary"]
+        case "direct-pdf-generic": return ["Content-Type": "application/octet-stream"]
+        case "direct-pdf-mixed": return ["Content-Type": "text/plain"]
+        default: return nil
+        }
+    }
     func status(for request: URLRequest) -> Int {
         guard request.url?.absoluteString == Self.article else { return 200 }
         switch branch {
-        case "direct-forbidden": return 403
+        case "direct-forbidden", "direct-pdf-forbidden": return 403
         case "direct-precondition": return 412
         default: return 200
         }
@@ -89,8 +158,21 @@ private actor Network {
         reads += 1
         if branch.hasPrefix("direct-") {
             precondition(address.absoluteString == Self.article && read == 0 && request.httpMethod == "GET")
+            precondition(request.value(forHTTPHeaderField: "Accept") == "text/html,text/plain,application/pdf")
             switch branch {
             case "direct-short": return Data("<article>Open.</article>".utf8)
+            case "direct-pdf-header": return Reports.header
+            case "direct-pdf-report", "direct-pdf-generic", "direct-pdf-untyped", "direct-pdf-forbidden":
+                return Reports.report
+            case "direct-pdf-oversized": return Reports.oversized
+            case "direct-pdf-disguised": return Data("<article>HIDDEN_BODY</article>".utf8)
+            case "direct-pdf-locked": return Reports.locked
+            case "direct-pdf-no-copy": return Reports.noCopy
+            case "direct-pdf-scanned": return Reports.scanned
+            case "direct-pdf-empty": return Reports.pdf([[]])
+            case "direct-pdf-mixed": return Reports.mixed
+            case "direct-pdf-long": return Reports.long
+            case "direct-pdf-many": return Reports.many
             case "direct-empty": return Data("<head><title>Transit</title></head><script>HIDDEN_BODY</script>".utf8)
             case "direct-decode": return Data([0xC3, 0x28])
             case "direct-large": return Data(repeating: 65, count: 1_400_001)
@@ -229,10 +311,12 @@ enum WebResponder {
     {
         try await route.beforeResume?()
         let data = try await Network.shared.web(request)
+        if request.url?.absoluteString == Network.article { precondition(limit == 1_400_000) }
         guard data.count <= limit else { throw NetworkFault.tooLarge }
         let status = await Network.shared.status(for: request)
+        let headers = await Network.shared.headers(for: request)
         return (
-            data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
         )
     }
 }
@@ -284,6 +368,7 @@ enum Fixture {
         try await pageReserve(store)
         try await readingStatus(store)
         try await directFailures(store)
+        try await pdfReports(store)
         try await pageEvidence(store)
         try await boundaries(store)
         try await searchProjection(store)
@@ -411,6 +496,14 @@ enum Fixture {
     static func directFailures(_ store: LocalStore) async throws {
         let log = Network.shared
         let cases = [
+            ("direct-pdf-header", L("The PDF could not be opened.")),
+            ("direct-pdf-disguised", L("The PDF could not be opened.")),
+            ("direct-pdf-oversized", describe(NetworkFault.tooLarge)),
+            ("direct-pdf-forbidden", L("The service returned HTTP") + " 403."),
+            ("direct-pdf-locked", L("The PDF is locked or does not allow copying.")),
+            ("direct-pdf-no-copy", L("The PDF is locked or does not allow copying.")),
+            ("direct-pdf-scanned", L("The reader found no usable text in this PDF.")),
+            ("direct-pdf-empty", L("The reader found no usable text in this PDF.")),
             ("direct-empty", L("The reader found no usable text on this page.")),
             ("direct-decode", L("The page could not be decoded as UTF-8.")),
             ("direct-large", describe(NetworkFault.tooLarge)),
@@ -437,7 +530,7 @@ enum Fixture {
             let (requests, _, notices, _, queries, reads, prompts) = await log.getStatus()
             precondition(requests.isEmpty && queries == 0 && reads == (declined ? 0 : 1))
             precondition(prompts == (declined ? 1 : 0) && result.enteredHandler == !declined)
-            precondition(result.localPageURL == nil && !result.content.contains(url))
+            precondition(result.localPageURL == nil && !result.content.contains(url), "Unexpected page receipt for \(kind)")
             precondition(notices.contains("page_read · " + reason), "Missing local reason for \(kind)")
             if declined {
                 precondition(result.outcome == .declined && result.web == nil)
@@ -446,6 +539,7 @@ enum Fixture {
                 precondition(result.outcome == .unavailable && result.web == .unread)
                 precondition(result.content.contains("no usable page text") && result.content.contains("search snippets"))
                 precondition(!result.content.contains("HIDDEN_BODY") && !result.content.contains("Checking your browser"))
+                precondition(!result.content.contains("%PDF-") && !result.content.contains("Transit report"))
                 if kind == "direct-forbidden" { precondition(result.content.contains("HTTP 403")) }
                 if kind == "direct-precondition" { precondition(result.content.contains("HTTP 412")) }
             }
@@ -453,10 +547,78 @@ enum Fixture {
         print("Direct page failures retained their local reasons without returning source text or a page receipt.")
     }
 
+    static func pdfReports(_ store: LocalStore) async throws {
+        precondition(Reports.header.starts(with: "%PDF-".utf8) && String(data: Reports.header, encoding: .ascii) != nil)
+        precondition(PDFDocument(data: Reports.locked)?.isLocked == true)
+        let restricted = PDFDocument(data: Reports.noCopy)!
+        precondition(!restricted.isLocked && !restricted.allowsCopying)
+        do {
+            _ = try WebEvidence.pdfIfPresent(Reports.oversized, mimeType: nil)
+            preconditionFailure("The PDF parser accepted an oversized body")
+        } catch NetworkFault.tooLarge {}
+        do {
+            _ = try await Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try WebEvidence.pdfIfPresent(Reports.report, mimeType: nil)
+            }.value
+            preconditionFailure("Cancelled PDF extraction completed")
+        } catch is CancellationError {}
+
+        var prefs = Preferences()
+        prefs.services = []
+        prefs.choose(.builtin, for: .read)
+        let url = Network.article
+        let log = Network.shared
+        for kind in ["report", "generic", "untyped", "mixed", "long", "many"] {
+            await log.reset(0, 0, "direct-pdf-" + kind)
+            var bench = ToolBench(
+                prefs: prefs, store: store, memories: [], documents: [], events: { await log.notice($0) },
+                allow: { await log.grant($0) }, exchangeID: uuid())
+            try await bench.setup("Read this report. " + url, research: false)
+            let call: Object = ["id": "report", "name": "page_read", "arguments": ["url": url]]
+            if kind == "many" { precondition(Reports.many.count <= 1_400_000) }
+            let start = ProcessInfo.processInfo.systemUptime
+            let result = try await bench.run(call)
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+            let (requests, _, notices, _, searches, reads, prompts) = await log.getStatus()
+            let shortened = ["mixed", "long", "many"].contains(kind)
+            precondition(requests.isEmpty && searches == 0 && reads == 1 && prompts == 0)
+            precondition(result.outcome == .completed && result.web == .page(shortened: shortened), kind)
+            precondition(result.localPageURL == url && result.automaticPublicRead && result.enteredHandler)
+            precondition(notices.contains(L("Only part of the PDF text was read.")) == shortened)
+            let marker = WebEvidence.partialMarker
+            precondition(result.content.hasPrefix(marker) == shortened)
+            let body = shortened ? String(result.content.dropFirst(marker.count)) : result.content
+            precondition(body.utf8.count <= 12_000 && !body.contains("%PDF-") && !body.contains("�"))
+            switch kind {
+            case "mixed":
+                precondition(body == "[PDF page 1]\n\(Reports.literal)\n\n[PDF page 4]\nFinal note")
+                let permitted = await bench.readTrail.permits("page_read", value: Reports.reference)
+                precondition(PublicReadTrail.publicLink(Reports.reference) && !permitted)
+            case "many":
+                precondition(body.hasSuffix("[PDF page 32]\nSection 32") && !body.contains("Section 33"))
+                print("32-page PDF limit observed in \(elapsed) ms with \(Reports.many.count) source bytes.")
+            case "long":
+                precondition(body.utf8.count >= 11_995 && body.contains("é") && body.hasSuffix("…"))
+                let assistant: Object = ["role": "assistant", "content": "", "calls": [call]]
+                var batch = try FollowUpBatch(assistant: assistant, pending: [call], capacity: 1600, bench: bench)
+                try batch.append(result, at: 0)
+                let projection = try batch.finish(capacity: 1600)
+                let value = projection.messages.last!.string("content")
+                precondition(projection.shortened && projection.charge <= 1600 && batch.shortenedPage)
+                precondition(value.hasPrefix("Source URL\n" + url + "\n\n" + marker + "[PDF page 1]\n"))
+                precondition(value.contains("[excerpt shortened locally]") && !value.contains("�"))
+            default: precondition(body == "[PDF page 1]\nTransit report")
+            }
+        }
+        print("Direct PDFs preserved permissions, page numbers, UTF-8 limits and cancellation.")
+    }
+
     @MainActor static func pageEvidence(_ store: LocalStore) async throws {
         let log = Network.shared
         for provider in ["deepseek", "openai-responses"] {
-            for kind in ["direct-empty", "direct-precondition", "direct-short"] {
+            for kind in ["direct-empty", "direct-precondition", "direct-short",
+                         "direct-pdf-report", "direct-pdf-mixed", "direct-pdf-scanned"] {
                 var model = Service.preset(.chat, provider)
                 model.stream = provider == "deepseek"
                 var source = Service.preset(.search, "tavily")
@@ -492,10 +654,15 @@ enum Fixture {
                     precondition(records.map { $0.string("call_id") } == ["search", "page"])
                     outputs = records.map { $0.string("output") }
                 }
-                let success = kind == "direct-short"
+                let success = ["direct-short", "direct-pdf-report", "direct-pdf-mixed"].contains(kind)
                 precondition(outputs.count == 2 && outputs[0].contains("SEARCH_EXCERPT"))
                 precondition(!outputs[1].contains("SEARCH_EXCERPT") && !outputs[1].contains("HIDDEN_BODY"))
-                if success {
+                if kind == "direct-pdf-report" {
+                    precondition(outputs[1] == "[PDF page 1]\nTransit report")
+                } else if kind == "direct-pdf-mixed" {
+                    precondition(outputs[1].hasPrefix(WebEvidence.partialMarker + "[PDF page 1]\n" + Reports.literal))
+                    precondition(outputs[1].hasSuffix("[PDF page 4]\nFinal note"))
+                } else if success {
                     precondition(outputs[1] == "Open.")
                 } else {
                     precondition(outputs[1].contains("no usable page text") && outputs[1].contains("search snippets"))
@@ -508,6 +675,7 @@ enum Fixture {
                 }
                 let sites = bound.pageSites(thread, user: user, reply: reply)
                 precondition(sites.map(\.host) == (success ? ["news.academy.edu"] : []))
+                if success { precondition(sites[0].shortened == (kind == "direct-pdf-mixed")) }
             }
         }
         print("One search and one direct read reached a bounded answer. Only delivered page text supplied a site.")

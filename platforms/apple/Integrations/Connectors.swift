@@ -76,9 +76,12 @@ enum Connectors {
         return r
     }
     static func fetch(_ r: URLRequest, route: ServiceRoute, limit: Int = 2 * 1024 * 1024) async throws -> Data {
+        try await fetchResponse(r, route: route, limit: limit).0
+    }
+    static func fetchResponse(_ r: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await Wire.data(r, route: route, limit: limit)
         guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
-        return data
+        return (data, response)
     }
     static func models(
         _ s: Service, prefs: Preferences, transientKey: String? = nil, transientProxy: String? = nil

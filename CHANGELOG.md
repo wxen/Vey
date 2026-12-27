@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read the text layer of an approved public PDF with the Apple built-in page reader. Keep page labels, mark partial results and report protected or unreadable files without a second request.
 - Check reply generation separately from model discovery on Android and Windows. Send a single fixed sample to the saved remote model and discard its text. Service edits and navigation invalidate late results.
 - Distinguish unread Apple pages from search excerpts. Show local extraction errors and retain known HTTP status codes without attributing the failed read to a source.
 - Keep an Android or Windows reply in its original conversation even when a thread read finishes while the next request is starting. A late read no longer replaces a new draft or a more recent selection.

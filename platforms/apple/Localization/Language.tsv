@@ -795,3 +795,7 @@ A tool can start without returning a result.	工具启动后可能没有返回�
 The page could not be decoded as UTF-8.	无法用 UTF-8 解码这个网页。	このページを UTF-8 として読み込めませんでした。
 The reader found no usable text on this page.	未能从这个网页中提取可用正文。	このページから読み取れる本文を抽出できませんでした。
 The website requested browser verification.	网站要求在浏览器中完成验证。	このサイトではブラウザでの確認が必要です。
+The PDF could not be opened.	无法打开这份 PDF。	この PDF を開けませんでした。
+The PDF is locked or does not allow copying.	这份 PDF 已锁定或不允许复制文字。	この PDF はロックされているか、テキストのコピーが許可されていません。
+The reader found no usable text in this PDF.	未能从这份 PDF 中提取可用正文。	この PDF から読み取れる本文を抽出できませんでした。
+Only part of the PDF text was read.	只读取了这份 PDF 的部分文字。	この PDF のテキストは一部のみ読み取られました。

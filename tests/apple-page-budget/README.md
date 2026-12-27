@@ -11,3 +11,9 @@ On direct OpenAI Responses, an answer-only round sets `tool_choice` to `none` an
 ## Reserving space before another public read
 
 The in-memory checks cover small and larger budgets, both streaming and whole responses, visible output already in progress, mixed proposals, missing earlier results and a model proposing another call during the final answer. The short-budget path retains every earlier result and omits the new proposal before the reader starts. A separate fixture checks that a known browser verification screen cannot produce a successful page receipt. Ordinary short documents and articles discussing that screen still return their content.
+
+## Direct reader and public documents
+
+The synthetic server uses a script-only page, invalid text, truncated transfers, an oversized body, status errors and short valid material. It also builds small PDF files in memory with Core Graphics. Tests cover missing or generic media types, protected input, missing text layers, cancellation, short and partial reports, and preservation of page labels under the byte ceiling. The renderer receives text only when extraction succeeds. No links inside the document are requested. A model claiming that it read a document cannot create a local page receipt. Generated malformed inputs can cause a diagnostic from Core Graphics.
+
+Run the same script without an external account. These checks verify event flow and returned evidence. They do not evaluate the truth of a generated answer or establish that a service can retrieve any particular external file.

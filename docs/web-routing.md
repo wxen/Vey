@@ -44,6 +44,14 @@ Automatic mode retains Exa priority for existing profiles. If the DeepSeek and E
 
 The [iPhone test screen](screenshots/iphone-en-web-tools.png) shows a keyless reader after relaunch, with search and research still on automatic. The screenshot predates the separate context switch.
 
+### Direct reading of a public PDF on the development branch
+
+The built-in Apple reader can use the text layer of a public PDF returned by the same approved HTTPS request. It uses [PDFKit](https://developer.apple.com/documentation/pdfkit/pdfdocument) and checks [copy permission](https://developer.apple.com/documentation/pdfkit/pdfdocument/allowscopying). It does not follow embedded links, run OCR, unlock protected files or send the document to another reader. A successful excerpt can enter the reply context of the chosen chat model just like web page text.
+
+The existing download limit is 1,400,000 bytes. The reader examines up to 32 pages and returns up to 12,000 UTF-8 bytes of text including page labels. It marks a partial read when a page lacks usable text or an input was shortened. Cancellation is checked between pages. A large download, a scan with no usable text, missing copy permission or an invalid file can leave the link unread. The activity record and source list distinguish those cases from a returned excerpt. Text-layer order can differ from the visual order of columns, tables or footnotes. Check the page against the original before relying on a disputed number.
+
+The connector selected for hosted reading retains its own file format limits. Direct reading will not silently replace it.
+
 ## Windows and Android
 
 Use **Settings → Tools** to choose a connector or turn off each operation. Eligible DeepSeek accounts offer automatic lookup without saving a second key. A plan can opt out of reviewer searches. See the [shared client instructions](../platforms/shared/README.md) for per-operation limits and what a user can inspect before allowing a request.

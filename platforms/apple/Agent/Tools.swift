@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import PDFKit
 
 struct Decision: Identifiable, Sendable {
     let id = uuid()
@@ -757,6 +758,9 @@ struct ToolBench {
                 case VeyFault.invalidFile: reason = L("The page could not be decoded as UTF-8.")
                 case WebEvidence.PageIssue.empty: reason = L("The reader found no usable text on this page.")
                 case WebEvidence.PageIssue.verification: reason = L("The website requested browser verification.")
+                case WebEvidence.PageIssue.invalidPDF: reason = L("The PDF could not be opened.")
+                case WebEvidence.PageIssue.restrictedPDF: reason = L("The PDF is locked or does not allow copying.")
+                case WebEvidence.PageIssue.emptyPDF: reason = L("The reader found no usable text in this PDF.")
                 case NetworkFault.http(let code):
                     reason = L("The service returned HTTP") + " \(code)."
                     status = "HTTP \(code). "
@@ -940,8 +944,14 @@ struct ToolBench {
             ? .searching : .opening(resultCount: await readTrail.resultCount(for: url.absoluteString))
         let route = try reporting(progress, on: prefs.webRoute(search ? .search : .page, host: host))
         var request = URLRequest(url: url)
-        request.setValue("text/html,text/plain", forHTTPHeaderField: "Accept")
-        let data = try await Connectors.fetch(request, route: route, limit: 1_400_000)
+        request.setValue(search ? "text/html,text/plain" : "text/html,text/plain,application/pdf",
+                         forHTTPHeaderField: "Accept")
+        let (data, response) = try await Connectors.fetchResponse(request, route: route, limit: WebEvidence.downloadLimit)
+        if !search, let pdf = try WebEvidence.pdfIfPresent(data, mimeType: response.mimeType) {
+            if pdf.shortened { await events(.notice(L("Only part of the PDF text was read."))) }
+            web = .page(shortened: pdf.shortened)
+            return pdf.text
+        }
         guard let html = String(data: data, encoding: .utf8) else { throw VeyFault.invalidFile }
         let parsed = try search ? WebEvidence.page(html) : WebEvidence.extractPage(html, reading: host)
         if parsed.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
@@ -976,6 +986,8 @@ extension String { func prefixString(_ n: Int) -> String { String(prefix(n)) } }
 
 /// Normalize supported web fields locally. Never cut a JSON string or a source URL in half.
 enum WebEvidence {
+    static let downloadLimit = 1_400_000
+    private static let pageTextLimit = 12_000
     static let excerptMarker = "[Page excerpt shortened]\n"
     static let partialMarker = "[Only a partial page was read. The ending may be missing.]\n"
 
@@ -1047,7 +1059,49 @@ enum WebEvidence {
         return head.range(of: title, options: [.caseInsensitive, .regularExpression]) != nil
     }
 
-    fileprivate enum PageIssue: Error { case empty, verification }
+    fileprivate enum PageIssue: Error { case empty, verification, invalidPDF, restrictedPDF, emptyPDF }
+
+    // A report can have an extensionless URL, a generic media type and even
+    // entirely ASCII bytes. Never send its file structure to the HTML reader.
+    static func pdfIfPresent(_ data: Data, mimeType: String?) throws -> (text: String, shortened: Bool)? {
+        let header = data.starts(with: "%PDF-".utf8)
+        guard header || mimeType?.lowercased() == "application/pdf" else { return nil }
+        try Task.checkCancellation()
+        guard data.count <= downloadLimit else { throw NetworkFault.tooLarge }
+        guard header, let document = PDFDocument(data: data) else { throw PageIssue.invalidPDF }
+        guard !document.isLocked, document.allowsCopying else { throw PageIssue.restrictedPDF }
+        let count = document.pageCount
+        guard count > 0 else { throw PageIssue.invalidPDF }
+
+        // Text layers only. Cap the work even if every page is an image.
+        let pageLimit = 32
+        var shortened = count > pageLimit
+        var body = ""
+        for index in 0..<min(pageLimit, count) {
+            try Task.checkCancellation()
+            let label = (body.isEmpty ? "" : "\n\n") + "[PDF page \(index + 1)]\n"
+            let room = pageTextLimit - body.utf8.count - label.utf8.count
+            guard room > 0 else { shortened = true; break }
+            let text = autoreleasepool {
+                (document.page(at: index)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            // A printed page number is often the only text layer on a scan.
+            guard !text.isEmpty, !(text.prefix(8).count < 8 && text.allSatisfy({ $0.isNumber || $0.isWhitespace })) else {
+                shortened = true
+                continue
+            }
+            if text.utf8.count > room {
+                // Keep space for at least one complete scalar and the ellipsis.
+                if room >= 7 { body += label + HistoryNotes.clipped(text, bytes: room) }
+                shortened = true
+                break
+            }
+            body += label + text
+        }
+        try Task.checkCancellation()
+        guard !body.isEmpty else { throw PageIssue.emptyPDF }
+        return (shortened ? partialMarker + body : body, shortened)
+    }
 
     static func page(_ html: String, reading host: String? = nil) throws -> (text: String, shortened: Bool) {
         do { return try extractPage(html, reading: host) }
@@ -1056,7 +1110,7 @@ enum WebEvidence {
 
     fileprivate static func extractPage(_ html: String, reading host: String?) throws -> (text: String, shortened: Bool) {
         let result = try Native.tools([
-            "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": 12000,
+            "op": "local", "name": "page_read", "arguments": ["html": html], "max_bytes": pageTextLimit,
         ])
         let text = result.string("text")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw PageIssue.empty }
