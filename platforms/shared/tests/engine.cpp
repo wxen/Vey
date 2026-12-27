@@ -90,6 +90,10 @@ Response callTool(const Sink& sink,std::string name,Json params,std::string call
     return {200,0,{},{}};
 }
 
+void webReceipt(const Json& result,int searches,int pages) {
+    const Json expected={{"searches",searches},{"pages",pages}};
+    assert(result.at("webDelivery")==expected&&!result.at("info").contains("webDelivery"));
+}
 void activity(const Json& result,size_t offered,size_t proposed,size_t started) {
     const Json expected{{"offered",offered},{"proposed",proposed},{"started",started}};
     assert(result.at("toolActivity")==expected&&!result.at("info").contains("toolActivity"));
@@ -652,14 +656,17 @@ void activityScope() {
     service["stream"]=false;
     m.call({{"op","service.save"},{"value",service}});
     m.transport=[](const Request& req,const Sink& sink) {
-        assert(req.modelRequest&&req.body.find("toolActivity")==std::string::npos);
+        assert(req.modelRequest&&req.body.find("toolActivity")==std::string::npos&&
+               req.body.find("webDelivery")==std::string::npos);
         // Neither text nor an invented provider field is a host receipt.
-        sink(R"({"choices":[{"message":{"role":"assistant","content":"I ran 9 tools"},"finish_reason":"stop"}],"toolActivity":{"offered":9,"proposed":9,"started":9}})");
+        sink(R"({"choices":[{"message":{"role":"assistant","content":"I ran 9 tools"},"finish_reason":"stop"}],"webDelivery":{"searches":9,"pages":9},"toolActivity":{"offered":9,"proposed":9,"started":9}})");
         return Response{200,0,{},{}};
     };
     auto q=chat();
     q["tools"]=false;
-    activity(m.call(q),0,0,0);
+    const auto fabricated=m.call(q);
+    activity(fabricated,0,0,0);
+    assert(!fabricated.contains("webDelivery"));
     assert(!Json::parse(m.requests.back().body).contains("tools"));
     for(auto field:{"temporary","private","privateMode","research","researchPlan"}) {
         auto hidden=chat();
@@ -1280,6 +1287,8 @@ void webExcerptChecks() {
         };
         auto result=m.call(ask);
         assert(turns==2 && search==1 && m.requests.size()==3);
+        // The custom legacy shape has no normalized delivery receipt.
+        assert(!result.contains("webDelivery"));
         if(worker && !temporary) {
             auto evidence=result.at("researchMaterials");
             assert(evidence.size()==4);
@@ -3083,6 +3092,8 @@ void webRoutes() {
         };
         auto result=m.call(q);
         assert(contacts==1&&turns==2&&result.at("text")=="Complete.");
+        if(brave)assert(!result.contains("webDelivery")); // Temporary.
+        else webReceipt(result,read?0:1,read?1:0);
         int approvals=0,partial=0;
         for(const auto& e:m.events) {
             assert(e.dump().find("Excerpt")==std::string::npos&&e.dump().find("?q=")==std::string::npos);
@@ -3101,6 +3112,34 @@ void webRoutes() {
         assert(approvals==1&&partial==1);
         for(const auto& s:{result.dump(),m.data.at("services")})
             for(const auto& marker:{url,query,std::string("Excerpt")})assert(s.find(marker)==std::string::npos);
+    }
+    // A link with no usable snippet fails the hosted parser. A mixed
+    // list still counts once if a valid hit reaches the model.
+    for(bool mixed:{false,true}) {
+        Mock m;
+        webFixtures(m);
+        m.grant=true;
+        auto q=chat();
+        q["tools"]=false;q["searchId"]="trial";
+        int model=0;
+        m.transport=[&](const Request& req,const Sink& sink){
+            assert(req.body.find("webDelivery")==std::string::npos);
+            if(req.modelRequest) {
+                if(++model==1)return callTool(sink,"web_search",{{"query","harbor access"}});
+                const auto input=Json::parse(req.body);
+                const auto hit=Json::parse(input.at("messages").back().at("content").get<std::string>());
+                assert(mixed&&hit.at("results").size()==1&&hit.at("failedCount")==1);
+                return plain(sink,"I read two pages.");
+            }
+            auto data=Json::parse(R"({"results":[{"url":"https://example.org/first","title":"  ","content":"  "},{"url":"https://example.org/second","content":"  "}]})");
+            if(mixed)data.at("results").back()["content"]="A short excerpt.";
+            sink(data.dump());
+            return Response{200,0,{},{}};
+        };
+        auto result=m.call(q,mixed?"":"web_failed");
+        if(mixed)webReceipt(result,1,0);
+        else assert(!result.contains("webDelivery"));
+        assert(model==(mixed?2:1));
     }
     std::cout<<"Seven approved web routes passed request, response and disclosure checks.\n";
 }
@@ -3975,7 +4014,11 @@ void pageContinuations() {
             if(event.at("event")=="webPartial")++partial;
         }
         assert(partial==(mode=="full"||cancelled||revoked?0:1));
-        if(!cancelled&&!revoked)assert(answer.at("info").at("calls")==prompts);
+        if(!cancelled&&!revoked) {
+            assert(answer.at("info").at("calls")==prompts);
+            // Synthesis cannot stand in for a complete ordinary chat.
+            assert(!answer.contains("webDelivery"));
+        }
         return used;
     };
     for(bool streaming:{false,true}) {
@@ -4123,6 +4166,7 @@ void pageContinuations() {
         };
         auto answer=m.call(q,small||oversized||excluded?"context":"");
         if(ceiling)m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
+        if(!small&&!oversized&&!excluded)webReceipt(answer,searches,reads);
         if(small)assert(models==1&&!prompts&&!reads&&!searches);
         else if(oversized)assert(models==1&&prompts==1&&!reads&&searches==1);
         else if(excluded)assert(models==1&&prompts==1&&reads==1&&!searches);
@@ -4841,7 +4885,14 @@ static void deviceReaderContracts() {
             }
         }
         assert(approvals==(strict||which=="private"?1:0));
-        if(which!="private")activity(result,3,1,gets);
+        if(which!="private") {
+            activity(result,3,1,gets);
+            const bool received=which=="manual"||which=="text"||which=="short"||which=="period"||
+                which=="default"||which=="strict"||which=="long";
+            webReceipt(result,0,received?1:0);
+        } else assert(!result.contains("webDelivery"));
+        for(const auto& e:m.events)assert(e.dump().find("webDelivery")==std::string::npos);
+        for(const auto& req:m.requests)assert(req.body.find("webDelivery")==std::string::npos);
     };
     for(const auto* item:{"default","manual","text","long","short","unknown","mismatch","strict","decline",
                           "private","redirect","blocked","bad-type","pdf","bad-encoding","too-big","empty","lost",
@@ -4933,7 +4984,11 @@ static void deviceReaderLimits() {
             Response result;result.status=200;result.pageMime="text/plain";return result;
         };
         const auto output=m.call(q,test=="edited"?"consent":test=="cancelled"?"cancelled":"");
-        if(test=="batch"){assert(output.at("text")=="Done."&&pages==2&&rounds==2);activity(output,3,4,2);}
+        if(test=="batch") {
+            assert(output.at("text")=="Done."&&pages==2&&rounds==2);
+            activity(output,3,4,2);
+            webReceipt(output,0,2);
+        }
         else assert(pages==0&&rounds==1);
     }
     std::cout<<"Direct reader disabled routes, revocation, cancellation and two distinct page slots passed.\n";

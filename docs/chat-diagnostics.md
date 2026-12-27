@@ -113,3 +113,11 @@ node platforms/shared/tests/orchestration.cjs
 ```
 
 The [runtime stress suite](../tests/runtime-stress/README.md) covers cancellation, queue pressure, long histories and sustained work. These checks use synthetic data. Live availability, real cache hits and device behavior require separate verification on a user-configured endpoint.
+
+### Search results and page text
+
+In the Android and Windows development builds, a completed reply with a recognized web operation can show two extra counts. **Searches with results** counts search calls whose returned list contains a usable result. Five links in a single search count once. **Reads with page text** counts page calls that supplied text after Vey applied the model’s input budget. Two reads of the same page count separately. A shorter excerpt can count.
+
+If the first count is one and the second is zero, the model may have received a link or a snippet. The app has no page text from a Vey read for that reply. A denied call, an empty search or a known failure contributes no successful calls. If Vey cannot account for the operation, it leaves these counts out. Temporary chats, research runs and legacy web result formats do not get this readout.
+
+The counts describe what the client passed forward in a request. They cannot tell you which passages the model used, how complete a page was or whether the answer is accurate. These two numbers live beside the existing tool activity for the current reply only. Opening the details adds no model request or tool permission.

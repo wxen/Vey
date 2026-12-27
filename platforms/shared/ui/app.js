@@ -1774,6 +1774,10 @@ function keepToolActivity(reply,result,request,issue) {
   if(![offered,proposed,started].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=128)||
      started>proposed||(!offered&&started))return;
   const counts={offered,proposed,started};
+  const {searches,pages}=result.webDelivery||{};
+  if(proposed&&offered&&(request.searchId||request.readId)&&
+     [searches,pages].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=started)&&searches+pages<=started&&
+     (!searches||request.searchId)&&(!pages||request.readId))counts.webDelivery={searches,pages};
   if(issue&&proposed&&scope?.readId===deviceReader.id&&request.readId===deviceReader.id)
     counts.pageIssue=issue;
   toolActivity.set(reply,counts);
@@ -1784,7 +1788,9 @@ function toolActivityCard(message) {
   const row=(key,n)=>dom("div",{class:"row"},dom("span",{},t(key)),dom("strong",{},String(n)));
   return dom("section",{class:"card"},row("toolsInFirstRequest",counts.offered),
     row("toolCallsProposed",counts.proposed),row("toolCallsStarted",counts.started),
-    counts.started?muted("toolStartNote"):null,
+    counts.webDelivery?row("searchesWithResults",counts.webDelivery.searches):null,
+    counts.webDelivery?row("readsWithText",counts.webDelivery.pages):null,
+    counts.webDelivery?muted("webDeliveryNote"):counts.started?muted("toolStartNote"):null,
     counts.pageIssue?dom("p",{class:"muted"},pageIssueText(counts.pageIssue)):null);
 }
 function hasPrivateContext(message) {

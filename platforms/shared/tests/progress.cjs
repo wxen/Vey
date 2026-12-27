@@ -36,7 +36,7 @@ async function scenario(platform,lang,mode) {
   else if(mode==="partial")found("library hours",[other,link,other+"/a",other+"/b",other+"/c"]);
   else found("library hours",mode==="empty"?[]:mode==="single"?[link]:[other,link]);
   if(mode==="previous")found("opening hours",[other]);
-  if(mode!=="empty"&&mode!=="unoffered") {
+  if(!["empty","unoffered","search-only"].includes(mode)) {
     packets.push(...read(link));
     const count=mode==="direct"||mode==="previous"?0:mode==="single"?1:mode==="partial"?5:2;
     expected.push([{stage:"reading",...(count?{count}:{})},count===0?"readingPage":count===1?"readingResult":"readingOneResult"]);
@@ -46,11 +46,17 @@ async function scenario(platform,lang,mode) {
     if(!failure)expected.push([{stage:"pageReceived"},"pageReceived"]);
   }
   if(!failure)packets.push(model("Complete."));
+  const expectedWeb=mode==="unoffered"||failure?undefined:{
+    searches:mode==="previous"?2:["direct","empty"].includes(mode)?0:1,
+    pages:["empty","search-only"].includes(mode)?0:1
+  };
   bridge.chat=(command,done,emit)=>{
     const proc=spawnSync(driver,[],{encoding:"utf8",input:JSON.stringify({testProfile,testWeb:packets,command})+"\n"});
     assert.equal(proc.status,0,proc.stderr);
     const {events,reply,calls}=JSON.parse(proc.stdout);
     assert.equal(calls,packets.filter(p=>p.to==="model").length);
+    assert.deepEqual(reply.value?.webDelivery,expectedWeb);
+    assert(!JSON.stringify(events).includes("webDelivery"));
     assert.doesNotMatch(JSON.stringify(events),/https:|library hours|opening hours|PrivateMarker|raw_content/);
     let outcome="";
     for(const {event,value} of events) {
@@ -81,7 +87,7 @@ async function scenario(platform,lang,mode) {
   if(failure)assert.equal(result.failure?.error,failure);
   else assert.equal(result.text,"Complete.");
   assert.equal(!!result.webPartial,mode==="partial");
-  assert.doesNotMatch(JSON.stringify(store),/webStatus|PrivateMarker|pageReceived|toolActivity|proposed|started/);
+  assert.doesNotMatch(JSON.stringify(store),/webStatus|PrivateMarker|pageReceived|toolActivity|webDelivery|proposed|started/);
   if(failure)return;
   const row=api.turn(result,1),before=requests.length;
   assert(!row.textContent.includes(t("toolCallsStarted")));
@@ -97,7 +103,14 @@ async function scenario(platform,lang,mode) {
     const label=panel.walk().find(e=>e.kind==="span"&&e.textContent===t(key));
     assert.equal(label?.parentNode.querySelector("strong")?.textContent,String(counts[i]));
   }
-  assert.equal(panel.textContent.includes(t("toolStartNote")),starts>0);
+  assert.equal(panel.textContent.includes(t("toolStartNote")),starts>0&&!expectedWeb);
+  assert.equal(panel.textContent.includes(t("webDeliveryNote")),!!expectedWeb);
+  for(const [key,count] of [["searchesWithResults",expectedWeb?.searches],["readsWithText",expectedWeb?.pages]]) {
+    assert.notEqual(t(key),key);
+    const label=panel.walk().find(e=>e.kind==="span"&&e.textContent===t(key));
+    assert.equal(label?.parentNode.querySelector("strong")?.textContent,expectedWeb?String(count):undefined);
+  }
+  assert.doesNotMatch(JSON.stringify(requests)+JSON.stringify(result)+api.markdown(api.scope().state),/webDelivery/);
   if(mode==="unoffered")assert.equal(result.info.calls,0);
   api.closePanel();
   api.scope().preferences.metrics=true;
@@ -109,6 +122,7 @@ async function scenario(platform,lang,mode) {
     await api.branch(1);
     await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
     assert(!panel.textContent.includes(t("toolCallsStarted")),"branch reuses message objects, never the live counts");
+    assert(!panel.textContent.includes(t("webDeliveryNote")));
   }
 }
 async function readFailure(platform,lang) {
@@ -130,6 +144,7 @@ async function readFailure(platform,lang) {
       if(mode==="recovered")emit("webStatus",{stage:"pageReceived"});
       emit("delta","Done.");
       done({text:"Done.",info:{depth:"medium"},incomplete:mode==="incomplete",
+        webDelivery:{searches:0,pages:mode==="recovered"?1:0},
         toolActivity:mode==="no-counts"?undefined:{offered:3,proposed:1,started:1}});
     };
     ids.draft.value="Read "+link;
@@ -140,6 +155,7 @@ async function readFailure(platform,lang) {
     assert.equal(row.textContent.includes(message),keep);
     await button("diagnostics",row).click();
     assert.equal(panel.textContent.includes(message),keep);
+    assert.equal(panel.textContent.includes(t("webDeliveryNote")),!["no-counts","incomplete"].includes(mode));
     assert(!panel.textContent.includes("PrivateMarker"));
     assert.equal(ids.progress.textContent,"");
     api.closePanel();
@@ -152,6 +168,31 @@ async function readFailure(platform,lang) {
   }
 }
 
+async function ambiguousReceipt(platform,lang) {
+  // Only the native envelope for the approved web tools contributes.
+  for(const webDelivery of [null,{}, {searches:1}, {searches:0,pages:-1},{searches:"1",pages:0},
+     {searches:0.5,pages:0},{searches:1,pages:1},{searches:0,pages:1}]) {
+    const {api,t,ids,store,bridge,button,panel}=setup(platform,lang,
+      {prefs:{modelVersion:0,searchId:"reader",searchVersion:0,readId:"",readVersion:0,confirmEvery:false,notes:false}});
+    api.setConfig(testProfile);
+    bridge.chat=(q,done)=>{
+      assert.equal(q.searchId,"reader");
+      assert.equal(q.readId,"");
+      done({text:"No web results.",info:{depth:"low",webDelivery:{searches:1,pages:0}},
+        webDelivery,toolActivity:{offered:3,proposed:1,started:1}});
+    };
+    ids.draft.value="Find opening hours.";
+    await api.sendMessage();
+    const last=api.scope().state.messages.at(-1);
+    assert.equal(last.text,"No web results.");
+    await button("diagnostics",api.turn(last,1)).click();
+    assert(!panel.textContent.includes(t("webDeliveryNote")));
+    assert(!panel.textContent.includes(t("searchesWithResults")));
+    assert(panel.textContent.includes(t("toolStartNote")));
+    assert(!JSON.stringify([store,last]).includes("webDelivery"));
+    api.closePanel();
+  }
+}
 async function pendingFrame(platform,lang) {
   const {api,ctx,bridge,ids,t}=start(platform,lang);
   let frame,emit,done;
@@ -461,9 +502,10 @@ async function checkTestReply(platform,lang) {
     await checkSavedRoute(platform,lang);
     await checkTestReply(platform,lang);
     await checkReplyWire(platform,lang);
-    for(const mode of ["matched","single","partial","direct","previous","empty","unoffered","timeout","unavailable"])
+    for(const mode of ["matched","single","partial","direct","previous","empty","search-only","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
     await readFailure(platform,lang);
+    await ambiguousReceipt(platform,lang);
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);
   }

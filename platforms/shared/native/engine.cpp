@@ -2916,6 +2916,41 @@ struct Task {
         return {{"error",code},{"message",message}};
     }
 
+    // Counts describe the normalized tool messages kept for a follow-up.
+    // They cannot authorize a request or identify a site. A reply is the
+    // only way they leave this turn, after a subsequent model response.
+    struct WebDelivery {
+        size_t searches=0,pages=0;
+        bool seen=false,known=true;
+
+        static bool content(const Json& item,bool read) {
+            const auto text=item.find("text");
+            if(text!=item.end()&&text->is_string()) {
+                const std::string_view value=text->get_ref<const std::string&>();
+                // A local omission marker by itself carries no evidence.
+                const std::string_view marker=read?PendingPage::marker:PendingPage::searchMarker;
+                const auto split=item.value("shortened",false)?value.find(marker):value.npos;
+                if(visibleReply(value.substr(0,split))||
+                   (split!=value.npos&&visibleReply(value.substr(split+marker.size()))))return true;
+            }
+            if(read)return false;
+            // The hosted parser has already validated each result URL.
+            // Unsupported legacy shapes never enter this counter.
+            const auto title=item.find("title"),url=item.find("url");
+            return (title!=item.end()&&title->is_string()&&visibleReply(title->get_ref<const std::string&>()))||
+                   (url!=item.end()&&url->is_string()&&!url->get_ref<const std::string&>().empty());
+        }
+        void observe(bool read,const Json& result) {
+            seen=true;
+            if(result.contains("error"))return;
+            const auto rows=result.find("results");
+            if(rows==result.end()||!rows->is_array()||(read&&rows->size()!=1)) {known=false;return;}
+            if(std::any_of(rows->begin(),rows->end(),[read](const Json& row) {
+                return row.is_object()&&content(row,read);
+            }))++(read?pages:searches);
+        }
+    };
+
     // Record only result links delivered to this model after budget fitting.
     // A parallel proposal cannot refer to an undelivered result or a worker.
     void rememberDeviceLinks(const Json& messages,size_t count) {
@@ -3488,6 +3523,10 @@ struct Task {
         Json usage = Json::object(), usageByRound = Json::array();
         int callsMade = 0;
         size_t firstTools=0,proposedCalls=0;
+        const bool reportActivity=!isolated&&!research&&!access.contains("researchPlan")&&!access.contains("noRecord")&&
+            !access.contains("currentOnly")&&(!input.contains("private")||input.at("private")==false)&&
+            (!input.contains("privateMode")||input.at("privateMode")==false);
+        WebDelivery delivery;
         // Keep tool continuations on the approved destination. Charge only
         // the appended messages so image bytes and the original transcript
         // are never counted twice.
@@ -3888,10 +3927,11 @@ struct Task {
                 Json reply{{"text",std::move(text)},{"info",std::move(info)}};
                 // A live reply only. Keep this out of saved info, provider
                 // messages, permission decisions and continuation budgets.
-                if(!isolated&&!research&&!access.contains("researchPlan")&&!access.contains("noRecord")&&
-                   !access.contains("currentOnly")&&(!input.contains("private")||input.at("private")==false)&&
-                   (!input.contains("privateMode")||input.at("privateMode")==false))
+                if(reportActivity) {
                     reply["toolActivity"]={{"offered",firstTools},{"proposed",proposedCalls},{"started",startedCalls}};
+                    if(delivery.seen&&delivery.known&&delivery.searches+delivery.pages<=startedCalls)
+                        reply["webDelivery"]={{"searches",delivery.searches},{"pages",delivery.pages}};
+                }
                 // Only a completed follow-up round can deliver a material
                 // receipt. No excerpts are placed in progress or diagnostics.
                 if(worker&&!temporary&&!searchId.empty()) {
@@ -4042,6 +4082,26 @@ struct Task {
                 referenceReader=false;
                 schemas.swap(otherMenu);
                 pageRefs.clear();
+            }
+            if(reportActivity&&delivery.known&&(!searchId.empty()||!readId.empty())) {
+                for(auto i=messages.size()-calls.size();i<messages.size();++i) {
+                    const auto& message=messages[i];
+                    const auto& name=message.at("name").get_ref<const std::string&>();
+                    const bool read=name=="page_read";
+                    if(!read&&name!="web_search")continue;
+                    const auto binding=bindings.find(name);
+                    if(binding==bindings.end()||binding->at("source")!=""||binding->at("name")!=name)continue;
+                    const auto& config=read?reader.service:search.service;
+                    if(customExa(config)||config.value("legacy",false)||config.contains("binding")) {
+                        delivery.known=false;
+                        break;
+                    }
+                    // Only length fitting can replace a row's text. Otherwise
+                    // use the original structured object without reparsing it.
+                    if(full>room)delivery.observe(read,Json::parse(
+                        message.at("content").get_ref<const std::string&>(),nullptr,false));
+                    else delivery.observe(read,results.at(message.at("tool_call_id").get_ref<const std::string&>()));
+                }
             }
             progress("reset",Json());
         }
