@@ -22,8 +22,19 @@ const tool=(id,name,args)=>model("",{type:"function",id,function:{name,arguments
 const search=(query,links)=>[tool(query[0],"web_search",{query}),
   {to:"search",body:{results:links.map(url=>({url,content:"PrivateMarker"}))}}];
 const read=url=>[tool("read","page_read",{url}),{to:"read",body:{results:[{url,raw_content:"PrivateMarker"}]}}];
+function checkTiming(panel,t,values) {
+  assert.equal(panel.textContent.includes(t("replyElapsed")),!!values);
+  for(const [i,key] of ["firstModelPrep","firstToolRequest","lastModelPrep","firstReplyText"].entries()) {
+    const label=panel.walk().find(e=>e.kind==="span"&&e.textContent===t(key));
+    assert.equal(label?.parentNode.querySelector("strong")?.textContent,
+      values?.[i]?values[i]+" "+t("seconds"):undefined,key);
+  }
+}
 async function scenario(platform,lang,mode) {
-  const {api,bridge,ids,store,t,requests,button,panel}=start(platform,lang,mode==="single"?"guided":"native");
+  const {api,bridge,ids,store,t,requests,button,panel,ctx}=start(platform,lang,mode==="single"?"guided":"native");
+  // The non-streaming native fixture includes a keyless search trial.
+  let clock=10000;
+  ctx.performance={now:()=>clock};
   const packets=[],expected=[];
   const failure=({timeout:"timeout",unavailable:"web_failed"})[mode];
   const found=(query,links)=>{
@@ -60,6 +71,10 @@ async function scenario(platform,lang,mode) {
     assert.doesNotMatch(JSON.stringify(events),/https:|library hours|opening hours|PrivateMarker|raw_content/);
     let outcome="";
     for(const {event,value} of events) {
+      if(event==="step"&&value==="request")clock=10200;
+      if(event==="tool"&&clock<11000)clock=11000;
+      if(event==="step"&&value==="continue")clock+=2000;
+      if(event==="delta")clock=19100;
       emit(event,value);
       const displayed=ids.progress.textContent;
       if(event==="webStatus") {
@@ -77,6 +92,7 @@ async function scenario(platform,lang,mode) {
       if(event==="delta")assert.equal(displayed,"");
       assert.doesNotMatch(displayed,/https:|web_search|page_read|PrivateMarker|raw_content|\{n\}/);
     }
+    clock=19200;
     done(reply.value,reply.error);
   };
   await api.sendMessage();
@@ -97,6 +113,8 @@ async function scenario(platform,lang,mode) {
   if(lang===0)assert.deepEqual(labels.map(t),["Tools in the first request","Tool calls proposed","Tool calls started"]);
   assert.doesNotMatch(panel.textContent,/https:|calculate|web_search|page_read|PrivateMarker|raw_content/);
   const starts=packets.filter(p=>p.to!=="model").length;
+  checkTiming(panel,t,mode==="partial"?null:["0.2",starts?"1.0":null,starts?(1+2*starts).toFixed(1):"2.2","9.1"]);
+  assert.equal(result.info.ms,9200);
   const counts=[2,mode==="unoffered"?1:starts,starts];
   for(const [i,key] of labels.entries()) {
     assert.notEqual(key,t(key));
@@ -124,8 +142,122 @@ async function scenario(platform,lang,mode) {
     await api.branch(1);
     await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
     assert(!panel.textContent.includes(t("toolCallsStarted")),"branch reuses message objects, never the live counts");
+    checkTiming(panel,t,null);
     assert(!panel.textContent.includes(t("webDeliveryNote")));
   }
+}
+async function streamedTiming(platform,lang) {
+  const {api,bridge,ids,ctx,button,panel,t}=setup(platform,lang,{prefs:{tools:false,notes:false,confirmEvery:false}});
+  const profile={...testProfile,services:[{...testProfile.services[0],stream:true}]};
+  api.setConfig(profile);
+  const testResponse=[" ","答","案",null].map(content=>"data: "+JSON.stringify({
+    choices:[{index:0,delta:content?{content}:{},finish_reason:content?null:"stop"}]})+"\n\n").join("")+"data: [DONE]\n\n";
+  let clock=5000;
+  ctx.performance={now:()=>clock};
+  ids.draft.value="Explain this.";
+  bridge.chat=(command,done,emit)=>{
+    const proc=spawnSync(driver,[],{encoding:"utf8",input:JSON.stringify({testProfile:profile,testResponse,command})+"\n"});
+    assert.equal(proc.status,0,proc.stderr);
+    const {events,reply,sent}=JSON.parse(proc.stdout);
+    assert(sent.stream);
+    assert.doesNotMatch(JSON.stringify([command,sent]),/timing|firstModelPrep|firstReplyText/);
+    for(const {event,value} of events) {
+      if(event==="step")clock=5030;
+      if(event==="delta")clock=5900;
+      emit(event,value);
+    }
+    clock=6100;
+    done(reply.value,reply.error);
+  };
+  await api.sendMessage();
+  const reply=api.scope().state.messages.at(-1);
+  assert.equal(reply.text," 答案");
+  assert.equal(reply.info.ms,1100);
+  await button("diagnostics",api.turn(reply,1)).click();
+  checkTiming(panel,t,["<0.1",null,null,"0.9"]);
+}
+async function replyTiming(platform,lang) {
+  const first=[100,"step","request"],answer=[1300,"delta","Answer"],plain=[first,answer];
+  const empty={offered:2,proposed:0,started:0};
+  const run=async({events=plain,result={},thread={},scope={},expected=null,stop=false,error,reads}={})=>{
+    const {api,ctx,ids,store,t,requests,button,panel,bridge,decide}=setup(platform,lang,{thread,prefs:{metrics:true}});
+    for(const key of ["replyElapsed","firstModelPrep","firstToolRequest","lastModelPrep","firstReplyText"])
+      assert(api.lexicon[key][lang]&&t(key)===api.lexicon[key][lang]);
+    let clock=0,count=0,frame,emit,finish;
+    ctx.performance={now:()=>{count++;return clock;}};
+    ctx.requestAnimationFrame=fn=>{frame=fn;return 1;};
+    bridge["context.preview"]=(q,done)=>done({id:"local",source:"local",switched:false,input_budget:16384,
+      estimated:40,toolScope:{tools:true,searchId:"",readId:"",mcpId:"",...scope}});
+    bridge.chat=(_q,done,send)=>{emit=send;finish=done;};
+    ids.draft.value="Question";
+    const send=api.sendMessage();
+    await decide("send",()=>{assert.equal(count,0);clock=40000;});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert(emit);
+    for(const [ms,event,value] of events) {
+      clock=40000+ms;
+      if(event==="paint"){frame();assert.equal(ids.output.textContent,value);continue;}
+      emit(event,value);
+      if(event==="permission")await decide("deny");
+    }
+    if(stop)await api.stopRunning();
+    clock=46000;
+    finish({text:"Answer",info:{rounds:1},toolActivity:empty,...result},error);
+    await send;
+    if(reads!==undefined)assert.equal(count,reads,"clock reads stay independent of token and frame count");
+    const state=api.scope().state,message=state.messages.at(-1),row=api.turn(message,1);
+    assert(!row.textContent.includes(t("replyElapsed")));
+    if(stop||error) {
+      assert.equal(message.failure?.error,stop?"cancelled":error);
+      assert(!message.info);
+      return;
+    }
+    assert.equal(message.info.ms,6000);
+    assert(row.textContent.includes("6.0 "+t("seconds")));
+    const before=requests.length;
+    await button("diagnostics",row).click();
+    assert.equal(requests.length,before);
+    checkTiming(panel,t,expected);
+    if(!expected)return;
+    if(events.some(([,event])=>event==="permission")) {
+      assert.equal(requests.find(q=>q.op==="answer").allow,false);
+      assert(panel.textContent.includes(t("toolCallsStarted")+"0"));
+    }
+    api.closePanel();
+    const copy=JSON.parse(JSON.stringify(message));
+    copy.info.timing={request:100,text:1300};
+    await button("diagnostics",api.turn(copy,1)).click();
+    checkTiming(panel,t,null);
+    api.closePanel();
+    const projection=ctx.VeyTransferUI.projection({thread:state,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
+    assert.equal(projection.profile.chat.messages[1].text,message.text);
+    await api.shareVisible(state,"export");
+    assert.doesNotMatch(JSON.stringify([requests,store,state,projection,api.visibleTurns(state.messages)])+api.markdown(state),
+      /timing|replyElapsed|firstModelPrep|lastModelPrep|firstToolRequest|firstReplyText|toolActivity|PrivateMarker/);
+  };
+  await run({expected:["0.1",null,null,"1.3"],reads:4});
+  const tail=".".repeat(1000),text="　 答"+tail;
+  const declined={text,info:{rounds:2},toolActivity:{offered:2,proposed:1,started:0,unapproved:1}};
+  await run({events:[first,[200,"delta",text],[600,"tool","remote"],
+      [800,"permission",{service:"Fixture",tool:"Call",challenge:"test",arguments:{}}],
+      [2100,"reset",null],[2400,"step","continue"],[2600,"delta","　 "],[3100,"delta","答"],
+      [3500,"paint","　 答"],...Array.from(tail,()=>[3600,"delta","."])],
+    result:declined,expected:["0.1","0.6","2.4","3.1"],reads:7});
+  // A provider pause can resume the same answer without resetting it.
+  await run({events:[first,[500,"delta","An"],[800,"step","continue"],[900,"delta","swer"]],
+    result:{info:{rounds:2}},expected:["0.1",null,null,"0.5"]});
+  for(const thread of [{temporary:true},{private:true},{privateMode:true}])await run({thread,reads:2});
+  for(const scope of [{noRecord:true},{noRecord:true,currentOnly:true,noMemory:true,web:false}])await run({scope,reads:2});
+  for(const result of [{partial:true},{incomplete:true},{refused:true},{truncated:true},{cancelled:true},
+      {complete:false},{failure:{}},{toolActivity:null},{info:{rounds:2}},{text:"Changed"}])await run({result});
+  for(const events of [[],[first],[answer],[answer,first],[first,first,answer],[first,[200,"reset",null],answer],
+      [first,[200,"tool","PrivateMarker"],answer],[first,[200,"webPartial",true],answer],
+      [first,[90,"delta","Answer"]],[first,[7000,"delta","Answer"]],[first,[200,"delta","  "]],
+      [first,[NaN,"delta","Answer"]],[first,[200,"step","tools"],answer]])await run({events});
+  await run({events:[first,[200,"delta",123]],result:{text:"123"}});
+  await run({events:[first,[200,"delta",text],[600,"tool","remote"],[800,"step","continue"]],result:declined});
+  await run({stop:true});
+  await run({error:"network"});
 }
 async function missingApproval(platform,lang) {
   for(const [count,started,expected,offered=2] of [[1,0,true],[1,1,true],[2,0,true],[2,1,false],[3,0,false],
@@ -598,6 +730,8 @@ async function checkTestReply(platform,lang) {
     await checkSavedRoute(platform,lang);
     await checkTestReply(platform,lang);
     await checkReplyWire(platform,lang);
+    await streamedTiming(platform,lang);
+    await replyTiming(platform,lang);
     for(const mode of ["matched","single","partial","direct","previous","empty","search-only","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
     await missingApproval(platform,lang);
@@ -608,5 +742,5 @@ async function checkTestReply(platform,lang) {
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);
   }
-  console.log("Saved model reply checks, stale revisions, web progress, exact result matching, empty searches, timeouts, queued frames and cancellation passed on both profiles in three languages.");
+  console.log("Saved model reply checks, reply timing, stale revisions, web progress, exact result matching, empty searches, timeouts, queued frames and cancellation passed on both profiles in three languages.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

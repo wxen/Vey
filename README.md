@@ -24,6 +24,7 @@ The 1.6.1 downloads predate these changes.
 - Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
 - On Android and Windows, **Memory → Allow notes for this model** can prevent repeated prompts for the same model and route. This option starts off. It does not grant access to other services.
 - [Reply details](docs/chat-diagnostics.md) distinguish tools offered, calls proposed and calls started. With web tools, you can also see how many searches returned a result and how many reads supplied page text. Android and Windows can now test a saved model with a short sample. The provider may charge for the request.
+- In Android and Windows [request details](docs/chat-diagnostics.md#locate-a-delay-in-a-completed-reply), compare the first request, any tool proposal and the first retained reply text. These are app timings. The card stays in the open chat.
 - On Apple devices the built-in reader can [extract text from a public PDF](docs/web-routing.md) and flag incomplete pages. Editing a saved note checks for newer changes first.
 
 ## What changed in 1.6.1
@@ -55,7 +56,7 @@ Your conversation database stays local. Online providers receive the prompts and
 
 ## What you can change
 
-- Adjust effort from Auto to Max. The app maps known models to their native controls and uses prompt guidance where needed.
+- Choose an effort level from Auto to Max. [Check the actual setting](docs/chat-diagnostics.md#check-what-the-effort-slider-changes) for your model. Several positions can use the same API value or the same chat instructions.
 - Use the tools you have enabled and connected. Turn off individual capabilities or exclude named MCP methods. Incremental execution is off by default.
 - Review proxy assignments, limits and usage. Direct retry after proxy authentication failure is opt-in.
 - Choose the language, colors, text and glass treatment. Script is the default mark. Supported launchers can switch to Fold or Bloom.

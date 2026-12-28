@@ -10,6 +10,10 @@ A local conversation uses a service on the same device as Vey. The service choos
 4. Save, then start a new conversation and choose the local service. Ask a short question, check the first recipient and review the answer. The example has an 8,192-token window and caps its replies at 2,048 tokens. It makes mistakes on short factual lookups. See [measured results](../examples/local-text/measurements/README.md).
 5. Stop the model process when finished. Editing or deleting a connection does not stop an independent process.
 
+## Reasoning and cache indicators
+
+The bundled Mac example runs in non-thinking mode and disables prompt reuse. A zero cache-read count is expected with this example. It has a 2,048-token maximum output and does not receive a native reasoning parameter. When the history, tools and notes are the same, several slider positions can produce identical requests. Max adds an instruction about checking alternatives. A correct answer is not guaranteed by the setting.
+
 ## Ports and capabilities
 
 | Platform | Supported route for this connector | Notes |

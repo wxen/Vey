@@ -24,11 +24,36 @@ When a test fails, use the reported category to decide what to check.
 
 For an ordinary iOS chat without pending evidence validation, a connection can wait briefly for wireless access. The wait belongs to the original task. **Stop** cancels it. Opening a tool, selecting another recipient and retrying a completed action are separate decisions.
 
+## Locate a delay in a completed reply
+
+On Android and Windows, open **Request details** in the current conversation. The development branch can show elapsed times for a completed ordinary reply. They start after the initial local send checks and any initial approval. They include work in the app and any later pauses for tools or review.
+
+- **Preparing the first model request** records the first preparation event received by the renderer. This can happen before opening a connection.
+- **First tool request received** requires a complete set of proposal events matching the native receipt. A request can still be declined.
+- **Preparing the final model request** can appear after tool work. This line is omitted for an ordinary single request and when a later continuation retained earlier text.
+- **First text of the final reply received** uses the first nonblank text from the retained reply. A draft discarded during a tool call does not set this time. An unstreamed response can arrive in a single event.
+
+These are cumulative app times. Do not add the rows together or interpret them as separate estimates of server, network, rendering or inference time. The card will be absent if the event sequence is incomplete or conflicts with the final reply. It stays out of history, synchronization, clipboard contents and exports. The existing overall duration is separate.
+
+On Apple platforms, enable diagnostics to inspect request timing, including any available transport intervals. Missing connection metrics leave that part of the delay unknown.
+
 ## The same route keeps asking for review
 
 In Android and Windows development builds, open the saved chat model in **Services**. Changing a key, model or proxy can invalidate the earlier selection. Choose **Save and use** to select the updated route. If you already saved the changes, select that model again at the top of the chat or follow the prompt in **Settings → Tools**. With eligible official DeepSeek settings, this can restore automatic search and page reading. Tools you turned off stay off.
 
 **Save** keeps the existing selection. Confirming one send covers only that send. An older conversation still needs a review before its history goes to a different recipient. A current-message-only send leaves that history restriction in place. Strict confirmations and other sensitive operations retain their own checks.
+
+## Check what the effort slider changes
+
+Open the effort slider in an ordinary chat. The preview is a local example. A reply can use different settings after context routing, a custom output cap, a sustained-turn limit or a change of service. For the actual first request, check the field and value in the reply diagnostics on Android and Windows. On Apple platforms, enable diagnostics and inspect **API effort** during a turn. An emitted setting cannot tell you how much reasoning occurred.
+
+- **Auto** selects a planning level at send time. A planning level can affect context selection even when the provider has no dedicated field.
+- **Low, Medium and High** share the ordinary chat instructions. On a supported model they can select different API parameters. Some levels map to the same value. On other profiles the output limit or the notes chosen for the turn can still change.
+- **Max** adds a request to consider the strongest alternative explanation and what would change the conclusion. It can also use a native parameter when supported. A longer answer does not establish better judgment.
+
+For example, the bundled Vey Local Text profile with its default settings, no attached context and no saved notes uses a fixed output cap of 2,048. A short first question can produce identical requests at Auto, Low, Medium and High. If the model cannot check an external fact, verify the source separately. The optional local service keeps network tools offline.
+
+The separate Apple Model Lab tests isolated requests. With its instruction option on, it uses the comparison prompt and a fixed output budget. For a production chat, inspect the actual chat receipt and [the local adapter checks](../tests/apple-effort/README.md).
 
 ## Distinguish an absent report from a cache miss
 

@@ -565,6 +565,8 @@ Planned depth	计划深度	予定した深さ
 API effort	API 思考参数	API の推論設定
 Service default	服务默认值	サービスの既定値
 Vey instructions only	仅通过 Vey 提示词控制	Vey の指示のみ
+No native effort mapping. Low, Medium and High share the same chat instructions. Context and output limits can still differ.	未映射到原生思考参数。低、中、高共用对话提示词，选入的上下文和输出上限仍可能不同。	対応する推論パラメーターはありません。低・中・高のチャット指示は共通です。使われる文脈や出力上限は変わる場合があります。
+No native effort mapping. Max asks the model to check the strongest alternative explanation.	未映射到原生思考参数。最高档会在提示词中要求模型核查最有力的另一种解释。	対応する推論パラメーターはありません。最高では、最も有力な別の説明を検討するようモデルに伝えます。
 No effort field sent	未发送思考参数	推論設定は未送信
 Reasoning tokens	推理令牌数	推論トークン
 Output token limit	输出令牌上限	出力トークン上限

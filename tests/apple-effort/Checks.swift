@@ -94,6 +94,34 @@ private let profiles = [
 
 @main
 private struct Checks {
+    static let sharedNote = "No native effort mapping. Low, Medium and High share the same chat instructions. Context and output limits can still differ."
+    static let maxNote = "No native effort mapping. Max asks the model to check the strongest alternative explanation."
+
+    static func deliveryLabels() throws {
+        let inactive: Object = ["effortSource": "unmapped", "appliedEffort": "auto", "outputLimit": 2048]
+        try check(EffortReceipt([:]).apiLabel == L("Unavailable"), "missing receipt")
+        try check(EffortReceipt(inactive).apiLabel == L("No effort field sent"), "unmapped receipt")
+        try check(EffortReceipt(["effortSource": "limited"]).apiLabel == L("Output limit too small"), "limited")
+        try check(EffortReceipt(["effortSource": "default"]).apiLabel == L("Service default"), "default")
+        try check(EffortReceipt(["thinkingType": "enabled"]).apiLabel == "thinking.type = enabled", "explicit switch")
+        let native: Object = ["effortField": "reasoning_effort", "effortValue": "high"]
+        try check(EffortReceipt(native).apiLabel == "reasoning_effort = high", "explicit field")
+        var model = Service.preset(.chat, "google")
+        model.model = "gemini-2.5-flash-lite"
+        model.contextWindow = 1024
+        try check(try ModelLab.sliderHint(model, depth: "high") == L("Output limit too small"), "small window")
+        model = Service.preset(.chat, "openai")
+        model.model = "vey-local"
+        model.baseURL = Service.localRoot
+        model.pluginID = "official:local-text"
+        model.extra = #"{"seed":314}"#
+        for level in ["low", "medium", "high", "max"] {
+            let text = level == "max" ? maxNote : sharedNote
+            try check(Language.table[text]?.count == 3, "all localizations")
+            try check(try ModelLab.sliderHint(model, depth: level) == L(text), "local slider")
+        }
+    }
+
     static func compare(_ profile: Profile, depth: Int, usePrompt: Bool) async throws -> String {
         var prefs = Preferences()
         prefs.depth = depth
@@ -110,7 +138,7 @@ private struct Checks {
         if requested == "auto" {
             try check(hint == L("Vey chooses a level when you send."), label)
         } else if value == "-" {
-            try check(hint == L("Vey instructions only"), label)
+            try check(hint == L(requested == "max" ? maxNote : sharedNote), label)
         } else {
             try check(hint == profile.path + " = " + value, label)
         }
@@ -260,6 +288,7 @@ private struct Checks {
     }
 
     static func suite() async throws {
+        try deliveryLabels()
         print("Provider/model/endpoint\tPath\tAuto\tLow\tMedium\tHigh\tMax\tAuto with instructions")
         let verbose = ProcessInfo.processInfo.environment["VEY_EFFORT_PROGRESS"] == "1"
         func progress(_ step: String) {

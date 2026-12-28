@@ -35,20 +35,23 @@ enum ModelLab {
     static func sliderHint(_ service: Service, depth: String) throws -> String {
         guard depth != "auto" else { return L("Vey chooses a level when you send.") }
         let service = try service.validated()
-        var request: Object = [
+        let params: Object = service.extra.isEmpty ? [:] : try Native.object(Data(service.extra.utf8))
+        let standard = ["high", "max"].contains(depth) ? 16384 : 8192
+        let cap = service.totalWindow > 0 ? min(standard, service.totalWindow / 4) : standard
+        let packet = try Native.provider([
             "op": "request", "provider": service.provider, "model": service.model,
             "messages": [["role": "user", "content": "Preview"]],
-            "effort": depth, "allowLocalHTTP": true, "baseURL": service.baseURL,
-            "apiKey": "", "stream": service.stream,
-            "maxTokens": ["high", "max"].contains(depth) ? 16384 : 8192,
-        ]
-        if !service.extra.isEmpty { request["params"] = try Native.object(Data(service.extra.utf8)) }
-        let packet = try Native.provider(request)
+            "effort": depth, "allowLocalHTTP": true, "baseURL": service.chatRoot,
+            "apiKey": "", "stream": service.stream, "params": params,
+            "maxTokens": service.isLocalConnector ? 2048 : cap,
+        ])
         if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
         let receipt = EffortReceipt(packet)
-        if receipt.source == "limited" { return L("Output limit too small") }
-        guard let value = receipt.value, let field = receipt.field else { return L("Vey instructions only") }
-        return field + " = " + value
+        if receipt.source == "unmapped", receipt.field == nil, receipt.thinkingType == nil {
+            return depth == "max" ? L("No native effort mapping. Max asks the model to check the strongest alternative explanation.")
+                : L("No native effort mapping. Low, Medium and High share the same chat instructions. Context and output limits can still differ.")
+        }
+        return receipt.apiLabel
     }
 
     static func prepared(_ prompt: String, depth: String, usePrompt: Bool) throws -> Object {

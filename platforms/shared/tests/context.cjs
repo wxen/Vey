@@ -783,9 +783,15 @@ async function effortFlow(platform,lang) {
   }
   check(host.attrs["aria-live"]==="polite"&&host.textContent.includes(t("effortAutomatic")),
     "auto preview avoids guessing");
-  slider.value=4;slider.events.input();
-  check(host.textContent.includes(t("effortMissing"))&&host.textContent.includes(t("effortUnmapped")),
-    "unknown model indicates instructions only");
+  const common=t("effortCommonInstructions"),maximum=t("effortMaxInstructions");
+  check(common!=="effortCommonInstructions"&&maximum!=="effortMaxInstructions","localized slider notes");
+  for(const level of [1,2,3,4]) {
+    slider.value=level;slider.events.input();
+    check(host.textContent.includes(t("effortMissing"))&&host.textContent.includes(t("effortUnmapped")),
+      "unknown model has no mapped effort value");
+    check(host.textContent.includes(common)===(level<4)&&host.textContent.includes(maximum)===(level===4),
+      "only the maximum setting has its own chat instruction");
+  }
   api.closePanel();
   const direct={selected:"max",appliedEffort:"xhigh",effortSource:"mapped",effortField:"reasoning_effort",
     effortValue:"xhigh",extra:"InvalidMetric"};
@@ -801,6 +807,7 @@ async function effortFlow(platform,lang) {
     ["3","thinkingBudget = 2048"],["4",t("effortXHigh")]];
   for(const [position,expected] of checks) {
     scale.value=position;scale.events.input();
+    check(!controls.textContent.includes(common)&&!controls.textContent.includes(maximum),"no generic text on mapped settings");
     check(controls.textContent.includes(expected)&&!/-?InvalidMetric/.test(controls.textContent),
       "accessible slider maps actual values");
   }
@@ -815,6 +822,7 @@ async function effortFlow(platform,lang) {
   check(info.effort.selected==="auto"&&info.depth!=="auto"&&info.effort.appliedEffort==="auto"&&
     info.effort.effortSource==="unmapped","chosen, resolved and actual settings survive real reply");
   await button("diagnostics",api.turn(message,1)).click();
+  check(!panel.textContent.includes(common)&&!panel.textContent.includes(maximum),"receipts cannot certify system text");
   check(panel.textContent.includes(t("effortInitial"))&&panel.textContent.includes(t("effortUnmapped"))&&
     panel.textContent.includes(t("effortResolved")+" · "+t(info.depth))&&
     panel.textContent.includes(t("effortSelected")+" · "+t("auto")),"actual initial effort diagnostics");

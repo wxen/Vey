@@ -1142,6 +1142,8 @@ function effortCard(record,planned,preview=false) {
     dom("strong",{},t(preview?"effortPreview":"effortInitial")),
     dom("p",{},choice.join("  /  ")),dom("p",{},t("effortSent")+" · "+t(effortLevels[effort.appliedEffort])),
     muted(effortKinds[effort.effortSource]),code.length?dom("pre",{dir:"ltr"},code.join("\n")):null,
+    preview&&!code.length&&effort.effortSource==="unmapped"&&effort.appliedEffort==="auto"
+      ?muted(effort.selected==="max"?"effortMaxInstructions":"effortCommonInstructions"):null,
     effort.outputLimit?dom("p",{},t("effortOutput")+" · "+effort.outputLimit):null,
     muted(preview?"effortPreviewNote":"effortNotice"));
 }
@@ -1815,13 +1817,16 @@ function hasExcerptNotice(message) {
 function qualifiedText(message) {
   return hasExcerptNotice(message)?t("searchExcerptsOnly")+"\n\n"+message.text:message.text;
 }
+function canKeepActivity(request) {
+  const scope=request.approvedContext?.toolScope;
+  return !state.temporary&&!state.private&&!state.privateMode&&!state.offlineDemo&&
+    !request.temporary&&!request.private&&!request.privateMode&&!request.research&&!request.researchWorker&&
+    !request.researchPlan&&!scope?.noRecord&&!scope?.currentOnly;
+}
 // The cause and counters belong only to the current in-memory reply.
 function keepToolActivity(reply,result,request,issue) {
   const scope=request.approvedContext?.toolScope;
-  if(state.temporary||state.private||state.privateMode||state.offlineDemo||
-     request.temporary||request.private||request.privateMode||request.research||request.researchWorker||
-     request.researchPlan||scope?.noRecord||scope?.currentOnly||reply.partial||
-     typeof reply.text!=="string"||!reply.text.trim())return;
+  if(!canKeepActivity(request)||reply.partial||typeof reply.text!=="string"||!reply.text.trim())return;
   const {offered,proposed,started}=result.toolActivity||{};
   if(![offered,proposed,started].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=128)||
      started>proposed||(!offered&&started))return;
@@ -1846,6 +1851,64 @@ function keepToolActivity(reply,result,request,issue) {
     reply.searchExcerptsOnly=true;
   }
   toolActivity.set(reply,counts);
+}
+// Measure progress delivered to the renderer. A model step precedes
+// transport, a proposal can be declined, and a frame can paint much later.
+function replyClock(start) {
+  let request,tool,follow,text,phase,invalid=false,last=0,rounds=0,calls=0,resets=0;
+  const mark=()=>{
+    const ms=performance.now()-start;
+    if(!Number.isFinite(ms)||ms<last)invalid=true;
+    last=ms;
+    return Math.round(ms);
+  };
+  return {
+    step(value) {
+      if(value==="tools"&&!rounds)return;
+      if(value==="request"&&!rounds)request=mark();
+      else if(value==="continue"&&rounds&&phase!=="tool") {
+        // A provider can resume the same text without a reset.
+        follow=text===undefined?mark():undefined;
+      } else invalid=true;
+      rounds++;
+      phase="model";
+    },
+    proposal(value) {
+      if(!rounds||phase==="reset"||!["calculate","local_time","web_search","page_read","remote"].includes(value))
+        invalid=true;
+      if(++calls===1)tool=mark();
+      phase="tool";
+    },
+    reset(value) {
+      if(!rounds||phase==="reset"||value!=null)invalid=true;
+      resets++;
+      phase="reset";
+      text=undefined;
+    },
+    visible(value) {
+      if(typeof value!=="string"||phase!=="model")invalid=true;
+      if(text===undefined)text=mark();
+    },
+    keep(reply,partialText,elapsed) {
+      const counts=toolActivity.get(reply);
+      if(!counts||invalid||phase!=="model"||rounds!==reply.info.rounds||!Number.isFinite(elapsed)||last>elapsed||
+          calls<counts.started||calls>counts.proposed||!!resets!==!!counts.proposed||resets>counts.proposed||
+          text===undefined||partialText!==reply.text)return;
+      // Some declined proposals emit no tool event. Identify the first
+      // proposal only if we observed all of them.
+      counts.timing={request,tool:calls===counts.proposed?tool:undefined,
+        follow:counts.proposed?follow:undefined,text};
+    }
+  };
+}
+function replyTimingCard(message) {
+  const timing=toolActivity.get(message)?.timing;
+  if(!timing)return null;
+  const row=(key,ms)=>ms===undefined?null:dom("div",{class:"row"},dom("span",{},t(key)),
+    dom("strong",{},(ms<100?"<0.1":(ms/1000).toFixed(1))+" "+t("seconds")));
+  return dom("section",{class:"card"},dom("h3",{},t("replyElapsed")),
+    row("firstModelPrep",timing.request),row("firstToolRequest",timing.tool),
+    row("lastModelPrep",timing.follow),row("firstReplyText",timing.text));
 }
 function toolActivityCard(message) {
   const counts=toolActivity.get(message);
@@ -2816,7 +2879,7 @@ function turn(message,position) {
     controls.append(ico("flag",t("reportAI"),reportAI));
   }
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
-    details(message),toolActivityCard(message),effortCard(message.info.effort,message.info.depth),
+    details(message),replyTimingCard(message),toolActivityCard(message),effortCard(message.info.effort,message.info.depth),
     cacheOverview(message.info.usage),
     dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2)),
     ...(publicInfo(message.info,0,false).usageByRound||[]).map((values,i)=>
@@ -3795,11 +3858,13 @@ function streamEvent(task,worker=false,stage=null) {
     }
     if(worker)return;
     if(event==="step") {
+      task.timing?.step(value);
       status(value==="continue"&&webOutcome?webOutcome+" · "+t("requesting"):
         t(value==="request"?"requesting":value==="tools"?"loadingTools":value==="continue"?"continuing":"preparing"));
       webOutcome="";
     }
     if(event==="tool") {
+      task.timing?.proposal(value);
       webOutcome="";
       // A web tool can still be declined or blocked. Wait for the native
       // operation status. Never echo a connector's own name in this line.
@@ -3832,13 +3897,17 @@ function streamEvent(task,worker=false,stage=null) {
       webOutcome=operation==="searching"||operation==="reading"?"":text;
       status(text);
     }
-    if(event==="reset")clearStreamText(task);
+    if(event==="reset") {
+      task.timing?.reset(value);
+      clearStreamText(task);
+    }
     if(event==="delta") {
       task.partialText+=value;
       task.unpainted+=value;
       // An earlier text frame can run after a tool starts or the user stops.
       // Clear the status in event order, never in that delayed frame.
       if(showing&&/\S/u.test(value)) {
+        task.timing?.visible(value);
         // Keep the evidence limit above a streaming answer. Update the line
         // once on the first visible delta, never on each token or text frame.
         if(interruptedReader(task.pageIssue?.reason))status(pageIssueText(task.pageIssue),true);
@@ -4345,6 +4414,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   let readReady=false;
   running=task;
   const started=performance.now();
+  if(!plan&&canKeepActivity(request))task.timing=replyClock(started);
   if(model.localOnly)thread.localOnly=true;
   message.pending=true;
   thread.messages.push(message);
@@ -4415,9 +4485,14 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     reply.partial=task.partial;
     if(task.workerLimitFallback)reply.workerLimitFallback=true;
     if(task.webPartial)reply.webPartial=true;
-    reply.info=publicInfo(result.info,performance.now()-started,task.direct);
+    const elapsed=performance.now()-started;
+    reply.info=publicInfo(result.info,elapsed,task.direct);
     attachReceipt(reply,result,request);
-    if(readReady&&!plan)keepToolActivity(reply,result,request,task.pageIssue);
+    if(readReady&&!plan&&state===thread&&running===task) {
+      keepToolActivity(reply,result,request,task.pageIssue);
+      if(!task.revoked&&!reply.webPartial&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false)
+        task.timing?.keep(reply,task.partialText,elapsed);
+    }
     if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete thread.historyRoute;
   } catch(e) {
     const revoked=task.revoked||e?.error==="memory_revoked";

@@ -15,6 +15,19 @@ struct EffortReceipt: Codable, Sendable {
         thinkingType = packet["thinkingType"] as? String
         outputLimit = packet["outputLimit"] as? Int
     }
+
+    // This is evidence about the serialized request only. The slider's
+    // planning choice and the provider's usage are separate observations.
+    var apiLabel: String {
+        if let field, let value { return field + " = " + value }
+        if let thinkingType { return "thinking.type = " + thinkingType }
+        switch source {
+        case "limited": return L("Output limit too small")
+        case "default": return L("Service default")
+        case "unmapped": return L("No effort field sent")
+        default: return L("Unavailable")
+        }
+    }
 }
 
 /// Counts obtained from the native provider decoder. Missing fields must survive the event path.

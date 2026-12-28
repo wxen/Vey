@@ -538,9 +538,7 @@ struct Agent: Sendable {
                                 await events(.detail(u.receipt(round: sustained?.requests ?? (round + 1))))
                             }
                             if let settings = answer.effortReceipt {
-                                let field = settings.field ?? L("Vey instructions only")
-                                let value = settings.value.map { " = " + $0 } ?? ""
-                                await events(.detail(L("API effort") + " · " + field + value))
+                                await events(.detail(L("API effort") + " · " + settings.apiLabel))
                             }
                         }
                         await events(.usage(u))
