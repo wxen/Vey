@@ -653,6 +653,7 @@ struct Agent: Sendable {
                     publicOnly = publicOnly && batch.publicBatch
                     var outcomes = [ToolOutcome]()
                     var sites = [ToolContinuity.PageCandidate]()
+                    var webItems = [(Int, ToolDelivery)]()
                     var web: WebProgress?
                     for (offset, call) in pending.enumerated() {
                         try Task.checkCancellation()
@@ -664,6 +665,10 @@ struct Agent: Sendable {
                             result = try await bench.run(call)
                         }
                         try batch.append(result, at: offset)
+                        if turn.toolContinuity?.reportCounts == true,
+                            result.name == "web_search" || result.name == "page_read" {
+                            webItems.append((offset, result))
+                        }
                         if publicOnly {
                             if result.name == "page_read" { priorPages.insert(call.object("arguments").string("url")) }
                             if result.name == "web_search", result.enteredHandler, result.automaticPublicRead,
@@ -691,6 +696,10 @@ struct Agent: Sendable {
                     }
                     let finalRoom = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
                     let projected = try batch.finish(capacity: finalRoom)
+                    if !webItems.isEmpty {
+                        toolLog.projectWeb(webItems, messages: projected.messages, calls: pending,
+                                           bench: selection, fitted: batch)
+                    }
                     if !sites.isEmpty {
                         toolLog.project(sites, calls: pending, messages: projected.messages,
                                         shortened: batch.shortenedPageIndices)

@@ -116,7 +116,7 @@ The [runtime stress suite](../tests/runtime-stress/README.md) covers cancellatio
 
 ### Search results and page text
 
-In the Android and Windows development builds, a completed reply with a recognized web operation can show two extra counts. **Searches with results** counts search calls whose returned list contains a usable result. Five links in a single search count once. **Reads with page text** counts page calls that supplied text after Vey applied the model’s input budget. Two reads of the same page count separately. A shorter excerpt can count.
+In the development builds, a completed reply with a recognized web operation can show two extra counts. **Searches with results** counts search calls whose returned list contains a usable result. Five links in a single search count once. **Reads with page text** counts page calls that supplied text after Vey applied the model’s input budget. Two reads of the same page count separately. A shorter excerpt can count.
 
 If the first count is one and the second is zero, the model may have received a link or a snippet. The app has no page text from a Vey read for that reply. A denied call, an empty search or a known failure contributes no successful calls. If Vey cannot account for the operation, it leaves these counts out. Temporary chats, research runs and legacy web result formats do not get this readout.
 

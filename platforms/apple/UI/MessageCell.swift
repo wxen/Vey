@@ -144,7 +144,13 @@ struct MessageCell: View {
                             Text(L("Tools in the first request") + " · " + String(tools.offered))
                             Text(L("Tool calls proposed") + " · " + String(tools.proposed))
                             Text(L("Tool calls started") + " · " + String(tools.started))
-                            if tools.started > 0 { Text(L("A tool can start without returning a result.")) }
+                            if let web = tools.webDelivery {
+                                Text(L("Searches with results") + " · " + String(web.searches))
+                                Text(L("Reads with page text") + " · " + String(web.pages))
+                                Text(L("Counts include excerpts sent to the model. A search result alone does not confirm a page was read."))
+                            } else if tools.started > 0 {
+                                Text(L("A tool can start without returning a result."))
+                            }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .combine)

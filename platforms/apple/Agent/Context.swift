@@ -392,6 +392,7 @@ struct FollowUpBatch {
     }
     private var searches = [Search]()
     private(set) var shortenedSearchCount = 0
+    private(set) var shortenedSearchIndices = Set<Int>()
     private(set) var shortenedPageIndices = Set<Int>()
     var shortenedPage: Bool { !shortenedPageIndices.isEmpty }
 
@@ -415,6 +416,7 @@ struct FollowUpBatch {
                 batch[search.index]["content"] = reduced
                 bytes += released
                 shortenedSearchCount += search.count
+                shortenedSearchIndices.insert(search.index)
             }
         }
     }

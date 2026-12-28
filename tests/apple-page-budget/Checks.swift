@@ -372,6 +372,7 @@ enum Fixture {
         try await pageEvidence(store)
         try await boundaries(store)
         try await searchProjection(store)
+        try await webProjection(store)
         for provider in ["openai-responses", "deepseek"] {
             for stream in [false, true] {
                 try await exercise(store, provider, stream)
@@ -673,6 +674,9 @@ enum Fixture {
                 guard let bound = ToolContinuity.Bound(receipt, thread: thread, user: user, reply: reply) else {
                     preconditionFailure("Missing tool receipt")
                 }
+                let info = bound.activity(thread, user: user, reply: reply)
+                precondition(info?.proposed == 2 && info?.started == 2)
+                precondition(info?.webDelivery == ToolContinuity.WebDelivery(searches: 1, pages: success ? 1 : 0))
                 let sites = bound.pageSites(thread, user: user, reply: reply)
                 precondition(sites.map(\.host) == (success ? ["news.academy.edu"] : []))
                 if success { precondition(sites[0].shortened == (kind == "direct-pdf-mixed")) }
@@ -717,7 +721,7 @@ enum Fixture {
         }
     }
 
-    static func exercise(_ store: LocalStore, _ provider: String, _ stream: Bool) async throws {
+    @MainActor static func exercise(_ store: LocalStore, _ provider: String, _ stream: Bool) async throws {
         let responses = provider == "openai-responses"
         for branch in ["default", "escaped", "wide", "tiny"] {
             for size in [0, 2, 3] {
@@ -733,15 +737,17 @@ enum Fixture {
                     size == 0 ? "Verify one date." : (size == 2 ? "多角度核对证据" : "Three independent reviews")
                 let plan = ResearchPlan().resolved(for: question)
                 precondition(plan.automatic && plan.count == size)
-                var conversation = Conversation(title: "Report")
+                var conversation = Conversation(title: "Report", modelID: model.id, chatRecipientRevision: "fixture")
                 if size == 0 {
                     conversation.instructions = String(repeating: "i", count: branch == "tiny" ? 64 : 1419)
                 }
                 let user = Message(role: "user", text: question)
                 try await store.persist(conversation, messages: [user])
-                let turn = UserTurn(
+                var receipt: ToolContinuity.Log?
+                var turn = UserTurn(
                     conversation: conversation, history: [user], research: size > 0, image: nil, mime: nil,
                     researchPlan: plan)
+                turn.toolContinuity = ToolContinuity(previous: nil) { receipt = $0 }
                 let log = Network.shared
                 await log.reset(size, branch == "tiny" ? 42 : (size == 2 ? 3410 : 2257), branch)
                 let agent = Agent(
@@ -754,11 +760,18 @@ enum Fixture {
                     precondition(branch == "tiny")
                 }
                 let (belong, sizes, notices, text, queries, pages, prompts) = await log.getStatus()
+                if branch == "tiny" || size > 0 { precondition(receipt == nil) }
                 if branch == "tiny" {
                     precondition(belong.count == size + 1 && queries == 0 && pages == 0 && prompts == 0)
                     continue
                 }
                 precondition(belong.count == size + 3 && queries == 2 && pages == 2 && text == "Verified.")
+                if size == 0 {
+                    let reply = Message(role: "assistant", text: text)
+                    let bound = ToolContinuity.Bound(receipt, thread: conversation, user: user, reply: reply)
+                    let counts = bound?.activity(conversation, user: user, reply: reply)
+                    precondition(counts?.webDelivery == ToolContinuity.WebDelivery(searches: 2, pages: 2))
+                }
                 // Only the three (or one) sensitive queries reach review.
                 // r3 is a guessed public URL, outside the ten search results.
                 // It must not prompt or create a third network read.
@@ -841,6 +854,110 @@ enum Fixture {
         }
     }
 
+    static func webProjection(_ store: LocalStore) async throws {
+        let model = Service.preset(.chat, "openai-responses")
+        var source = Service.preset(.search, "tavily")
+        source.webTrial = true
+        var prefs = Preferences()
+        prefs.services = [model, source]
+        prefs.selectedChat = model.id
+        prefs.choose(.binding(source), for: .search)
+        prefs.choose(.builtin, for: .read)
+        var bench = ToolBench(prefs: prefs, store: store, memories: [], documents: [],
+                             events: { _ in }, allow: { _ in false }, exchangeID: uuid())
+        bench.chat = model
+        try await bench.setup("Read the schedules.", research: false)
+        let chat = Conversation(title: "", modelID: model.id, chatRecipientRevision: "route")
+        let question = Message(role: "user", text: "What changed?")
+        let reply = Message(role: "assistant", text: "I read every page.")
+        let url = Network.url(1)
+        let header = "Source URL\n" + url + "\n\n"
+        typealias Web = ToolContinuity.WebDelivery
+        func search(_ content: String, _ count: Int = 1, builtin: Bool = false) -> ToolDelivery {
+            ToolDelivery(id: "s", name: "web_search", content: content, outcome: builtin ? .completed : .found(count),
+                         evidence: RequestEvidence(), web: .results(count, shortened: false),
+                         automaticPublicRead: true, enteredHandler: true)
+        }
+        func page(_ content: String, id: String = "r", entered: Bool = true) -> ToolDelivery {
+            ToolDelivery(id: id, name: "page_read", content: content, outcome: .completed, evidence: RequestEvidence(),
+                         web: .page(shortened: false), localPageURL: url, enteredHandler: entered)
+        }
+        func measure(_ items: [ToolDelivery], _ expected: Web?, using custom: ToolBench? = nil,
+                     room: Int = 40_000, stale: Bool = false) throws {
+            let current = custom ?? bench
+            let calls: [Object] = items.map { ["id": $0.id, "name": $0.name, "arguments": ["url": url]] }
+            let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
+            var batch = try FollowUpBatch(assistant: assistant, pending: calls, capacity: 40_000, bench: current)
+            var log = ToolContinuity.Log()
+            log.recordResponse(offered: current.selected.count, proposed: items.count)
+            for (i, result) in items.enumerated() {
+                try batch.append(result, at: i)
+                log.record(result, bindings: current.bindings)
+            }
+            let projection = try batch.finish(capacity: room)
+            var body = projection.messages
+            if stale { body[1]["tool_call_id"] = "unrelated" }
+            log.projectWeb(Array(items.enumerated()), messages: body, calls: calls,
+                           bench: current, fitted: batch)
+            let bound = ToolContinuity.Bound(log, thread: chat, user: question, reply: reply)
+            let observed = bound?.activity(chat, user: question, reply: reply)
+            precondition(observed?.proposed == items.count)
+            precondition(observed?.started == items.filter(\.enteredHandler).count)
+            precondition(observed?.webDelivery == expected)
+            var privateChat = chat
+            privateChat.privateMode = true
+            precondition(bound?.activity(privateChat, user: question, reply: reply) == nil)
+            log.loseAccounting()
+            log.recordResponse(offered: 3, proposed: 1)
+            let uncertain = ToolContinuity.Bound(log, thread: chat, user: question, reply: reply)
+            precondition(uncertain?.activity(chat, user: question, reply: reply) == nil)
+        }
+        let one = Web(searches: 1, pages: 0)
+        let snippet = search(#"[{"text":"Search excerpt"}]"#)
+        try measure([snippet], one)
+        try measure([search("[]", 0)], Web())
+        try measure([search(#"[{"title":" ","text":"  "}]"#)], Web())
+        try measure([search(#"[{"title":"Report"},{"text":"News"}]"#, 2)], one)
+        let long = String(repeating: "7", count: 2300)
+        let list = try Native.json((0..<5).map { _ in ["title": "Times", "text": long] })
+        try measure([search(list, 5)], one, room: 1600)
+        try measure([page(header + WebEvidence.partialMarker + "Excerpt")], Web(searches: 0, pages: 1))
+        try measure([snippet, page("Text"), page("Another copy", id: "r2")], Web(searches: 1, pages: 2))
+        try measure([page(header + String(repeating: " ", count: 4500) + "Middle" +
+                          String(repeating: " ", count: 4500))], nil, room: 1200)
+        try measure([page(header + WebEvidence.excerptMarker + "  ")], nil)
+        try measure([page("Never started", entered: false)], nil)
+        try measure([page("\u{200B} \n\u{200D}")], nil)
+        try measure([page("[excerpt shortened locally]")], nil)
+        try measure([page("Source URL\nhttps://example.org/unrelated\n\nOther text")], nil)
+        try measure([snippet], nil, stale: true)
+        try measure([search("bad"), page("Body")], nil)
+        try measure([search(#"[{"text":false}]"#)], nil)
+        try measure([search("[]", 2)], nil)
+        var remote = bench
+        remote.bindings["web_search"] = ["name": "web_search", "source": "mcp"]
+        try measure([snippet], nil, using: remote)
+        try measure([snippet, page("Body")], Web(searches: 0, pages: 1), using: remote)
+        prefs.choose(.builtin, for: .search)
+        var local = ToolBench(prefs: prefs, store: store, memories: [], documents: [],
+                             events: { _ in }, allow: { _ in false }, exchangeID: uuid())
+        local.chat = model
+        try await local.setup("Read the schedules.", research: false)
+        try measure([search(url + "\nSummary", builtin: true)], one, using: local)
+        try measure([search("Missing link\nSummary", builtin: true)], nil, using: local)
+        var legacy = Service.preset(.search, "exa")
+        legacy.baseURL = "https://search.invalid"
+        prefs.services.append(legacy)
+        prefs.choose(.binding(legacy), for: .search)
+        var nonstandard = ToolBench(prefs: prefs, store: store, memories: [], documents: [],
+                                    events: { _ in }, allow: { _ in false }, exchangeID: uuid())
+        nonstandard.chat = model
+        try await nonstandard.setup("Read the schedules.", research: false)
+        precondition(nonstandard.searchSource == .configured(legacy))
+        try measure([snippet], nil, using: nonstandard)
+        print("Web delivery counts honored projected text, empty results, hidden data and untrusted bindings.")
+    }
+
     static func searchProjection(_ store: LocalStore) async throws {
         var prefs = Preferences()
         let model = Service.preset(.chat, "openai-responses")
@@ -909,6 +1026,7 @@ enum Fixture {
                     precondition(message.string("tool_call_id") == ids[index])
                     let content = message.string("content")
                     if !result.shortened { precondition(content == source) }
+                    precondition(b.shortenedSearchIndices.contains(index + 1) == (content != source))
                     let after = try JSONSerialization.jsonObject(with: Data(content.utf8)) as! [Object]
                     precondition(after.count == rows.count)
                     for (before, reduced) in zip(rows, after) {

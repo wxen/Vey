@@ -791,6 +791,9 @@ This entry changed or was deleted elsewhere. Review the list before deleting it.
 Tools in the first request	首次请求提供的工具数	初回リクエストのツール数
 Tool calls proposed	模型提议的工具调用次数	モデルが提案したツール呼び出し数
 Tool calls started	已开始的工具调用次数	開始したツール呼び出し数
+Searches with results	有结果的搜索次数	結果を得た検索回数
+Reads with page text	取得正文的读页次数	本文を取得した回数
+Counts include excerpts sent to the model. A search result alone does not confirm a page was read.	计数包含发给模型的节选。只有搜索结果时，不能证明已读到网页正文。	モデルに送った抜粋も含みます。検索結果だけでは本文の取得は確認できません。
 A tool can start without returning a result.	工具启动后可能没有返回结果。	ツールを開始しても結果が得られるとは限りません。
 The page could not be decoded as UTF-8.	无法用 UTF-8 解码这个网页。	このページを UTF-8 として読み込めませんでした。
 The reader found no usable text on this page.	未能从这个网页中提取可用正文。	このページから読み取れる本文を抽出できませんでした。

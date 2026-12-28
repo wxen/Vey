@@ -88,6 +88,98 @@ struct ToolContinuity: Sendable {
         let offered: Int
         fileprivate(set) var proposed = 0
         fileprivate(set) var started = 0
+        fileprivate(set) var webDelivery: WebDelivery?
+    }
+
+    /// Numbers of operations whose fitted output contains usable evidence.
+    /// No identifiers, source names, text or addresses survive this check.
+    struct WebDelivery: Equatable, Sendable {
+        var searches = 0
+        var pages = 0
+
+        private static func address(_ value: String) -> Bool {
+            guard let link = URLComponents(string: value), let scheme = link.scheme?.lowercased(),
+                scheme == "https" || scheme == "http", link.host?.isEmpty == false,
+                link.user == nil, link.password == nil else { return false }
+            return true
+        }
+
+        // The local excerpt divider and an ellipsis are not source text.
+        private static func readable(_ text: String) -> Bool {
+            guard !text.isEmpty else { return false }
+            return text.components(separatedBy: "[excerpt shortened locally]").contains { part in
+                part.unicodeScalars.contains {
+                    !$0.properties.isWhitespace && $0 != "…" && $0.properties.generalCategory != .control
+                        && $0.properties.generalCategory != .format
+                }
+            }
+        }
+
+        private static func search(_ text: String, count: Int, builtin: Bool) -> Bool? {
+            guard text.utf8.count <= 16_000 else { return nil }
+            if builtin {
+                // The on-device HTML search emits its result URLs first.
+                guard (1...8).contains(count) else { return nil }
+                let lines = text.split(separator: "\n", maxSplits: count, omittingEmptySubsequences: false)
+                guard lines.count == count + 1, lines.prefix(count).allSatisfy({
+                    $0.hasPrefix("https://") && $0.utf8.count <= 512 && address(String($0))
+                }) else { return nil }
+                return true
+            }
+            guard (0...5).contains(count),
+                let rows = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Object],
+                rows.count == count else { return nil }
+            var found = false
+            for row in rows {
+                guard !row.isEmpty, row.allSatisfy({ key, item in
+                    switch key {
+                    case "shortened": return CFGetTypeID(item as CFTypeRef) == CFBooleanGetTypeID()
+                    case "url", "title", "publishedDate", "text", "ref": return item is String
+                    default: return false
+                    }
+                }) else { return nil }
+                if address(row.string("url")) || readable(row.string("title")) || readable(row.string("text")) {
+                    found = true
+                }
+            }
+            return found
+        }
+
+        /// Authentication, denial and dispatch state come from the handler.
+        /// Only the post-budget content can establish a positive count.
+        fileprivate mutating func include(_ result: ToolDelivery, text: String, source: WebEndpoint) -> Bool {
+            guard PublicReadTrail.standard(source), source.service?.pluginID == nil,
+                result.evidence.memories.isEmpty, result.evidence.documents.isEmpty,
+                !text.isEmpty else { return false }
+            if result.outcome.failed {
+                return (result.web == nil || result.web == .unread) && result.localPageURL == nil
+            }
+            guard result.enteredHandler else { return false }
+            switch (result.name, result.web) {
+            case ("web_search", .results(let count, _)):
+                let expected = source == .builtin ? ToolOutcome.completed : .found(count)
+                guard result.outcome == expected, result.localPageURL == nil,
+                    let useful = Self.search(text, count: count, builtin: source == .builtin)
+                else { return false }
+                if useful { searches += 1 }
+            case ("page_read", .page):
+                guard result.outcome == .completed, let link = result.localPageURL,
+                    link.hasPrefix("https://"), Self.address(link) else { return false }
+                var body = text
+                if body.hasPrefix("Source URL\n") {
+                    let header = "Source URL\n" + link + "\n\n"
+                    guard body.hasPrefix(header) else { return false }
+                    body.removeFirst(header.count)
+                }
+                for marker in [WebEvidence.partialMarker, WebEvidence.excerptMarker] where body.hasPrefix(marker) {
+                    body.removeFirst(marker.count)
+                }
+                guard Self.readable(body) else { return false }
+                pages += 1
+            default: return false
+            }
+            return true
+        }
     }
 
     struct Log: Sendable {
@@ -95,6 +187,43 @@ struct ToolContinuity: Sendable {
         private var entries = [String]()
         private var complete = true
         fileprivate var counts: Counts?
+        private var webUncertain = false
+
+        /// The host calls this once per fitted batch. This summary is used only
+        /// if a subsequent request on the same route finishes successfully.
+        mutating func projectWeb(_ items: [(Int, ToolDelivery)], messages: [Object], calls: [Object],
+                                 bench: ToolBench, fitted: FollowUpBatch) {
+            guard !items.isEmpty, !webUncertain, !accountingLost, let counts else { return }
+            var next = counts.webDelivery ?? WebDelivery()
+            var seen = Set<String>()
+            for (offset, item) in items {
+                let method = item.name
+                let binding = bench.bindings.object(method)
+                guard (method == "web_search" || method == "page_read"),
+                    binding["source"] as? String == "", binding.string("name") == method,
+                    bench.selected.contains(where: { $0.string("name") == method })
+                else { continue }
+                let index = offset + 1
+                let reduced = method == "page_read" ? fitted.shortenedPageIndices.contains(index)
+                    : fitted.shortenedSearchIndices.contains(index) && !item.outcome.failed
+                guard !bench.privateMode, !bench.researchTurn, !bench.externalContext,
+                    messages.count == calls.count + 1, messages.first?.string("role") == "assistant",
+                    calls.indices.contains(offset), !item.id.isEmpty, seen.insert(item.id).inserted,
+                    calls[offset].string("id") == item.id, calls[offset].string("name") == method,
+                    messages[index].string("role") == "tool", messages[index].string("name") == method,
+                    messages[index].string("tool_call_id") == item.id,
+                    let text = messages[index]["content"] as? String,
+                    reduced || text.utf8.elementsEqual(item.content.utf8),
+                    next.include(item, text: text, source: method == "web_search" ? bench.searchSource : bench.pageSource),
+                    next.searches + next.pages <= counts.started
+                else {
+                    webUncertain = true
+                    self.counts?.webDelivery = nil
+                    return
+                }
+            }
+            if !seen.isEmpty { self.counts?.webDelivery = next }
+        }
 
         mutating func recordResponse(offered: Int, proposed: Int) {
             if counts == nil { counts = Counts(offered: offered) }

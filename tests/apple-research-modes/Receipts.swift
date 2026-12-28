@@ -183,12 +183,18 @@ extension Integration {
             guard let activity else { preconditionFailure(scenario) }
             let offered = try Native.object(bodies[0]).objects("tools").count
             precondition(activity.offered == offered)
+            if scenario == "denied" {
+                precondition(activity.webDelivery == ToolContinuity.WebDelivery())
+            } else {
+                precondition(activity.webDelivery == nil)
+            }
             precondition((offered == 0) == (scenario == "off" || local))
             precondition(activity.proposed == (answers.count == 2 ? 1 : 0))
             precondition(activity.started == (scenario == "calculator" ? 1 : 0))
             for body in bodies {
                 let wire = String(decoding:body, as:UTF8.self)
                 precondition(!wire.contains("Tool calls started") && !wire.contains("toolActivity"))
+                precondition(!wire.contains("webDelivery") && !wire.contains("Searches with results"))
             }
             precondition(app.recentToolActivity(for:user.id) == nil)
             app.running = true
