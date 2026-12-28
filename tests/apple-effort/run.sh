@@ -17,6 +17,11 @@ if folder.name.startswith("vey-effort.") and folder.is_dir() and not folder.is_s
 PY
 }
 trap cleanup EXIT
+report_phase() {
+    if [[ "${VEY_EFFORT_PROGRESS:-}" == 1 ]]; then
+        printf 'Apple effort fixture · %s\n' "$1" >&2
+    fi
+}
 mkdir -p "$work/modules" "$work/home"
 export TMPDIR="$work" HOME="$work/home" CFFIXED_USER_HOME="$work/home"
 export CLANG_MODULE_CACHE_PATH="$work/modules" SWIFT_MODULE_CACHE_PATH="$work/modules"
@@ -41,12 +46,16 @@ case "${1:-macos}" in
         ;;
     macos)
         for source in vendor/{agents-sdk/src/agents,ai-providers-sdk/src/ai_providers,mcp-tools-sdk/src/tools}.cpp; do
+            report_phase "Compile $(basename "$source")"
             xcrun clang++ -std=c++17 -mmacosx-version-min=14.0 "${flags[@]}" -c "$source" \
                 -o "$work/$(basename "$source").o"
         done
         cp platforms/apple/Localization/Language.tsv "$work/"
+        report_phase 'Compile Swift model lab'
         xcrun swiftc -target "$(uname -m)-apple-macosx14.0" "${swift[@]}" "$work"/*.o -lc++ -o "$work/checks"
+        report_phase 'Run the local request matrix'
         "$work/checks"
+        report_phase 'All contract checks finished'
         ;;
     *) exit 2 ;;
 esac

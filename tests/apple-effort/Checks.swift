@@ -261,7 +261,12 @@ private struct Checks {
 
     static func suite() async throws {
         print("Provider/model/endpoint\tPath\tAuto\tLow\tMedium\tHigh\tMax\tAuto with instructions")
-        for profile in profiles {
+        let verbose = ProcessInfo.processInfo.environment["VEY_EFFORT_PROGRESS"] == "1"
+        func progress(_ step: String) {
+            if verbose { FileHandle.standardError.write(Data(("Apple effort fixture · " + step + "\n").utf8)) }
+        }
+        for (index, profile) in profiles.enumerated() {
+            if index % 5 == 0 { progress("Profile \(index + 1) of \(profiles.count)") }
             var values = [profile.label, profile.path]
             for i in depths.indices {
                 values.append(try await compare(profile, depth: i, usePrompt: false))
@@ -272,8 +277,10 @@ private struct Checks {
             }
             print(values.joined(separator: "\t"))
         }
+        progress("Check incompatible combinations")
         try await failures()
         try check(await Fixture.shared.requests == profiles.count * 10 + 9, "unexpected retry or missing call")
+        progress("Check worker outcomes")
         try await workerOutcomes()
     }
 }

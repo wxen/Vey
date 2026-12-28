@@ -94,7 +94,13 @@ jobs:
       - run: python3 platforms/apple-extensions/Tests/verify-project.py
       - run: tests/apple-settings/run.sh
       - run: bash tests/apple-canvas/run.sh
-      - run: bash tests/apple-effort/run.sh | cmp - tests/apple-effort/matrix.tsv
+      - name: Verify Apple effort requests
+        timeout-minutes: 10
+        env:
+          VEY_EFFORT_PROGRESS: "1"
+        run: |
+          bash tests/apple-effort/run.sh > "$RUNNER_TEMP/vey-apple-effort.tsv"
+          cmp "$RUNNER_TEMP/vey-apple-effort.tsv" tests/apple-effort/matrix.tsv
       - run: tests/apple-transfer/run.sh
       - run: tests/apple-share/run.sh
       - run: tests/apple-host/run.sh
