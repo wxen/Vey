@@ -193,6 +193,38 @@ async function ambiguousReceipt(platform,lang) {
     api.closePanel();
   }
 }
+async function excerptFrame(platform,lang) {
+  for(const reason of ["reader_dns","reader_timeout"]) {
+    const {api,ctx,bridge,ids,t,store}=start(platform,lang);
+    let frame,emit,done;
+    ctx.requestAnimationFrame=callback=>{frame=callback;return 1;};
+    bridge.chat=(_q,reply,update)=>{done=reply;emit=update;};
+    const send=api.sendMessage();
+    await new Promise(resolve=>setImmediate(resolve));
+    const line=t(reason==="reader_dns"?"hostedReadDNS":"hostedReadTimeout");
+    emit("webStatus",{stage:"pageSkipped",reason,url:"PrivateMarker"});
+    emit("step","continue");
+    assert.equal(ids.progress.textContent,line+" · "+t("requesting"));
+    emit("delta"," ");
+    assert(!ids.progress.classList.contains("excerpt"));
+    emit("delta","First");
+    assert.equal(ids.progress.textContent,line);
+    assert(ids.progress.classList.contains("excerpt"));
+    emit("delta"," frame");
+    frame();
+    assert.equal(ids.output.textContent," First frame");
+    assert.equal(ids.progress.textContent,line);
+    // A status event alone cannot mark a completed row.
+    done({text:"First frame",info:{depth:"medium"},webDelivery:{searches:1,pages:0},
+      toolActivity:{offered:2,proposed:2,started:2}});
+    await send;
+    assert.equal(ids.progress.textContent,"");
+    assert(!ids.progress.classList.contains("excerpt"));
+    const reply=api.scope().state.messages.at(-1);
+    assert(!api.turn(reply,1).textContent.includes(line));
+    assert.doesNotMatch(JSON.stringify([store,reply]),/searchExcerptsOnly|reader_dns|reader_timeout|PrivateMarker/);
+  }
+}
 async function pendingFrame(platform,lang) {
   const {api,ctx,bridge,ids,t}=start(platform,lang);
   let frame,emit,done;
@@ -506,6 +538,7 @@ async function checkTestReply(platform,lang) {
       await scenario(platform,lang,mode);
     await readFailure(platform,lang);
     await ambiguousReceipt(platform,lang);
+    await excerptFrame(platform,lang);
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);
   }

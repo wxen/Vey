@@ -438,6 +438,7 @@ const lexicon = {
   finishFromSearch: ["Answer from search results if reading fails", "读页失败时根据搜索结果作答", "ページ取得に失敗したら検索結果から回答"],
   finishFromSearchNote: ["If a supported reading service times out or its address cannot be resolved before any page data arrives, the same model can finish from the search snippets. One extra model request may be billed. Vey does not retry the page.", "符合条件的读页服务超时或域名解析失败，且没有收到任何网页数据时，原模型可以根据搜索摘要收尾。可能多计费一次模型请求，不会重试读页。", "対応サービスのタイムアウトや名前解決の失敗でデータを受信できなかった場合、同じモデルが検索結果の抜粋を使って回答します。モデルへのリクエストが 1 回追加で課金される場合があります。ページの再取得はしません。"],
   finishFromSearchSaveFailed: ["Couldn’t save this setting. Finishing from search is off for now. Check again after restart.", "此设置未能保存。本次使用期间已关闭，重启后请检查。", "設定を保存できませんでした。今回はオフにしています。再起動後にご確認ください。"],
+  searchExcerptsOnly: ["Only search excerpts were available. The page text could not be retrieved.", "本次只获取了搜索摘要，未读到网页正文。", "検索結果の抜粋のみ取得しました。ページの本文は取得できませんでした。"],
   hostedReadDNS: ["The reading service address could not be resolved. Only search results were available.", "读页服务域名解析失败，只获得了搜索结果。", "読み取りサービスの名前を解決できず、検索結果のみ取得しました。"],
   hostedReadTimeout: ["The reading service timed out. Only search results were available.", "读页服务超时，只获得了搜索结果。", "読み取りサービスがタイムアウトしたため、検索結果のみ取得しました。"],
   pageDNS: ["The website address could not be resolved. No page was read.", "无法解析网站域名，未读到网页。", "サイトの名前を解決できず、ページを取得できませんでした。"],

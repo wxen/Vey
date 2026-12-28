@@ -155,8 +155,9 @@ struct Fixture final:Host {
             auto item=feed.is_array()?feed.front():feed;
             if(feed.is_array())feed.erase(0);
             if(item.contains("error")) {
-                assert(url=="https://api.deepseek.com/v1/tools/fetch"&&item.at("error")=="timeout");
-                return {0,0,"timeout",{}};
+                const auto error=item.at("error").get<std::string>();
+                assert(url=="https://api.deepseek.com/v1/tools/fetch"&&(error=="timeout"||error=="dns"));
+                return {0,0,error,{}};
             }
             auto status=item.value("status",200);
             if(status==200)sink(item.at("raw").get<std::string>());

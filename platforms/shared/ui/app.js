@@ -1798,14 +1798,24 @@ function attachReceipt(reply,result,request) {
 // Only the live native result can supply these counts. Never reconstruct
 // them from saved info.calls, progress events or the assistant's text.
 let toolActivity=new WeakMap();
+const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout";
 function pageIssueText(issue) {
   if(!issue||!known(pageErrors,issue.reason))return "";
   const status=issue.reason==="page_http"&&Number.isInteger(issue.status)&&issue.status>=300&&issue.status<=599
     ?" · HTTP "+issue.status:"";
   return t(pageErrors[issue.reason])+status;
 }
-// An excerpt can be partial even when the answer and counters are complete.
-// The status belongs only to the current in-memory reply.
+// A local qualification can outlive the individual tool events. It grants
+// no permissions, changes no model content and carries no operational data.
+function hasExcerptNotice(message) {
+  return message.role==="assistant"&&message.searchExcerptsOnly===true&&
+    !message.importedHistory&&!message.failure&&!message.partial&&!message.incomplete&&
+    typeof message.text==="string"&&!!message.text.trim();
+}
+function qualifiedText(message) {
+  return hasExcerptNotice(message)?t("searchExcerptsOnly")+"\n\n"+message.text:message.text;
+}
+// The cause and counters belong only to the current in-memory reply.
 function keepToolActivity(reply,result,request,issue) {
   const scope=request.approvedContext?.toolScope;
   if(state.temporary||state.private||state.privateMode||state.offlineDemo||
@@ -1822,11 +1832,17 @@ function keepToolActivity(reply,result,request,issue) {
      (!searches||request.searchId)&&(!pages||request.readId))counts.webDelivery={searches,pages};
   if(issue&&proposed&&scope?.readId===deviceReader.id&&request.readId===deviceReader.id)
     counts.pageIssue=issue;
-  if(request.finishFromSearch!==false&&request.publicReads&&request.searchId===request.readId&&request.readId!==deviceReader.id&&
+  // The final native response, not a transient progress event, attests to
+  // delivery. A suspended renderer can miss the earlier status line.
+  if(request.finishFromSearch!==false&&request.publicReads===true&&
+     Number.isSafeInteger(request.searchFinishRevision)&&request.searchFinishRevision>=0&&
+     request.searchId===request.readId&&request.readId!==deviceReader.id&&
      scope?.readId===request.readId&&scope?.searchId===request.searchId&&
      counts.webDelivery?.searches===1&&counts.webDelivery.pages===0&&started===2&&proposed===2&&
-     issue&&["reader_dns","reader_timeout"].includes(issue.reason)&&result.hostedReadIssue===issue.reason)
-    counts.pageIssue={reason:issue.reason};
+     interruptedReader(result.hostedReadIssue)&&(!issue||issue.reason===result.hostedReadIssue)) {
+    counts.pageIssue={reason:result.hostedReadIssue};
+    reply.searchExcerptsOnly=true;
+  }
   toolActivity.set(reply,counts);
 }
 function toolActivityCard(message) {
@@ -2392,7 +2408,7 @@ async function branch(position,edit=false,send=false) {
 }
 function markdown(thread) {
   return "# "+thread.title+"\n\n"+thread.messages.map(m=>"## "+(m.role==="user"?t("you"):m.model||"Vey")+
-    "\n\n"+m.text+(m.failure?"\n\n["+reason(m.failure)+"]":"")).join("\n\n");
+    "\n\n"+qualifiedText(m)+(m.failure?"\n\n["+reason(m.failure)+"]":"")).join("\n\n");
 }
 function chatMenu(entry) {
   const current=entry.id===state.id;
@@ -2757,6 +2773,9 @@ function turn(message,position) {
     contextButton(message),researchButton(message)));
   if(user && message.photo)content.append(dom("span",{class:"turn-image"},icon("image",16),
     message.photo.width+" × "+message.photo.height+" · "+t("imageOnce")));
+  const issue=toolActivity.get(message)?.pageIssue;
+  const excerpt=hasExcerptNotice(message);
+  if(excerpt)content.append(dom("p",{class:"muted"},issue?pageIssueText(issue):t("searchExcerptsOnly")));
   if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
   if(message.failure) content.append(dom("div",{class:"failure"},reason(message.failure)));
   if(message.unsaved===true)content.append(muted("contextUnsaved"));
@@ -2769,8 +2788,7 @@ function turn(message,position) {
     content.append(action(t("model"),selectModel,"secondary","model"));
   if(message.partial)content.append(muted(message.workerLimitFallback?"workerLimitFallback":"partial"));
   if(message.webPartial===true)content.append(muted("webPartial"));
-  const issue=toolActivity.get(message)?.pageIssue;
-  if(issue)content.append(dom("p",{class:"muted"},pageIssueText(issue)));
+  if(issue&&!excerpt)content.append(dom("p",{class:"muted"},pageIssueText(issue)));
   const controls=dom("div",{class:"turn-actions"});
   if(message.text) controls.append(ico("copy",t("copy"),async()=>{
     if(state.offlineDemo&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("copy")))return;
@@ -2786,7 +2804,7 @@ function turn(message,position) {
   if(platform.platform==="android"&&message.text)controls.append(ico("share",t("share"),async()=>{
     if(state.localOnly&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("share")))return;
     if(state.messages.some(hasPrivateContext)&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t("share")))return;
-    await rpc("share",{text:message.text});
+    await rpc("share",{text:qualifiedText(message)});
   }));
   if(platform.platform==="android"&&message.role==="assistant"&&message.text) {
     controls.classList.toggle("with-report",true);
@@ -3584,7 +3602,7 @@ function beginReading(message,button,automatic) {
   };
   // A successful speak receipt means the last chunk finished. Stop remains
   // available while the engine initializes and while it is producing sound.
-  void rpc("speak",{text:message.text,locale:locales[locale],automatic,
+  void rpc("speak",{text:qualifiedText(message),locale:locales[locale],automatic,
     temporary:!!state.temporary},null,job.requests).then(()=>finish(),finish);
 }
 function stopSpeaking() {
@@ -3733,12 +3751,13 @@ function paintStreamText(task) {
 }
 function streamEvent(task,worker=false,stage=null) {
   let webOutcome="",showing=true;
-  const status=text=>{
-    showing=!!text;
+  const status=(text,notice=false)=>{
+    showing=!!text&&!notice;
     const progress=$("progress");
-    if(progress.textContent===text)return;
+    if(progress.textContent===text&&progress.classList.contains("excerpt")===notice)return;
     // A wrapping status can change the extent before the next text frame.
     const mark=captureReading();
+    progress.classList.toggle("excerpt",notice);
     progress.textContent=text;
     restoreReading(mark);
   };
@@ -3814,7 +3833,12 @@ function streamEvent(task,worker=false,stage=null) {
       task.unpainted+=value;
       // An earlier text frame can run after a tool starts or the user stops.
       // Clear the status in event order, never in that delayed frame.
-      if(showing&&/\S/u.test(value))status("");
+      if(showing&&/\S/u.test(value)) {
+        // Keep the evidence limit above a streaming answer. Update the line
+        // once on the first visible delta, never on each token or text frame.
+        if(interruptedReader(task.pageIssue?.reason))status(pageIssueText(task.pageIssue),true);
+        else status("");
+      }
       if(task.frame)return;
       task.frame=requestAnimationFrame(()=>{
         task.frame=0;
@@ -4408,6 +4432,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     thread.messages.push(reply);
     running=null;
     clearStreamText(task);
+    $("progress").classList.toggle("excerpt",false);
     $("progress").textContent="";
     $("partial").hidden=true;
     renderControls();

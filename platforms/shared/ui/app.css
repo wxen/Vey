@@ -197,6 +197,7 @@ th { background:var(--tint); }
 #partial { margin-top:var(--gap); }
 #progress { display:flex; align-items:center; gap:9px; color:var(--dim); margin-bottom:12px; }
 #progress:empty {display:none;}
+#progress.excerpt::before { display:none; }
 #progress::before { content:""; width:9px; height:9px; background:var(--accent); border-radius:50%; animation:pulse 1.4s infinite ease-in-out; }
 #output { white-space:pre-wrap; padding-bottom:8px; }
 #output:not(:empty)::after { content:"";display:inline-block; width:6px; height:1em; vertical-align:middle; margin-inline-start:4px; background:var(--accent); animation:pulse 1.2s infinite ease-in-out; border-radius:5px; }

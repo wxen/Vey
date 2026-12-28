@@ -652,7 +652,7 @@ async function hostedClosure(platform,lang,scenario) {
   const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
   const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{
     id:name,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
-  const success=scenario==="page",eligible=scenario==="automatic",closing=success||eligible;
+  const success=scenario==="page",eligible=scenario==="automatic"||scenario==="dns",closing=success||eligible;
   const modelReplies=[tool("web_search",{query:"library hours"}),tool("page_read",{ref:"p1"})];
   if(closing)modelReplies.push(result({role:"assistant",content:"OK"},"stop"));
   const host=await launch(platform,{},service,lang);
@@ -663,7 +663,7 @@ async function hostedClosure(platform,lang,scenario) {
     const feeds={
       [chat]:modelReplies,
       [root+"/tools/search"]:{raw:JSON.stringify({type:"text",results:[{url:"https://example.com/library",snippet:"Hours by day"}]})},
-      [root+"/tools/fetch"]:success?{raw:JSON.stringify({content:"Article text."})}:{error:"timeout"}
+      [root+"/tools/fetch"]:success?{raw:JSON.stringify({content:"Article text."})}:{error:scenario==="dns"?"dns":"timeout"}
     };
     await run("fixture.feed",{feeds});
     if(scenario==="off"||success) {
@@ -682,6 +682,10 @@ async function hostedClosure(platform,lang,scenario) {
         } else return original(q,done);
       };
     }
+    const spoken=[];
+    api.scope().platform.speech=true;
+    api.scope().preferences.readAloud=true;
+    bridge.speak=(q,reply)=>{spoken.push(q);reply(true);};
     const pending=turn("Find the library hours.",true,closing?"":"timeout");
     if(delayed) {
       await onWrite;
@@ -713,8 +717,71 @@ async function hostedClosure(platform,lang,scenario) {
       assert(panel.textContent.includes(t("readsWithText")+(success?"1":"0")));
       api.closePanel();
     }
-    assert(!JSON.stringify(await run("read",{record:"thread-"+state.id})).match(
-      /searchFinishRevision|finishFromSearch|reader_timeout|hostedReadIssue|webDelivery|Hours by day/));
+    // The native fixture drops progress events. The final receipt must stand on its own.
+    const disk=await run("read",{record:"thread-"+state.id});
+    const line=t("searchExcerptsOnly");
+    assert.equal(disk.messages.at(-1).searchExcerptsOnly,eligible?true:undefined);
+    assert.equal(disk.messages[0].searchExcerptsOnly,undefined);
+    assert.doesNotMatch(JSON.stringify(disk),
+      /searchFinishRevision|finishFromSearch|reader_timeout|reader_dns|hostedReadIssue|webDelivery|Hours by day|example.com\/library/);
+    assert(!JSON.stringify(disk).includes(line));
+    if(!closing) {assert.equal(spoken.length,0);return;}
+    const narration=(eligible?line+"\n\n":"")+"OK";
+    assert.equal(reply.text,"OK");
+    assert.equal(spoken.length,1);
+    assert.equal(spoken[0].text,narration);
+    assert(spoken[0].automatic);
+    const row=api.turn(reply,1);
+    const reason=t(scenario==="dns"?"hostedReadDNS":"hostedReadTimeout");
+    assert.equal(row.textContent.includes(reason),eligible);
+    if(eligible)assert(row.textContent.indexOf(reason)<row.textContent.indexOf("OK"));
+    assert.equal(api.markdown(state).includes(line),eligible);
+    await button("copy",row).click();
+    assert.equal(requests.findLast(q=>q.op==="copy").text,"OK");
+    if(platform==="android") {
+      await button("share",row).click();
+      assert.equal(requests.findLast(q=>q.op==="share").text,narration);
+    }
+    // A branch keeps the visible qualification, never the live error or counters.
+    await api.branch(1);
+    const fork=api.scope().state;
+    const item=api.turn(fork.messages[1],1);
+    assert.equal(item.textContent.includes(line),eligible);
+    assert(!item.textContent.includes(reason));
+    await button("diagnostics",item).click();
+    assert(!panel.textContent.includes(t("toolsInFirstRequest")));
+    api.closePanel();
+    // Cold start with a fresh renderer and no saved credentials.
+    const other=await launch(platform,{"data-index":{items:[{id:state.id,title:state.title}],last:state.id},
+      ["data-thread-"+state.id]:disk,"data-prefs":{reopen:true}},false,(lang+1)%3);
+    try {
+      const fresh=other.app,active=fresh.api.scope().state,after=fresh.t("searchExcerptsOnly");
+      assert.equal(active.id,state.id);
+      assert.equal(active.messages[1].text,"OK");
+      const reopened=fresh.api.turn(active.messages[1],1);
+      assert.equal(reopened.textContent.includes(after),eligible);
+      assert(!reopened.textContent.includes(fresh.t("hostedReadDNS")));
+      assert(!reopened.textContent.includes(fresh.t("hostedReadTimeout")));
+      assert(!reopened.textContent.includes(line));
+      assert.equal(fresh.api.markdown(active).includes(after),eligible);
+      assert(!fresh.api.markdown(active).includes(line));
+      assert.equal((await other.run("fixture.trace")).length,0);
+    } finally {await other.close();}
+    const transfer=app.ctx.VeyTransferUI.visibleChat(fork,api.lexicon.attachment);
+    assert.equal(transfer.messages[1].text,"OK");
+    assert(!JSON.stringify(transfer).includes("searchExcerptsOnly"));
+    await run("fixture.feed",{feeds:{[chat]:[result({role:"assistant",content:"OK"},"stop")]}});
+    assert.equal(await turn("What should I ask next?"),0);
+    const sent=requests.filter(q=>q.op==="chat");
+    assert.equal(sent.length,2);
+    assert.deepEqual(sent[1].messages[1],{role:"assistant",content:"OK"});
+    assert.equal(fork.messages[3].searchExcerptsOnly,undefined);
+    assert.equal(spoken.at(-1).text,"OK");
+    for(const q of requests.filter(r=>["chat","context.preview"].includes(r.op))) {
+      assert(!JSON.stringify(q).includes("searchExcerptsOnly"));
+      assert(!JSON.stringify(q).includes(line));
+      assert(!JSON.stringify(q).includes(reason));
+    }
   } finally {await host.close();}
 }
 
@@ -1255,7 +1322,7 @@ async function capabilitySettings(platform,lang) {
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await finishPreference(platform,lang);
-      for(const mode of ["automatic","off","page","before-bind","before-toggle"])
+      for(const mode of ["automatic","dns","off","page","before-bind","before-toggle"])
         await hostedClosure(platform,lang,mode);
       await deviceReaderRoute(platform,lang);
       await directTrialPair(platform,lang);
