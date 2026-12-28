@@ -63,6 +63,14 @@ final class Bridge implements AutoCloseable {
         });
     }
 
+    void withdrawFinish(String id) {
+        if (closed) return;
+        // Construct only this non-blocking operation on the caller's thread.
+        byte[] reply = run(utf8("{\"op\":\"web.withdrawFinish\",\"id\":" + JSONObject.quote(id) + "}"));
+        if (reply != null) emit(reply);
+        else fail(id);
+    }
+
     void stop(String id) {
         if (running.contains(id)) cancelled.add(id);
         cancel(utf8(id));

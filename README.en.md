@@ -19,6 +19,7 @@ The 1.6.1 downloads predate these changes.
 
 - Android and Windows can [read public pages directly](docs/web-routing.md#read-on-this-device). Paste a public HTTPS article into ordinary chat. A new eligible direct profile needs no reader key. For an existing installation, choose **Tools → Read a web page → Read on this device**.
 - On an eligible direct connection without a search service, choose **Tools → [Enable Tavily keyless search](docs/web-routing.md#try-search-without-a-key)**. The limited trial sends search terms to Tavily when you search. You can switch search off and keep reading pages on your device.
+- In Android and Windows, **Tools → [Answer from search results if reading fails](docs/web-routing.md#answer-from-search-results-if-reading-fails)** starts on. For eligible first questions the same model can finish from snippets if a hosted read times out or fails DNS lookup. This can cost one extra model request. The client identifies the missing page text.
 - After changing a model, key or proxy on Android or Windows, choose **Save and use** to select that route. A conversation with history still asks once before sending it to a changed recipient.
 - Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
 - On Android and Windows, **Memory → Allow notes for this model** can prevent repeated prompts for the same model and route. This option starts off. It does not grant access to other services.

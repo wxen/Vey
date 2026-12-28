@@ -71,6 +71,18 @@ Setup saves and selects a limited [Tavily keyless trial](https://docs.tavily.com
 
 The reader has a separate control. A working automatic device reader becomes **Read on this device** so you can keep using it after adding a search connector. An explicit **Off** stays off. Setting up search does not activate Tavily Extract. If setup stops after saving the connector, check both selections in **Tools**. Select the saved keyless service for **Web search** to finish setup.
 
+### Answer from search results if reading fails
+
+On Android and Windows development builds, open **Settings → Tools → Answer from search results if reading fails**. It starts on. Switch it off to keep ordinary search and page reading while ending a failed hosted read without an extra answer request. A later opt-in applies to new sends. A change made after an answer request has left the device cannot recall it.
+
+For example, the model searches for opening hours and receives links and excerpts. It tries to read a result, but the reader service address cannot be resolved. Vey can ask the original model once to finish using the available evidence and identify what it could not verify. It supplies a missing-page notice and no new tools, without retrying the website or selecting a backup service. The reply and its details identify the service failure. A successful search and a failed read show **1** search with results and **0** reads with page text.
+
+This can cost one more model request compared with stopping at the failed read. Search material already in the request can count as input again. An attempted page read may still incur charges at the reader even when Vey received no body. The operation stays within the original turn and context limits.
+
+This limited path covers the first ordinary text question on a direct, explicitly saved route. It supports official OpenAI Chat Completions with the same official Tavily or Exa service for search and reading, or official DeepSeek with its paired Search and Fetch tools and a verified result reference. One automatic search must already have delivered usable, unshortened results to the same model. The next proposal must be a single automatic read of a link from that list. Vey recognizes only a timeout or DNS failure without response bytes or an HTTP status.
+
+Use native progress, standard conversation length, an unchanged model and route, no prior messages, no supplied links, attachments, memory, custom instructions, MCP selection, manual review or research workers. A proxy, fallback route, temporary chat, stale settings, stop, rate limit, billing or credential error, HTTP response, malformed data, unexpected target or partial transfer does not trigger the extra request. Device reading retains its separate handling of unavailable text. This switch cannot enable any web tool or add a new recipient.
+
 ### Read on this device
 
 In Android and Windows builds after 1.6.1, paste a public HTTPS article link into an ordinary conversation. The model can ask to read that precise link. On a fresh setup with an eligible directly connected model and no saved web service, **Auto** offers the built-in reader. Official DeepSeek Search and Fetch take precedence. Creating a new conversation never resets a previous preference. Existing profiles can choose **Settings → Tools → Read a web page → Read on this device**. Choosing **Off** removes the tool.

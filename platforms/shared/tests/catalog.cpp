@@ -154,6 +154,10 @@ struct Fixture final:Host {
             assert(!feed.is_array()||!feed.empty());
             auto item=feed.is_array()?feed.front():feed;
             if(feed.is_array())feed.erase(0);
+            if(item.contains("error")) {
+                assert(url=="https://api.deepseek.com/v1/tools/fetch"&&item.at("error")=="timeout");
+                return {0,0,"timeout",{}};
+            }
             auto status=item.value("status",200);
             if(status==200)sink(item.at("raw").get<std::string>());
             Response response{status,0,{},{}};

@@ -283,6 +283,11 @@ public:
                 status(id,{{"platform","windows"},{"locale",utf8(locale)},{"dictation",true},{"speech",true}});
                 return;
             }
+            if (op=="web.withdrawFinish") {
+                // Only a non-blocking revocation may bypass the work queue.
+                post(run(host,Json{{"id",id},{"op","web.withdrawFinish"}}.dump()));
+                return;
+            }
             if (op=="cancel") {
                 auto target=input.value("target","");
                 bool queued=false;

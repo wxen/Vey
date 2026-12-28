@@ -272,6 +272,9 @@ public final class MainActivity extends Activity {
                     boolean ok = launcher.choose(request.getString("name"));
                     result(id,ok,ok ? null : "launcher_unavailable");
                     return;
+                case "web.withdrawFinish":
+                    bridge.withdrawFinish(id);
+                    return;
                 case "cancel":
                     bridge.stop(request.getString("target"));
                     result(id,true,null);

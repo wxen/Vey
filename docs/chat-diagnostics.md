@@ -114,6 +114,10 @@ node platforms/shared/tests/orchestration.cjs
 
 The [runtime stress suite](../tests/runtime-stress/README.md) covers cancellation, queue pressure, long histories and sustained work. These checks use synthetic data. Live availability, real cache hits and device behavior require separate verification on a user-configured endpoint.
 
+### Search succeeded but the reading service timed out
+
+On eligible Android and Windows routes, the reply can still arrive from the same model with a local warning. **Reads with page text** will be zero. Treat information from a snippet accordingly. An unresolved reading service address says nothing about the availability of the original article. Review the [extra request and its opt-out](web-routing.md#answer-from-search-results-if-reading-fails) under **Tools**. An account, provider or HTTP failure remains a separate error.
+
 ### Search results and page text
 
 In the development builds, a completed reply with a recognized web operation can show two extra counts. **Searches with results** counts search calls whose returned list contains a usable result. Five links in a single search count once. **Reads with page text** counts page calls that supplied text after Vey applied the model’s input budget. Two reads of the same page count separately. A shorter excerpt can count.

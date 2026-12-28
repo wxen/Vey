@@ -2,7 +2,7 @@
 
 [English](PRIVACY.md) · [简体中文](PRIVACY.zh-CN.md) · [日本語](PRIVACY.ja.md)
 
-**Updated 27 December 2026 · Published by wxen (Microsoft Store publisher wxhyy)**
+**Updated 28 December 2026 · Published by wxen (Microsoft Store publisher wxhyy)**
 
 Vey is a local-first client. It has no Vey account, central chat server, advertising network or developer analytics service. Vey does not automatically send the publisher your chats, API keys, voice recordings or usage statistics. If you submit an Android content report, the developer receives the information you provide in the form. This policy covers the public Apple, Android and Windows builds. Some features are platform specific.
 
@@ -21,6 +21,8 @@ Vey is a local-first client. It has no Vey account, central chat server, adverti
 **Automatic notes on Android and Windows development builds.** Cross-chat notes are optional. A separate permission in Memory can allow the displayed model and route to receive relevant notes and replies that used them without another prompt during ordinary chats. This permission starts off. Vey stores the selected service identifier and route version on this device. It never transfers the permission to another model or device. Changing the selection or its route, turning off memory or enabling confirmation for every message clears it. A one-time send does not enable it. Sensitive matches, attachments, previously recovered excerpts and other recipients require separate review. Search and page reading still ask before a lookup on a turn using those notes or replies.
 
 **Direct reading in Android and Windows development builds.** An eligible new profile can open a public HTTPS page directly when a model requests it. The site can see the requesting network address and the requested path. The app sends no model key, chat text or cookies to the site. Vey extracts text locally and can include it with the link in the next model request. It leaves an existing installation’s reader settings unchanged. A model with a configured proxy or automatic fallback does not activate this direct reader. Choose a reader or turn off page reading in Tools. Search has its own setting.
+
+**Finishing from search excerpts on Android and Windows development builds.** When a supported hosted page reader times out or cannot resolve its service address before receiving any data, the same model can receive one more request with the original question, previous search results and an unavailable-page notice. This setting starts on and can be turned off in Tools. The model provider may charge for this request. The client does not repeat the page request or switch providers.
 
 ## What stays on your device
 

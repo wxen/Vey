@@ -83,7 +83,7 @@ const defaults = {
   language:"system",theme:"system",accent:"black",appearanceVersion:1,size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
-  confirmEvery:false,registryProxy:"",routeLonger:false,disabledChatTools:[],readAloud:false,
+  finishFromSearch:true,confirmEvery:false,registryProxy:"",routeLonger:false,disabledChatTools:[],readAloud:false,
   sustainedTokens:0,sustainedMinutes:60,sustainedRounds:32
 };
 const sustainedTotals=[0,32768,65536,131072,262144],sustainedTimes=[15,30,60,120];
@@ -101,6 +101,7 @@ const compatibilityErrors={
   unsupported_forced_tool:"effortForced",invalid_output_limit:"effortInvalidLimit",incompatible_settings:"effortIncompatible"
 };
 const pageErrors = {
+  reader_dns:"hostedReadDNS",reader_timeout:"hostedReadTimeout",
   page_destination:"pageDestination",page_type:"pageType",page_source:"pageSource",
   page_unreadable:"pageUnreadable",page_limit:"pageLimit",page_dns:"pageDNS",page_tls:"pageTLS",
   page_network:"pageNetwork",page_timeout:"pageTimeout",page_http:"pageHTTP"
@@ -270,6 +271,7 @@ const saveNotes=(next=notes)=>{
 };
 function savedPreferences(saved) {
   const next={...defaults,...(saved||{})};
+  next.finishFromSearch=next.finishFromSearch===true;
   // Older records have no accent-selection flag. Migrate only a complete
   // factory appearance. The next normal save records the new version so an
   // intentional choice of violet will survive a restart.
@@ -1277,6 +1279,45 @@ function trialSearchSetup(ticket,reopen) {
   return dom("section",{class:"card"},muted("trialSetupNote"),start);
 }
 
+let finishRevocations=0;
+// Disabling applies immediately in this window. Only a confirmed write
+// can enable a previously disabled, potentially billable final answer.
+function finishFromSearchControl(ticket) {
+  const here=()=>panel.open&&panelRevision===ticket;
+  const row=toggle("finishFromSearch",preferences.finishFromSearch===true,async enabled=>{
+    if(!here()||box.disabled)return;
+    box.disabled=true;
+    if(!enabled) {
+      preferences.finishFromSearch=false;
+      ++finishRevocations;
+      // Never wait for an unrelated record save before publishing an opt-out.
+      // This non-granting signal bypasses both hosts' network worker queues.
+      if(running?.publicReads)void rpc("web.withdrawFinish").catch(report);
+    }
+    const saveOff=async()=>{
+      const write=()=>recordRPC("write",{record:"prefs",value:{...preferences,finishFromSearch:false}});
+      try {await write();}
+      catch(e) {if(e?.error!=="vault")throw e;await write();}
+    };
+    const task=pendingWrites.then(async()=>{
+      if(!enabled)return saveOff();
+      if(!here()||pendingWrites!==settled)return;
+      await recordRPC("write",{record:"prefs",value:{...preferences,finishFromSearch:true}});
+      if(!here()||pendingWrites!==settled)return saveOff();
+      preferences.finishFromSearch=true;
+    });
+    const settled=task.catch(()=>{});
+    pendingWrites=settled;
+    try {await task;}
+    catch {notify(t("finishFromSearchSaveFailed"));}
+    finally {
+      box.checked=preferences.finishFromSearch===true;
+      box.disabled=false;
+    }
+  },"finishFromSearchNote");
+  const box=row.querySelector("input");
+  return row;
+}
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
@@ -1363,6 +1404,7 @@ function tools(up=settings) {
     config.services.some(s=>s.provider==="brave")?muted("webBraveNote"):null,
     selector("pageRead","readId"),direct?muted("deviceReaderNote"):null,
     automatic?muted("deepSeekWeb"):null,muted("webOptions"),
+    finishFromSearchControl(ticket),
     action(t("addConnector"),()=>serviceEditor({provider:"mcp"},here),"secondary stretch","plus")
   ],up);
 }
@@ -1780,6 +1822,11 @@ function keepToolActivity(reply,result,request,issue) {
      (!searches||request.searchId)&&(!pages||request.readId))counts.webDelivery={searches,pages};
   if(issue&&proposed&&scope?.readId===deviceReader.id&&request.readId===deviceReader.id)
     counts.pageIssue=issue;
+  if(request.finishFromSearch!==false&&request.publicReads&&request.searchId===request.readId&&request.readId!==deviceReader.id&&
+     scope?.readId===request.readId&&scope?.searchId===request.searchId&&
+     counts.webDelivery?.searches===1&&counts.webDelivery.pages===0&&started===2&&proposed===2&&
+     issue&&["reader_dns","reader_timeout"].includes(issue.reason)&&result.hostedReadIssue===issue.reason)
+    counts.pageIssue={reason:issue.reason};
   toolActivity.set(reply,counts);
 }
 function toolActivityCard(message) {
@@ -4101,6 +4148,7 @@ async function sendMessage() {
   const thread=state,content=$("draft").value,file=selectedFile,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
   const mode=research,scope=permissionKey(primary);
+  const finishStamp=preferences.finishFromSearch===true?finishRevocations:-1;
   // The last plain user message already carries the full question. Avoid
   // duplicating large drafts on the bridge. Files and worker reports must
   // always have a separate, typed-only value for tool controls.
@@ -4138,7 +4186,9 @@ async function sendMessage() {
       !prior.importedHistory&&!items[items.length-2]?.importedHistory&&
       !prior.hasAttachment&&!prior.attachmentExcerpt&&!prior.photo&&prior.text.length<=4096&&
       !lexicon.attachment.some(label=>prior.text.startsWith(label+"\n\n")||prior.text.includes("\n\n"+label+"\n\n")));
+    const watchRead=!mode&&finishStamp>=0&&!!options.search&&options.search===options.reader;
     const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,priorPlain,
+      ...(watchRead?{checkSearchFinish:true}:{}),
       instructions:preferences.instructions,budget:preferences.budget,tools:!!(options.calculate||options.clock),
       imageToken:image?.token||"",mcpId:options.mcp?.id||"",
       disabledChatTools:preferences.disabledChatTools,
@@ -4167,7 +4217,8 @@ async function sendMessage() {
       candidates=await boundedNotes(notesForCheck,question||text);
       decision=await inspect();
     }
-    const {usesNotes,reviewNotes,...context}=decision||{};
+    const {usesNotes,reviewNotes,searchFinishRevision,...context}=decision||{};
+    delete preview.checkSearchFinish;
     model=models().find(s=>s.id===context?.id);
     if(!current()||!currentResearchPlan(plan)||!model||context.source!==primary.id||
       !!model.localOnly!==!!primary.localOnly||context.switched!==(primary.id!==model.id)||
@@ -4235,13 +4286,15 @@ async function sendMessage() {
       approvedRevision:revision,approvedLocal:!!model.localOnly,approvedImage:image?.token||"",
       approvedContext:parallel?undefined:context,approvedMainTools:parallel?access:undefined,
       publicReads:ordinary&&!noteTurn&&!!(preview.searchId||preview.readId||plan?.search),
+      ...(watchRead&&Number.isSafeInteger(searchFinishRevision)&&searchFinishRevision>=0
+        ?{searchFinishRevision}:{finishFromSearch:false}),
       ...(automaticNotes?{automaticNotes:true,memoryRevision:revisionAtPreview}:{}),
       incremental:preferences.incremental,memories:automaticNotes&&usesNotes?candidates:[]};
   }
   finally {confirming=false;autoSize();}
-  return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory});
+  return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory,finishStamp});
 }
-async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,demo=false}) {
+async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,demo=false,finishStamp=-1}) {
   const thread=state;
   if(!!thread.offlineDemo!==demo)throw {error:"consent"};
   const authorized=demo?null:permissionKey(model);
@@ -4318,6 +4371,9 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       // This is the approved recipient of a committed send. A network
       // error does not undo that decision. Keep it in the local thread only.
       if(historyRoute)thread.historyRoute=historyRoute;
+      // An Off click during any earlier await also covers this send, even
+      // when storage failed or the user subsequently enabled future turns.
+      if(finishStamp!==finishRevocations||preferences.finishFromSearch!==true)request.finishFromSearch=false;
       result=await rpc("chat",request,streamEvent(task,false,task.review?.final),task.requests);
       if(task.cancelled)throw {error:"cancelled"};
       if(task.review)task.review.final.status="researchComplete";

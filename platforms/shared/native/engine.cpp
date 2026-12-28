@@ -31,6 +31,8 @@ using Lock = std::lock_guard<std::mutex>;
 struct Failure {
     std::string code;
     int status;
+    // Positive evidence from a direct hosted call, never a provider error string.
+    bool emptyLoss=false;
 };
 
 [[noreturn]] void fail(const char* code, int status = 0) {
@@ -240,6 +242,13 @@ std::mutex activeMutex, storageMutex, quotaMutex;
 // cannot outlive that process. No version or receipt is stored in exports.
 std::atomic<int64_t> memoryRevision{0};
 std::atomic<int64_t> capabilityRevision{0};
+// Turning off an optional final answer must not invalidate a successful
+// page, or stop a normal chat. A later opt-in cannot revive the old turn.
+std::atomic<uint64_t> searchFinishRevocations{0};
+bool permitsSearchFinish(const Json& settings) {
+    return settings.is_object()&&(!settings.contains("finishFromSearch")||
+                                  settings.at("finishFromSearch")==true);
+}
 std::map<std::string, std::shared_ptr<Work>> active;
 std::map<std::string, Quota> quotas;
 
@@ -911,6 +920,7 @@ struct Task {
     int64_t selectedRevision=-1;
     int64_t noteRouteVersion=-1;
     Json sustained,settingsReceipt;
+    uint64_t finishRevocations=0;
     Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
     int modelRequests=0,toolBatches=0,resumes=0,completedCalls=0;
     size_t startedCalls=0;
@@ -1049,8 +1059,10 @@ struct Task {
         return true;
     }
     Response transfer(const Route& route, Request req, size_t limit, const Sink& receive,
-                      bool toolCall=false) {
+                      bool toolCall=false,const Route* answeredRead=nullptr) {
         live();
+        const bool hostedCall=toolCall&&route.automaticWeb&&!req.publicPage&&!req.modelRequest&&
+            !req.modelDiscovery&&req.method=="POST"&&route.proxy.empty();
         req.id = requestId;
         check(req.method == "POST" || req.method == "GET", "network");
         if(localModel(route.service)) {
@@ -1106,6 +1118,22 @@ struct Task {
                     check(controls(current)==settingsReceipt,"consent");
                     validateDevicePage(current,cfg,deviceModel);
                 }
+                if(answeredRead) {
+                    // No new web grant or debit. Bind the last request again after
+                    // every progress callback, including a settings change or Stop.
+                    check(req.modelRequest&&currentReplyRoute(cfg,route,webRevision),"consent");
+                    const auto latest=host.read("data-prefs");
+                    check(!latest.empty(),"consent");
+                    const auto prefs=decode(latest,"vault");
+                    check(finishRevocations==searchFinishRevocations.load()&&
+                          controls(prefs)==settingsReceipt&&plainPrefs(prefs),"consent");
+                    if(webTurn) {
+                        check(checkTurn(*answeredRead,cfg),"consent");
+                        const auto& t=webTurns.at(webTurn);
+                        check(t.read&&t.search&&!t.workers&&t.searches==1&&t.pages==1,"consent");
+                    } else check(currentReplyRoute(cfg,*answeredRead,webRevision),"consent");
+                    live();
+                }
                 if(route.web!=DeepSeekWeb::none)checkTurn(route,cfg,debit);
             }
         };
@@ -1135,6 +1163,12 @@ struct Task {
                 req.timeoutMillis=std::min(req.timeoutMillis,page::timeoutMillis);
             }
             if(replyRevision>=0)validateReplyRoute(route);
+            // The service and shared-budget checks above read protected
+            // settings. A concurrent opt-out is independent of that lock.
+            if(answeredRead) {
+                live();
+                check(finishRevocations==searchFinishRevocations.load(),"consent");
+            }
             return host.request(req,sink,work->cancelled);
         };
         auto reply = dispatch();
@@ -1167,9 +1201,10 @@ struct Task {
             if(req.modelRequest&&reply.error.empty()&&!received&&(reply.status==400||reply.status==422)&&
                contextFailure(reply.modelError))fail("provider_context",reply.status);
             if (reply.status) fail("http",reply.status);
-            if (reply.error == "dns") fail("dns");
+            if (reply.error == "dns" || reply.error == "timeout")
+                throw Failure{reply.error,0,hostedCall&&!received&&!reply.proxyStatus&&reply.session.empty()&&
+                    reply.modelError.empty()&&reply.pageMime.empty()&&req.proxy.empty()&&!direct};
             if (reply.error == "tls") fail("tls");
-            if (reply.error == "timeout") fail("timeout");
             fail("network");
         }
         check(reply.error.empty(), "truncated");
@@ -1177,12 +1212,12 @@ struct Task {
     }
 
     Bytes buffer(const Route& route, Request req, size_t limit = 1024*1024, Response* metadata = nullptr,
-                 bool toolCall=false) {
+                 bool toolCall=false,const Route* answeredRead=nullptr) {
         Bytes bytes;
         auto reply = transfer(route,std::move(req),limit,[&](std::string_view chunk){
             bytes.append(chunk);
             return true;
-        },toolCall);
+        },toolCall,answeredRead);
         if (metadata) *metadata = reply;
         return bytes;
     }
@@ -2063,6 +2098,15 @@ struct Task {
         const auto raw=host.read("data-prefs");
         const auto prefs=raw.empty()?Json::object():decode(raw,"vault");
         check(prefs.is_object(),"vault");
+        if(input.value("op","")=="chat"&&input.contains("capabilityRevision")&&
+           input.contains("approvedContext")&&input.contains("publicReads")&&input.at("publicReads")==true&&
+           plainPrefs(prefs)&&permitsSearchFinish(input)) {
+            finishRevocations=searchFinishRevocations.load();
+            if(!input.contains("searchFinishRevision")||
+               (input.at("searchFinishRevision").is_number_integer()&&
+                input.at("searchFinishRevision")==finishRevocations))
+                settingsReceipt=controls(prefs);
+        }
         if(field(input,"readId",64,true)==devicePageID) {
             check(!input.value("researchWorker",false),"consent");
             if(input.value("op","")=="chat")check(input.contains("capabilityRevision")&&
@@ -3078,8 +3122,22 @@ struct Task {
                 {"failedCount",0},{"truncated",partial}};
     }
 
+    static bool plainPrefs(const Json& prefs) {
+        return permitsSearchFinish(prefs)&&prefs.contains("modelVersion")&&prefs.at("modelVersion").is_number_integer()&&
+            prefs.at("modelVersion")>0&&(!prefs.contains("notes")||prefs.at("notes")==false)&&
+            (!prefs.contains("instructions")||prefs.at("instructions")=="")&&
+            (!prefs.contains("description")||prefs.at("description")=="native");
+    }
+    static bool plainRoute(const Route& route) {
+        const auto& s=route.service;
+        return s.is_object()&&route.proxy.empty()&&s.value("proxyId","").empty()&&
+            !s.value("fallback",false)&&s.value("enabled",true)&&!s.value("disabled",false)&&
+            !s.contains("binding")&&!s.value("legacy",false)&&s.contains("routeVersion")&&
+            s.at("routeVersion").is_number_integer()&&s.at("routeVersion")>0;
+    }
+
     Json webLookup(Route target,const Route& model,const std::string& name,const Json& args,
-                   bool temporary,ResearchMaterials& materials,bool& automaticBatch) {
+                   bool temporary,ResearchMaterials& materials,bool& automaticBatch,bool& fromResult) {
         const bool read=name=="page_read";
         const auto& service=target.service;
         const auto type=service.at("provider").get<std::string>();
@@ -3147,6 +3205,9 @@ struct Task {
                 status["count"]=lastSearchLinks.size();
             progress("webStatus",std::move(status));
         }
+        // Already resolved one-time references have the same byte-exact
+        // result requirement as URL arguments. Never extend the public set.
+        fromResult=read&&target.automaticWeb&&publicPages.count(value);
         auto raw=buffer(target,{"",spec.at("method"),spec.at("url"),spec.at("headers"),
             get?std::string{}:spec.at("body").dump(),{}},(legacy?4:2)*1024*1024,nullptr,true);
         Json data;
@@ -3552,6 +3613,36 @@ struct Task {
         const auto cache=source==target&&!extended&&token.empty()?messageCache(s,input,access):std::string{};
         const bool messageRun=extended&&mode=="anthropic";
         bool closeUnavailable=false,closeWeb=false,resuming=false,beta=false;
+        // Only the canonical first-turn search -> same account read shape
+        // is considered. No implicit permission for old or edited routes.
+        const auto canCloseRead=[&] {
+            if(!reportActivity||extended||loop||automaticNotes||automatic||!deviceModel.empty()||
+               input.value("description","native")!="native"||input.value("historyOffset",0)||
+               !mcp.empty()||!token.empty()||messages.size()!=1||typedQuestion.empty()||publicQuestion.empty()||
+               !input.contains("sourceService")||source!=target||revision<1||searchId.empty()||searchId!=readId||
+               settingsReceipt.is_null()||!officialAPI(s)||!(mode=="openai"||officialDeepSeek)||
+               !plainRoute(route)||!plainRoute(search)||!plainRoute(reader)||!customInstructions.empty()||
+               s.at("apiKey").empty()||s.at("model").empty()||!references.empty()||
+               input.contains("retrievalQuery")||input.contains("committedSources")||
+               selectedRevision<0||access.contains("noMemory")||access.contains("noRecord")||
+               !input.value("historyEvidence",Json::array()).empty()||
+               input.contains("memoryRevision")||
+               messages.back().at("content")!=typedQuestion||typedQuestion.find("://")!=std::string::npos||
+               settingsReceipt.at("model")!=target||settingsReceipt.at("modelVersion")!=routeVersion(route)||
+               settingsReceipt.at("confirmEvery")!=false||settingsReceipt.at("budget")!=inputBudget(input)||
+               settingsReceipt.at("mcpId")!=""||settingsReceipt.at("routeLonger")!=false||
+               settingsReceipt.at("sustainedTokens")!=0||settingsReceipt.at("depth")!=input.value("depth","auto")||
+               settingsReceipt.at("incremental")!=input.value("incremental",false))return false;
+            if(webTurn)return referenceReader&&search.web==DeepSeekWeb::search&&reader.web==DeepSeekWeb::read;
+            const auto type=reader.service.value("provider","");
+            return (type=="exa"||type=="tavily")&&!customExa(reader.service)&&
+                settingsReceipt.at("searchId")==searchId&&settingsReceipt.at("readId")==readId&&
+                settingsReceipt.contains("searchVersion")&&settingsReceipt.contains("readVersion")&&
+                settingsReceipt.at("searchVersion")==routeVersion(search)&&
+                settingsReceipt.at("readVersion")==routeVersion(reader);
+        };
+        bool firstSearch=canCloseRead();
+        std::string hostedReadIssue;
         int stalledWebRounds=0;
         std::string pausedText;
         const int maxRequests=extended?initial.at("request_limit").get<int>():6;
@@ -3597,6 +3688,24 @@ struct Task {
             applyLimits(parameters,s,worker?workerMode:"");
             const auto requestedEffort=parameters.value("effort","");
             auto request = codec(parameters);
+            // Check actual prior delivery in the encoded model request. An
+            // earlier parser hit, a pasted URL and a sibling call are not proof.
+            const auto& wire=request.at("body");
+            if(round==1&&firstSearch) {
+                const auto rows=wire.find("messages");
+                const auto& last=messages.back();
+                firstSearch=!terminal&&delivery.known&&delivery.searches==1&&rows!=wire.end()&&rows->is_array()&&
+                    !rows->empty()&&last.at("role")=="tool"&&last.at("name")=="web_search"&&
+                    rows->back().value("role","")=="tool"&&rows->back().contains("tool_call_id")&&
+                    rows->back().at("tool_call_id")==last.at("tool_call_id")&&
+                    rows->back().contains("content")&&rows->back().at("content")==last.at("content");
+            }
+            const Route* answeredRead=hostedReadIssue.empty()?nullptr:&reader;
+            if(answeredRead)check(round==2&&terminal&&charged<=static_cast<size_t>(inputLimit)&&
+                !wire.contains("tools")&&!wire.contains("functions")&&toolBatches==2&&
+                wire.contains("messages")&&wire.at("messages").is_array()&&
+                completedCalls==2&&startedCalls==2,"consent");
+            if(answeredRead)check(jsonCost(wire.at("messages"))<=static_cast<size_t>(inputLimit),"context");
             // The codec wraps the final per-function menu differently for
             // each provider (Gemini groups it under functionDeclarations).
             if(round==0)firstTools=parameters.at("tools").size();
@@ -3708,15 +3817,33 @@ struct Task {
                     }
                 } else if(name=="web_search"||name=="page_read") {
                     check(!valid.value("partial",false),"tool");
+                    bool fromResult=false;
                     try {
-                        results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,automaticBatch);
+                        results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,
+                                               automaticBatch,fromResult);
                     } catch(const Failure& error) {
-                        if(error.code!="web_limit")throw;
-                        progress("webPartial",true);
-                        results[key]={{"error","web_limit"},{"message",
-                            "This tool has reached its per-turn limit. Do not retry. Use the available evidence."}};
+                        if(error.code=="web_limit") {
+                            progress("webPartial",true);
+                            results[key]={{"error","web_limit"},{"message",
+                                "This tool has reached its per-turn limit. Do not retry. Use the available evidence."}};
+                        } else {
+                            if(!error.emptyLoss||!firstSearch||!fromResult||round!=1||calls.size()!=1||
+                               finishRevocations!=searchFinishRevocations.load()||
+                               name!="page_read"||!automaticBatch||!text.empty()||startedCalls!=2||
+                               callsMade!=2||round+1>=maxRequests||!hostedReadIssue.empty())throw;
+                            live();
+                            results[key]=pageProblem("page_unreadable","No page text was returned. A search snippet "
+                                "is not the article. Answer from available evidence and state what remains unverified.");
+                            const Json pending{{"role","tool"},{"name",name},{"tool_call_id",key},
+                                {"content",results.at(key).dump()}};
+                            // If even the short failure does not fit, preserve
+                            // the original transport error and send nothing.
+                            if(jsonCost(pending)>static_cast<size_t>(inputLimit)-charged)throw;
+                            hostedReadIssue=error.code=="dns"?"reader_dns":"reader_timeout";
+                            progress("webStatus",{{"stage","pageSkipped"},{"reason",hostedReadIssue}});
+                        }
                     }
-                    if(!worker)webOutcome(name,results.at(key),!readId.empty());
+                    if(!worker&&hostedReadIssue.empty())webOutcome(name,results.at(key),!readId.empty());
                 } else {
                     check(!valid.value("partial",false), "tool");
                     ++startedCalls;
@@ -3834,10 +3961,10 @@ struct Task {
                     }
                     push(data.data(),data.size(),0);
                     return true;
-                });
+                },false,answeredRead);
                 push(partial.data(),partial.size(),1);
             } else {
-                auto bytes = buffer(route,std::move(req),8*1024*1024);
+                auto bytes = buffer(route,std::move(req),8*1024*1024,nullptr,false,answeredRead);
                 auto data=decode(bytes,"provider");
                 if(data.contains("error")&&contextFailure(bytes))fail("provider_context");
                 // Responses SSE reports only "incomplete" through the SDK.
@@ -3931,6 +4058,7 @@ struct Task {
                     reply["toolActivity"]={{"offered",firstTools},{"proposed",proposedCalls},{"started",startedCalls}};
                     if(delivery.seen&&delivery.known&&delivery.searches+delivery.pages<=startedCalls)
                         reply["webDelivery"]={{"searches",delivery.searches},{"pages",delivery.pages}};
+                    if(answeredRead)reply["hostedReadIssue"]=hostedReadIssue;
                 }
                 // Only a completed follow-up round can deliver a material
                 // receipt. No excerpts are placed in progress or diagnostics.
@@ -4065,7 +4193,20 @@ struct Task {
                 return true;
             });
             stalledWebRounds=stalledWeb?stalledWebRounds+1:0;
-            closeWeb=tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
+            closeWeb=!hostedReadIssue.empty()||tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
+            if(round==0&&firstSearch) {
+                firstSearch=!closeWeb&&calls.size()==1&&calls.front().at("name")=="web_search"&&
+                    startedCalls==1&&automaticBatch&&text.empty()&&!publicPages.empty();
+                if(firstSearch) {
+                    const auto& batch=results.at(calls.front().at("id").get_ref<const std::string&>());
+                    firstSearch=!batch.contains("error")&&!batch.value("truncated",true)&&
+                        batch.value("failedCount",-1)==0&&batch.contains("results")&&
+                        std::all_of(batch.at("results").begin(),batch.at("results").end(),[](const Json& row) {
+                            return row.contains("text")&&row.at("text").is_string()&&
+                                visibleReply(row.at("text").get_ref<const std::string&>());
+                        });
+                }
+            }
             if(referenceReader&&reviewedSearch) {
                 // Validate the entire batch against the menu it received.
                 // A reviewed search cannot grant a reference, so the next
@@ -4205,6 +4346,9 @@ struct Task {
                 auto raw=host.read(name);
                 return receipt(raw.empty()?Json():decode(raw,"vault"));
             }
+            // Record a withdrawal before storage. A write failure cannot
+            // authorize a pending completion that the user just disabled.
+            if(prefs&&(op=="erase"||!permitsSearchFinish(input.at("value"))))++searchFinishRevocations;
             if(notes&&input.contains("memoryRevision"))
                 check(input.at("memoryRevision").is_number_integer()&&input.at("memoryRevision")==before,"memory_revoked");
             const bool revoke=notes||(prefs&&(op=="erase"||!input.at("value").is_object()||
@@ -4248,8 +4392,13 @@ struct Task {
         if (op=="context.preview"||op=="chat")bindCapabilities(input);
         if (op=="context.preview") {
             const auto selected=prepareTurn(input,initialCatalog(input));
-            return contextDecision(input,visibleMessages(input),selected,id(input,"serviceId"),
+            auto decision=contextDecision(input,visibleMessages(input),selected,id(input,"serviceId"),
                 input.value("revision",int64_t(-1)));
+            // Returned beside the approval. A mismatch suppresses only an
+            // optional failure continuation, never an otherwise valid answer.
+            if(input.contains("checkSearchFinish")&&input.at("checkSearchFinish")==true)
+                decision["searchFinishRevision"]=searchFinishRevocations.load();
+            return decision;
         }
         if (op=="chat") return chat(input);
         if (op=="catalog") return plugins(input);
@@ -4283,6 +4432,13 @@ std::string run(Host& host, std::string_view input) {
         size_t members=0;
         auto payload = decode(input,"invalid",&members);
         key = id(payload);
+        // A revocation is safe on the UI thread. It cannot grant, read or
+        // save data, invoke a service, or wait behind a transfer or vault lock.
+        if(payload.contains("op")&&payload.at("op")=="web.withdrawFinish") {
+            check(members==2&&payload.size()==2);
+            ++searchFinishRevocations;
+            return Json{{"id",key},{"ok",true},{"value",true}}.dump();
+        }
         // Include repeated fields in the exact diagnostic contract. JSON
         // object construction alone can silently replace a service ID.
         if(payload.contains("op")&&payload.at("op")=="probe.reply")

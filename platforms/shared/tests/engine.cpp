@@ -23,7 +23,11 @@ struct Mock final : Host {
     std::function<void(const Json&)> onWebStatus;
     bool grant = false;
     int sequence = 0;
-    Bytes read(const std::string& name) override {return data[name];}
+    std::function<void()> preferencesRead;
+    Bytes read(const std::string& name) override {
+        if(name=="data-prefs"&&preferencesRead)preferencesRead();
+        return data[name];
+    }
     void write(const std::string& name,const Bytes& value) override {data[name]=value;}
     void erase(const std::string& name) override {data.erase(name);}
     void emit(const Json& e) override {
@@ -3344,6 +3348,132 @@ void separateLookups() {
     activity(reply,2,2,1);
 }
 
+// An eligible hosted read may end one ordinary chat with the earlier
+// snippets. The synthetic transport never receives another page request.
+void finishFromSearch() {
+    const std::string url="https://example.com/library",question="Find the library hours.";
+    const std::string snippet="Check the public hours.";
+    for(bool deep:{false,true})for(const std::string mode:{"dns","timeout","implicit","off","malformed","declined",
+            "withdraw","toggle","after","changed","partial","network","tls","http","invalid","cancel","success",
+            "no-search","no-proof","normal-off","terminal-fault","before-send","during-review"}) {
+        Mock m;
+        const bool success=mode=="success"||mode=="normal-off";
+        const bool recover=mode=="dns"||mode=="timeout"||mode=="implicit"||mode=="terminal-fault";
+        const bool finish=success||recover;
+        auto model=demoService();
+        model.update({{"model",deep?"deepseek-v4-flash":"gpt-4o-mini"},{"stream",false},
+                      {"provider",deep?"deepseek":"openai"},{"baseURL",deep?"https://api.deepseek.com":"https://api.openai.com/v1"}});
+        auto cfg=m.call({{"op","service.save"},{"value",model}});
+        if(!deep)cfg=m.call({{"op","service.save"},{"value",{{"id","trial"},{"name","Fixture"},{"provider","tavily"},
+                       {"keyless",true},{"baseURL","https://api.tavily.com"}}}});
+        const auto version=cfg.at("revision");
+        const std::string reader=deep?"model":"trial";
+        Json prefs{{"model","model"},{"modelVersion",cfg.at("services")[0].at("routeVersion")},{"depth","high"},
+                   {"confirmEvery",false},{"notes",false}};
+        if(!deep) {
+            const auto ver=cfg.at("services")[1].at("routeVersion");
+            prefs.update({{"searchId",reader},{"readId",reader},{"searchVersion",ver},{"readVersion",ver}});
+        }
+        if(mode!="implicit")prefs["finishFromSearch"]=mode!="off";
+        if(mode=="malformed")prefs["finishFromSearch"]="true";
+        auto save=[&] {m.call({{"op","write"},{"record","prefs"},{"value",prefs}});};
+        save();
+        auto q=chat();
+        q["messages"][0]["content"]=question;
+        q.update({{"op","context.preview"},{"revision",version},{"toolQuery",question},
+                  {"searchId",reader},{"readId",reader}});
+        q["checkSearchFinish"]=true;
+        auto plan=m.call(q);
+        q.erase("checkSearchFinish");
+        q["searchFinishRevision"]=plan.at("searchFinishRevision");
+        plan.erase("searchFinishRevision");
+        q.update({{"op","chat"},{"publicReads",true},{"approvedContext",plan},{"sourceService","model"},
+            {"capabilityRevision",plan.at("toolScope").at("capabilityRevision")}});
+        if(mode=="declined")q["finishFromSearch"]=false;
+        if(mode=="no-proof")q.erase("capabilityRevision");
+        if(deep)q["webTurn"]=m.call({{"op","web.begin"},{"serviceId","model"},{"revision",version},{"search",true},{"read",true}});
+        auto withdraw=[&] {prefs["finishFromSearch"]=false;save();};
+        int attempts=0,lookups=0,pages=0,finalChecks=0,signals=0;
+        const auto immediate=[&] {
+            const auto ok=Json::parse(run(m,R"({"op":"web.withdrawFinish","id":"disable"})"));
+            assert(ok.at("ok")==true&&ok.at("value")==true);
+            ++signals;
+        };
+        // The earlier preference record is still on disk. Only the immediate
+        // UI event conveys this change while the regular save is pending.
+        if(mode=="before-send")immediate();
+        m.onWebStatus=[&](const Json& state) {
+            if(state.at("stage")!="pageSkipped")return;
+            if(mode=="after")withdraw();
+            if(mode=="during-review")m.preferencesRead=[&] {
+                if(++finalChecks==(deep?2:1))immediate();
+            };
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            assert(req.proxy.empty()&&req.body.find("finishFromSearch")==std::string::npos);
+            if(req.modelRequest) {
+                const auto packet=Json::parse(req.body);
+                ++attempts;
+                if(attempts==1)return callTool(sink,"web_search",{{"query","library hours"}},"lookup");
+                if(attempts==2) {
+                    assert(req.body.find(snippet)!=std::string::npos);
+                    if(mode=="no-search")return plain(sink,"OK");
+                    const Json args=deep?Json{{"ref","p1"}}:Json{{"url",url}};
+                    return callTool(sink,"page_read",args,"read");
+                }
+                assert(attempts==3&&finish&&req.body.find(snippet)!=std::string::npos);
+                if(!success) {
+                    assert(!packet.contains("tools")&&!packet.contains("functions"));
+                    assert(req.body.find("No page text was returned.")!=std::string::npos);
+                    assert(req.body.find("reader_dns")==std::string::npos&&req.body.find("reader_timeout")==std::string::npos);
+                } else assert(req.body.find("Actual page content")!=std::string::npos);
+                if(mode=="terminal-fault")return Response{0,0,"timeout",{}};
+                return plain(sink,"OK");
+            }
+            if(req.url==(deep?"https://api.deepseek.com/v1/tools/search":"https://api.tavily.com/search")) {
+                assert(++lookups==1);
+                Json hit{{"url",url},{deep?"snippet":"content",snippet}};
+                Json data{{"results",Json::array({hit})}};
+                if(deep)data["type"]="text";
+                sink(data.dump());return Response{200,0,{},{}};
+            }
+            assert(++pages==1&&lookups==1&&attempts==2);
+            assert(req.url==(deep?"https://api.deepseek.com/v1/tools/fetch":"https://api.tavily.com/extract"));
+            if(mode=="withdraw"||mode=="toggle"||mode=="normal-off")withdraw();
+            if(mode=="toggle"){prefs["finishFromSearch"]=true;save();}
+            if(mode=="changed"){prefs["confirmEvery"]=true;save();}
+            if(mode=="cancel")cancel(req.id);
+            if(mode=="partial")sink("Partial response");
+            if(mode=="http")return Response{429,0,{},{}};
+            if(mode=="tls"||mode=="network")return Response{0,0,mode,{}};
+            if(mode=="invalid"){sink("[]");return Response{200,0,{},{}};}
+            if(success){
+                if(deep)sink(R"({"content":"Actual page content"})");
+                else sink(Json{{"results",Json::array({{{"url",url},{"raw_content","Actual page content"}}})}}.dump());
+                return Response{200,0,{},{}};
+            }
+            return Response{0,0,mode=="dns"?"dns":"timeout",{}};
+        };
+        std::string code;
+        if((!finish&&mode!="no-search")||mode=="terminal-fault") {
+            code=mode=="after"||mode=="changed"||mode=="during-review"?"consent":mode=="invalid"?"web_failed":
+                 mode=="cancel"?"cancelled":mode=="http"||mode=="tls"||mode=="network"?mode:"timeout";
+        }
+        auto answer=m.call(q,code);
+        if(deep)m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
+        assert(lookups==1&&pages==(mode=="no-search"?0:1)&&attempts==(finish?3:2));
+        assert(signals==((mode=="before-send"||mode=="during-review")?1:0));
+        for(const auto& event:m.events)assert(event.at("event")!="permission");
+        if(code.empty()) {
+            assert(answer.at("text")=="OK");
+            webReceipt(answer,1,success?1:0);
+            assert(answer.contains("hostedReadIssue")==recover);
+            if(recover)assert(answer.at("hostedReadIssue")== (mode=="dns"?"reader_dns":"reader_timeout"));
+        }
+    }
+    std::cout<<"Hosted read completion and withdrawal checked in 46 offline scenarios.\n";
+}
+
 void webInterruptions() {
     for(const std::string mode:{"deny","cancel","revision","notes","429","redirect","failed","different","duplicate","nul",
                               "reflection","large","407","opted-in","tls","transport-cancel"}) {
@@ -5041,6 +5171,7 @@ int main() {
     webBoundaries();
     separateLookups();
     researchWebChoices();
+    finishFromSearch();
     webInterruptions();
     media();
     policies();

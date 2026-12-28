@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Let a supported first question finish with the received search snippets after a hosted read times out or cannot resolve its service address without returning any data. Show the missing-page notice. The switch in Tools starts on. The same model can bill one additional request.
 - In reply details, separate searches with results from reads that supplied page text. Count usable excerpts after length limits. Keep the readout in memory and outside model requests.
 - Offer one-step setup for the limited Tavily keyless trial in Android and Windows Tools. Keep the current page reader, respect explicit opt-outs and contact no search service during setup.
 - Reduce the cost of ranking large collections of notes with the updated Agents SDK. Preserve the matching criteria, order and selected note text.

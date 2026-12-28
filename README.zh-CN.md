@@ -19,6 +19,7 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 - Android 和 Windows 也能[本机直接读页](docs/web-routing.md#read-on-this-device)。新配置使用符合条件的直连模型时，在普通对话里粘贴公开 HTTPS 文章链接即可，无需专用读页密钥。已有安装可在「工具 → 读取网页 → 本机直接读页」启用。
 - Android 和 Windows 上使用符合条件的直连模型、尚未配置搜索服务时，可在「工具」里[启用 Tavily 免密搜索](docs/web-routing.md#try-search-without-a-key)。试用有额度限制，查询词会在搜索时发给 Tavily。关闭搜索后仍可保留本机读页。
+- Android 和 Windows 默认开启「工具 → [读页失败时根据搜索结果作答](docs/web-routing.md#answer-from-search-results-if-reading-fails)」。符合条件的新对话首问中，若托管读页服务超时或域名解析失败，原模型可以根据已有摘要收尾，可能额外计费一次。回复下方会标明没有取得正文。
 - 在 Android 或 Windows 修改模型、密钥或代理后，可点「保存并使用」选定新线路，恢复可用工具。旧对话首次发给变更后的接收方时，仍会请你核对历史记录。
 - 打开回复附带的笔记，点「此对话不使用」。想恢复时，在原处或笔记本点「允许在此对话使用」。[了解生效范围](docs/note-scope.md)
 - Android 和 Windows 可在「记忆」中开启「允许此模型自动使用笔记」，减少同一模型和线路的重复确认。这项选择默认关闭，不会同时授权其他服务。

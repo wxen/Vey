@@ -36,7 +36,7 @@ async function launch(platform,records={},first=true,lang=0) {
     if(first)await run("service.save",{value:first===true?config:first});
     const app=setup(platform,lang);
     const {api,bridge,ids,confirm,panel,t,button}=app;
-    for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","retrieve","effort.preview","web.begin","web.end"])
+    for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","retrieve","effort.preview","web.begin","web.end","web.withdrawFinish"])
       bridge[op]=async(q,reply)=>{const answer=await send(q);reply(answer.value,answer.error);};
     bridge.ready=(_,reply)=>reply({platform,locale:["en-US","zh-CN","ja-JP"][lang]});
     await api.reopen();
@@ -600,6 +600,124 @@ async function completeDeepSeek(platform,lang) {
     assert(budget().search&&!budget().read);
   } finally {await host.close();}
 }
+function finishSetting(app) {
+  const {api,panel,t}=app;
+  api.tools();
+  const row=panel.walk().find(v=>v.kind==="label"&&v.textContent.startsWith(t("finishFromSearch")));
+  assert(row&&row.textContent.includes(t("finishFromSearchNote")));
+  assert.notEqual(t("finishFromSearchNote"),"finishFromSearchNote");
+  return row.querySelector("input");
+}
+const selectFinish=(box,on)=>{assert(!box.disabled);box.checked=on;return box.events.change({});};
+async function finishPreference(platform,lang) {
+  let host=await launch(platform,{},true,lang);
+  try {
+    await host.choose();
+    host.app.ids.draft.value="Keep this draft";
+    let box=finishSetting(host.app);
+    assert(box.checked);
+    await selectFinish(box,false);
+    assert(!box.checked);
+    assert.equal(host.app.ids.draft.value,"Keep this draft");
+    assert.deepEqual(await host.run("fixture.trace"),[]);
+    const saved=await host.snapshot();
+    assert.equal(saved["data-prefs"].finishFromSearch,false);
+    await host.close();host=await launch(platform,saved,false,lang);
+    box=finishSetting(host.app);
+    assert(!box.checked);
+    await host.run("fixture.fail");
+    await selectFinish(box,true);
+    assert(!box.checked&&!host.app.api.scope().preferences.finishFromSearch);
+    assert.equal(host.app.ids.toast.textContent,host.app.t("finishFromSearchSaveFailed"));
+    await selectFinish(box,true);
+    assert((await host.run("read",{record:"prefs"})).finishFromSearch);
+    // A one-time protected write failure can retry only the restrictive save.
+    let writes=host.app.requests.filter(r=>r.op==="write").length;
+    await host.run("fixture.fail");
+    await selectFinish(box,false);
+    const updated=host.app.requests.filter(r=>r.op==="write").slice(writes);
+    assert.equal(updated.length,2);assert(updated.every(r=>r.record==="prefs"&&r.value.finishFromSearch===false));
+    assert.equal((await host.run("read",{record:"prefs"})).finishFromSearch,false);
+    assert.deepEqual(await host.run("fixture.trace"),[]);
+    const snapshot=await host.snapshot();
+    snapshot["data-prefs"].finishFromSearch="true";
+    await host.close();host=await launch(platform,snapshot,false,lang);
+    assert(!finishSetting(host.app).checked,"malformed persisted opt-in stays off");
+  } finally {await host.close();}
+}
+
+async function hostedClosure(platform,lang,scenario) {
+  const root="https://api.deepseek.com/v1",chat=root+"/chat/completions";
+  const service={...config,baseURL:chat,provider:"deepseek",model:"deepseek-v4-flash",apiKey:"deepseek-fixture-only"};
+  const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
+  const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{
+    id:name,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
+  const success=scenario==="page",eligible=scenario==="automatic",closing=success||eligible;
+  const modelReplies=[tool("web_search",{query:"library hours"}),tool("page_read",{ref:"p1"})];
+  if(closing)modelReplies.push(result({role:"assistant",content:"OK"},"stop"));
+  const host=await launch(platform,{},service,lang);
+  try {
+    const {app,run,turn,choose}=host;
+    const {api,ids,requests,bridge,button,panel,t}=app;
+    await choose();
+    const feeds={
+      [chat]:modelReplies,
+      [root+"/tools/search"]:{raw:JSON.stringify({type:"text",results:[{url:"https://example.com/library",snippet:"Hours by day"}]})},
+      [root+"/tools/fetch"]:success?{raw:JSON.stringify({content:"Article text."})}:{error:"timeout"}
+    };
+    await run("fixture.feed",{feeds});
+    if(scenario==="off"||success) {
+      await selectFinish(finishSetting(app),false);api.closePanel();
+    }
+    const delayed=scenario==="before-bind"||scenario==="before-toggle";
+    let resume,saveStarted,failures=0;
+    const onWrite=new Promise(resolve=>saveStarted=resolve);
+    if(delayed) {
+      const original=bridge.write;
+      bridge.write=(q,done)=>{
+        if(!resume&&q.record.startsWith("thread-")) {
+          resume=()=>original(q,done);saveStarted();
+        } else if(q.record==="prefs"&&scenario==="before-bind"){
+          ++failures;done(null,"vault");
+        } else return original(q,done);
+      };
+    }
+    const pending=turn("Find the library hours.",true,closing?"":"timeout");
+    if(delayed) {
+      await onWrite;
+      const box=finishSetting(app);
+      const off=selectFinish(box,false);
+      assert(!api.scope().preferences.finishFromSearch);
+      assert(requests.some(q=>q.op==="web.withdrawFinish"));
+      resume();await off;
+      if(scenario==="before-toggle")await selectFinish(box,true);
+      api.closePanel();
+    }
+    assert.equal(await pending,0);
+    const actual=requests.find(q=>q.op==="chat");
+    assert(actual?.publicReads&&actual.readId===actual.serviceId&&actual.searchId===actual.serviceId);
+    assert.equal(actual.finishFromSearch===false,!eligible);
+    assert(!("searchFinishRevision" in actual.approvedContext));
+    if(eligible)assert(Number.isSafeInteger(actual.searchFinishRevision));
+    if(scenario==="before-bind")assert.equal(failures,2);
+    const trace=await run("fixture.trace");
+    const expected=[chat,root+"/tools/search",chat,root+"/tools/fetch"];
+    if(closing)expected.push(chat);
+    assert.deepEqual(trace.map(p=>p.url),expected);
+    if(eligible)assert(!trace[4].readerSchema);
+    const state=api.scope().state,reply=state.messages.at(-1);
+    if(closing) {
+      const row=api.turn(reply,1);
+      await button("diagnostics",row).click();
+      assert(panel.textContent.includes(t("searchesWithResults")+"1"));
+      assert(panel.textContent.includes(t("readsWithText")+(success?"1":"0")));
+      api.closePanel();
+    }
+    assert(!JSON.stringify(await run("read",{record:"thread-"+state.id})).match(
+      /searchFinishRevision|finishFromSearch|reader_timeout|hostedReadIssue|webDelivery|Hours by day/));
+  } finally {await host.close();}
+}
+
 async function directTrialPair(platform,lang) {
   const host=await launch(platform,{},false,lang);
   let reopened;
@@ -1136,6 +1254,9 @@ async function capabilitySettings(platform,lang) {
     if(!old)for(let lang=0;lang<3;lang++) {
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
+      await finishPreference(platform,lang);
+      for(const mode of ["automatic","off","page","before-bind","before-toggle"])
+        await hostedClosure(platform,lang,mode);
       await deviceReaderRoute(platform,lang);
       await directTrialPair(platform,lang);
       await editModelRoute(platform,lang);
