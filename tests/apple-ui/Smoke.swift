@@ -1156,6 +1156,9 @@ extension Smoke {
                       "Tool calls started · \(started)"] {
             XCTAssertTrue(row.label.contains(value), value)
         }
+        XCTAssertEqual(row.label.contains("Vey offered tools."), offered > 0 && proposed == 0)
+        XCTAssertEqual(row.label.contains("Vey received a tool call."), proposed > 0 && started == 0)
+        XCTAssertEqual(row.label.contains("Vey sent the first request without tools."), offered == 0 && proposed == 0)
     }
 
     /// Run alone on a disposable iPhone profile. The model lives in this UI test runner.

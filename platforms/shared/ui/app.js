@@ -1851,6 +1851,7 @@ function toolActivityCard(message) {
   const row=(key,n)=>dom("div",{class:"row"},dom("span",{},t(key)),dom("strong",{},String(n)));
   return dom("section",{class:"card"},row("toolsInFirstRequest",counts.offered),
     row("toolCallsProposed",counts.proposed),row("toolCallsStarted",counts.started),
+    counts.started===0?muted(counts.proposed?"toolCallNotStarted":counts.offered?"noToolCall":"firstMenuEmpty"):null,
     counts.webDelivery?row("searchesWithResults",counts.webDelivery.searches):null,
     counts.webDelivery?row("readsWithText",counts.webDelivery.pages):null,
     counts.webDelivery?muted("webDeliveryNote"):counts.started?muted("toolStartNote"):null,

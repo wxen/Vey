@@ -2823,6 +2823,21 @@ struct Task {
     bool currentSearch(const std::string& raw,const Json& prefs) const {
         auto text=lowerASCII(raw);
         if(!publicText(text))return false;
+        // A final question mark in the user's exact question is punctuation.
+        // Compare only plain prose here, before removing any domain filter.
+        // The outbound query, including its original punctuation, is unchanged.
+        auto questionStem=[](std::string_view s) -> std::string_view {
+            constexpr std::string_view wide="？";
+            if(!s.empty()&&s.back()=='?')s.remove_suffix(1);
+            else if(s.size()>=wide.size()&&s.substr(s.size()-wide.size())==wide)s.remove_suffix(wide.size());
+            else return {};
+            return s;
+        };
+        const auto stem=questionStem(raw);
+        if(!stem.empty()&&stem==questionStem(typedQuestion)&&
+           stem.find_first_not_of("0123456789 ()-'")!=stem.npos&&
+           stem.find_first_of(".:/?#&+<>")==stem.npos&&stem.find("？")==stem.npos&&stem.find("。")==stem.npos)
+            text.resize(stem.size());
         // Official, explicitly bound search engines share the public-query
         // contract. A domain filter alone is never authority to send text.
         const auto at=text.find("site:");

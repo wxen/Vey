@@ -111,6 +111,8 @@ async function scenario(platform,lang,mode) {
     assert.equal(label?.parentNode.querySelector("strong")?.textContent,expectedWeb?String(count):undefined);
   }
   assert.doesNotMatch(JSON.stringify(requests)+JSON.stringify(result)+api.markdown(api.scope().state),/webDelivery/);
+  assert.equal(panel.textContent.includes(t("toolCallNotStarted")),mode==="unoffered");
+  assert(!panel.textContent.includes(t("noToolCall"))&&!panel.textContent.includes(t("firstMenuEmpty")));
   if(mode==="unoffered")assert.equal(result.info.calls,0);
   api.closePanel();
   api.scope().preferences.metrics=true;
@@ -123,6 +125,48 @@ async function scenario(platform,lang,mode) {
     await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
     assert(!panel.textContent.includes(t("toolCallsStarted")),"branch reuses message objects, never the live counts");
     assert(!panel.textContent.includes(t("webDeliveryNote")));
+  }
+}
+async function textIsNotACall(platform,lang) {
+  const {api,t,bridge,button,panel,requests,store,ids}=start(platform,lang);
+  const text='web_search\n{"query":"library hours"}';
+  bridge.chat=(command,done,emit)=>{
+    const proc=spawnSync(driver,[],{encoding:"utf8",input:JSON.stringify({
+      testProfile,testWeb:[model(text)],command})+"\n"});
+    assert.equal(proc.status,0,proc.stderr);
+    const {events,reply,calls}=JSON.parse(proc.stdout);
+    assert.equal(calls,1);
+    assert(!events.some(x=>["tool","permission","webStatus"].includes(x.event)));
+    assert.deepEqual(reply.value.toolActivity,{offered:2,proposed:0,started:0});
+    for(const event of events)emit(event.event,event.value);
+    done(reply.value,reply.error);
+  };
+  await api.sendMessage();
+  const state=api.scope().state;
+  const answer=state.messages.at(-1);
+  assert.equal(answer.text,text);
+  const row=api.turn(answer,1);
+  const before=requests.length;
+  await button("diagnostics",row).click();
+  assert.equal(requests.length,before);
+  assert(panel.textContent.includes(t("noToolCall")));
+  assert(!panel.textContent.includes(t("firstMenuEmpty")));
+  assert(!panel.textContent.includes(t("toolCallNotStarted")));
+  assert(!panel.textContent.includes(text));
+  assert(!row.textContent.includes(t("noToolCall")));
+  assert(!JSON.stringify(store).includes(t("noToolCall")));
+  assert(!api.markdown(state).includes(t("noToolCall")));
+  api.closePanel();
+  // Exercise a zero menu and an unavailable receipt separately.
+  for(const empty of [true,false]) {
+    bridge.chat=(_q,done)=>done({text,info:{},...(empty?{toolActivity:{offered:0,proposed:0,started:0}}:{})});
+    ids.draft.value="One more";
+    await api.sendMessage();
+    const current=api.scope().state.messages;
+    await button("diagnostics",api.turn(current.at(-1),current.length-1)).click();
+    assert.equal(panel.textContent.includes(t("firstMenuEmpty")),empty);
+    assert(!panel.textContent.includes(t("noToolCall"))&&!panel.textContent.includes(t("toolCallNotStarted")));
+    api.closePanel();
   }
 }
 async function readFailure(platform,lang) {
@@ -536,6 +580,7 @@ async function checkTestReply(platform,lang) {
     await checkReplyWire(platform,lang);
     for(const mode of ["matched","single","partial","direct","previous","empty","search-only","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
+    await textIsNotACall(platform,lang);
     await readFailure(platform,lang);
     await ambiguousReceipt(platform,lang);
     await excerptFrame(platform,lang);

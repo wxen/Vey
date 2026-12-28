@@ -2864,7 +2864,8 @@ void terminalEvidence() {
 
 void selectedReads() {
     auto scenario=[&](const std::string& mode,int expected,int webCount,
-                      const std::string& publicURL="https://example.com/docs/visits") {
+                      const std::string& publicURL="https://example.com/docs/visits",
+                      const std::string& typed="",const std::string& proposed="") {
         Mock m;
         webFixtures(m);
         auto cfg=m.call({{"op","config"}});
@@ -2886,7 +2887,7 @@ void selectedReads() {
         const std::map<std::string,std::string> queries{
             {"otp","OTP 123456"},{"pin","PIN 4321"},{"code","verification code 123456"},
             {"refresh","refresh_token=SampleOnly"},{"date","2026-12-24 winter holidays"}};
-        const std::string question=queries.count(mode)?queries.at(mode):
+        const std::string question=!typed.empty()?typed:queries.count(mode)?queries.at(mode):
             adjacent?"请读"+news+(mode=="longer-path"?"/detail。":mode=="longer-word"?"更多。":"。"):
             mode=="typed-otp"?"OTP 123456 Read "+publicURL:mode=="typed-number"?"Read "+publicURL+" 12345678":
             mode=="typed-extra"?"Read "+publicURL+"/more":mode=="typed-zh"?"请读"+publicURL+"。":
@@ -2923,7 +2924,7 @@ void selectedReads() {
         const std::string target=mode=="typed-other"?"https://pmc.ncbi.nlm.nih.gov/articles/PMC12345679/":
             mode=="foreign"?"https://example.org/docs/visits":
             mode=="unrelated"?"https://example.com/docs/other":link;
-        const std::string term=queries.count(mode)?question:mode=="stale-query"||denied?"Different subject":
+        const std::string term=!proposed.empty()?proposed:queries.count(mode)?question:mode=="stale-query"||denied?"Different subject":
             mode=="sensitive"?"Library payment":"library hours";
         int models=0,contacts=0;
         m.grant=!denied;
@@ -2945,6 +2946,7 @@ void selectedReads() {
             assert(!denied&&req.url.rfind("https://api.tavily.com/",0)==0);
             const bool page=req.url=="https://api.tavily.com/extract";
             if(page)assert(Json::parse(req.body).at("urls")==Json::array({target}));
+            else if(!proposed.empty())assert(Json::parse(req.body).at("query")==proposed);
             Json row{{"url",page?target:link},{page?"raw_content":"content","Public schedule."}};
             sink(Json{{"results",Json::array({row})}}.dump());
             return Response{200,0,{},{}};
@@ -2986,6 +2988,40 @@ void selectedReads() {
     scenario("sensitive",2,2);
     scenario("stale-query",2,2);
     scenario("denied",2,0);
+
+    // A keyboard or model can select a different width of question mark.
+    // Preserve the exact bytes on the wire. Only the local comparison folds.
+    auto question=[&](const std::string& original,const std::string& query,int prompts,
+                      const std::string& mode="ordinary") {
+        scenario(mode,prompts,2,"https://example.com/docs/visits",original,query);
+    };
+    question("When does the gallery open?","When does the gallery open?",0);
+    question("When does the gallery open?","When does the gallery open？",0);
+    question("这场展览明天开放吗？","这场展览明天开放吗?",0);
+    question("明日も展示がありますか？","明日も展示がありますか?",0);
+    question("When does the gallery open?","When does the gallery open?",2,"strict");
+    question("When does the gallery open?","When does the gallery open?",2,"temporary");
+    question("When does the gallery open?","When does the gallery open?",2,"stale");
+    question("When does the gallery open?","When does the gallery open?",2,"recovered");
+    question("Are the galleries open?","Are the galleries open? ref",2);
+    question("Are the galleries open?","Are the galleries open??",2);
+    question("Are the galleries open?","What about the park?",2);
+    question("When does the gallery open?","gallery hours?",2);
+    question("Is the gallery open","Is the gallery open?",2);
+    question("Schedule?Gallery","Schedule?Gallery",2);
+    question("Schedule?Gallery?","Schedule?Gallery?",2);
+    question("Gallery.example?","Gallery.example?",2);
+    question("Site:gallery.example hours?","Site:gallery.example hours?",2);
+    question("Schedule/rooms?","Schedule/rooms?",2);
+    question("Gallery #hours?","Gallery #hours?",2);
+    question("Gallery & hours?","Gallery & hours?",2);
+    question("1234?","1234?",2);
+    question("123-456?","123-456?",2);
+    question("Where is the Gallery?","where is the gallery?",2);
+    question("Gallery. When does it open?","Gallery. When does it open?",2);
+    question("展览。明天开放吗？","展览。明天开放吗?",2);
+    question("Gallery 12345678?","Gallery 12345678?",2);
+    question("Where is my account?","Where is my account?",2);
 
     const std::string pmc="https://pmc.ncbi.nlm.nih.gov/articles/PMC12345678/";
     const std::string archive="https://www.academy.edu.cn/news_items/press/library/"

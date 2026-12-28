@@ -144,6 +144,15 @@ struct MessageCell: View {
                             Text(L("Tools in the first request") + " · " + String(tools.offered))
                             Text(L("Tool calls proposed") + " · " + String(tools.proposed))
                             Text(L("Tool calls started") + " · " + String(tools.started))
+                            if tools.started == 0 {
+                                if tools.proposed > 0 {
+                                    Text(L("Vey received a tool call. No tool started. Check availability, arguments and permissions."))
+                                } else if tools.offered > 0 {
+                                    Text(L("Vey offered tools. The model sent no structured call. Tool names in a reply are only text."))
+                                } else {
+                                    Text(L("Vey sent the first request without tools. Check the selected model and tool settings."))
+                                }
+                            }
                             if let web = tools.webDelivery {
                                 Text(L("Searches with results") + " · " + String(web.searches))
                                 Text(L("Reads with page text") + " · " + String(web.pages))

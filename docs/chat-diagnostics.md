@@ -65,6 +65,8 @@ For an eligible, completed chat, open **Message actions → Details** on Apple d
 | Tool calls proposed | Requests decoded from the model during the reply. A proposal can name an unavailable tool. |
 | Tool calls started | Calls that entered the local handler or began an approved request. A started call can still fail or return no useful information. |
 
+When no tool starts, the development branch distinguishes three cases in the reply details. A first request with no tools points you to the model and tool settings. If tools were offered and no call came back, the model answered without a structured request. A name or a JSON example in the reply is just text. If a call was proposed but no tool started, availability, argument validation and permission are worth checking. Missing counts produce no diagnosis.
+
 A reply showing 2, 1 and 1 might be a calculator call with two tools available. With the calculator disabled, a proposal for that unavailable operation can instead leave the started count at zero. These numbers refer only to Vey tools. They cannot establish what a provider did on its own servers.
 
 The numbers stay in memory. On Apple devices the latest eligible exchange must still match the conversation, message content and model recipient. Additional context, including attached material or selected notes, can make that receipt unavailable. On Android and Windows leaving the conversation clears the live counts. Temporary chats, separate research runs, interrupted responses and restored history have no such summary. Missing data is not evidence of zero calls. Opening details never dispatches a tool.

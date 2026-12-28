@@ -11,7 +11,13 @@ class Element {
   constructor(kind="div") {
     this.kind=kind;this.children=[];this.attrs={};this.events={};this.dataset={};
     this.style={setProperty:(k,v)=>this.style[k]=v};this.open=false;this.className="";
-    this.classList={contains:key=>this.className.split(/\s+/).includes(key)};
+    this.classList={contains:key=>this.className.split(/\s+/).includes(key),toggle:(key,force)=>{
+      const names=new Set(this.className.split(/\s+/).filter(Boolean));
+      const on=force===undefined?!names.has(key):!!force;
+      if(on)names.add(key);else names.delete(key);
+      this.className=[...names].join(" ");
+      return on;
+    }};
   }
   append(...items) {
     for(const item of items) {
