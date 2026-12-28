@@ -614,12 +614,14 @@ struct ToolBench {
         var web: WebProgress?
         var automaticPublicRead = false
         var enteredHandler = false
+        var approvalMissing = false
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
                 id: id, name: name, content: String(value.prefix(16000)),
                 outcome: outcome, evidence: localSources, web: web,
                 localPageURL: source.isEmpty && origin == "page_read" && outcome == .completed ? args.string("url") : nil,
-                automaticPublicRead: automaticPublicRead, enteredHandler: enteredHandler)
+                automaticPublicRead: automaticPublicRead, enteredHandler: enteredHandler,
+                approvalMissing: approvalMissing)
         }
         do {
             try Task.checkCancellation()
@@ -709,7 +711,10 @@ struct ToolBench {
                     : nil
                 let request = Decision(
                     name: origin, destination: destination, preview: try Native.json(args), lookupReview: reason)
-                guard await allow(request) else { throw VeyFault.toolDenied }
+                guard await allow(request) else {
+                    approvalMissing = true
+                    throw VeyFault.toolDenied
+                }
                 // A reviewed query may contain private text. Its result links
                 // are evidence, never standing permission for another transfer.
                 if source.isEmpty && (origin == "web_search" || origin == "page_read") {

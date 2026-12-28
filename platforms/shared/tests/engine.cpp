@@ -98,8 +98,9 @@ void webReceipt(const Json& result,int searches,int pages) {
     const Json expected={{"searches",searches},{"pages",pages}};
     assert(result.at("webDelivery")==expected&&!result.at("info").contains("webDelivery"));
 }
-void activity(const Json& result,size_t offered,size_t proposed,size_t started) {
-    const Json expected{{"offered",offered},{"proposed",proposed},{"started",started}};
+void activity(const Json& result,size_t offered,size_t proposed,size_t started,size_t unapproved=0) {
+    Json expected{{"offered",offered},{"proposed",proposed},{"started",started}};
+    if(unapproved)expected["unapproved"]=unapproved;
     assert(result.at("toolActivity")==expected&&!result.at("info").contains("toolActivity"));
 }
 
@@ -894,6 +895,7 @@ void externalLoop(bool allow) {
             return Response{200,0,{},{}};
         }
         if (turns++==0) return callTool(sink,"remote__find",Json::object());
+        assert(req.body.find("unapproved")==std::string::npos);
         assert(body.at("messages").back().at("content").get<std::string>().find(
             allow?"Known":"user_declined") != std::string::npos);
         return plain(sink,"done");
@@ -902,7 +904,7 @@ void externalLoop(bool allow) {
     payload["mcpId"]="extra";
     const auto reply=m.call(payload);
     assert(reply.at("info").at("calls")==1);
-    activity(reply,3,1,allow?1:0);
+    activity(reply,3,1,allow?1:0,allow?0:1);
     assert(turns==2 && dispatched==(allow ? 1 : 0));
 }
 // Synthetic marker stream, only for testing the post-encoder boundary.
@@ -2486,7 +2488,7 @@ void deepSeekWeb() {
         };
         const auto reply=m.call(q);
         assert(reply.at("text")=="Done."&&contacts==(mode=="guess"?2:0)&&prompts(m)==(mode!="guess"));
-        activity(reply,mode=="read-only"?3:4,mode=="guess"?3:1,contacts);
+        activity(reply,mode=="read-only"?3:4,mode=="guess"?3:1,contacts,mode=="guess"?0:1);
         assert(stages(m)==(mode=="guess"?Json::array({pageSkipped,searching,found,reading,received}):Json::array({pageSkipped})));
         end(m,q);
     }
@@ -3381,7 +3383,7 @@ void separateLookups() {
     };
     const auto reply=m.call(q);
     assert(reply.at("info").at("calls")==2&&m.requests.size()==3);
-    activity(reply,2,2,1);
+    activity(reply,2,2,1,1);
 }
 
 // An eligible hosted read may end one ordinary chat with the earlier
@@ -3579,7 +3581,7 @@ void webInterruptions() {
             {"redirect","http"},{"duplicate","web_failed"},{"nul","web_failed"},{"failed","web_failed"},{"different","web_failed"},{"large","large"},
             {"407","proxy_auth"},{"tls","tls"},{"transport-cancel","cancelled"}};
         const auto reply=m.call(q,errors.count(mode)?errors.at(mode):"");
-        if(retry||mode=="deny")activity(reply,4,1,retry?1:0);
+        if(retry||mode=="deny")activity(reply,4,1,retry?1:0,retry?0:1);
         const bool stop=mode=="deny"||mode=="cancel"||mode=="revision"||mode=="notes";
         assert(prompts==1&&contacts==(stop?0:retry?2:1)&&turns==(retry||mode=="deny"?2:1));
         for(const auto& e:m.events) {
@@ -5052,7 +5054,7 @@ static void deviceReaderContracts() {
         }
         assert(approvals==(strict||which=="private"?1:0));
         if(which!="private") {
-            activity(result,3,1,gets);
+            activity(result,3,1,gets,which=="decline"?1:0);
             const bool received=which=="manual"||which=="text"||which=="short"||which=="period"||
                 which=="default"||which=="strict"||which=="long";
             webReceipt(result,0,received?1:0);

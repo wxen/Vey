@@ -67,6 +67,9 @@ struct ToolDelivery: Sendable {
     var automaticPublicRead = false
     // Set only by the host at the execution boundary after validation.
     var enteredHandler = false
+    // A negative answer to this proposal on this device, independent of
+    // an unsupported name, provider refusal or OS permission failure.
+    var approvalMissing = false
 
     var message: Object {
         ["role": "tool", "tool_call_id": id, "name": name, "content": content]

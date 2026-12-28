@@ -88,6 +88,7 @@ struct ToolContinuity: Sendable {
         let offered: Int
         fileprivate(set) var proposed = 0
         fileprivate(set) var started = 0
+        fileprivate(set) var unapproved = 0
         fileprivate(set) var webDelivery: WebDelivery?
     }
 
@@ -250,6 +251,7 @@ struct ToolContinuity: Sendable {
         mutating func record(_ delivery: ToolDelivery, bindings: Object,
                              standardReader: Bool = false) -> PageCandidate? {
             if delivery.enteredHandler { counts?.started += 1 }
+            else if delivery.approvalMissing && delivery.outcome == .declined { counts?.unapproved += 1 }
             guard complete else { return nil }
             let binding = bindings.object(delivery.name)
             guard entries.count < 8, let name = Name(rawValue: delivery.name),
@@ -335,7 +337,7 @@ struct ToolContinuity: Sendable {
         func activity(_ chat: Conversation, user: Message, reply: Message) -> Counts? {
             guard !chat.privateMode, Self.eligible(user, "user"), Self.eligible(reply, "assistant"),
                 matches(chat, user, reply), !log.accountingLost, let counts = log.counts,
-                counts.started <= counts.proposed else { return nil }
+                counts.started <= counts.proposed, counts.unapproved <= counts.proposed - counts.started else { return nil }
             return counts
         }
 

@@ -534,7 +534,7 @@ enum Fixture {
             precondition(result.localPageURL == nil && !result.content.contains(url), "Unexpected page receipt for \(kind)")
             precondition(notices.contains("page_read · " + reason), "Missing local reason for \(kind)")
             if declined {
-                precondition(result.outcome == .declined && result.web == nil)
+                precondition(result.outcome == .declined && result.web == nil && result.approvalMissing)
                 precondition(result.content == "Tool unavailable. " + reason)
             } else {
                 precondition(result.outcome == .unavailable && result.web == .unread)

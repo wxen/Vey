@@ -387,6 +387,7 @@ const lexicon = {
   searchesWithResults: ["Searches with results", "有结果的搜索次数", "結果を得た検索回数"],
   readsWithText: ["Reads with page text", "取得正文的读页次数", "本文を取得した回数"],
   webDeliveryNote: ["Counts include excerpts sent to the model. A search result alone does not confirm a page was read.", "计数包含发给模型的节选。只有搜索结果时，不能证明已读到网页正文。", "モデルに送った抜粋も含みます。検索結果だけでは本文の取得は確認できません。"],
+  callsWithoutApproval: ["Calls skipped without approval", "未获批准而跳过的调用次数", "承認を得られず見送った呼び出し数"],
   firstMenuEmpty: ["Vey sent the first request without tools. Check the selected model and tool settings.", "首次请求没有附带工具。可检查所选模型和工具设置。", "最初のリクエストにはツールが含まれていません。選択したモデルとツール設定を確認してください。"],
   noToolCall: ["Vey offered tools. The model sent no structured call. Tool names in a reply are only text.", "已提供工具，模型没有发出结构化调用。回复里写出的工具名只会作为文字显示。", "ツールは提示されましたが、モデルから呼び出しはありませんでした。回答に書かれたツール名はテキストとして表示されます。"],
   toolCallNotStarted: ["Vey received a tool call. No tool started. Check availability, arguments and permissions.", "已收到调用请求，工具未启动。可检查工具是否可用、参数是否有效，以及权限设置。", "呼び出しを受け取りましたが、ツールは起動しませんでした。ツールの有効状態、引数、権限を確認してください。"],

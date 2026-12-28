@@ -189,12 +189,14 @@ extension Integration {
                 precondition(activity.webDelivery == nil)
             }
             precondition((offered == 0) == (scenario == "off" || local))
+            precondition(activity.unapproved == (scenario == "denied" ? 1 : 0))
             precondition(activity.proposed == (answers.count == 2 ? 1 : 0))
             precondition(activity.started == (scenario == "calculator" ? 1 : 0))
             for body in bodies {
                 let wire = String(decoding:body, as:UTF8.self)
                 precondition(!wire.contains("Tool calls started") && !wire.contains("toolActivity"))
                 precondition(!wire.contains("webDelivery") && !wire.contains("Searches with results"))
+                precondition(!wire.contains("approvalMissing") && !wire.contains("unapproved") && !wire.contains("Calls skipped without approval"))
             }
             precondition(app.recentToolActivity(for:user.id) == nil)
             app.running = true

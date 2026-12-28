@@ -205,7 +205,12 @@ extension Integration {
                     let (permissions,requests) = await WebLog.shared.data()
                     precondition(permissions.count==1 && permissions[0].destination.contains(service.title))
                     precondition(!permissions[0].destination.contains("synthetic-online"))
-                    guard grant else {precondition(requests.isEmpty && value.outcome == .declined);continue}
+                    guard grant else {
+                        precondition(requests.isEmpty && value.outcome == .declined && !value.enteredHandler)
+                        precondition(value.approvalMissing)
+                        continue
+                    }
+                    precondition(!value.approvalMissing)
                     precondition(requests.count==1 && value.outcome == (search ? .matches(1) : .completed))
                     let request=requests[0], url=request.url!
                     precondition(url.host==URL(string:service.baseURL)?.host && !url.absoluteString.contains("synthetic-online"))

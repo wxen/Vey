@@ -923,7 +923,7 @@ struct Task {
     uint64_t finishRevocations=0;
     Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
     int modelRequests=0,toolBatches=0,resumes=0,completedCalls=0;
-    size_t startedCalls=0;
+    size_t startedCalls=0,unapprovedCalls=0;
     int64_t spent=0;
     bool modelDirect=false;
     uint64_t webTurn=0;
@@ -995,6 +995,9 @@ struct Task {
         w.signal.wait_until(lock,std::min(Clock::now()+120s,deadline),[&]{return w.cancelled || w.decision != 0;});
         w.challenge.clear();
         live();
+        // A declined or expired review supplies no approval. Only this
+        // local decision contributes to the count. Cancellation exits above.
+        if(w.decision<=0)++unapprovedCalls;
         return w.decision > 0;
     }
 
@@ -4071,6 +4074,8 @@ struct Task {
                 // messages, permission decisions and continuation budgets.
                 if(reportActivity) {
                     reply["toolActivity"]={{"offered",firstTools},{"proposed",proposedCalls},{"started",startedCalls}};
+                    if(unapprovedCalls>0&&unapprovedCalls+startedCalls<=proposedCalls)
+                        reply["toolActivity"]["unapproved"]=unapprovedCalls;
                     if(delivery.seen&&delivery.known&&delivery.searches+delivery.pages<=startedCalls)
                         reply["webDelivery"]={{"searches",delivery.searches},{"pages",delivery.pages}};
                     if(answeredRead)reply["hostedReadIssue"]=hostedReadIssue;

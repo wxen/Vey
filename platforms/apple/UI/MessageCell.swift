@@ -144,7 +144,10 @@ struct MessageCell: View {
                             Text(L("Tools in the first request") + " · " + String(tools.offered))
                             Text(L("Tool calls proposed") + " · " + String(tools.proposed))
                             Text(L("Tool calls started") + " · " + String(tools.started))
-                            if tools.started == 0 {
+                            if tools.unapproved > 0 {
+                                Text(L("Calls skipped without approval") + " · " + String(tools.unapproved))
+                            }
+                            if tools.started == 0 && (tools.unapproved == 0 || tools.unapproved < tools.proposed) {
                                 if tools.proposed > 0 {
                                     Text(L("Vey received a tool call. No tool started. Check availability, arguments and permissions."))
                                 } else if tools.offered > 0 {

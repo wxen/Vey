@@ -127,6 +127,26 @@ async function scenario(platform,lang,mode) {
     assert(!panel.textContent.includes(t("webDeliveryNote")));
   }
 }
+async function missingApproval(platform,lang) {
+  for(const [count,started,expected,offered=2] of [[1,0,true],[1,1,true],[2,0,true],[2,1,false],[3,0,false],
+      [0,0,false],[-1,0,false],[1.5,0,false],["1",0,false],[true,0,false],[null,1,false],[2,0,false,0]]) {
+    const {api,t,store,bridge,button,panel,requests}=start(platform,lang);
+    bridge.chat=(_q,done)=>done({text:"Not approved.",info:{unapproved:8},
+      toolActivity:{offered,proposed:2,started,unapproved:count}});
+    await api.sendMessage();
+    const active=api.scope().state;
+    const row=api.turn(active.messages.at(-1),1);
+    const line=t("callsWithoutApproval");
+    assert.notEqual(line,"callsWithoutApproval");
+    assert(!row.textContent.includes(line));
+    await button("diagnostics",row).click();
+    assert.equal(panel.textContent.includes(line),expected);
+    if(expected)assert(panel.textContent.includes(line+count));
+    assert.equal(panel.textContent.includes(t("toolCallNotStarted")),started===0&&(!expected||count!==2));
+    assert(!api.markdown(active).includes(line));
+    assert.doesNotMatch(JSON.stringify({store,requests,active}),/unapproved|callsWithoutApproval/);
+  }
+}
 async function textIsNotACall(platform,lang) {
   const {api,t,bridge,button,panel,requests,store,ids}=start(platform,lang);
   const text='web_search\n{"query":"library hours"}';
@@ -580,6 +600,7 @@ async function checkTestReply(platform,lang) {
     await checkReplyWire(platform,lang);
     for(const mode of ["matched","single","partial","direct","previous","empty","search-only","unoffered","timeout","unavailable"])
       await scenario(platform,lang,mode);
+    await missingApproval(platform,lang);
     await textIsNotACall(platform,lang);
     await readFailure(platform,lang);
     await ambiguousReceipt(platform,lang);
