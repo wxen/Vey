@@ -568,6 +568,74 @@ extension Integration {
 }
 
 extension Integration {
+    private static func calendarWindows() throws {
+        let utc = ISO8601DateFormatter()
+        let east = TimeZone(identifier: "Asia/Shanghai")!
+        let west = TimeZone(identifier: "America/Los_Angeles")!
+        func interval(_ start: String, _ end: String, _ zone: TimeZone = .gmt) -> CalendarWindow? {
+            CalendarWindow(["start": start, "end": end], zone: zone)
+        }
+        let local = interval("2027-02-09T13:00:00", "2027-02-09T14:00:00", east)!
+        precondition(local.review.string("start") == "2027-02-09T13:00:00+08:00")
+        precondition(utc.string(from: local.end) == "2027-02-09T06:00:00Z")
+        let formatter = local.eventFormatter()
+        let original = local.event(title: "Drawing", from: local.start, to: local.end, formatter: formatter)
+        precondition(original.count == 3 && original.string("title") == "Drawing")
+        precondition(original.string("start") == "2027-02-09T13:00:00")
+        precondition(original.string("end") == "2027-02-09T14:00:00")
+        for suffix in ["+08", "+0800", "+08:00"] {
+            let explicit = interval("2027-02-09T13:00:00" + suffix, "2027-02-09T14:00:00" + suffix, west)!
+            precondition(explicit.start == local.start && explicit.end == local.end)
+            precondition(explicit.eventFormatter().string(from: explicit.start) == "2027-02-09T05:00:00Z")
+        }
+        for zone in [east, west, .gmt, TimeZone(identifier: "Asia/Kathmandu")!] {
+            let leap = interval("2028-02-29T23:00:00", "2028-02-29T24:00:00", zone)!
+            precondition(leap.end.timeIntervalSince(leap.start) == 3600)
+            let next = interval("2028-03-01T00:00:00", "2028-03-01T01:00:00", zone)!
+            precondition(next.start == leap.end)
+        }
+        precondition(interval("2027-01-01T00:00:00Z", "2027-04-01T00:00:00Z") != nil)
+        for (a, b) in [
+            ("2027-01-01T00:00:00Z", "2027-04-01T00:00:01Z"),
+            ("2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+            ("2027-01-02T00:00:00", "2027-01-01T00:00:00"),
+            ("2027-01-02T00:00:00", "2027-01-03T00:00:00Z"),
+            ("2027-01-01T12:00:00Z", "2027-01-01T13:00:00+08:00"),
+            ("1582-10-04T01:00:00Z", "1582-10-15T02:00:00Z"),
+            ("1500-02-29T01:00:00Z", "1500-02-29T02:00:00Z"),
+            ("0001-01-01T02:00:00+03:00", "0001-01-01T03:00:00+03:00"),
+            ("9999-12-31T22:00:00Z", "9999-12-31T24:00:00Z")
+        ] { precondition(interval(a, b) == nil) }
+        for invalid in ["2027-02-29T00:00:00", "2027-02-28", "2027-02-28T01:00",
+                        "2027-02-28T01:00:00Zx", "2027-02-28T01:00:00+01:70", "2027-02-28T24:05:00",
+                        "2027-02-28T01:00:00Z\n", "2027-02-28T01:00:00.123Z", String(repeating: "0", count: 8192)] {
+            for end in ["2027-03-03T00:00:00Z", "2027-03-03T00:00:00"] {
+                precondition(interval(invalid, end) == nil)
+            }
+        }
+        precondition(CalendarWindow(["start":"2027-02-09T13:00:00", "end":"2027-02-09T14:00:00", "extra":"x"]) == nil)
+        for (name, a, b) in [
+            ("America/Los_Angeles", "2026-03-08T02:30:00", "2026-03-08T03:45:00"),
+            ("America/Los_Angeles", "2026-11-01T00:15:00", "2026-11-01T01:30:00"),
+            ("Europe/Berlin", "2026-10-25T02:35:48", "2026-10-25T04:35:48"),
+            ("Australia/Lord_Howe", "2026-04-05T01:45:00", "2026-04-05T02:45:00"),
+            ("Pacific/Apia", "2011-12-30T14:00:00", "2011-12-30T15:00:00")
+        ] { precondition(interval(a, b, TimeZone(identifier: name)!) == nil) }
+        let span = interval("2026-11-01T00:00:00", "2026-11-01T03:00:00", west)!
+        let crossing = interval("2026-11-01T01:45:00-07:00", "2026-11-01T01:15:00-08:00")!
+        let event = span.event(title: "Turn", from: crossing.start, to: crossing.end, formatter: span.eventFormatter())
+        precondition(event.integer("startOccurrence") == 1 && event.integer("endOccurrence") == 2)
+        precondition(event["elapsedSeconds"] as? Double == 1800)
+        precondition(event.string("start") == "2026-11-01T01:45:00" && event.string("end") == "2026-11-01T01:15:00")
+        precondition(span.end.timeIntervalSince(span.start) == 4 * 3600)
+        precondition(span.review.string("start").hasSuffix("-07:00") && span.review.string("end").hasSuffix("-08:00"))
+        let spring = interval("2026-03-08T00:00:00", "2026-03-09T00:00:00", west)!
+        precondition(spring.end.timeIntervalSince(spring.start) == 23 * 3600)
+        let wire = try Native.json(event)
+        precondition(!wire.contains("America/") && !wire.contains("-07:00") && !wire.contains("-08:00"))
+        print("Calendar ranges, transition gaps, folds, explicit offsets and event order passed")
+    }
+
     @MainActor static func publicAccessChecks() async throws {
         var model = Service.preset(.chat, "deepseek")
         model.id = "primary"
@@ -785,6 +853,37 @@ extension Integration {
         }
         let (decisions,external)=await WebLog.shared.data()
         precondition(decisions.count==4 && external.isEmpty)
+        try calendarWindows()
+        // Observe a decision only. Every valid request is declined, so this
+        // test cannot initialize EventKit or read any system event.
+        var calendar = ToolBench(prefs: standard, store: store, memories: [], documents: [], events: { _ in }, allow: {
+            await WebLog.shared.decide($0, allow: false)
+        }, exchangeID: uuid())
+        let publicPage = "https://example.com/guides/intro"
+        try await calendar.setup("Read " + publicPage, research: false)
+        let calendarEntry = calendar.selected.first { $0.string("name") == "calendar_list" }!
+        precondition(calendarEntry.string("description") == CalendarWindow.description)
+        await WebLog.shared.clear()
+        let before = await calendar.readTrail.permits("page_read", value: publicPage)
+        precondition(before)
+        let invalidCalendar = try await calendar.run(["id": uuid(), "name": "calendar_list",
+            "arguments": ["start": "2027-01-02", "end": "2027-01-03"]])
+        let after = await calendar.readTrail.permits("page_read", value: publicPage)
+        let (invalidDecisions, outside) = await WebLog.shared.data()
+        precondition(!after && invalidDecisions.isEmpty && outside.isEmpty)
+        precondition(!invalidCalendar.enteredHandler && invalidCalendar.outcome == .unavailable && invalidCalendar.content.contains("No calendar was read"))
+        let parameters = ["start": "2027-01-13T13:00:00", "end": "2027-01-13T14:00:00"]
+        let localID = uuid()
+        let local = try await calendar.run(["id": localID, "name": "calendar_list", "arguments": parameters])
+        let repeated = try await calendar.run(["id": localID, "name": "calendar_list", "arguments": parameters])
+        let (calendarDecisions, externalCalendar) = await WebLog.shared.data()
+        precondition(calendarDecisions.count == 1 && externalCalendar.isEmpty)
+        let displayed = try Native.object(Data(calendarDecisions[0].preview.utf8))
+        let expected = CalendarWindow(parameters)!
+        precondition(ISO8601DateFormatter().date(from: displayed.string("start")) == expected.start)
+        precondition(ISO8601DateFormatter().date(from: displayed.string("end")) == expected.end)
+        precondition(!local.enteredHandler && local.outcome == .declined && repeated.outcome == .duplicate)
+        print("Invalid ranges never prompted, valid local ranges reached one review, read authority remained restricted")
         for invalid in ["https://127.0.0.1/a","https://example.com/logout","https://example.com/r?x=123",
                         "https://example.com/secret","https://test.internal/a","https://example.com/reset"] {
             precondition(!PublicReadTrail.publicLink(invalid))

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Review resolved Apple calendar intervals before each read. Support device-local whole-second timestamps, reject unavailable or repeated wall times before review and preserve elapsed time for events crossing a clock change.
 - Keep selectable Mac reply tables stable while accessibility clients read the transition from streamed text. Preserve column names and link destinations.
 - Let a new Apple dictation reserve storage while an earlier recording list or cleanup is scanning. Restart a stale list if the library changes.
 - Explain a model service failure after confirmed search excerpts without mislabelling a failed search. Keep the HTTP status and avoid sending another request. Clarify unmatched search references on Apple platforms.

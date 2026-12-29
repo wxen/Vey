@@ -904,3 +904,4 @@ Retry with the local service	交给本机服务重新转写	端末内のサー�
 The service at this local address receives the audio. Its settings determine any further processing.	录音会交给这个本机地址。后续处理取决于该服务的设置。	この端末内のアドレスに音声を渡します。その後の処理はサービスの設定によって異なります。
 After recording, the local service receives the audio and chooses the recognition language.	录音结束后交给本机服务。识别语言由该服务决定。	録音後に端末内のサービスに音声を渡します。認識言語はサービス側で決まります。
 Search returned results. The model service failed while generating the answer.	搜索已返回结果，模型在生成回答时出错。	検索結果を取得しましたが、モデルの回答生成中にエラーが発生しました。
+Check the calendar time range.	请检查日历查询的时间范围。	カレンダーの検索期間を確認してください。

@@ -47,3 +47,7 @@ The [receipt tests](Receipts.swift) compare the number of functions on the first
 ## Billing and replay
 
 The Responses fixture sends a structured credit failure inside a successful HTTP exchange. When the operator configured a backup credential, a fresh answer can try it once. A failed backup, missing backup, unrelated error message, visible output or completed tool operation must not trigger another attempt. This also exercises the buffered response form. No real service is contacted. The separate [web budget checks](../apple-page-budget/README.md) cover continuation near the input ceiling.
+
+## Calendar windows
+
+The native reader has its own review step. These checks decline every valid request before system access and verify that a malformed interval never prompts. A repeated call ID cannot create a second review. The tests cover the original 90-day limit, offset variants, device-local time, missing and repeated hours, a half-hour shift, a skipped day, leap dates, extreme years and the order of events across a clock change. No real calendar, appointment or permission grant is needed.

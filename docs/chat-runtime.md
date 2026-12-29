@@ -1,6 +1,6 @@
 # Conversation runtime
 
-This guide describes the Vey 1.6 client. Earlier releases can have different limits.
+This guide follows the current source. Published versions can have different limits.
 
 ## Ordinary turns
 
@@ -27,6 +27,14 @@ The host passes a stable wording choice into both preparation and context estima
 All supported platforms present the same local arithmetic expression to a model. The host validates the expression and runs a bounded calculator. It supports decimal and exponent notation, parentheses, percentages, powers, absolute value, square root, floor, ceiling, nearest-integer rounding and bounded minimum or maximum. A calculation failure does not become a number. Existing offline calculator controls remain separate.
 
 When the clock is enabled, the ordinary tool set includes its definition. Only an actual call reads the clock. On Apple the model receives the Gregorian date, weekday and local time without a location, appointment or time zone identifier. Calendar access has its own setting and permission.
+
+## Calendar time ranges on Apple devices
+
+On iPhone, iPad and Mac, the built-in calendar reader accepts two complete timestamps with seconds. For device time omit the zone on both boundaries. Otherwise specify UTC or a numeric offset on both. The interval must be positive and fit within 90 elapsed days. A local time that occurs twice or does not exist during a clock change needs an explicit offset or clarification. The app rejects a calendar interval it cannot represent reliably before it asks for approval. This includes intervals crossing Foundation's skipped dates at the Gregorian transition.
+
+The approval shows the resolved boundaries. The reader keeps those instants and the original clock basis while the approval is open. An approval applies to one read. System permission is also required. Disabling Calendar still removes the built-in function. A remote tool retains its own schema, destination and authorization. Reading public pages remains restricted for the rest of a turn that reached calendar review.
+
+A successful built-in read can return up to 100 event titles and times to the selected model. Device-local queries report local event times without a zone identifier. Repeated wall times can include an occurrence number. Events crossing a clock change can include elapsed seconds. Explicit-offset queries continue to return UTC. No calendar query is needed for the device clock tool.
 
 ## Correct a match without changing the whole notebook
 

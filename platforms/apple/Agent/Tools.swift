@@ -333,6 +333,118 @@ actor PublicReadTrail {
     }
 }
 
+/// Resolve the entire read once, before review. A change of time zone while
+/// the sheet is open must never move the range approved by the user.
+struct CalendarWindow: Sendable {
+    let start: Date
+    let end: Date
+    private let localZone: TimeZone?
+
+    static let description = "Read titles and times of scheduled events on the user's calendar. "
+        + "Use YYYY-MM-DDTHH:mm:ss without a zone for device-local times, or include offsets on both bounds. "
+        + "End must follow start by at most 90 days. Local requests return local times, otherwise UTC."
+
+    init?(_ args: Object, zone: TimeZone = .current) {
+        guard args.count == 2 else { return nil }
+        let a = args.string("start"), b = args.string("end")
+        let local = a.utf8.count == 19
+        guard (b.utf8.count == 19) == local else { return nil }
+        let iso = ISO8601DateFormatter()
+        let device = local ? zone : nil
+        guard let start = Self.bound(a, zone: device, iso: iso),
+              let end = Self.bound(b, zone: device, iso: iso),
+              end > start, end.timeIntervalSince(start) <= 90 * 86400 else { return nil }
+        // Foundation skips ten civil dates at the Gregorian transition.
+        // Do not approve an interval whose actual span differs by ten days.
+        if a.prefix(10) < "1582-10-15" && b.prefix(10) >= "1582-10-15" { return nil }
+        let display = ISO8601DateFormatter()
+        if let device { display.timeZone = device }
+        for date in [start, end] {
+            let shown = display.string(from: date)
+            guard shown.dropFirst(4).first == "-", iso.date(from: shown) == date else { return nil }
+        }
+        self.start = start
+        self.end = end
+        localZone = device
+    }
+
+    // The review, including the resolved offsets, stays on this device.
+    var review: Object {
+        let iso = ISO8601DateFormatter()
+        if let localZone { iso.timeZone = localZone }
+        return ["start": iso.string(from: start), "end": iso.string(from: end)]
+    }
+
+    // The selected service receives times in the requested basis. No device
+    // time zone identifier, location or offset is added to local event text.
+    func eventFormatter() -> ISO8601DateFormatter {
+        let iso = ISO8601DateFormatter()
+        if let localZone {
+            iso.timeZone = localZone
+            iso.formatOptions.remove(.withTimeZone)
+        }
+        return iso
+    }
+
+    func event(title: String, from: Date, to: Date, formatter: ISO8601DateFormatter) -> Object {
+        var row: Object = ["title": title, "start": formatter.string(from: from), "end": formatter.string(from: to)]
+        guard let zone = localZone else { return row }
+        // An event may cross a clock change even when both query endpoints
+        // are unambiguous. Preserve its order without exposing the time zone.
+        var shifted = zone.secondsFromGMT(for: from) != zone.secondsFromGMT(for: to)
+        for (key, instant) in [("startOccurrence", from), ("endOccurrence", to)] {
+            let wall = instant.addingTimeInterval(Double(zone.secondsFromGMT(for: instant)))
+            let options = Self.instants(for: wall, in: zone)
+            if options.count > 1, let i = options.firstIndex(of: instant) {
+                row[key] = i + 1
+                shifted = true
+            }
+        }
+        if shifted { row["elapsedSeconds"] = to.timeIntervalSince(from) }
+        return row
+    }
+
+    private static func bound(_ raw: String, zone: TimeZone?, iso: ISO8601DateFormatter) -> Date? {
+        // Foundation's parser can accept a valid prefix and normalize invalid
+        // days. Require a full match and round-trip the entire wall clock.
+        let syntax = #"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-]((0[0-9]|1[0-7])(:?[0-5][0-9])?|18(:?00)?))?$"#
+        guard (19...25).contains(raw.utf8.count),
+              raw.range(of: syntax, options: .regularExpression)?.upperBound == raw.endIndex else { return nil }
+        let clock = String(raw.prefix(19))
+        // ISO uses the proleptic Gregorian calendar, even before the
+        // Foundation calendar cutover.
+        guard let year = Int(clock.prefix(4)), year > 0 else { return nil }
+        if clock.dropFirst(4).hasPrefix("-02-29"), year % 100 == 0, year % 400 != 0 { return nil }
+        let midnight = clock.hasSuffix("T24:00:00")
+        let check = (midnight ? String(clock.prefix(10)) + "T00:00:00" : clock) + "Z"
+        guard let base = iso.date(from: check), iso.string(from: base) == check else { return nil }
+        guard let zone else { return iso.date(from: raw) }
+        let wall = midnight ? base.addingTimeInterval(86400) : base
+
+        let matches = instants(for: wall, in: zone)
+        guard matches.count == 1 else { return nil }
+        return matches.first
+    }
+
+    private static func instants(for wall: Date, in zone: TimeZone) -> [Date] {
+        // Offsets on either side of a transition can differ by less than
+        // one hour. Keep only real instants that map back to this wall time.
+        let lower = wall.addingTimeInterval(-86400), upper = wall.addingTimeInterval(86400)
+        var offsets: Set<Int> = [zone.secondsFromGMT(for: lower), zone.secondsFromGMT(for: upper)]
+        var cursor = lower
+        while let next = zone.nextDaylightSavingTimeTransition(after: cursor), next <= upper {
+            guard next > cursor else { return [] }
+            offsets.insert(zone.secondsFromGMT(for: next))
+            cursor = next
+        }
+        return offsets.compactMap { offset -> Date? in
+            let instant = wall.addingTimeInterval(-Double(offset))
+            guard zone.secondsFromGMT(for: instant) == offset else { return nil }
+            return instant
+        }.sorted()
+    }
+}
+
 /// This tool reads the clock only when called. It never opens EventKit or
 /// returns the device location, time zone identifier, settings or appointments.
 enum DeviceClock {
@@ -500,6 +612,9 @@ struct ToolBench {
         var entries = try Native.tools(["op": "catalog"]).objects("tools").filter {
             let name = $0.string("name")
             return enabled.contains(name) && prefs.allowsChatTool(name)
+        }
+        if let index = entries.firstIndex(where: { $0.string("name") == "calendar_list" }) {
+            entries[index]["description"] = CalendarWindow.description
         }
         if prefs.allowsChatTool("local_time") { entries.append(DeviceClock.definition) }
         // Keep the schema stable and state the real contract before the model
@@ -699,6 +814,18 @@ struct ToolBench {
             if !source.isEmpty || origin == "calendar_list" {
                 await readTrail.restrict()
             }
+            // Reject invalid intervals before review. Freeze both absolute
+            // endpoints here, even if the device changes zone during review.
+            var window: CalendarWindow?
+            if source.isEmpty && origin == "calendar_list" {
+                guard let resolved = CalendarWindow(args) else {
+                    await events(.notice(label + " · " + L("Check the calendar time range.")))
+                    return result("No calendar was read. Supply start and end as YYYY-MM-DDTHH:mm:ss in device "
+                        + "time or use explicit offsets for both. Repeated or missing local times need clarification. "
+                        + "End must be later by at most 90 days.", .unavailable)
+                }
+                window = resolved
+            }
             automaticPublicRead = standardWeb && trusted && !valid.flag("partial")
             if !trusted || valid.flag("partial") {
                 let destination = remote.map { prefs.webRecipient($0) } ?? target(for: origin, args: args)
@@ -710,7 +837,8 @@ struct ToolBench {
                                             || !evidence.memories.isEmpty || !evidence.documents.isEmpty)
                     : nil
                 let request = Decision(
-                    name: origin, destination: destination, preview: try Native.json(args), lookupReview: reason)
+                    name: origin, destination: destination, preview: try Native.json(window?.review ?? args),
+                    lookupReview: reason)
                 guard await allow(request) else {
                     approvalMissing = true
                     throw VeyFault.toolDenied
@@ -737,6 +865,9 @@ struct ToolBench {
                 let response = try await peer.call(name: origin, args: args)
                 answer = response.text
                 if response.failed { status = .unavailable }
+            } else if let window {
+                enteredHandler = true
+                (answer, status) = try await calendar(window)
             } else {
                 enteredHandler = true
                 (answer, status) = try await local(origin, args: args, evidence: &localSources, web: &web)
@@ -862,7 +993,6 @@ struct ToolBench {
                 if hits.count >= 5 { break }
             }
             return (hits.isEmpty ? "No matching passages." : hits.joined(separator: "\n"), .found(hits.count))
-        case "calendar_list": return try await calendar(args)
         case "web_search":
             if let s = searchSource.service {
                 let route = try reporting(.searching, on: webRoute(s, .search))
@@ -927,16 +1057,13 @@ struct ToolBench {
         default: throw VeyFault.unavailable
         }
     }
-    private func calendar(_ args: Object) async throws -> (String, ToolOutcome) {
-        let iso = ISO8601DateFormatter()
-        guard let start = iso.date(from: args.string("start")), let end = iso.date(from: args.string("end")),
-            end > start, end.timeIntervalSince(start) <= 90 * 86400
-        else { throw VeyFault.config }
+    private func calendar(_ window: CalendarWindow) async throws -> (String, ToolOutcome) {
         let store = EKEventStore()
         guard try await store.requestFullAccessToEvents() else { throw VeyFault.permission }
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let predicate = store.predicateForEvents(withStart: window.start, end: window.end, calendars: nil)
+        let iso = window.eventFormatter()
         let values = store.events(matching: predicate).prefix(100).map {
-            ["title": $0.title ?? "", "start": iso.string(from: $0.startDate), "end": iso.string(from: $0.endDate)]
+            window.event(title: $0.title ?? "", from: $0.startDate, to: $0.endDate, formatter: iso)
         }
         return (try Native.json(Array(values)), .found(values.count))
     }
