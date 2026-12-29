@@ -199,6 +199,11 @@ function receive(e) {
       }
     }
     if (response.event==="transfer.hide") leaveForeground();
+    if(response.event==="recordings.expired"&&androidArchive()) {
+      if(listening?.saved===response.value){listening.saved=null;listening.expired=true;}
+      draftClips.delete(response.value);
+      if(recentRecording?.clip===response.value){recentRecording=null;renderControls();}
+    }
     if (response.event==="recordings.changed") {
       if(recentRecording&&response.value?.lastExpired===true){recentRecording=null;renderControls();}
       recordingView?.refresh();
@@ -209,7 +214,21 @@ function receive(e) {
     return;
   }
   const slot=inbox.get(response.id);
-  if (!slot) return;
+  if (!slot) {
+    // Deactivation retires text immediately. A save already in flight can
+    // still confirm the exact take. An edit, dismissal or switch retires it.
+    if(pendingRecording?.id===response.id&&pendingRecording.thread===state&&androidArchive()&&archiveAudio()) {
+      if(response.event==="voiceStored"&&androidClip(response.value)) {
+        pendingRecording=null;
+        recentRecording={thread:state.id,clip:response.value.clip};
+        renderControls();
+      } else if(response.event==="voiceSaveFailed") {
+        pendingRecording=null;
+        notify(t("archiveLost"));
+      }
+    }
+    return;
+  }
   // A native permission times out independently. Dismiss the exact dialog
   // (or skip its queued turn) once the request continues or completes.
   if(slot.prompt&&(!response.event||["permission","searchDeclined","webStatus","step","requestAttempt"].includes(response.event))) {
@@ -398,6 +417,7 @@ function closePanel() {
 }
 function page(title,body,up=null,kind="") {
   if(transfers?.writing)return;
+  if(listening?.android)clearDictation();
   leaveRecordings();
   panelRevision++;
   stopServiceCheck?.();
@@ -443,7 +463,7 @@ function back() {
   if (confirmation.open) {confirmation.dispatchEvent(new Event("cancel",{cancelable:true}));return;}
   if (panel.open) {if(panelBack) panelBack();else closePanel();return;}
   if ($("app").classList.contains("open")) {sidebar(false);return;}
-  if (listening) {void stopListening(true);return;}
+  if (listening) {void stopListening(true,!listening.android);return;}
   if (document.activeElement===$("draft")) {$("draft").blur();return;}
   if (platform.platform==="android") void rpc("background").catch(report);
 }
@@ -2449,8 +2469,10 @@ async function canLeave(current) {
   return true;
 }
 function switchThread(next,draft="") {
-  if(state.id!==next.id)recentRecording=null;
   clearDictation();
+  if(state.id!==next.id)recentRecording=null;
+  pendingRecording=null;
+  draftClips.clear();
   stopSpeaking();
   toolActivity=new WeakMap();
   researchRuns.clear();clearResearch();
@@ -2719,9 +2741,14 @@ async function calculator(id="") {
 
 function renderControls() {
   if(!initialized)return;
-  if(recordingView&&!ordinaryAudio())hideRecordings();
+  if(recordingView&&(!ordinaryAudio()||recordingView.thread!==state))hideRecordings();
+  if(!archiveAudio()||pendingRecording&&pendingRecording.thread!==state) {
+    pendingRecording=null;
+    draftClips.clear();
+  }
   if(recentRecording&&(recentRecording.thread!==state.id||!archiveAudio()))recentRecording=null;
-  if((listening||dictationReview)&&(localChat()||listening?.archive&&!archiveAudio()))clearDictation();
+  if((listening||dictationReview)&&(localChat()||listening?.archive&&(!archiveAudio()||listening.thread!==state)))
+    clearDictation();
   if(speaking&&(localChat()||platform.speech===false||speaking.thread!==state.id))return stopSpeaking();
   const blank=!state.messages.length;
   const demo=!!state.offlineDemo;
@@ -2773,12 +2800,14 @@ function renderControls() {
       dom("span",{class:"available"},t("availableSources")),label(labels),icon("right",14)));
   }
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
+  if(androidArchive()&&archiveAudio()&&!listening&&!running)
+    modes.push(dom("span",{class:"archive-label"},icon("mic",14),t("archiveLabel")));
   if(recentRecording&&!listening&&!running) {
     const current=recentRecording;
     modes.push(action(t("archiveRecent"),()=>{
       if(recentRecording===current&&current.thread===state.id)return openRecordings(null);
     },"control","mic"),ico("close",t("archiveHide"),()=>{
-      if(recentRecording===current){recentRecording=null;renderControls();}
+      if(recentRecording===current){recentRecording=pendingRecording=null;renderControls();}
     }));
   }
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
@@ -2810,10 +2839,13 @@ function renderControls() {
   modelButton.append(icon("down",14));
   const send=ico(running?"stop":"arrow",t(running?"stop":"send"),()=>running?stopRunning():sendMessage(),"send");
   send.id="send";
+  const owner=listening,micThread=state;
   const mic=ico(listening?"stop":"mic",t(listening?"stop":archiveAudio()?"archiveMic":ordinaryAudio()?"clipSystem":"dictate"),
-    ()=>listening?stopListening(false):startListening(),
-    listening?"current":"");
-  mic.disabled=!!running||!!listening?.finishing;
+    ()=>{
+      if(owner!==listening||state!==micThread)return;
+      return owner?stopListening(false):startListening();
+    },listening?"current":"");
+  mic.disabled=!!running||!!listening?.finishing||!!(listening?.android&&listening.held);
   const extra=$("footnote");
   if(demo) {
     replace($("actions"),ico("plus",t("more"),addMenu,"outline"),ico("attach",t("attach"),attach),
@@ -2823,7 +2855,7 @@ function renderControls() {
     return;
   }
   replace($("actions"),ico("plus",t("more"),addMenu,"outline"),depthButton,toolButton,spacer(),modelButton,
-    platform.dictation&&!localChat()?mic:null,send);
+    canDictate()&&!localChat()?mic:null,send);
   if(blank && !active) replace(extra,action(t("services"),()=>services(null),"","settings"),"·",
     action(t("appearance"),()=>appearance(null),"","palette"));
   else if(blank)replace(extra,
@@ -3657,25 +3689,42 @@ async function attach() {
   renderControls();
   $("draft").focus();
 }
-async function paste(text,focus=true) {
+// Track only ranges in this draft, never transcripts in recording metadata.
+// Edits invalidate them. A reviewed retry can replace its own insertion.
+const draftClips=new Map();
+async function paste(text,focus=true,clip=null) {
   if(!initialized){initialShare=text;return;}
   if(typeof text!=="string" || !text)return;
   if(transferText(text)){notify(t("transferWrongPicker"));return;}
-  const existing=$("draft").value;
-  const next=existing?existing+"\n"+text:text;
+  const existing=$("draft").value,range=clip&&draftClips.get(clip);
+  if(clip)text=text.replace(/\r\n?/g,"\n");
+  const before=range?existing.slice(0,range.start):existing?existing+"\n":"";
+  const next=before+text+(range?existing.slice(range.end):"");
   if(exceedsBytes(JSON.stringify(next),contextByteLimit)){notify(t("contextMessage"));return;}
   $("draft").value=next;
+  if(clip) {
+    if(range)for(const other of draftClips.values())if(other.start>=range.end) {
+      other.start+=next.length-existing.length;
+      other.end+=next.length-existing.length;
+    }
+    draftClips.set(clip,{start:before.length,end:before.length+text.length});
+  }
   autoSize();
   if(focus)$("draft").focus();
   return true;
 }
-// The Windows host explicitly advertises dictation archival. Android's
-// separate recorder and legacy text-only recognizers retain their contracts.
-let recordingView=null,recentRecording=null;
+// A history view alone never opts a recognizer into recording. Only a
+// versioned host can receive an explicit ordinary-chat archive request.
+let recordingView=null,recentRecording=null,pendingRecording=null;
+const androidArchive=()=>platform.platform==="android"&&platform.archiveDictation===1;
+const androidClip=value=>typeof value?.clip==="string"&&typeof value.partial==="boolean"&&
+  /^take_[1-9][0-9]{0,15}_[1-9][0-9]{0,5}_[01]_[0-9a-f]{32}$/.test(value.clip)&&
+  Number(value.clip.split("_")[2])<=960000&&value.partial===(value.clip.split("_")[3]==="1");
 const windowsArchive=()=>platform.platform==="windows"&&platform.archiveDictation===1;
 const ordinaryAudio=()=>(platform.platform==="android"||windowsArchive())&&platform.recordings===true&&state&&
   !state.temporary&&!state.private&&!state.privateMode&&!state.calculator&&!localChat();
-const archiveAudio=()=>windowsArchive()&&ordinaryAudio();
+const archiveAudio=()=>(windowsArchive()||androidArchive())&&ordinaryAudio();
+const canDictate=()=>platform.dictation===true||!!(androidArchive()&&archiveAudio());
 function leaveRecordings() {
   const current=recordingView;
   if(!current)return;
@@ -3763,11 +3812,13 @@ async function openRecordings(up) {
     busy=false;
     if(text) {
       const editor=dom("textarea",{value:text,rows:5,maxLength:16384,dir:"auto"});
-      show([field(t("clipText"),editor),muted("clipDraftNote"),dom("div",{class:"button-row"},
-        button("cancel",()=>load()),button("clipUse",async()=>{
-          if(navigationBusy()||!editor.value.trim())return;
+      const clip=androidArchive()?row.clip:null,range=clip&&draftClips.get(clip);
+      show([field(t("clipText"),editor),muted(range?"archiveReplaceNote":"clipDraftNote"),dom("div",{class:"button-row"},
+        button("cancel",()=>load()),button(range?"archiveReplace":"clipUse",async()=>{
+          if(navigationBusy()||!editor.value.trim()||editor.value.length>16384)return;
+          if(clip&&draftClips.get(clip)!==range)return load();
           busy=true;
-          try {if(await paste(editor.value,false)&&live())closePanel();}
+          try {if(await paste(editor.value,false,clip)&&live())closePanel();}
           finally {busy=false;}
         },"primary"))]);
     } else await load(record?0:offset,false,notice);
@@ -3799,6 +3850,7 @@ async function openRecordings(up) {
     try {
       if(!await confirm("clipDeleteTitle",[dom("p",{},stamp(row)+" · "+duration(row.samples)),muted("clipDeleteNote")],"delete"))return;
       await request("delete",{clip:row.clip,confirm:true});
+      draftClips.delete(row.clip);
       if(recentRecording?.clip===row.clip){recentRecording=null;renderControls();}
     } finally {busy=false;}
     if(live())await load();
@@ -3823,8 +3875,8 @@ async function openRecordings(up) {
           button("delete",()=>remove(row),"secondary danger"))));
       const edit=button("clipKeep",()=>editPeriod(minutes),"secondary stretch","time");
       show([notice?dom("p",{role:"status"},notice):null,muted(archiveAudio()?"archiveGuide":"clipNote"),
-        archiveAudio()?(data.retry===true?null:muted("archivePack")):muted(data.retry===true?"clipAvailable":"clipUnsupported"),
-        archiveAudio()?null:button("clipStart",()=>run("record"),"primary stretch","mic"),edit,
+        windowsArchive()?(data.retry===true?null:muted("archivePack")):muted(data.retry===true?"clipAvailable":"clipUnsupported"),
+        windowsArchive()?null:button("clipStart",()=>run("record"),"primary stretch","mic"),edit,
         dom("span",{class:"muted"},period),heading("clipHistory"),...rows,rows.length?null:muted("clipEmpty"),
         dom("div",{class:"button-row"},offset?button("clipNewer",()=>load(Math.max(0,offset-40))):null,
           data.more?button("clipOlder",()=>load(offset+40)):null)]);
@@ -3839,7 +3891,8 @@ async function openRecordings(up) {
 const voiceErrors={
   permission:"errorPermission",dictation_granted:"voiceGranted",dictation_audio:"voiceInput",
   dictation_language:"voiceLanguage",dictation_silent:"voiceSilent",dictation_unmatched:"voiceUnclear",
-  dictation:"errorDictation",busy:"errorBusy",dictation_service:"voiceService",recording_io:"clipStorage"
+  dictation:"errorDictation",busy:"errorBusy",dictation_service:"voiceService",recording_io:"clipStorage",
+  recording_unsupported:"clipUnsupported"
 };
 let dictationReview=null,composingDraft=false;
 function clearDictation() {
@@ -3863,6 +3916,12 @@ function reviewDictation(session,message) {
   box.hidden=false;
 }
 function dictationTime(session) {
+  if(session.android) {
+    if(!session.samples)return;
+    const tenths=Math.floor(session.samples/1600);
+    session.clock.textContent=Math.floor(tenths/600)+":"+String(Math.floor(tenths/10)%60).padStart(2,"0")+"."+tenths%10;
+    return;
+  }
   if(session.started===undefined)return;
   const seconds=Math.floor(((session.ended??performance.now())-session.started)/1000);
   session.clock.textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
@@ -3871,10 +3930,18 @@ function paintDictation(session) {
   const {title,hint,preview,armed,held}=session;
   $("dictation").classList.toggle("cancelling",armed);
   const label=armed?t("voiceCancel"):session.releaseNotice||session.failure||t(session.text?"voiceReady":session.finishing?
+    session.android?(session.saveFailed?"archiveLost":session.saved?"archiveTranscribing":"clipSaving"):
     "voiceProcessing":session.heard?"voiceHeard":session.started===undefined?"voiceStarting":"listening");
   if(title.textContent!==label)title.textContent=label;
   hint.textContent=held?t(armed?"voiceResume":session.archive?"archiveRelease":"voiceRelease"):session.archive&&!session.finishing?
-    t("archiveStop"):session.locale;
+    t(session.android?"archiveTap":"archiveStop"):session.locale;
+  if(session.android) {
+    $("dictation").classList.toggle("retry-save",!!session.saveFailed);
+    session.actions.hidden=held||session.awaitingPermission;
+    session.discard.hidden=!!session.saved;
+    session.retry.hidden=!session.saveFailed;
+    session.skip.hidden=!session.saved;
+  }
   const words=session.text||session.partial||(held?session.locale:"");
   if(preview.textContent!==words) {
     preview.textContent=words;
@@ -3890,12 +3957,39 @@ function stopClock(session) {
   session.finishing=true;
 }
 function voiceEvent(session,{event,value}) {
-  if(session!==listening||document.hidden||localChat()||session.done)return;
+  if(session!==listening||localChat()||session.done||document.hidden&&!session.android)return;
   if(session.archive) {
     if(!archiveAudio()||state!==session.thread)return;
-    if(event==="voiceStored"&&typeof value?.clip==="string"&&/^voice1_[0-9a-f_]{1,73}$/.test(value.clip)){
+    if(session.android) {
+      if(["voiceSamples","voiceEnd","voiceSaveFailed"].includes(event)&&Number.isSafeInteger(value)&&
+         value>0&&value<=960000&&value>=(session.samples||0))session.samples=value;
+      if(event==="voiceSamples"){dictationTime(session);return;}
+      if(event==="voiceExpired"){session.expired=true;session.saved=null;return;}
+      if(event==="voiceSaveFailed"&&!session.saved) {
+        clearTimeout(session.timeout);
+        stopClock(session);
+        session.saveFailed=true;
+        paintDictation(session);
+        renderControls();
+        return;
+      }
+      if(event==="voiceEnd") {
+        stopClock(session);
+        paintDictation(session);
+        renderControls();
+      }
+    }
+    if(event==="voiceStored"&&(session.android?androidClip(value):
+       typeof value?.clip==="string"&&/^voice1_[0-9a-f_]{1,73}$/.test(value.clip))) {
       session.saved=value.clip;
       session.partialAudio=value.partial===true;
+      if(session.android) {
+        stopClock(session);
+        session.saveFailed=false;
+        clearTimeout(session.timeout);
+        session.timeout=setTimeout(()=>expireDictation(session),110000);
+        paintDictation(session);
+      }
       return;
     }
     if(event==="voiceUnsaved"){session.unsaved=true;return;}
@@ -3915,6 +4009,7 @@ function voiceEvent(session,{event,value}) {
   if(event==="voicePermission") {
     session.title.textContent=t("errorPermission");
     session.awaitingPermission=true;
+    if(session.android)session.actions.hidden=true;
     return;
   }
   if(event==="dictating") {
@@ -3925,7 +4020,7 @@ function voiceEvent(session,{event,value}) {
   else if(event==="voiceEnd")stopClock(session);
   else if(event==="voiceSpeech")session.heard=true;
   else if(event==="voiceLevel"&&Number.isFinite(value)) {
-    session.level.textContent=Math.round(value)+(platform.platform==="android"?" dB":"%");
+    session.level.textContent=Math.round(value)+(platform.platform==="android"&&!session.android?" dB":"%");
     clearTimeout(session.fade);
     session.fade=setTimeout(()=>session.level.textContent="",550);
   } else if(event!=="voiceReady")return;
@@ -3936,7 +4031,7 @@ function voiceEvent(session,{event,value}) {
       dictationTime(session);
       session.tick=setTimeout(tick,250);
     };
-    tick();
+    if(!session.android)tick();
   }
   paintDictation(session);
 }
@@ -3948,11 +4043,16 @@ function completeDictation(session,cancel=false) {
   const box=$("dictation");
   box.hidden=true;
   replace(box);
-  const current=!cancel&&state===session.thread&&!document.hidden&&!localChat()&&(!session.archive||archiveAudio());
-  if(current&&session.saved)recentRecording={thread:state.id,clip:session.saved};
+  const same=state===session.thread&&!localChat()&&(!session.archive||archiveAudio());
+  const current=!cancel&&same&&!document.hidden&&(!session.android||!panel.open&&!confirmation.open);
+  if(session.android&&same&&!session.discarded&&!session.expired) {
+    if(session.saved)recentRecording={thread:state.id,clip:session.saved};
+    else if(cancel&&session.target&&!session.awaitingPermission)
+      pendingRecording={thread:state,id:session.target};
+  } else if(current&&session.saved)recentRecording={thread:state.id,clip:session.saved};
   renderControls();
   if(!current)return;
-  if(session.text)void paste(session.text,!session.fromHold).catch(report);
+  if(session.text)void paste(session.text,!session.fromHold,session.android?session.saved:null).catch(report);
   if(session.unsaved)notify(t("archiveLost"));
   else if(session.saved&&session.failure)notify(session.partialAudio?t("archiveIncomplete"):
     session.failure+" "+t("archiveSaved"));
@@ -3962,7 +4062,7 @@ function completeDictation(session,cancel=false) {
 async function startListening(held=false,anchorY=0,textOnly=false) {
   if(navigationBusy()||document.hidden||composingDraft||panel.open||confirmation.open)return;
   if(localChat()){notify(t("localBoundary"));return;}
-  if(!platform.dictation) {notify(t("errorDictation"));return;}
+  if(textOnly?!platform.dictation:!canDictate()) {notify(t("errorDictation"));return;}
   clearDictation();
   stopSpeaking();
   const box=$("dictation"),session={held,fromHold:held,thread:state,locale:locales[locale],requests:new Set(),
@@ -3970,12 +4070,23 @@ async function startListening(held=false,anchorY=0,textOnly=false) {
     clock:dom("time"),preview:dom("div",{class:"voice-preview",dir:"auto"}),
     hint:dom("div",{class:"voice-hint"})};
   session.archive=!textOnly&&!!archiveAudio();
+  session.android=session.archive&&androidArchive();
   listening=session;
-  box.className="";
+  box.className=session.android?"saved-voice":"";
+  if(session.android) {
+    pendingRecording=null;
+    const choice=(key,fn,style)=>action(t(key),()=>{
+      if(session===listening&&!session.held&&!document.hidden)return fn();
+    },style);
+    session.discard=choice("archiveDiscard",()=>stopListening(true),"secondary danger");
+    session.retry=choice("archiveRetrySave",()=>session.saveFailed&&stopListening(false),"primary");
+    session.skip=choice("archiveSkip",()=>session.saved&&stopListening(true,false));
+    session.actions=dom("div",{class:"button-row"},session.discard,session.retry,session.skip);
+  }
   // Reserve the upward cancellation distance above the initial touch even after IME dismissal.
   box.style.setProperty("--voice-anchor",held?Math.max(0,Math.round(anchorY)-96)+"px":"100vh");
   replace(box,dom("div",{class:"voice-status"},icon("mic",18),session.title,spacer(),session.level,session.clock),
-    session.preview,session.hint);
+    session.preview,session.hint,session.actions||null);
   paintDictation(session);
   box.hidden=false;
   renderControls();
@@ -3984,8 +4095,11 @@ async function startListening(held=false,anchorY=0,textOnly=false) {
   try {
     const request=session.archive?{locale:session.locale,held,archive:true,temporary:false,private:false,localOnly:false}:
       {locale:session.locale};
-    const text=await rpc("listen",request,e=>voiceEvent(session,e),session.requests);
-    if(typeof text==="string"&&text.trim()&&(!session.archive||text.length<=16384&&!transferText(text)))session.text=text;
+    const result=rpc("listen",request,e=>voiceEvent(session,e),session.requests);
+    session.target=[...session.requests][0];
+    const text=await result;
+    if(typeof text==="string"&&text.trim()&&(!session.archive||text.length<=16384&&!transferText(text))&&
+        (!session.android||session.saved&&!session.partialAudio&&!session.expired))session.text=text;
     else session.failure=t("voiceUnclear");
   } catch(e) {
     if(e?.error==="cancelled")return completeDictation(session,true);
@@ -4002,6 +4116,12 @@ async function startListening(held=false,anchorY=0,textOnly=false) {
 function expireDictation(session) {
   if(listening!==session)return;
   if(session.done||session.awaitingPermission)return completeDictation(session,true);
+  if(session.android) {
+    const saved=session.saved;
+    void stopListening(true,false);
+    notify(saved?t("voiceUnclear")+" "+t("archiveSaved"):t("archiveLost"));
+    return;
+  }
   for(const target of session.requests) {
     receive({data:{id:target,ok:false,error:"dictation_service"}});
     void rpc("finishListening",{target,cancel:true}).catch(()=>{});
@@ -4011,17 +4131,21 @@ async function stopListening(cancel,discard=cancel) {
   const session=listening;
   if(!session)return;
   session.held=false;
+  session.armed=false;
   if(cancel) {
+    session.discarded=!!discard;
     completeDictation(session,true);
-    for(const target of session.requests) {
+    const targets=session.android&&session.target?[session.target]:session.requests;
+    for(const target of targets) {
       receive({data:{id:target,ok:false,error:"cancelled"}});
       void rpc("finishListening",{target,cancel:true,...(session.archive?{discard:!!discard}:{})}).catch(report);
     }
     return;
   }
   if(session.done)return completeDictation(session);
-  if(session.finishing&&!session.releaseNotice||session.awaitingPermission)return;
+  if(session.finishing&&!session.releaseNotice&&!session.saveFailed||session.awaitingPermission)return;
   session.releaseNotice="";
+  session.saveFailed=false;
   stopClock(session);
   paintDictation(session);
   renderControls();
@@ -4141,6 +4265,8 @@ function setupInput() {
   const draft=$("draft");
   draft.addEventListener("input",()=>{
     clearDictation();
+    pendingRecording=null;
+    draftClips.clear();
     if(recentRecording){recentRecording=null;renderControls();}
     autoSize();
   });
@@ -4183,7 +4309,7 @@ function setupInput() {
   draft.addEventListener("pointerdown",e=>{
     if(!e.isPrimary){release(null,true);return;}
     swallowTouch=false;
-    if(!platform.dictation||localChat()||!preferences.hold||navigationBusy()||composingDraft||
+    if(!canDictate()||localChat()||!preferences.hold||navigationBusy()||composingDraft||
        e.button!==0||draft.selectionStart!==draft.selectionEnd)return;
     const item=hold={start:e.screenY,x:e.screenX,id:e.pointerId,thread:state};
     item.timer=setTimeout(()=>{
@@ -4915,6 +5041,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   thread.messages.push(message);
   thread.title=title;
   clearDictation();
+  draftClips.clear();
   $("draft").value="";
   selectedFile="";
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];

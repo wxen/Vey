@@ -897,3 +897,5 @@ Show words as I speak	边说边显示文字	話しながら文字を表示
 Turning this on sends live audio to Deepgram. Text can change until you finish. The service may charge for the stream.	开启后会把音频实时发送给 Deepgram。文字在说完前可能变化，服务可能收费。	オンにすると音声をリアルタイムで Deepgram に送信します。入力中は文字が変わることがあり、サービスの利用料が発生する場合があります。
 Live transcription stopped. Audio is still being recorded on this device.	实时转写已中断，仍在本机录音。	リアルタイムの文字起こしが中断されました。端末での録音は続いています。
 Recording locally while connecting…	正在本机录音，等待连接…	端末で録音中です。接続を待っています…
+No final transcript arrived.	未收到最终转写结果。	最終的な文字起こし結果を受信できませんでした。
+Partial text. Check it before using it.	这是临时识别的片段，使用前请先核对。	途中の認識結果です。使用する前に確認してください。

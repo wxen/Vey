@@ -90,7 +90,9 @@ struct DictationInsertion: Equatable {
     static func proposal(text: String, draft: String, previous: Self?, replace: Bool) -> Self? {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return nil }
-        if replace, let previous {
+        // A submitted message leaves an empty editor. Explicitly accepting
+        // a new result starts a fresh draft without resurrecting its old prefix.
+        if replace, !draft.isEmpty, let previous {
             guard previous.applies(to: draft) else { return nil }
             return Self(before: previous.before, words: words)
         }
@@ -169,6 +171,8 @@ final class Dictation {
     private(set) var recent: VoiceClip?
     private(set) var recoveryMessage: String?
     private(set) var recoveryText = ""
+    private(set) var unconfirmed = ""
+    @ObservationIgnored private(set) var insertionOwner: String?
     var failure: String?
 
     @ObservationIgnored private var temporaryURL: URL?
@@ -191,6 +195,15 @@ final class Dictation {
     static func language(_ value: String, app: String) -> String {
         if value != "auto" { return value }
         return app == "zh" ? "zh-CN" : app == "ja" ? "ja-JP" : "en-US"
+    }
+
+    /// The generic multilingual alias can lack Chinese hint support. Never
+    /// make an implicit Chinese locale into an unsupported request field.
+    static func fluxHint(_ choice: String, app: String, model: String) -> String {
+        guard choice == "auto", model.hasPrefix("flux-general-multi") else { return choice }
+        let language = Self.language(choice, app: app)
+        if language.hasPrefix("zh") && !model.hasPrefix("flux-general-multi-v1.5") { return "auto" }
+        return language
     }
 
     /// Regular calls and turns don't opt in. The composer reserves a protected
@@ -217,7 +230,8 @@ final class Dictation {
                     factory = { NovaSpeech(route: route, locale: language, take: $0) }
                 } else if route.model.hasPrefix("flux-") {
                     mode = "flux"
-                    factory = { FluxSpeech(route: route, locale: prefs.voiceLanguage, take: $0) }
+                    let hint = Self.fluxHint(prefs.voiceLanguage, app: Language.code, model: route.model)
+                    factory = { FluxSpeech(route: route, locale: hint, take: $0) }
                 } else {
                     mode = "file"
                     factory = { AppleSpeech(mode: .file(route), language: language, take: $0) }
@@ -352,7 +366,7 @@ final class Dictation {
     func finish() {
         if phase == .preparing { cancel(); return }
         if phase == .held {
-            if let heldProblem { settle(keep: true, issue: heldProblem, interrupted: true) }
+            if let heldProblem { settle(keep: true, issue: heldProblem, interrupted: true, preview: partial) }
             else { commit(partial) }
             return
         }
@@ -384,7 +398,13 @@ final class Dictation {
                 let result = try await source.finish()
                 try Task.checkCancellation()
                 guard let self, self.generation == token, self.phase == .finishing else { return }
-                self.commit(result ?? self.partial)
+                if result == nil && reservation?.mode == "local" {
+                    // An Apple on-device request can finish its timeout with
+                    // tentative words only. Keep the clip for explicit review.
+                    self.settle(keep: true, issue: L("No final transcript arrived."), preview: self.partial)
+                } else {
+                    self.commit(result ?? self.partial)
+                }
             } catch {
                 guard let self, self.generation == token, self.phase != .held else { return }
                 self.fail(error)
@@ -397,7 +417,7 @@ final class Dictation {
         switch event {
         case .interim(let text): partial = text
         case .complete(let text):
-            let final = text.isEmpty ? partial : text
+            let final = text.isEmpty && deposit == nil ? partial : text
             if waitForRelease && phase != .finishing {
                 partial = final
                 holdUntilRelease()
@@ -438,15 +458,21 @@ final class Dictation {
             heldProblem = issue
             holdUntilRelease()
         } else {
-            settle(keep: true, issue: issue, interrupted: phase == .listening || phase == .preparing)
+            settle(keep: true, issue: issue, interrupted: phase == .listening || phase == .preparing,
+                   preview: partial)
         }
     }
 
     private func commit(_ text: String) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let callback = complete
-        settle(keep: true, transcript: words, issue: words.isEmpty ? L("No speech was recognized.") : nil)
-        if !words.isEmpty { callback?(words) }
+        let recordingID = deposit?.take.url.deletingPathExtension().lastPathComponent
+        settle(keep: true, transcript: words, issue: words.isEmpty ? L("No speech was recognized.") : nil,
+               preview: words.isEmpty ? partial : "")
+        if !words.isEmpty {
+            insertionOwner = recordingID
+            callback?(words)
+        }
     }
 
     /// Intentional cancellation is the only operation that discards the current
@@ -459,8 +485,19 @@ final class Dictation {
 
     func acceptRetry(_ words: String, for clip: VoiceClip) {
         guard clip == recent else { return }
+        insertionOwner = clip.id
         recoveryText = words
         recoveryMessage = nil
+        unconfirmed = ""
+    }
+
+    nonisolated static func recognitionFailure(_ error: NSError) -> VeyFault {
+        switch (error.domain, error.code) {
+        case ("kAFAssistantErrorDomain", 1110): return .native("speech_empty")
+        case ("kAFAssistantErrorDomain", 1700): return .native("speech_permission")
+        case ("kLSRErrorDomain", 102), ("kLSRErrorDomain", 201): return .native("local_speech")
+        default: return .unavailable
+        }
     }
 
     func dismissRecovery() {
@@ -473,13 +510,21 @@ final class Dictation {
         recordedBy = nil
         recoveryMessage = nil
         recoveryText = ""
+        unconfirmed = ""
+        insertionOwner = nil
     }
 
-    private func settle(keep: Bool, transcript: String = "", issue: String? = nil, interrupted: Bool = false) {
+    private func settle(
+        keep: Bool, transcript: String = "", issue: String? = nil,
+        interrupted: Bool = false, preview: String = ""
+    ) {
         guard phase != .idle else { return }
         // Cleanup can outlive the observer. A later revision must never
         // surface an old error or recording in a different input session.
         let owner = boundary, boundaryRevision = owner?.revision
+        // A new accepted insertion must never share the preceding clip's
+        // shortcut, even if releasing the new source takes another turn.
+        if keep && !transcript.isEmpty && deposit != nil { dismissRecovery() }
         boundary?.remove(self)
         boundary = nil
         generation &+= 1
@@ -524,16 +569,25 @@ final class Dictation {
                 }
                 return
             }
-            guard let self, self.generation == token, self.recoverRevision == revision,
-                  owner?.revision == boundaryRevision else {
+            // A new press waits on this cleanup before it may start a source.
+            // If that press is discarded, the preceding recording must still be
+            // recoverable. Draft edits, deletion, expiry and revocation still win.
+            let available = (try? await file.library.file(for: clip)) != nil
+            guard let self, self.recoverRevision == revision, owner?.revision == boundaryRevision else {
                 if clip.temporary { try? await file.discard() }
                 return
             }
+            guard available else {
+                if self.generation == token { self.failure = L("This recording is no longer available.") }
+                return
+            }
             self.dismissRecovery()
+            if !transcript.isEmpty { self.insertionOwner = clip.id }
             self.recent = clip
             self.recordedBy = file.library
             self.temporaryURL = clip.temporary ? clip.url : nil
             self.recoveryText = transcript
+            self.unconfirmed = String(preview.trimmingCharacters(in: .whitespacesAndNewlines).prefix(8192))
             self.recoveryMessage = issue
         }
     }

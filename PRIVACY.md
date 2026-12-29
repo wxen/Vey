@@ -2,7 +2,7 @@
 
 [English](PRIVACY.md) · [简体中文](PRIVACY.zh-CN.md) · [日本語](PRIVACY.ja.md)
 
-**Updated 28 December 2026 · Published by wxen (Microsoft Store publisher wxhyy)**
+**Updated 29 December 2026 · Published by wxen (Microsoft Store publisher wxhyy)**
 
 Vey is a local-first client. It has no Vey account, central chat server, advertising network or developer analytics service. Vey does not automatically send the publisher your chats, API keys, voice recordings or usage statistics. If you submit an Android content report, the developer receives the information you provide in the form. This policy covers the public Apple, Android and Windows builds. Some features are platform specific.
 
@@ -68,7 +68,11 @@ Online services can see connection details such as IP addresses. They may infer 
 
 **Voice.** Dictation requests microphone access and uses Android’s on-device speech recognizer when available. Vey puts the transcript in your draft. Sending it shares the text with your selected model. Vey does not send microphone audio to a remote transcription service on Android. Read aloud passes reply text to an installed speech engine and selects a voice marked for offline use. Optional automatic reading applies to completed replies while the chat is on screen and skips temporary and local chats.
 
-**Local recordings.** In a regular chat, choose **Record audio and history** in More options or Settings to make a separate recording. The system dictation button only returns text. When you choose **Stop and save**, Vey encrypts the recording in app storage excluded from backups and device transfer. Recording history is unavailable in temporary and local-only chats. Cancel, closing the recording screen or leaving Vey discards unsaved audio. By default, saved recordings stay until you delete them. You can set a time limit from the moment of saving. Vey removes expired recordings while open or the next time it opens. You can play recordings on this device. In builds that include the offline Whisper model, **Transcribe on device** reads only the selected recording. The audio stays on this device. Review the text before adding it to a draft. Sending the draft shares the text with your chosen model.
+**Local recordings.** In a regular chat, open More options or Settings to make a separate recording. Choose **Stop and save** to keep it. Cancelling, closing this separate recording screen or leaving Vey discards unsaved audio from that screen. The standard APK and Play build use system dictation for the microphone button. System dictation returns text only.
+
+**Optional offline dictation.** In the APK with Whisper, tapping the microphone or holding the input field in a regular chat starts a local recording. On stop or release, Vey saves the audio before recognizing speech on this device. Captured audio may also be saved if recording is interrupted or Vey leaves the foreground. A failed transcription does not erase a saved recording. Choose **Discard audio** or slide up and release to discard a take. Choose **Transcribe on device** to retry. Only sending the draft shares its text with the selected chat model.
+
+Vey encrypts saved recordings in app storage excluded from backup and device transfer. Temporary and local-only chats have no recording library. You can play or delete individual recordings. By default, recordings stay until you delete them. If you set a time limit, it starts when the recording is saved. Vey removes expired recordings while open or the next time it opens.
 
 **Android connections.** Vey uses HTTPS for model, tool, directory and proxy connections on Android, including the local text connector. A service or proxy can associate requests with an account through its API key or proxy username. On Android, automatic DeepSeek web requests stop if the configured proxy rejects authentication. The optional reporting form uses a separate connection described below.
 

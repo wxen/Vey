@@ -223,6 +223,11 @@ main.blank footer { min-height:min(50%,calc(100% - 252px)); }
 #dictation .voice-hint { color:var(--sub); font-size:13px; }
 #dictation.cancelling { box-shadow:var(--floater), inset 0 0 0 2px var(--danger); }
 #dictation.cancelling :is(.voice-status,svg,.voice-hint) { color:var(--danger); }
+#dictation.saved-voice { --voice-room:156px; max-height:85vh; overflow:auto; }
+#dictation.saved-voice .voice-preview { display:none; }
+#dictation.saved-voice .button-row { margin:0; pointer-events:auto; }
+#dictation.saved-voice button { min-height:42px; white-space:normal; }
+#dictation.saved-voice.retry-save { --voice-room:204px; pointer-events:auto; }
 #dictation.review { bottom:min(calc(100% + 7px),calc(100vh - 176px)); max-height:min(168px,85vh);
   overflow:auto; pointer-events:auto; }
 #dictation.review .voice-preview { white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto;
@@ -253,6 +258,7 @@ main.blank footer { min-height:min(50%,calc(100% - 252px)); }
 #actions .ico.outline { border:1px solid var(--line); }
 #modes, #attachment { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 6px 12px; }
 #modes:empty {display:none;}
+#modes .archive-label { display:inline-flex; align-items:center; gap:5px; color:var(--sub); font-size:13px; }
 #modes span.control { display:inline-flex; align-items:center; gap:5px; }
 #modes .control, #attachment .control { font-size:12px; height:30px; background:var(--accent-wash); color:var(--accent); }
 #modes .source-summary { min-width:0; max-width:100%; min-height:32px; padding:0 5px;

@@ -108,16 +108,7 @@ struct RecordingScope: Equatable, Sendable {
         let pair = AsyncThrowingStream<String, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
         let task = recognizer.recognitionTask(with: request) { @Sendable result, error in
             if let error = error as NSError? {
-                switch (error.domain, error.code) {
-                case ("kAFAssistantErrorDomain", 1110):
-                    pair.continuation.finish(throwing: VeyFault.native("speech_empty"))
-                case ("kAFAssistantErrorDomain", 1700):
-                    pair.continuation.finish(throwing: VeyFault.native("speech_permission"))
-                case ("kLSRErrorDomain", 102), ("kLSRErrorDomain", 201):
-                    pair.continuation.finish(throwing: VeyFault.native("local_speech"))
-                default:
-                    pair.continuation.finish(throwing: VeyFault.unavailable)
-                }
+                pair.continuation.finish(throwing: Dictation.recognitionFailure(error))
             } else if let result, result.isFinal {
                 pair.continuation.yield(result.bestTranscription.formattedString)
                 pair.continuation.finish()
@@ -248,11 +239,20 @@ final class RecordedSpeech {
     @ObservationIgnored private var player: RecordingOutput?
     @ObservationIgnored private var active = false
 
-    init(clip: VoiceClip, scope: RecordingScope, app: Session, library: RecordingLibrary = .shared) {
+    private(set) var unconfirmed = false
+
+    init(clip: VoiceClip, scope: RecordingScope, app: Session, library: RecordingLibrary = .shared,
+         preview: String = "") {
         self.clip = clip
         self.scope = scope
         self.app = app
         self.library = library
+        // A provisional caption belongs only to the recent clip. It never
+        // enters the recording library, network payload or composer by itself.
+        if scope.allows(clip), !preview.isEmpty, preview.utf8.count <= Self.textLimit {
+            transcript = preview
+            unconfirmed = true
+        }
     }
 
     var current: Bool { active && available && scope == RecordingScope(app) && scope.allows(clip) }
@@ -285,6 +285,7 @@ final class RecordedSpeech {
         app.voiceBoundary.remove(self)
         stop()
         transcript = nil
+        unconfirmed = false
         message = nil
     }
 
@@ -419,6 +420,7 @@ final class RecordedSpeech {
                 let result = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !result.isEmpty else { throw VeyFault.native("speech_empty") }
                 self.transcript = result
+                self.unconfirmed = false
             } catch {
                 guard !Task.isCancelled, self.current, !(error is CancellationError) else { return }
                 self.message = Self.failure(error)

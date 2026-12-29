@@ -62,10 +62,11 @@ struct Composer: View {
         VStack(spacing: 7) {
             if let clip = mic.recent {
                 RecentDictation(clip: clip, issue: mic.recoveryMessage,
-                                inspect: { showRecordings(clip) }, hide: clearShortcut)
+                                inspect: { showRecordings(clip) },
+                                hide: { if mic.recent?.id == clip.id { clearShortcut() } })
                     .opacity(busy || pressing ? 0 : 1)
                     .accessibilityHidden(busy || pressing || scene != .active)
-                    .disabled(busy || pressing)
+                    .disabled(busy || pressing || app.running || app.preparing || app.navigationPending)
                     .privacySensitive()
             }
             if app.draftChangedBeforeSend {
@@ -251,14 +252,14 @@ struct Composer: View {
         }
         .onChange(of: app.voiceBoundary.revision) { _, _ in interruptVoice() }
         .onChange(of: mic.recent?.id) { _, _ in
-            if mic.recoveryText.isEmpty { insert = nil }
+            if mic.recent != nil && mic.recoveryText.isEmpty { insert = nil }
         }
         .sheet(item: $recordings) { review in
             RecordingHistory(clip: review.clip, onUse: { clip, words in
                 use(words, from: clip, review: review)
             }, onDelete: { clip in
                 if mic.recent?.id == clip.id { clearShortcut() }
-            })
+            }, preview: review.clip?.id == mic.recent?.id && review.clip != nil ? mic.unconfirmed : "")
         }
         .sheet(isPresented: $researchEditor) {
             ResearchEditor(plan: app.researchPlan, thread: app.current.id)
@@ -404,8 +405,9 @@ struct Composer: View {
             (review.clip == nil || review.clip == clip), review.original.utf8.elementsEqual(app.draft.utf8)
         else { return false }
         let current = mic.recent?.id == clip.id
+        let replacement = current && mic.insertionOwner == clip.id
         guard let edit = DictationInsertion.proposal(
-            text: words, draft: app.draft, previous: insert, replace: current && insert != nil)
+            text: words, draft: app.draft, previous: insert, replace: replacement && insert != nil)
         else { return false }
         if current {
             insert = edit

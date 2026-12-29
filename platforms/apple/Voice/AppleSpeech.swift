@@ -256,10 +256,10 @@ actor AppleSpeech: DictationSource {
         recognition = recognizer.recognitionTask(with: request) { result, error in
             let value = result?.bestTranscription.formattedString ?? ""
             let final = result?.isFinal == true
-            let failed = error != nil
+            let failure = error.map { Dictation.recognitionFailure($0 as NSError) }
             Task { @MainActor in
-                if failed {
-                    update(.failed(VeyFault.native("local_speech")))
+                if let failure {
+                    update(.failed(failure))
                 } else if final {
                     update(.complete(value))
                 } else if !value.isEmpty {

@@ -9,6 +9,7 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
     private let clip: VoiceClip?
+    private let preview: String
     private let onUse: ((VoiceClip, String) -> Bool)?
     private let onDelete: ((VoiceClip) -> Void)?
     @State private var scope: RecordingScope?
@@ -19,8 +20,9 @@ import SwiftUI
 
     init(
         clip: VoiceClip? = nil, onUse: ((VoiceClip, String) -> Bool)? = nil,
-        onDelete: ((VoiceClip) -> Void)? = nil
+        onDelete: ((VoiceClip) -> Void)? = nil, preview: String = ""
     ) {
+        self.preview = clip == nil ? "" : preview
         self.clip = clip
         self.onUse = onUse
         self.onDelete = onDelete
@@ -113,7 +115,8 @@ import SwiftUI
 
     private func detail(_ item: VoiceClip, scope: RecordingScope) -> some View {
         RecordingDetail(
-            app: app, scope: scope, clip: item, refresh: refresh, onUse: onUse, done: { dismiss() },
+            app: app, scope: scope, clip: item, refresh: refresh,
+            preview: item.id == clip?.id ? preview : "", onUse: onUse, done: { dismiss() },
             removed: { removed in
                 onDelete?(removed)
                 if clip != nil {
@@ -167,10 +170,10 @@ private struct RecordingLabel: View {
     private let removed: (VoiceClip) -> Void
 
     init(
-        app: Session, scope: RecordingScope, clip: VoiceClip, refresh: Int,
+        app: Session, scope: RecordingScope, clip: VoiceClip, refresh: Int, preview: String,
         onUse: ((VoiceClip, String) -> Bool)?, done: @escaping () -> Void, removed: @escaping (VoiceClip) -> Void
     ) {
-        _speech = State(initialValue: RecordedSpeech(clip: clip, scope: scope, app: app))
+        _speech = State(initialValue: RecordedSpeech(clip: clip, scope: scope, app: app, preview: preview))
         _language = State(initialValue: RecordedSpeech.selectedLanguage(clip.language))
         self.refresh = refresh
         self.onUse = onUse
@@ -285,6 +288,11 @@ private struct RecordingLabel: View {
 
     private var editor: some View {
         Section {
+            if speech.unconfirmed {
+                Label(L("Partial text. Check it before using it."), systemImage: "info.circle")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("partial-dictation-warning")
+            }
             TextEditor(text: Binding(get: { speech.transcript ?? "" }, set: { speech.edit($0) }))
                 .frame(minHeight: 100, maxHeight: 230)
                 .disabled(speech.busy)

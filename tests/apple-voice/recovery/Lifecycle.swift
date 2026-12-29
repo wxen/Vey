@@ -235,6 +235,88 @@ extension RecoveryChecks {
         try check(saved.count == 1 && !saved[0].partial && saved[0].url == source.url)
     }
 
+    static func pendingAndExpired() async throws {
+        let f = Fixture()
+        f.app.draft = "original"
+        f.open(mode: "local", reply: .success(nil))
+        let source = try await f.listening()
+        source.send(.interim("not yet final"))
+        f.mic.finish()
+        let local = try await f.clip(for: source)
+        try check(f.results.isEmpty && f.app.draft == "original" && f.mic.insertionOwner == nil)
+        try check(f.mic.recoveryMessage == L("No final transcript arrived.") && f.mic.unconfirmed == "not yet final")
+        let editor = RecordedSpeech(clip: local, scope: RecordingScope(f.app), app: f.app,
+                                    library: f.library, preview: f.mic.unconfirmed)
+        editor.open()
+        await editor.verify()
+        try check(editor.unconfirmed && editor.words == "not yet final" && f.app.draft == "original")
+        editor.edit("kept only for review")
+        try check(editor.unconfirmed && f.app.draft == "original")
+        editor.close()
+        try check(editor.transcript == nil && !editor.unconfirmed)
+        f.mic.dismissRecovery()
+        try check(f.mic.unconfirmed.isEmpty)
+        let expired = Fixture()
+        expired.open(mode: "file", block: .finish, reply: .failure(.http(504)))
+        let job = try await expired.listening()
+        expired.mic.finish()
+        try await eventually { job.waiting }
+        try check(try await expired.library.prune(olderThan: .distantFuture) == 1)
+        job.resume()
+        try await expired.settled(job)
+        try check(expired.mic.recent == nil && !exists(job.url))
+        try check(expired.mic.failure == L("This recording is no longer available."))
+        try check(Dictation.fluxHint("auto", app: "zh", model: "flux-general-multi-v1.5") == "zh-CN")
+        try check(Dictation.fluxHint("auto", app: "zh", model: "flux-general-multi") == "auto")
+        try check(Dictation.fluxHint("auto", app: "ja", model: "flux-general-multi") == "ja-JP")
+        try check(Dictation.fluxHint("zh-HK", app: "en", model: "flux-general-multi-v1.5") == "zh-HK")
+        try check(Dictation.recognitionFailure(NSError(domain: "kAFAssistantErrorDomain", code: 1110))
+                  == .native("speech_empty"))
+        try check(Dictation.recognitionFailure(NSError(domain: "kAFAssistantErrorDomain", code: 1700))
+                  == .native("speech_permission"))
+        try check(Dictation.recognitionFailure(NSError(domain: "kLSRErrorDomain", code: 201))
+                  == .native("local_speech"))
+        try check(Dictation.recognitionFailure(NSError(domain: "unrelated", code: 1110)) == .unavailable)
+        print("Unconfirmed words require explicit review. Expired audio leaves no shortcut.")
+    }
+
+    static func quickReplacement() async throws {
+        for temporary in [false, true] {
+            for earlyResult in [false, true] {
+                let f = Fixture()
+                f.app.current.privateMode = temporary
+                f.open(temporary: temporary, reply: .success("first"))
+                let first = try await f.listening()
+                f.mic.finish()
+                let firstClip = try await f.clip(for: first)
+                f.open(temporary: temporary, block: .close, reply: .success("second"))
+                let second = try await f.listening()
+                if earlyResult { second.send(.complete("second")) } else { f.mic.finish() }
+                try await eventually { second.waiting }
+                try check(f.results == ["first", "second"])
+                // The old clip can never be offered for replacement of the new words.
+                try check(f.mic.recent?.id != firstClip.id)
+                f.open(temporary: temporary)
+                second.resume()
+                let third = try await f.listening()
+                f.mic.cancel()
+                try await f.settled(third)
+                guard let clip = f.mic.recent else { throw CheckFailure(description: "Lost the preceding clip") }
+                try check(clip.url == second.url && exists(second.url) && !exists(third.url))
+                try check(f.mic.insertionOwner == clip.id)
+                try check(f.mic.recoveryText == "second" && f.mic.recoveryMessage == nil)
+                let owned = f.insertion
+                let draft = DictationInsertion.proposal(text: "corrected", draft: f.app.draft,
+                                                        previous: owned, replace: true)
+                try check(draft?.after == "first corrected")
+                try check(try await f.library.recordings().count == (temporary ? 0 : 2))
+                f.mic.dismissRecovery()
+                if temporary { try await eventually { !exists(second.url) && !exists(first.url) } }
+            }
+        }
+        print("Fast successive takes keep the last accepted words and matching audio together.")
+    }
+
     static func delayedError() async throws {
         // The provider has failed, but close() still owns the capture. A scope
         // change here must suppress both shortcut publication and bare errors.

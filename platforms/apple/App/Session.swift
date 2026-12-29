@@ -320,7 +320,7 @@ final class Session {
                 || prefs.lowerKeyboardOnHold != oldValue.lowerKeyboardOnHold
                 || prefs.language != oldValue.language
             {
-                stopVoice()
+                if !voiceBoundary.dictating || !prefs.changedOnlyDepth(from: oldValue) { stopVoice() }
             }
             scheduleSave()
         }

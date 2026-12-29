@@ -181,6 +181,7 @@ final class Vault {
     final Map<String,byte[]> records=new HashMap<>();
     boolean fail,drop,blocked,refuseMove,corrupt;
     int writes,reads,scans;
+    Runnable afterPublish;
     private Vault pending;
     Vault staging(){
         if(pending==null)pending=new Vault();
@@ -191,6 +192,7 @@ final class Vault {
     void publish(String key)throws IOException {
         if(refuseMove||records.containsKey(key)||!pending.records.containsKey(key))throw new IOException();
         records.put(key,pending.records.remove(key));writes++;
+        if(afterPublish!=null){Runnable r=afterPublish;afterPublish=null;r.run();}
     }
     static Vault recordings(android.content.Context app){return new Vault();}
     String[] names(){scans++;return records.keySet().toArray(new String[0]);}
@@ -213,5 +215,5 @@ with TemporaryDirectory(prefix="vey-recordings-") as tmp:
         p.write_text(value,encoding="utf-8")
     files=[src/(name+".java") for name in ("RecordingLibrary","RecordingAudio","Recordings","Microphone","RecordingDecoder")]
     subprocess.run(["javac","--release","8","-encoding","UTF-8","-Xlint:all","-Werror","-d",root,
-                    *files,base/"RecordingChecks.java",*sorted(root.rglob("*.java"))],check=True,timeout=90)
+                    *files,base/"RecordingChecks.java",base/"ArchiveChecks.java",*sorted(root.rglob("*.java"))],check=True,timeout=90)
     subprocess.run(["java","-Xmx96m","-cp",root,"app.wxen.vey.RecordingChecks"],check=True,timeout=45)

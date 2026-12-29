@@ -264,7 +264,8 @@ public final class MainActivity extends Activity {
                     ready = true;
                     result(id,new JSONObject().put("platform","android").put("locale",Locale.getDefault().toLanguageTag())
                             .put("launcher",launcher.current())
-                            .put("dictation",dictationAvailable()).put("speech",true).put("recordings",true),null);
+                            .put("dictation",dictationAvailable()).put("speech",true).put("recordings",true)
+                            .put("archiveDictation",recordings.archiveDictation()?1:0),null);
                     dispatchShare();
                     return;
                 case "launcher":
@@ -369,6 +370,13 @@ public final class MainActivity extends Activity {
                         result(id,null,"busy");
                         return;
                     }
+                    // The optional finite-input path owns the only mic. Never fall back to
+                    // another recognizer after a permission, capture, save or decoder failure.
+                    if (request.opt("archive")!=null) {
+                        reader.cancel();
+                        recordings.listen(id,request,this::canRecord);
+                        return;
+                    }
                     if (!dictationAvailable()) {result(id,null,"dictation"); return;}
                     reader.cancel();
                     if (!canRecord(id)) return;
@@ -384,9 +392,10 @@ public final class MainActivity extends Activity {
                     speech.start(request.optString("locale"));
                     return;
                 case "finishListening":
-                    if (speech!=null && speech.id.equals(request.optString("target")))
+                    if (speech!=null && speech.id.equals(request.optString("target"))) {
                         speech.stop(request.optBoolean("cancel"));
-                    result(id,true,null);
+                        result(id,true,null);
+                    } else recordings.finishListening(id,request);
                     return;
                 case "speak":
                     if (!resumed || !ready || report != null || speech != null || microphonePermission != null
@@ -496,7 +505,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean dictationAvailable() {
-        return Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+        try {return Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);}
+        catch (RuntimeException unavailable) {return false;}
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {

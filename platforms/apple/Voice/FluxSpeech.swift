@@ -131,13 +131,17 @@ actor FluxSpeech: DictationSource {
     private var closed = false
     private var failed = false
     private var connected = false
+    private var connectionIssue: Error?
+    private var networkCleanup: Task<Void, Never>?
 
     init(
         route: ServiceRoute, locale: String, take: DictationTake? = nil,
         device: (any LiveAudioDevice)? = nil,
         transport: any BinaryInputTransport = LiveSocket()
     ) {
-        self.route = route
+        var selected = route
+        if take != nil { selected.directOnProxyAuth = false }
+        self.route = selected
         self.locale = locale
         self.take = take
         self.device = device ?? SystemLiveAudio(inputOnly: true, allowHaptics: take != nil)
@@ -211,20 +215,21 @@ actor FluxSpeech: DictationSource {
             await take?.finalize()
             throw error
         }
+        take?.setLiveState(.streaming)
         let relay = DictationRelay(input, take: take) { [weak self] event in
             switch event {
-            case .backlog: await self?.fail(NetworkFault.overloaded)
-            case .inputEnded(let error): if let error { await self?.fail(error) }
+            case .backlog: await self?.transferFailed(NetworkFault.overloaded)
+            case .inputEnded(let error): await self?.inputEnded(error)
             }
         }
         capture = relay.capture
         let frames = relay.frames
         onUpdate = update
         sender = Task { [weak self] in
-            do { try await self?.send(frames) } catch { await self?.fail(error) }
+            do { try await self?.send(frames) } catch { await self?.transferFailed(error) }
         }
         receiver = Task { [weak self] in
-            do { try await self?.read() } catch { await self?.fail(error) }
+            do { try await self?.read() } catch { await self?.transferFailed(error) }
         }
         if let sender { gate.track(sender) }
         if let receiver { gate.track(receiver) }
@@ -288,6 +293,26 @@ actor FluxSpeech: DictationSource {
         }
     }
 
+    /// A network outage ends only the transport of a composer take. The same
+    /// microphone can finish its local WAV without waiting on the failed socket.
+    private func transferFailed(_ error: Error) async {
+        guard !closed, !failed, !receivedFinal, connectionIssue == nil,
+              (try? gate.check()) != nil else { return }
+        let problem = error is CancellationError ? NetworkFault.response : error
+        guard let take else { await fail(problem); return }
+        connectionIssue = problem
+        take.setLiveState(.disconnected)
+        sender?.cancel()
+        receiver?.cancel()
+        completion.continuation.finish(throwing: problem)
+        networkCleanup = Task { [connection] in await connection.close(event: nil, failed: true) }
+    }
+
+    private func inputEnded(_ error: Error?) async {
+        guard !closed, !paused, !finishing, (try? gate.check()) != nil else { return }
+        await fail(error ?? VeyFault.unavailable)
+    }
+
     private func fail(_ error: Error) async {
         guard !closed, !failed, !receivedFinal else { return }
         failed = true
@@ -309,6 +334,7 @@ actor FluxSpeech: DictationSource {
         resume.continuation.finish()
         await stopCapture()
         try checkActive()
+        if let connectionIssue { throw connectionIssue }
         let signal = completion.stream
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -339,8 +365,11 @@ actor FluxSpeech: DictationSource {
         sender = nil
         completion.continuation.finish()
         await stopCapture()
-        await connection.close(
-            event: connected && finishing && receivedFinal ? #"{"type":"CloseStream"}"# : nil, failed: failed)
+        if let networkCleanup { await networkCleanup.value }
+        else {
+            await connection.close(
+                event: connected && finishing && receivedFinal ? #"{"type":"CloseStream"}"# : nil, failed: failed)
+        }
         receiver?.cancel()
         receiver = nil
     }

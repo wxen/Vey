@@ -10,6 +10,19 @@ enum RecoveryChecks {
         try check(prefs.dismissKeyboardOnBlank && !prefs.lowerKeyboardOnHold)
         try check(prefs.voiceGesture == "tap" && prefs.voiceLanguage == "auto")
         try check(prefs.speechMode == "quality" && prefs.onDeviceSpeechQuality && !prefs.readAloud)
+        var depthChange = prefs
+        depthChange.depth = prefs.depth == 3 ? 1 : 3
+        try check(depthChange.changedOnlyDepth(from: prefs))
+        var routeChange = depthChange
+        routeChange.voiceLanguage = "zh-HK"
+        try check(!routeChange.changedOnlyDepth(from: prefs))
+        routeChange = depthChange
+        routeChange.selectedChat = "new-selection"
+        try check(!routeChange.changedOnlyDepth(from: prefs))
+        routeChange = depthChange
+        routeChange.confirmEveryTime.toggle()
+        try check(!routeChange.changedOnlyDepth(from: prefs))
+        try check(!prefs.changedOnlyDepth(from: prefs))
         prefs.dictationRetentionMinutes = 37
         prefs.lowerKeyboardOnHold = true
         let saved = try JSONEncoder().encode(prefs)
@@ -79,6 +92,15 @@ enum RecoveryChecks {
 
     private static func edit(_ f: Fixture) throws {
         let propose = DictationInsertion.proposal
+        let sent = f.app.draft
+        // A completed send clears the draft, but the same recording remains
+        // available. A later, explicit retry starts a new insertion.
+        let next = propose("again", "", f.insertion, true)
+        try check(next?.after == "again" && next?.before == "")
+        try check(propose("better", "again", next, true)?.after == "better")
+        try check(propose("stale", "new draft", f.insertion, true) == nil)
+        try check(propose("empty", " ", f.insertion, true) == nil)
+        try check(f.app.draft.utf8.elementsEqual(sent.utf8))
         let replacement = propose(" corrected \n", f.app.draft, f.insertion, true)
         try check(replacement?.after == "Caf\u{00e9} corrected")
         try check(propose("more", f.app.draft, f.insertion, false)?.after == "Caf\u{00e9} new text more")
@@ -250,6 +272,8 @@ enum RecoveryChecks {
         try await cancelFinishing()
         try await interruption()
         try await revoke()
+        try await pendingAndExpired()
+        try await quickReplacement()
         try await delayedError()
         print("PASS dictation meter, editable results, file recovery, eligibility, defaults and retention")
         print("PASS early release, swipe, deadline, interruption, stale callbacks and scope revocation")

@@ -106,7 +106,7 @@ struct TurnPlan: Sendable {
     func capture() -> any DictationSource {
         switch input {
         case .local(let quality): return AppleSpeech(mode: .local(language: language, quality: quality))
-        case .file(let service): return AppleSpeech(mode: .file(service))
+        case .file(let service): return AppleSpeech(mode: .file(service), language: language)
         case .stream(let service): return FluxSpeech(route: service, locale: hint)
         }
     }

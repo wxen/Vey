@@ -19,7 +19,7 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 - iPhone、iPad、Mac の[音声入力の録音](docs/voice.md#recover-a-dictation)は端末に保存されます。聞き直し、言語を変えて再試行し、確認したテキストを下書きに戻せます。削除するまで残すか、保存期間を指定できます。対応する Nova-3 でリアルタイム表示をオンにすると、話している間に音声を送ります。
 - 余白をタップしても下書きは消えません。長押し中にキーボードの高さを維持するか、なめらかに閉じるかを選べます。録音状態は指の上に表示されます。
-- Android ではシステムの音声入力とは別に録音を保存できます。[オプションの APK](platforms/android/whisper/README.md) は端末上の文字起こしにも対応します。[Windows](platforms/windows/README.md) では、保存した録音とインストール済みの音声パックで再試行できます。
+- Android の[オフライン版](platforms/android/whisper/README.md)では、通常のチャットで音声入力すると録音を端末に保存してから文字に起こします。「直前の録音」で再生や再試行ができます。システムの音声入力で取得するのはテキストのみです。[Windows](platforms/windows/README.md) では保存した録音とインストール済みの音声パックで再試行できます。
 - 同じ話題について複数のメモがある場合は、[タイトルを本文に追加](docs/note-scope.md#include-a-title-in-the-body)して出典を明示できます。保存前に取り消すことができ、後からタイトルを変えても本文は変わりません。
 - Android と Windows でも[端末で直接ウェブページを読み取れます](docs/web-routing.md#read-on-this-device)。新規設定で対象のモデルに直接接続する場合、チャットに公開 HTTPS リンクを貼り付けるだけで利用できます。既存の設定では「ツール → ウェブページの読み取り → この端末で直接読み取る」を選びます。
 - Android と Windows で対象のモデルに直接接続し、検索サービスが未設定の場合は「ツール」から [Tavily のキーなし検索を有効にする](docs/web-routing.md#try-search-without-a-key) を選べます。試用には上限があり、検索時に検索語が Tavily に送られます。検索だけをオフにして端末での読み取りを続けられます。

@@ -87,6 +87,7 @@ public final class RecordingChecks {
         final Map<String,Object> output=new HashMap<>();
         final Map<String,String> errors=new HashMap<>();
         final List<String> events=new ArrayList<>();
+        final Map<String,Object> values=new HashMap<>();
         final Recordings controller;
         int number,permissions,changes;
         boolean granted=true;
@@ -101,7 +102,10 @@ public final class RecordingChecks {
                     check(!output.containsKey(id));
                     output.put(id,value);
                     if(e!=null)errors.put(id,e);
-                },(id,name,v)->events.add(id+"-"+name+"-"+v),()->changes++);
+                },(id,name,v)->{
+                    events.add(id+"-"+name+"-"+v);
+                    values.put(id+"-"+name,v);
+                },()->changes++);
             controller.foreground(true);drain();
         }
         void drain() {
@@ -294,6 +298,7 @@ public final class RecordingChecks {
         archive();
         for(int api:new int[]{26,31,33,36})lifecycle(api);
         decoder();
+        ArchiveChecks.run();
         System.out.println("Recording library, capture, playback, cancellation, retention and gated decoder passed "+
                 checks+" assertions. Synthetic AudioRecord instances created/released = "+AudioRecord.created+"/"+AudioRecord.released+
                 ". Audio focus requests/relinquishments = "+AudioManager.requests+"/"+AudioManager.releases+".");

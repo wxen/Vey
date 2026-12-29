@@ -188,10 +188,10 @@ struct DictationStatus: View {
     var detail: String {
         if discard { return L("Slide back to keep") }
         if mic.meter.writeFailed { return L("Recording may be incomplete") }
-        if mic.meter.liveState == .disconnected {
+        if mic.meter.liveState == .disconnected && capturing && mic.meter.hasFrames && !mic.meter.stalled {
             return L("Live transcription stopped. Audio is still being recorded on this device.")
         }
-        if mic.meter.liveState == .connecting && mic.meter.hasFrames {
+        if mic.meter.liveState == .connecting && capturing && mic.meter.hasFrames && !mic.meter.stalled {
             return L("Recording locally while connecting…")
         }
         if !mic.partial.isEmpty { return mic.partial }

@@ -132,6 +132,60 @@ enum ArchiveChecks {
         expect(changes.count == 4)
     }
 
+    /// Simulate termination after keep has protected and written its final
+    /// metadata but before its rename. A reservation alone is never consent.
+    private static func interruptedPublication(_ root: URL) async throws {
+        func stage(_ url: URL) throws -> URL {
+            let target = root.appendingPathComponent("Pending", isDirectory: true)
+                .appendingPathComponent(url.lastPathComponent).appendingPathExtension("pending")
+            try manager.moveItem(at: url.appendingPathExtension("json"), to: target)
+            return target
+        }
+        let initial = RecordingLibrary(root: root)
+        let first = try await reserve(initial)
+        let wav = try await initial.keep(first, mode: "local", language: "zh-CN", partial: true)
+        let marker = try stage(first)
+        let second = try await reserve(initial, format: "m4a")
+        let aac = try await initial.keep(second, mode: "file", language: "en-US", partial: false)
+        let secondMarker = try stage(second)
+        let abandoned = try await reserve(initial)
+        let cancelled = try await reserve(initial)
+        try await initial.discard(cancelled)
+        let temporary = try await reserve(initial, temporary: true)
+        _ = try await initial.keep(temporary, mode: "local", language: "en-US", partial: false)
+
+        let changed = try await reserve(initial)
+        _ = try await initial.keep(changed, mode: "local", language: "ja-JP", partial: false)
+        _ = try stage(changed)
+        let other = root.appendingPathComponent("different.wav")
+        try manager.moveItem(at: changed, to: other)
+        try manager.copyItem(at: other, to: changed)
+        let broken = try await reserve(initial)
+        _ = try await initial.keep(broken, mode: "local", language: "en-US", partial: false)
+        let brokenMarker = try stage(broken)
+        try Data("{}".utf8).write(to: brokenMarker)
+        let restored = RecordingLibrary(root: root)
+        expect(try await restored.maintain(minutes: 0) == nil)
+        expect(try await restored.recordings() == [aac, wav])
+        expect(try await restored.file(for: wav) == first)
+        expect(try await restored.file(for: aac) == second)
+        for url in [first, second] {
+            try protected(url, mode: 0o600)
+            try protected(url.appendingPathExtension("json"), mode: 0o600)
+        }
+        for url in [abandoned, cancelled, temporary, marker, secondMarker] {
+            expect(!manager.fileExists(atPath: url.path))
+        }
+        expect(manager.fileExists(atPath: changed.path))
+        expect(!manager.fileExists(atPath: changed.appendingPathExtension("json").path))
+        expect(!manager.fileExists(atPath: broken.appendingPathExtension("json").path))
+        let next = RecordingLibrary(root: root)
+        expect(try await next.recordings() == [aac, wav])
+        _ = try await next.maintain(minutes: 1, now: aac.created.addingTimeInterval(61))
+        expect(try await next.recordings().isEmpty)
+        expect(!manager.fileExists(atPath: first.path) && !manager.fileExists(atPath: second.path))
+    }
+
     private static func invalidInput(_ root: URL) async throws {
         let library = RecordingLibrary(root: root)
         for ext in ["", "../wav", "caf", "mp3"] {
@@ -244,6 +298,7 @@ enum ArchiveChecks {
         defer { try? manager.removeItem(at: scratch) }
         try await history(scratch.appendingPathComponent("HistoryFixture", isDirectory: true))
         try await invalidInput(scratch.appendingPathComponent("InvalidFixture", isDirectory: true))
+        try await interruptedPublication(scratch.appendingPathComponent("Publish", isDirectory: true))
         try await boundaries(scratch)
         print("Recording library fixtures passed.")
     }

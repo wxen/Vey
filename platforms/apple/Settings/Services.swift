@@ -310,6 +310,16 @@ struct Preferences: Codable, Equatable, Sendable {
     var dictationRetentionMinutes = 0
     // Live transmission requires a choice for this exact model, key and proxy revision.
     var liveDictationReceipt: String?
+
+    // A reasoning-slider edit neither changes microphone permission nor
+    // authorizes a new destination. Route or privacy changes still revoke.
+    func changedOnlyDepth(from before: Self) -> Bool {
+        guard before.depth != depth else { return false }
+        var adjusted = before
+        adjusted.depth = depth
+        return self == adjusted
+    }
+
     var voiceLanguage = "auto"
     var readAloud = false
     var customPrompt = ""

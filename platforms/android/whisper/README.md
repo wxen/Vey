@@ -1,8 +1,12 @@
-# Optional on-device transcription for saved recordings
+# Optional on-device dictation and retry
 
-Use this experimental APK variant to review a saved recording as text. In a regular chat, open **More options → Record audio and history** and choose **Transcribe on device** on a saved item. The app uses its display language for recognition. English, Mandarin Chinese and Japanese are supported. Check names, numbers and wording. Tiny can mishear words or produce text during noise. Chinese output can contain traditional characters. Only **Add to draft** copies reviewed text. Sending a draft is a separate action.
+In a regular chat, tap the microphone, speak and tap Stop. If you prefer holding the input field, release to save or slide up and release to discard. The first permission request may require a second press. Check for the recording indicator before speaking.
 
-System dictation still returns text only. The optional engine processes the selected encrypted recording after it has been saved. It never captures from the microphone, starts a speech service, makes a network request or downloads a model. The recording remains available after an unsuccessful attempt, subject to your normal deletion and expiry settings.
+Vey saves up to 60 seconds on the device before running Whisper. A successful result goes into the draft. The app never sends it automatically. **Stop transcription and keep audio** stops recognition without deleting the saved clip. When recording is interrupted, check **Recent recording** for a partial take. If saving fails, use **Retry saving** while the captured audio remains available.
+
+Choose **Recent recording** for playback or **Transcribe on device**. Check the new text, then add it to the draft or replace the matching dictation. You can also find older clips under **Saved recordings** in More options or Settings. This list supports deletion and optional automatic expiry. The default is to keep your recordings until you delete them. Temporary chats do not use this library. Where available, **System dictation · Text only** uses Android's installed recognizer and saves no recording.
+
+Recognition uses the app display language. English, Mandarin Chinese and Japanese are supported. Check names, numbers and wording. Tiny can mishear words or produce text during noise. Chinese output can contain traditional characters. The optional engine only reads saved audio. Recognition makes no network request and downloads no model. Manually sending a draft shares its text with the configured chat route.
 
 ## Build a separate APK
 

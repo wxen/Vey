@@ -4,7 +4,7 @@
 
 - Keep the draft and separate recording feedback from the input field. Add configurable blank tap and hold behavior. Signal actual audio, silence, interruption and transcription separately.
 - Save regular Apple dictation in a protected local library before file transcription. Preserve recoverable audio on failure and support playback, language selection, retry, explicit insertion and optional age cleanup. Add opt-in live text for compatible Nova-3 routes.
-- Offer a local Android recording library with an optional offline Whisper build. Regular Windows dictation can save audio for playback and in-process retry. Retain text-only system recognition as a separate option.
+- In the optional Android Whisper build, save ordinary microphone and hold dictation locally before transcription. Keep the recording after a failed attempt and support reviewed retry from the draft or saved list. The standard Android build supports separate recording and playback. Regular Windows dictation can save audio for playback and in-process retry. Retain text-only system recognition as a separate option.
 - Show a local notice above an Apple reply when a verified search delivered results and an attempted read returned no text. Keep it during local review and human-readable export without displacing chat history.
 - Offer an explicit, reversible title insertion in saved note editors. The copy is visible before saving and never updates automatically.
 - Let a supported first question finish with the received search snippets after a hosted read times out or cannot resolve its service address without returning any data. Show the missing-page notice. The switch in Tools starts on. The same model can bill one additional request.

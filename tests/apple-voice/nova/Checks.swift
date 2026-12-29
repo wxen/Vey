@@ -273,6 +273,46 @@ private struct Checks {
         try check(await audio.stops == 1)
     }
 
+    static func interruptedFlux(_ root: URL) async throws {
+        for hold in [true, false] {
+            let library = RecordingLibrary(root: root.appendingPathComponent(UUID().uuidString, isDirectory: true))
+            let mic = Dictation()
+            let audio = Audio()
+            let socket = Socket()
+            var words = [String]()
+            var destination: DictationTake?
+            await socket.feed(#"{"type":"Connected"}"#)
+            mic.open(
+                library: library, mode: "flux", language: "zh-CN", temporary: false,
+                waitForRelease: hold, boundary: nil,
+                make: { take in
+                    destination = take
+                    return FluxSpeech(route: route(model: "flux-general-multi-v1.5"), locale: "zh-CN",
+                                      take: take, device: audio, transport: socket)
+                }
+            ) { words.append($0) }
+            try await eventually { mic.recording }
+            await audio.feed()
+            try await eventually { await socket.bytes.count == FluxFrames.bytesPerFrame }
+            try check(await socket.request?.url?.query?.contains("language_hint=zh-CN") == true)
+            await socket.disconnect()
+            try await eventually { destination?.liveState == .disconnected }
+            try check(mic.recording && !mic.releasePending && words.isEmpty)
+            await audio.feed()
+            try await eventually { mic.meter.seconds >= 0.2 }
+            try check(await audio.stops == 0)
+            try check(await socket.bytes.count == FluxFrames.bytesPerFrame)
+            mic.finish()
+            try await eventually { mic.recent != nil }
+            try checkWAV(mic.recent!.url, pcm + pcm)
+            try check(mic.recoveryMessage != nil && words.isEmpty && mic.recent?.partial == false)
+            try check(await audio.stops == 1)
+            try check(await socket.closes == 1)
+            try check(await socket.finalCommand == nil)
+        }
+        print("Flux failed transport did not interrupt local capture or commit a partial reply.")
+    }
+
     static func composer(_ root: URL) async throws {
         let library = RecordingLibrary(root: root.appendingPathComponent("Library", isDirectory: true))
         let mic = Dictation()
@@ -350,6 +390,7 @@ private struct Checks {
         try await races()
         try await ComposerCases.run(root)
         try await sharedCapture(root)
+        try await interruptedFlux(root)
         try await composer(root)
         print("PASS Nova v1 routes, hypotheses, receipts, hold, cancellation, PCM recovery and composer retention")
     }

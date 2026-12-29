@@ -261,7 +261,10 @@ actor RecordingLibrary {
     private func sidecar(_ url: URL) -> URL { url.appendingPathExtension("json") }
 
     private func readRecord(_ url: URL) throws -> Record {
-        let metadata = sidecar(url)
+        try readMetadata(sidecar(url))
+    }
+
+    private func readMetadata(_ metadata: URL) throws -> Record {
         guard let saved = try stamp(metadata), (1...Self.maxMetadata).contains(saved.bytes) else {
             throw Failure.invalid
         }
@@ -362,15 +365,34 @@ actor RecordingLibrary {
             guard Folders.isTake(url.lastPathComponent) else { return }
             do { try remove(url) } catch Failure.invalid { return }
         }
-        try enumerate(paths.pending) { marker in
-            guard marker.pathExtension == "pending" else { return }
-            let name = marker.deletingPathExtension().lastPathComponent
+        try enumerate(paths.pending) { entry in
+            guard entry.pathExtension == "pending" else { return }
+            let name = entry.deletingPathExtension().lastPathComponent
             guard Folders.isTake(name) else { return }
+            let url = paths.history.appendingPathComponent(name)
+            let marker = paths.marker(for: url)
             do {
-                guard try stamp(marker) != nil else { return }
-                let url = paths.history.appendingPathComponent(name)
-                if try info(sidecar(url)) == nil { try remove(url) }
-                try remove(marker)
+                guard let marked = try stamp(marker) else { return }
+                if try info(sidecar(url)) != nil {
+                    try remove(marker)
+                    return
+                }
+                // A zero-length reservation never reached keep(). In
+                // particular, a cancelled gesture cannot be recovered.
+                if marked.bytes == 0 {
+                    try remove(url)
+                    try remove(marker)
+                    return
+                }
+                // Only keep() writes a complete record here. A process exit
+                // between that write and the final rename must not erase it.
+                let record = try readMetadata(marker)
+                guard try stamp(url) == record.stamp, (try? probe(url)) == record.seconds,
+                    try stamp(url) == record.stamp, try stamp(marker) == marked
+                else { return }
+                try protect(url)
+                try protect(marker)
+                try FileManager.default.moveItem(at: marker, to: sidecar(url))
             } catch Failure.invalid { return }
         }
         folders = paths
