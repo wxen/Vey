@@ -156,3 +156,11 @@ In the development builds, a completed reply with a recognized web operation can
 If the first count is one and the second is zero, the model may have received a link or a snippet. The app has no page text from a Vey read for that reply. A denied call, an empty search or a known failure contributes no successful calls. If Vey cannot account for the operation, it leaves these counts out. Temporary chats, research runs and legacy web result formats do not get this readout.
 
 The counts describe what the client passed forward in a request. They cannot tell you which passages the model used, how complete a page was or whether the answer is accurate. These two numbers live beside the existing tool activity for the current reply only. Opening the details adds no model request or tool permission.
+
+### A local notice for an unread page
+
+An Apple development build can show a short notice above a completed answer, even with **Activity** collapsed. Vey received a usable search result and the page reader returned no usable text. This can happen when a server sends a verification page, or when a PDF has no readable text layer. A result may be just a title or a link. Check the source before relying on a claim about the full document.
+
+The notice requires two proposals and two starts on a supported chat route. The client checks the search result and the failed reader outcome after fitting them to the model input. A search alone, an empty list, a skipped call, an unapproved proposal, an incomplete reply or words in the answer cannot produce this notice. Seeing no notice gives no guarantee that a page was read. This Apple display change makes no extra service request.
+
+A single flag on the completed reply retains the notice when the conversation is reopened, branched locally or shown in a different language. It does not store the live tool counts or the reason for failure. Share, plain text, Markdown and on-device speech include the notice. Copy, JSON, saved note text, device transfers, model input and a configured remote speech service use the original answer. A transferred copy has no local receipt. Older messages without a flag keep their previous presentation.

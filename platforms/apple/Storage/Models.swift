@@ -45,11 +45,20 @@ struct Message: Codable, Identifiable, Equatable, Sendable {
     // Local-only provenance. A transferred passage is visible chat history,
     // but cannot act as a fresh typed instruction for the following message.
     var importedHistory: Bool?
+    // Written only from this device's completed, bound delivery receipt.
+    // No failure code, destination, search terms or remote evidence is stored here.
+    var searchWithoutPage: Bool?
+    var showsPageNotice: Bool {
+        searchWithoutPage == true && role == "assistant" && complete && !text.isEmpty &&
+            importedHistory != true && imageLocal == nil && reference == nil && contentType == nil &&
+            filename == nil && attachmentExcerpt == nil && initialNotes?.isEmpty != false
+    }
     var date: Date { Date(timeIntervalSince1970: Double(time) / 1000) }
     var portableCopy: Message {
         var result = self
         result.initialNotes = nil
         result.importedHistory = nil
+        result.searchWithoutPage = nil
         return result
     }
     var promptText: String {

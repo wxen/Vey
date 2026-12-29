@@ -75,6 +75,8 @@ The reader has a separate control. A working automatic device reader becomes **R
 
 ### Answer from search results if reading fails
 
+Apple can label a [completed reply with no page text](chat-diagnostics.md#a-local-notice-for-an-unread-page) using the existing response. The additional model request and its switch below apply to Android and Windows.
+
 On Android and Windows development builds, open **Settings → Tools → Answer from search results if reading fails**. It starts on. Switch it off to keep ordinary search and page reading while ending a failed hosted read without an extra answer request. A later opt-in applies to new sends. A change made after an answer request has left the device cannot recall it.
 
 For example, the model searches for opening hours and receives links and excerpts. It tries to read a result, but the reader service address cannot be resolved. Vey can ask the original model once to finish using the available evidence and identify what it could not verify. It supplies a missing-page notice and no new tools, without retrying the website or selecting a backup service. The reply and its details identify the service failure. A successful search and a failed read show **1** search with results and **0** reads with page text.

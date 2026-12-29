@@ -71,7 +71,7 @@ actor LocalStore {
         guard let handle else { throw VeyFault.database }
         let request: Object = [
             "op": "window", "parent": thread, "id": endingAt, "extended": extended,
-            "limit": extended ? 12_288 : 512, "bytes": bytes,
+            "limit": extended ? 12_288 : 512, "bytes": bytes, "localPageNotices": true,
         ]
         guard let reply = vey_store_call(handle, try Native.json(request)) else { throw VeyFault.database }
         defer { vey_store_release(reply) }

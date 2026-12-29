@@ -61,6 +61,7 @@ extension Dictation {
 
 @MainActor enum ReaderProbe {
     static var voices = 0
+    static var received = ""
     static var fetches = 0
     static var returned = 0
     static var wait: CheckedContinuation<Data, Error>?
@@ -69,6 +70,7 @@ extension Dictation {
         return nil
     }
     static func speak(_ text: String, route: ServiceRoute) async throws -> Data {
+        received = text
         fetches += 1
         defer { returned += 1 }
         return try await withCheckedThrowingContinuation { wait = $0 }
@@ -276,8 +278,10 @@ private struct VoiceChecks {
         reader.say("automatic", messageID: "c", prefs: prefs, automatic: true)
         reader.stopAutomatic()
         try check(reader.readingID == nil)
-        reader.say("remote", messageID: "d", prefs: prefs) { misses += 1 }
+        let original = String(repeating: "答", count: 7999) + "Z"
+        reader.say(original + "tail", messageID: "d", prefs: prefs, localNotice: "Local only") { misses += 1 }
         try await eventually { ReaderProbe.wait != nil }
+        try check(ReaderProbe.received == original)
         ReaderProbe.fail()
         try await eventually { reader.readingID == nil }
         try check(ReaderProbe.voices == 3 && ReaderProbe.fetches == 4 && misses == 3)

@@ -60,6 +60,12 @@ struct MessageCell: View {
                 }
                 if !message.text.isEmpty {
                     if message.role == "assistant", message.complete {
+                        if let notice = message.pageNotice {
+                            Label(notice, systemImage: "info.circle")
+                                .font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("page-text-unavailable")
+                        }
                         CompletedReply(messageID: message.id, text: message.text)
                     } else {
                         RichText(value: message.text)
@@ -178,7 +184,7 @@ struct MessageCell: View {
     @ViewBuilder var actions: some View {
         if !message.text.isEmpty {
             Button(L("Copy"), systemImage: "doc.on.doc") { copy() }
-            ShareLink(item: message.text) { Label(L("Share"), systemImage: "square.and.arrow.up") }
+            ShareLink(item: message.qualifiedText) { Label(L("Share"), systemImage: "square.and.arrow.up") }
         }
         Button(L("Branch"), systemImage: "arrow.triangle.branch") { app.branch(message) }.disabled(
             app.running)
@@ -280,7 +286,7 @@ private struct ReadAloudButton: View {
             else { return }
             reader.say(
                 message.text, messageID: message.id, prefs: app.chatPreferences,
-                forceLocal: app.current.privateMode || app.localChatOnly
+                forceLocal: app.current.privateMode || app.localChatOnly, localNotice: message.pageNotice
             ) {
                 app.error = L("No installed system voice is available for this language.")
             }

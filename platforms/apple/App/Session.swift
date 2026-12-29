@@ -1086,6 +1086,7 @@ final class Session {
         response = ""; phase = ""; running = false; run = nil
         previousTools = followUp && action == .chat && new.count == 1
             ? ToolContinuity.Bound(finishedTools, thread: current, user: messages.last, reply: new.first) : nil
+        if previousTools?.searchWithoutPage == true { new[0].searchWithoutPage = true }
         finishedTools = nil
         messages += new
         if !current.privateMode && messages.count > 240 {
@@ -1099,7 +1100,7 @@ final class Session {
             VoiceReader.shared.say(
                 answer.text, messageID: answer.id, prefs: approved,
                 forceLocal: !followUp || localChatOnly || !approved.approvedSpeechRoute(current: prefs),
-                automatic: true)
+                automatic: true, localNotice: answer.pageNotice)
         }
         if !new.isEmpty { await persist(thread, messages: new) }
         if followUp && !thread.title.isEmpty && current.id == thread.id && token == id && !running {
@@ -1410,6 +1411,7 @@ extension Session {
             var m = $0.portableCopy
             m.id = uuid()
             m.importedHistory = $0.importedHistory
+            if !thread.privateMode && $0.showsPageNotice { m.searchWithoutPage = true }
             return m
         }
         if !thread.privateMode { try await store.fork(thread, messages: rows) }

@@ -30,6 +30,55 @@ import Foundation
             return s
         }
         do {
+            let parent = Conversation(title: "Read result", modelID: first.id)
+            let question = Message(role: "user", text: "Find the opening date.")
+            let reply = Message(role: "assistant", text: "The search result says July.",
+                                time: question.time + 1, searchWithoutPage: true)
+            try await store.persist(parent, messages: [question, reply])
+            let notice = "This search returned results. The page reader returned no usable text."
+            let app = session()
+            app.conversations.append(parent)
+            await app.choose(parent)?.value
+            precondition(app.messages.last == reply && reply.pageNotice == notice)
+            precondition(reply.qualifiedText == notice + "\n\n" + reply.text)
+            precondition(reply.promptText == reply.text && reply.portableCopy.searchWithoutPage == nil)
+            for format in ["md", "txt"] {
+                let rendered = try await app.exported(format)
+                precondition(rendered.contains(reply.qualifiedText))
+                precondition(rendered.components(separatedBy: notice).count == 2)
+            }
+            let json = try await app.exported("json")
+            let decoded = try JSONDecoder().decode([Message].self, from: Data(json.utf8))
+            precondition(!json.contains(notice) && !json.contains("searchWithoutPage"))
+            precondition(decoded.last == reply.portableCopy && decoded.last?.qualifiedText == reply.text)
+            await app.branch(reply)?.value
+            let branch = app.current
+            precondition(branch.parentThread == parent.id && app.messages.count == 2)
+            precondition(app.messages.last?.id != reply.id && app.messages.last?.qualifiedText == reply.qualifiedText)
+            let restored = try await store.transcript(branch.id)
+            precondition(restored == app.messages && restored.last?.showsPageNotice == true)
+            for k in 0..<10 {
+                var invalid = reply
+                switch k {
+                case 0: invalid.role = "user"
+                case 1: invalid.complete = false
+                case 2: invalid.importedHistory = true
+                case 3: invalid.attachmentExcerpt = "Text"
+                case 4: invalid.imageLocal = "Image"
+                case 5: invalid.text = ""
+                case 6: invalid.initialNotes = [InitialNote(id: "n", updated: 1)]
+                case 7: invalid.filename = "PDF"
+                case 8: invalid.searchWithoutPage = false
+                default: invalid.searchWithoutPage = nil; invalid.text = notice
+                }
+                precondition(!invalid.showsPageNotice && invalid.pageNotice == nil)
+                precondition(invalid.qualifiedText == invalid.text && invalid.portableCopy.searchWithoutPage == nil)
+            }
+            try await store.remove("thread", id: branch.id)
+            try await store.remove("thread", id: parent.id)
+            print("The local notice survived a reload and a branch. Only human-readable exports added it.")
+        }
+        do {
             let s = session()
             let entry = Recall(title: "Cartridge", text: "Look for the ochre package.", pinned: true)
             try await store.save(entry, document: false)

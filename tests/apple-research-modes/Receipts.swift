@@ -107,6 +107,89 @@ extension Integration {
         print("Ephemeral tool receipts, source eligibility, shortening, prior-message and budget boundaries passed.")
     }
 
+    static func pageNoticeWindow() async throws {
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1]+".page-window"), origin: "fixture")
+        var service = Service.preset(.chat, "anthropic")
+        service.stream = false
+        var prefs = Preferences()
+        prefs.services = [service]
+        prefs.selectedChat = service.id
+        prefs.useMemory = false
+        prefs.useDocuments = false
+        prefs.contextBudget = 8192
+        let thread = Conversation(title: "Window", modelID: service.id, chatRecipientRevision: prefs.chatRevision(service))
+        let question = Message(role: "user", text: "When does the library open?", time: 1)
+        var reply = Message(role: "assistant", text: "Hours 未确认.", time: 2, notes: [""])
+        let query = Message(role: "user", text: "Summarize that.", time: 3)
+        let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
+
+        // Bind the same fitted search and failed read to both copies.
+        let first = UserTurn(conversation: thread, history: [question], research: false, image: nil, mime: nil, staged: true)
+        let (_, _, tools) = try await agent.prepare(first, routes: [service])
+        let items = [
+            ToolDelivery(id: "s", name: "web_search", content: WebResponder.target + "\nLibrary hours",
+                         outcome: .completed, evidence: RequestEvidence(), web: .results(1, shortened: false), enteredHandler: true),
+            ToolDelivery(id: "r", name: "page_read", content: "No page text.",
+                         outcome: .unavailable, evidence: RequestEvidence(), web: .unread, enteredHandler: true)
+        ]
+        let calls: [Object] = items.map { ["id": $0.id, "name": $0.name, "arguments": Object()] }
+        let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
+        var batch = try FollowUpBatch(assistant: assistant, pending: calls, capacity: 4096, bench: tools)
+        var log = ToolContinuity.Log()
+        log.recordResponse(offered: tools.selected.count, proposed: items.count)
+        for (index, item) in items.enumerated() {
+            try batch.append(item, at: index)
+            log.record(item, bindings: tools.bindings)
+        }
+        let fitted = try batch.finish(capacity: 4096)
+        log.projectWeb(Array(items.enumerated()), messages: fitted.messages, calls: calls, bench: tools, fitted: batch)
+        let prior = ToolContinuity.Bound(log, thread: thread, user: question, reply: reply)
+        precondition(prior?.searchWithoutPage == true)
+
+        // Pad only local metadata so the model has ample room for the header.
+        let cutoff = 32_768
+        let used = try Native.json(Encode.object(question)).utf8.count + Native.json(Encode.object(reply)).utf8.count
+        reply.notes[0] = String(repeating: "x", count: cutoff - used)
+        func followUp(_ marked: Bool, extra: Int) async throws -> [Data] {
+            var answer = reply
+            answer.searchWithoutPage = marked ? true : nil
+            answer.notes[0] += String(repeating: "x", count: extra)
+            try await store.persist(thread, messages: [question, answer])
+            if extra == 0 {
+                for bytes in [cutoff, cutoff - 1] {
+                    let page = try await store.messageWindow(thread: thread.id, endingAt: answer.id, extended: false, bytes: bytes)
+                    precondition(page.more == (bytes < cutoff))
+                    precondition(page.records?.map(\.data) == (bytes == cutoff ? [question, answer] : [answer]))
+                }
+            }
+            var turn = UserTurn(conversation: thread, history: [question, answer, query], research: false,
+                                image: nil, mime: nil, staged: true)
+            turn.toolContinuity = ToolContinuity(previous: prior, receive: { _ in })
+            let (_, base, bench) = try await agent.prepare(turn, routes: [service])
+            let header = bench.priorToolHeader
+            let expected = extra == 0 ? turn.history : [query]
+            precondition(base.map { $0.string("content") } == expected.map(\.text))
+            if extra == 0 {
+                precondition(header.contains(#""client_tools":[["web_search","completed"],["page_read","failed"]]"#))
+            } else { precondition(header.isEmpty) }
+            await Fixture.shared.reset(["cached-reply"])
+            try await agent.run(turn, commit: {})
+            let (sent, _) = await Fixture.shared.result()
+            precondition(sent.count == 1)
+            let messages = try Native.object(sent[0]).objects("messages")
+            precondition(messages.count == expected.count)
+            precondition(messages.last?.objects("content").first?.string("text") == header + query.text)
+            return [Data(try Native.json(base).utf8), Data(header.utf8), sent[0]]
+        }
+        // One extra stored byte gives the fixed agent window one byte less room.
+        for extra in 0...1 {
+            let plain = try await followUp(false, extra: extra)
+            let marked = try await followUp(true, extra: extra)
+            precondition(plain == marked)
+        }
+        print("Page notice preserves prepared history, prior tool header and request bytes at both window boundaries.")
+    }
+
     @MainActor static func activityReceipts() async throws {
         final class Capture { var log: ToolContinuity.Log? }
         let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1]+".activity"), origin: "fixture")

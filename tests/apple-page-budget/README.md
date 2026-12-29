@@ -17,3 +17,9 @@ The in-memory checks cover small and larger budgets, both streaming and whole re
 The synthetic server uses a script-only page, invalid text, truncated transfers, an oversized body, status errors and short valid material. It also builds small PDF files in memory with Core Graphics. Tests cover missing or generic media types, protected input, missing text layers, cancellation, short and partial reports, and preservation of page labels under the byte ceiling. The renderer receives text only when extraction succeeds. No links inside the document are requested. A model claiming that it read a document cannot create a local page receipt. Generated malformed inputs can cause a diagnostic from Core Graphics.
 
 Run the same script without an external account. These checks verify event flow and returned evidence. They do not evaluate the truth of a generated answer or establish that a service can retrieve any particular external file.
+
+## A completed answer with a failed read
+
+The mock model claims it read the page even for HTTP 412 and unreadable documents. The display notice must follow the actual search and read results. Additional controls cover duplicates, skipped attempts, no usable search result, stale identifiers, an extra proposal, nonstandard bindings, late text and loss of accounting.
+
+[The next-turn check](../apple-research-modes/Receipts.swift) compares the prepared history, prior tool record and serialized Messages body at an exact cut and one byte beyond it. [Navigation](../apple-navigation/Checks.swift) verifies the local branch and human-readable exports. [Voice](../apple-voice/boundary/Checks.swift) checks the remote text limit. [Portable transfer](../apple-transfer/Checks.swift) and [Nearby](../apple-sync/SyncTests.swift) exclude this local flag from their payloads.

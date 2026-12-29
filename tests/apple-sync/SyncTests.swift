@@ -169,7 +169,7 @@ struct SyncTests {
         let a = Message(
             role: "assistant", text: String(repeating: "Water carefully. ", count: 4600), time: now - 1,
             sender: "DO_NOT_SHARE_SENDER", notes: ["DO_NOT_SHARE_NOTES"], usage: "DO_NOT_SHARE_USAGE",
-            initialNotes: [InitialNote(id: "DO_NOT_SHARE_CONTEXT", updated: now)])
+            initialNotes: [InitialNote(id: "DO_NOT_SHARE_CONTEXT", updated: now)], searchWithoutPage: true)
         let partial = Message(role: "assistant", text: "DO_NOT_SHARE_FRAGMENT", time: now, complete: false)
         try await original.persist(thread, messages: [q, a, partial])
         let note = Recall(title: "Plants", text: "Prefer purple flowers.")
@@ -183,6 +183,7 @@ struct SyncTests {
         let payload = try await original.nearbyExport(selected, appearance: NearbyAppearance(prefs))
         let bytes = try JSONEncoder().encode(payload)
         try check(bytes.count > NearbyChannel.maxFrameBytes, "fixture must span frames")
+        try check(!String(decoding: bytes, as: UTF8.self).contains("searchWithoutPage"), "local evidence flag")
         try check(
             !String(decoding: bytes, as: UTF8.self).contains("DO_NOT_SHARE"), "only allowed fields leave")
         let request = try payload.offer(live: false)
@@ -239,7 +240,8 @@ struct SyncTests {
         try check(corrected.enabled && corrected.text == revised.text, "reviewed body retained")
         let messages = try await receiver.transcript(thread.id)
         try check(messages.count == 2 && messages.last?.sender == nil, "only visible text")
-        try check(messages.allSatisfy { $0.importedHistory == true }, "received turns are imported history")
+        try check(messages.allSatisfy { $0.importedHistory == true && $0.searchWithoutPage == nil },
+                  "received turns are imported history without local evidence flags")
         var destinationPrefs = Preferences()
         destinationPrefs.customPrompt = "local only"
         let oldServices = destinationPrefs.services

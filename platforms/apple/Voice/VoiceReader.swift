@@ -70,6 +70,7 @@ final class VoiceReader {
     /// A second tap cancels the same reply even before its service request begins.
     func say(
         _ text: String, messageID: String, prefs: Preferences, forceLocal: Bool = false, automatic: Bool = false,
+        localNotice: String? = nil,
         onUnavailable: @escaping @MainActor () -> Void = {}
     ) {
         if !automatic && readingID == messageID {
@@ -80,8 +81,10 @@ final class VoiceReader {
         reading = (messageID, automatic)
         observeInterruption()
         let id = generation
+        // A local notice must not change a billed speech request or its 8,000-character cutoff.
+        func localText() -> String { localNotice.map { $0 + "\n\n" + text } ?? text }
         guard !forceLocal, !prefs.isLocalTurn, let service = prefs.ordered(.speech).first else {
-            speakLocal(text, onUnavailable: onUnavailable)
+            speakLocal(localText(), onUnavailable: onUnavailable)
             return
         }
         task = Task { [weak self] in
@@ -100,7 +103,7 @@ final class VoiceReader {
                     self.stop()
                     return
                 }
-                self.speakLocal(text, onUnavailable: onUnavailable)
+                self.speakLocal(localText(), onUnavailable: onUnavailable)
             }
         }
     }

@@ -189,6 +189,9 @@ struct ToolContinuity: Sendable {
         private var complete = true
         fileprivate var counts: Counts?
         private var webUncertain = false
+        // A zero page count alone can mean no read, a refusal or a duplicate.
+        // Only a verified handler outcome can qualify a completed answer.
+        fileprivate var unreadPage = false
 
         /// The host calls this once per fitted batch. This summary is used only
         /// if a subsequent request on the same route finishes successfully.
@@ -221,6 +224,10 @@ struct ToolContinuity: Sendable {
                     webUncertain = true
                     self.counts?.webDelivery = nil
                     return
+                }
+                if method == "page_read", item.enteredHandler, !item.approvalMissing,
+                    item.outcome == .unavailable, item.web == .unread, item.localPageURL == nil {
+                    unreadPage = true
                 }
             }
             if !seen.isEmpty { self.counts?.webDelivery = next }
@@ -332,6 +339,15 @@ struct ToolContinuity: Sendable {
             self.user = Stamp(user)
             self.reply = Stamp(reply)
             self.log = log
+        }
+
+        // Session uses this only while binding the one reply that just finished.
+        // Do not publish the live tool log, site, count or failure reason with it.
+        var searchWithoutPage: Bool {
+            guard log.unreadPage, !log.accountingLost, let counts = log.counts,
+                counts.offered > 0, counts.proposed == 2, counts.started == 2, counts.unapproved == 0
+            else { return false }
+            return counts.webDelivery == WebDelivery(searches: 1, pages: 0)
         }
 
         func activity(_ chat: Conversation, user: Message, reply: Message) -> Counts? {

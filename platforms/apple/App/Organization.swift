@@ -1,5 +1,16 @@
 import Foundation
 
+extension Message {
+    // Resolve the language on display. Never modify promptText or the saved answer.
+    var pageNotice: String? {
+        showsPageNotice ? L("This search returned results. The page reader returned no usable text.") : nil
+    }
+    var qualifiedText: String {
+        guard let pageNotice else { return text }
+        return pageNotice + "\n\n" + text
+    }
+}
+
 extension Session {
     func maintain(_ thread: Conversation, approved: Preferences) async {
         guard current.id == thread.id, !thread.privateMode else { return }
@@ -116,7 +127,7 @@ extension Session {
         var text = (md ? "# " : "") + current.title + "\n\n"
         for item in rows {
             let name = item.role == "user" ? L("You") : item.sender ?? "Vey"
-            text += (md ? "## " : "") + name + "\n\n" + item.text + "\n\n"
+            text += (md ? "## " : "") + name + "\n\n" + item.qualifiedText + "\n\n"
             if let file = item.filename { text += "[\(file)]\n\n" }
         }
         return text

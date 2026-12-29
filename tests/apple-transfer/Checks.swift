@@ -26,7 +26,7 @@ import Foundation
                 attachmentExcerpt: "private-passage"),
             Message(
                 role: "assistant", text: "请从北门进入。", time: now + 1, sender: "hidden-model", notes: ["hidden-note"],
-                initialNotes: [InitialNote(id: "hidden-note-link", updated: now)]),
+                initialNotes: [InitialNote(id: "hidden-note-link", updated: now)], searchWithoutPage: true),
             Message(role: "assistant", text: "partial-result", time: now + 2, complete: false),
             Message(role: "tool", text: "raw-output", time: now + 3),
             Message(role: "assistant", text: "", time: now + 4, contentType: "image", imageLocal: "raw-image"),
@@ -37,7 +37,7 @@ import Foundation
         let preview = try await first.portableExport(select)
         let text = String(decoding: try preview.encoded(), as: UTF8.self)
         for tag in [
-            "private-", "hidden-", "must-never-travel", "partial-result", "raw-output", "raw-image", thread.id,
+            "searchWithoutPage", "private-", "hidden-", "must-never-travel", "partial-result", "raw-output", "raw-image", thread.id,
             brief.id,
         ] {
             precondition(!text.contains(tag), "Transfer included an internal field")
@@ -91,7 +91,7 @@ import Foundation
         precondition(chats.count == 2 && notes.count == 2 && notes.allSatisfy { !$0.enabled })
         precondition(chats.allSatisfy { $0.instructions.isEmpty && $0.modelID == nil && !$0.privateMode })
         precondition(restored.map(\.text) == items.prefix(2).map(\.text))
-        precondition(restored.allSatisfy { $0.importedHistory == true })
+        precondition(restored.allSatisfy { $0.importedHistory == true && $0.searchWithoutPage == nil })
         let model = try await other.matching(false, query: "northern", thread: saved.chatID!)
         precondition(model.items.isEmpty)
         var applied = Preferences()

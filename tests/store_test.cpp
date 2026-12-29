@@ -388,6 +388,59 @@ void verify_window_count() {
     vey_store_close(s);
 }
 
+// Local presentation state must not displace a real message at an exact cutoff.
+void verify_window_notice() {
+    auto s=vey_store_open(":memory:");
+    assert(s);
+    J rows=J::array();
+    int limit=0;
+    for(int i=0;i<5;++i) {
+        auto a=row("m"+std::to_string(i),i+1,"local",std::string(930,'s')+" 语");
+        a["data"]["id"]=a["id"];
+        a["data"]["complete"]=true;
+        a["data"]["role"]=i%2?"assistant":"user";
+        limit+=int(a["data"].dump().size());
+        rows.push_back(std::move(a));
+    }
+    assert(limit>4096);
+    J request={{"op","window"},{"id","m4"},{"parent","T"},{"bytes",limit},{"localPageNotices",true}};
+    call(s,{{"op","write"},{"records",rows}});
+    auto baseline=call(s,request);
+    assert(!baseline["more"] && baseline["bytes"]==limit && baseline["records"].size()==5);
+    for(int i:{1,3})rows[i]["data"]["searchWithoutPage"]=true;
+    call(s,{{"op","write"},{"records",rows}});
+    for(bool extended:{false,true}) {
+        request["extended"]=extended;
+        auto marked=call(s,request);
+        assert(marked["bytes"]==limit && !marked["more"] && marked["records"].size()==5);
+        for(int i:{1,3}) {
+            assert(marked["records"][i]["data"]["searchWithoutPage"]==true);
+            marked["records"][i]["data"].erase("searchWithoutPage");
+        }
+        assert(marked==baseline);
+        request["bytes"]=limit-1;
+        assert(call(s,request)["records"].size()==4);
+        request["bytes"]=limit;
+        request["localPageNotices"]=false;
+        assert(call(s,request)["records"].size()==4);
+        request["localPageNotices"]=true;
+    }
+    // No credit for a similarly named nested value, quoted text or a non-Boolean.
+    for(auto extra:J::array({J{{"searchWithoutPage",false}},J{{"searchWithoutPage",1}},
+            J{{"nested",{{"searchWithoutPage",true}}}},J{{"tag",R"("searchWithoutPage":true,)"}}})) {
+        auto changed=rows[1];
+        changed["data"].erase("searchWithoutPage");
+        int earlier=int(changed["data"].dump().size());
+        changed["data"].update(extra);
+        request["bytes"]=limit+int(changed["data"].dump().size())-earlier-1;
+        call(s,{{"op","write"},{"records",J::array({changed})}});
+        assert(call(s,request)["records"].size()==4);
+        request["bytes"]=request["bytes"].get<int>()+1;
+        assert(call(s,request)["records"].size()==5);
+    }
+    vey_store_close(s);
+}
+
 void verify_window_scope() {
     auto s=vey_store_open(":memory:");
     assert(s);
@@ -437,6 +490,7 @@ int main(int argc,char **argv){
     verify_ignored_notes(std::string(argv[1])+".ignored");
     verify_notebook_edits(argv[1]);
     verify_window_scope();
+    verify_window_notice();
     verify_window_count();
     verify_window_bytes("a");
     verify_window_bytes("语言😀");

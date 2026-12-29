@@ -814,3 +814,4 @@ Ignored in this chat	此对话已忽略	このチャットでは使用しませ�
 This choice applies to future note lookups in this chat and new branches on this device. Earlier messages may still contain the text.	此设置只影响本机当前对话及新建分支之后的笔记检索。历史消息中可能仍有相关文字。	この設定は、この端末の現在のチャットと今後作る分岐でのメモ参照に適用されます。過去のメッセージには内容が残る場合があります。
 Disabling a note affects all chats.	停用笔记会影响所有对话。	メモを無効にすると、すべてのチャットに適用されます。
 Draft changed before sending. Check the text and send again.	发送前文字有改动，消息未发出。请核对后重新发送。	送信前に下書きが変更されました。内容を確認してもう一度送信してください。
+This search returned results. The page reader returned no usable text.	本轮有搜索结果，读页未取得可用正文。	検索結果は得られましたが、利用できるページ本文は取得できませんでした。

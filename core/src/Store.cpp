@@ -219,6 +219,11 @@ bool change_recall(sqlite3 *db, const J &r) {
 std::string model_window(sqlite3 *db, const J &r) {
     const auto parent=identifier(r,"parent"), last=identifier(r,"id");
     const bool extended=r.value("extended",false);
+    // Apple can keep one local evidence notice on a completed message.
+    // Preserve the typed row for UI/history comparisons, but charge exactly
+    // what the same compact object cost before the display field was added.
+    const bool notices=r.value("localPageNotices",false);
+    constexpr int noticeBytes=sizeof(R"("searchWithoutPage":true,)")-1;
     constexpr int maxRows=12288;
     // Clamp before narrowing even unusually large JSON numbers to int.
     const auto bounded=[&](const char *key,int fallback,int low,int high) {
@@ -241,20 +246,26 @@ std::string model_window(sqlite3 *db, const J &r) {
     int used=0,scanned=0;
     size_t capacity=64;
     while (q.next()) {
-        const int length=q.size(2);
-        if (!page.empty() && (length>budget-used || int(page.size())==limit || scanned==scanLimit)) {
+        int length=q.size(2);
+        if (!page.empty() && (length>budget-used+(notices?noticeBytes:0) || int(page.size())==limit || scanned==scanLimit)) {
             more=true;
             break;
         }
-        ++scanned;
-        used+=length;
         // upsert stores compact JSON. Validate the payload and keep only
         // the top-level fields needed here. Reuse the raw bytes in the reply.
         const auto raw=q.view(2);
-        const auto body=J::parse(raw,[](int depth,J::parse_event_t event,J &key) {
-            return event!=J::parse_event_t::key || (depth==1 && (key=="complete" || key=="id"));
+        const auto body=J::parse(raw,[notices](int depth,J::parse_event_t event,J &key) {
+            return event!=J::parse_event_t::key ||
+                (depth==1 && (key=="complete" || key=="id" || (notices && key=="searchWithoutPage")));
         });
         const bool complete=body.value("complete",true);
+        if (notices && complete && body.contains("id")) {
+            auto flag=body.find("searchWithoutPage");
+            if (flag!=body.end() && flag->is_boolean() && flag->get<bool>()) length-=noticeBytes;
+        }
+        if (!page.empty() && length>budget-used) { more=true; break; }
+        ++scanned;
+        used+=length;
         const auto id=q.string(0);
         if(page.empty())require(complete && id==last,"unknown_turn");
         if(!complete)continue;

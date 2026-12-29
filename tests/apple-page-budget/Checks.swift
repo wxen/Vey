@@ -677,6 +677,8 @@ enum Fixture {
                 let info = bound.activity(thread, user: user, reply: reply)
                 precondition(info?.proposed == 2 && info?.started == 2)
                 precondition(info?.webDelivery == ToolContinuity.WebDelivery(searches: 1, pages: success ? 1 : 0))
+                // The answer text always claims success, including for HTTP 412 and unreadable PDFs.
+                precondition(bound.searchWithoutPage == !success)
                 let sites = bound.pageSites(thread, user: user, reply: reply)
                 precondition(sites.map(\.host) == (success ? ["news.academy.edu"] : []))
                 if success { precondition(sites[0].shortened == (kind == "direct-pdf-mixed")) }
@@ -883,7 +885,7 @@ enum Fixture {
                          web: .page(shortened: false), localPageURL: url, enteredHandler: entered)
         }
         func measure(_ items: [ToolDelivery], _ expected: Web?, using custom: ToolBench? = nil,
-                     room: Int = 40_000, stale: Bool = false) throws {
+                     room: Int = 40_000, stale: Bool = false, notice: Bool = false) throws {
             let current = custom ?? bench
             let calls: [Object] = items.map { ["id": $0.id, "name": $0.name, "arguments": ["url": url]] }
             let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
@@ -904,6 +906,7 @@ enum Fixture {
             precondition(observed?.proposed == items.count)
             precondition(observed?.started == items.filter(\.enteredHandler).count)
             precondition(observed?.webDelivery == expected)
+            precondition(bound?.searchWithoutPage == notice)
             var privateChat = chat
             privateChat.privateMode = true
             precondition(bound?.activity(privateChat, user: question, reply: reply) == nil)
@@ -911,10 +914,31 @@ enum Fixture {
             log.recordResponse(offered: 3, proposed: 1)
             let uncertain = ToolContinuity.Bound(log, thread: chat, user: question, reply: reply)
             precondition(uncertain?.activity(chat, user: question, reply: reply) == nil)
+            precondition(uncertain?.searchWithoutPage == false)
+            precondition(ToolContinuity.Bound(log, thread: privateChat, user: question, reply: reply) == nil)
         }
         let one = Web(searches: 1, pages: 0)
         let snippet = search(#"[{"text":"Search excerpt"}]"#)
         try measure([snippet], one)
+        func missing(_ outcome: ToolOutcome, id: String = "r", handler: Bool = true,
+                     progress: WebProgress? = .unread, denied: Bool = false) -> ToolDelivery {
+            ToolDelivery(id: id, name: "page_read", content: "No page text.", outcome: outcome,
+                         evidence: RequestEvidence(), web: progress, enteredHandler: handler, approvalMissing: denied)
+        }
+        let unread = missing(.unavailable)
+        try measure([snippet, unread], one, notice: true)
+        try measure([unread, snippet], one, notice: true)
+        try measure([snippet, unread], nil, stale: true)
+        try measure([unread], Web())
+        try measure([search("[]", 0), unread], Web())
+        try measure([snippet, missing(.declined, handler: false, denied: true)], one)
+        try measure([snippet, missing(.declined)], one)
+        try measure([snippet, missing(.unavailable, denied: true)], one)
+        try measure([snippet, missing(.duplicate)], one)
+        try measure([snippet, missing(.unavailable, handler: false)], one)
+        try measure([snippet, missing(.unavailable, progress: nil)], one)
+        try measure([snippet, unread, missing(.unavailable, id: "r2")], one)
+        try measure([snippet, unread, page("Article", id: "r2")], Web(searches: 1, pages: 1))
         try measure([search("[]", 0)], Web())
         try measure([search(#"[{"title":" ","text":"  "}]"#)], Web())
         try measure([search(#"[{"title":"Report"},{"text":"News"}]"#, 2)], one)
@@ -937,6 +961,10 @@ enum Fixture {
         var remote = bench
         remote.bindings["web_search"] = ["name": "web_search", "source": "mcp"]
         try measure([snippet], nil, using: remote)
+        try measure([snippet, unread], Web(), using: remote)
+        var foreignPage = bench
+        foreignPage.bindings["page_read"] = ["name": "page_read", "source": "mcp"]
+        try measure([snippet, unread], one, using: foreignPage)
         try measure([snippet, page("Body")], Web(searches: 0, pages: 1), using: remote)
         prefs.choose(.builtin, for: .search)
         var local = ToolBench(prefs: prefs, store: store, memories: [], documents: [],
