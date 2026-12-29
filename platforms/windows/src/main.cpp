@@ -2,6 +2,7 @@
 #include "platform.h"
 #include "photo.h"
 #include "speech-policy.h"
+#include "recording-device.h"
 #include <WebView2.h>
 #include <curl/curl.h>
 #include <dwmapi.h>
@@ -65,50 +66,115 @@ ComPtr<I> handler(REFIID iid,F fn) {
     return ptr;
 }
 
-std::string transcribe(const std::atomic<int>& stop) {
+struct VoiceFailure {const char* code;};
+struct RecognitionEvent : SPEVENT {
+    RecognitionEvent():SPEVENT{} {}
+    ~RecognitionEvent() {
+        if (elParamType==SPET_LPARAM_IS_OBJECT || elParamType==SPET_LPARAM_IS_TOKEN) {
+            if (lParam) reinterpret_cast<IUnknown*>(lParam)->Release();
+        } else if (elParamType==SPET_LPARAM_IS_POINTER || elParamType==SPET_LPARAM_IS_STRING)
+            CoTaskMemFree(reinterpret_cast<void*>(lParam));
+    }
+};
+void inputCheck(HRESULT hr) {
+    if (FAILED(hr)) throw VoiceFailure{hr==E_ACCESSDENIED?"permission":"dictation_audio"};
+}
+using VoiceProgress=std::function<void(const char*,Json)>;
+std::string transcribe(const std::atomic<int>& stop,const std::string& locale,const VoiceProgress& notify) {
     ComPtr<ISpRecognizer> recognizer;
     ComPtr<ISpAudio> audio;
     ComPtr<ISpRecoContext> context;
     ComPtr<ISpRecoGrammar> grammar;
+    const LANGID language=locale=="en-US"?MAKELANGID(LANG_ENGLISH,SUBLANG_ENGLISH_US):
+        locale=="zh-CN"?MAKELANGID(LANG_CHINESE,SUBLANG_CHINESE_SIMPLIFIED):
+        locale=="ja-JP"?MAKELANGID(LANG_JAPANESE,SUBLANG_DEFAULT):0;
+    if (!language) throw VoiceFailure{"dictation_language"};
     checked(CoCreateInstance(CLSID_SpInprocRecognizer,nullptr,CLSCTX_INPROC_SERVER,IID_ISpRecognizer,
                             reinterpret_cast<void**>(recognizer.GetAddressOf())));
-    checked(CoCreateInstance(CLSID_SpMMAudioIn,nullptr,CLSCTX_INPROC_SERVER,IID_ISpAudio,
-                            reinterpret_cast<void**>(audio.GetAddressOf())));
-    checked(recognizer->SetInput(audio.Get(),TRUE));
+    if (stop.load()) throw VoiceFailure{"cancelled"};
+    inputCheck(CoCreateInstance(CLSID_SpMMAudioIn,nullptr,CLSCTX_INPROC_SERVER,IID_ISpAudio,
+                               reinterpret_cast<void**>(audio.GetAddressOf())));
+    inputCheck(recognizer->SetInput(audio.Get(),TRUE));
     checked(recognizer->CreateRecoContext(context.GetAddressOf()));
+    // The configured SAPI engine is now initialized. Verify it before activating any grammar.
+    checked(recognizer->SetRecoState(SPRST_INACTIVE));
+    SPRECOGNIZERSTATUS status{};
+    checked(recognizer->GetStatus(&status));
+    bool supported=false;
+    for (ULONG i=0;i<status.cLangIDs && i<SP_MAX_LANGIDS;i++)
+        if (status.aLangID[i]==language) supported=true;
+    if (!supported) throw VoiceFailure{"dictation_language"};
     checked(context->SetNotifyWin32Event());
     ULONGLONG interest = (1ULL<<SPEI_RECOGNITION) | (1ULL<<SPEI_HYPOTHESIS) |
-                         (1ULL<<SPEI_RESERVED1) | (1ULL<<SPEI_RESERVED2);
+                         (1ULL<<SPEI_START_SR_STREAM) | (1ULL<<SPEI_END_SR_STREAM) |
+                         (1ULL<<SPEI_PHRASE_START) | (1ULL<<SPEI_FALSE_RECOGNITION) |
+                         (1ULL<<SPEI_SR_AUDIO_LEVEL) | (1ULL<<SPEI_RESERVED1) | (1ULL<<SPEI_RESERVED2);
     checked(context->SetInterest(interest,interest));
     checked(context->CreateGrammar(1,grammar.GetAddressOf()));
+    if (FAILED(grammar->ResetGrammar(language))) throw VoiceFailure{"dictation_language"};
     checked(grammar->LoadDictation(nullptr,SPLO_STATIC));
     checked(grammar->SetDictationState(SPRS_ACTIVE));
-    checked(recognizer->SetRecoState(SPRST_ACTIVE_ALWAYS));
-    std::string value;
-    bool finished=false;
-    auto until=GetTickCount64()+60000ULL;
-    while (!stop.load() && !finished && GetTickCount64()<until) {
-        if (context->WaitForNotifyEvent(150)!=S_OK) continue;
-        SPEVENT event{};
+    if (stop.load()) throw VoiceFailure{"cancelled"};
+    inputCheck(recognizer->SetRecoState(SPRST_ACTIVE_ALWAYS));
+    std::string value,partial;
+    bool ready=false,heard=false,finished=false,finishing=false,draining=false;
+    ULONGLONG nextLevel=0,nextText=0,until=GetTickCount64()+60000ULL;
+    while (stop.load()!=2 && !finished && GetTickCount64()<until) {
+        const auto now=GetTickCount64();
+        if (stop.load()==1 && !finishing) {
+            // Stop input and drain buffered results. Never promote a hypothesis.
+            inputCheck(recognizer->SetRecoState(SPRST_INACTIVE));
+            finishing=true;
+            until=now+3000;
+        }
+        if (!partial.empty() && now>=nextText) {
+            notify("dictating",partial);
+            nextText=now+125;
+            partial.clear();
+        }
+        if (!draining) {
+            const auto wait=context->WaitForNotifyEvent(80);
+            checked(wait);
+            if (wait!=S_OK) continue;
+        }
+        RecognitionEvent event;
         ULONG count=0;
-        while (context->GetEvents(1,&event,&count)==S_OK && count) {
-            if ((event.eEventId==SPEI_RECOGNITION || event.eEventId==SPEI_HYPOTHESIS) && event.lParam) {
-                auto* result=reinterpret_cast<ISpRecoResult*>(event.lParam);
-                OwnedText raw;
-                if (SUCCEEDED(result->GetText(0,static_cast<ULONG>(-1),TRUE,&raw.value,nullptr)) && raw.value)
-                    value=utf8(raw.value);
-                if (event.eEventId==SPEI_RECOGNITION) finished=true;
-            }
-            if (event.elParamType==SPET_LPARAM_IS_OBJECT || event.elParamType==SPET_LPARAM_IS_TOKEN) {
-                if (event.lParam) reinterpret_cast<IUnknown*>(event.lParam)->Release();
-            } else if (event.elParamType==SPET_LPARAM_IS_POINTER || event.elParamType==SPET_LPARAM_IS_STRING)
-                CoTaskMemFree(reinterpret_cast<void*>(event.lParam));
+        checked(context->GetEvents(1,&event,&count));
+        draining=count!=0;
+        if (!draining) continue;
+        if (event.eEventId==SPEI_START_SR_STREAM && !ready && !finishing) {
+            ready=true;
+            notify("voiceReady",true);
+        } else if (event.eEventId==SPEI_PHRASE_START && !heard && !finishing) {
+            heard=true;
+            notify("voiceSpeech",true);
+        } else if (event.eEventId==SPEI_SR_AUDIO_LEVEL && !finishing && now>=nextLevel && event.wParam<=100) {
+            notify("voiceLevel",static_cast<unsigned>(event.wParam));
+            nextLevel=now+125;
+        } else if (event.eEventId==SPEI_FALSE_RECOGNITION) {
+            heard=finished=true;
+        } else if (event.eEventId==SPEI_END_SR_STREAM) {
+            if (!partial.empty()) {notify("dictating",partial);partial.clear();}
+            inputCheck(static_cast<HRESULT>(event.lParam));
+            finished=true;
+        } else if ((event.eEventId==SPEI_RECOGNITION || event.eEventId==SPEI_HYPOTHESIS) && event.lParam) {
+            heard=true;
+            auto* result=reinterpret_cast<ISpRecoResult*>(event.lParam);
+            OwnedText raw;
+            checked(result->GetText(0,static_cast<ULONG>(-1),TRUE,&raw.value,nullptr));
+            if (event.eEventId==SPEI_RECOGNITION) {
+                if (raw.value) value=utf8(raw.value);
+                finished=true;
+            } else if (raw.value && *raw.value && wcslen(raw.value)<=16384) partial=utf8(raw.value);
         }
     }
     grammar->SetDictationState(SPRS_INACTIVE);
     recognizer->SetRecoState(SPRST_INACTIVE_WITH_PURGE);
-    if (stop.load()==2) return {};
-    if (value.empty()) throw std::runtime_error("dictation");
+    if (stop.load()==2) throw VoiceFailure{"cancelled"};
+    if (value.empty()) {
+        if (!partial.empty()) notify("dictating",partial);
+        throw VoiceFailure{heard?"dictation_unmatched":ready?"dictation_silent":"dictation_service"};
+    }
     return value;
 }
 
@@ -120,6 +186,7 @@ class Window {
     ComPtr<ISpVoice> speaker;
     speech::Playback reading;
     std::atomic<int> stopMic{0};
+    std::string microphoneId;
     std::thread recognizer;
     WindowsHost host;
     std::mutex mutex;
@@ -134,6 +201,12 @@ class Window {
     std::set<std::string> active;
     std::vector<std::thread> workers;
     bool exiting=false;
+    recording::WindowsDevice recorder{host,window};
+    recording::Recordings<recording::WindowsDevice> recordings{recorder,
+        [this](const std::string& id,Json data,const char* error){status(id,std::move(data),error);},
+        [this](const std::string& id,const char* name,Json data){
+            post(Json{{"id",id},{"event",name},{"value",std::move(data)}}.dump());
+        }};
 public:
     Window():host([this](std::string data){post(std::move(data));}) {}
     ~Window() {
@@ -143,9 +216,10 @@ public:
             for (const auto& id : active) cancel(id);
             queue.clear();
         }
+        stopMic=2;
+        recordings.shutdown();
         signal.notify_all();
         for (auto& worker : workers) worker.join();
-        stopMic=2;
         if (recognizer.joinable()) recognizer.join();
         endSpeech("cancelled",false);
         if (controller) controller->Close();
@@ -220,7 +294,7 @@ public:
     }
     void startSpeech(const std::string& id,const Json& input) {
         endSpeech("cancelled");
-        if (!trusted() || IsIconic(window) || GetForegroundWindow()!=window || recognizer.joinable()) {
+        if (!trusted() || IsIconic(window) || GetForegroundWindow()!=window || recognizer.joinable() || recordings.busy()) {
             status(id,nullptr,"cancelled");return;
         }
         ComPtr<ISpVoice> voice;
@@ -254,17 +328,26 @@ public:
                           FAILED(progress.hrLastResult);
         if (reading.owns(timer)) endSpeech(failed?"speech_failed":nullptr);
     }
-    void dictate(const std::string& id) {
+    void dictate(const std::string& id,const std::string& locale) {
+        if (!trusted() || IsIconic(window) || GetForegroundWindow()!=window) {
+            status(id,nullptr,"cancelled");return;
+        }
         endSpeech("cancelled");
-        if (recognizer.joinable()) {status(id,nullptr,"busy");return;}
+        if (recognizer.joinable() || recordings.busy()) {status(id,nullptr,"busy");return;}
         stopMic=0;
-        recognizer=std::thread([this,id]{
+        microphoneId=id;
+        recognizer=std::thread([this,id,locale]{
             auto hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
             try {
                 checked(hr);
-                auto result=transcribe(stopMic);
-                status(id,result,stopMic.load()==2?"cancelled":"");
-            } catch (...) {status(id,nullptr,"dictation");}
+                auto result=transcribe(stopMic,locale,[this,&id](const char* name,Json value){
+                    if (stopMic.load()!=2)
+                        post(Json{{"id",id},{"event",name},{"value",std::move(value)}}.dump());
+                });
+                if (stopMic.load()==2) status(id,nullptr,"cancelled");
+                else status(id,result);
+            } catch (VoiceFailure failure) {status(id,nullptr,stopMic.load()==2?"cancelled":failure.code);}
+            catch (...) {status(id,nullptr,stopMic.load()==2?"cancelled":"dictation_service");}
             if (SUCCEEDED(hr)) CoUninitialize();
             PostMessageW(window,microphone,0,0);
         });
@@ -280,7 +363,8 @@ public:
             if (op=="ready") {
                 wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
                 GetUserDefaultLocaleName(locale,LOCALE_NAME_MAX_LENGTH);
-                status(id,{{"platform","windows"},{"locale",utf8(locale)},{"dictation",true},{"speech",true}});
+                status(id,{{"platform","windows"},{"locale",utf8(locale)},{"dictation",true},{"speech",true},
+                           {"recordings",true},{"archiveDictation",1}});
                 return;
             }
             if (op=="web.withdrawFinish") {
@@ -315,11 +399,19 @@ public:
                 auto value=selectFile(window,writing,input.value("text",""),encrypted);
                 status(id,value);
                 return;
+            } else if (op=="recordings" || (op=="listen" && input.contains("archive"))) {
+                const bool foreground=trusted() && !IsIconic(window) && GetForegroundWindow()==window;
+                if (foreground && (op=="listen" || input.value("action","")=="open")) endSpeech("cancelled");
+                if (recordings.submit(id,input,foreground,recognizer.joinable())) return;
             } else if (op=="listen") {
-                dictate(id);
+                dictate(id,input.value("locale",""));
                 return;
             } else if (op=="finishListening") {
-                stopMic=input.value("cancel",false)?2:1;
+                const auto target=input.value("target","");
+                const bool cancel=input.value("cancel",false);
+                if (recognizer.joinable() && microphoneId==target && stopMic.load()!=2)
+                    stopMic=cancel?2:1;
+                else if (recordings.finishListening(id,target,cancel,input.value("discard",false))) return;
             } else if (op=="speak") {
                 startSpeech(id,input);
                 return;
@@ -340,6 +432,8 @@ public:
                 return;
             }
             status(id,true);
+        } catch (recording::Error error) {
+            status(id,nullptr,error.code);
         } catch (const std::exception& ex) {
             std::string error=ex.what();
             if (error!="cancelled" && error!="large" && error!="file" &&
@@ -378,6 +472,8 @@ public:
         EventRegistrationToken token{};
         auto navigate=handler<ICoreWebView2NavigationStartingEventHandler,ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs*>(
             IID_ICoreWebView2NavigationStartingEventHandler,[this](auto*,auto* args){
+                stopMic=2;
+                recordings.hide();
                 endSpeech("cancelled");
                 OwnedText url;
                 bool trusted=SUCCEEDED(args->get_Uri(&url.value)) && url.value && wcscmp(url.value,startPage)==0;
@@ -386,6 +482,8 @@ public:
         checked(view->add_NavigationStarting(navigate.Get(),&token));
         auto failed=handler<ICoreWebView2ProcessFailedEventHandler,ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs*>(
             IID_ICoreWebView2ProcessFailedEventHandler,[this](auto*,auto*){
+                stopMic=2;
+                recordings.hide();
                 endSpeech("cancelled");
                 return S_OK;
             });
@@ -432,6 +530,7 @@ public:
         return E_FAIL;
     }
     void initialize() {
+        recordings.start();
         for (int i=0;i<4;i++) workers.emplace_back([this]{background();});
         loader=LoadLibraryExW((executableDir()/L"WebView2Loader.dll").c_str(),nullptr,
                               LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -467,12 +566,16 @@ public:
                     return 0;
                 case WM_ACTIVATEAPP:
                     if (!wp && self->view) {
+                        self->stopMic=2;
+                        self->recordings.hide();
                         self->endSpeech("cancelled");
                         self->post(R"({"event":"speech.hide"})");
                     }
                     break;
                 case WM_SIZE:
                     if (wp==SIZE_MINIMIZED && self->view) {
+                        self->stopMic=2;
+                        self->recordings.hide();
                         self->endSpeech("cancelled");
                         self->post(R"({"event":"transfer.hide"})");
                     }
@@ -490,8 +593,11 @@ public:
                 case delivery:self->drain();return 0;
                 case microphone:
                     if (self->recognizer.joinable()) self->recognizer.join();
+                    self->microphoneId.clear();
                     return 0;
                 case WM_DESTROY:
+                    self->stopMic=2;
+                    self->recordings.hide();
                     self->endSpeech("cancelled",false);
                     PostQuitMessage(0);
                     return 0;

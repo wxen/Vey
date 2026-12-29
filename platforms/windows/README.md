@@ -9,6 +9,22 @@ The C++17 Win32 application embeds the common offline UI in [Microsoft Edge WebV
 - The Store icon remains fixed. File import uses the native picker for UTF-8 text up to 256 KiB. Exports contain human-readable Markdown.
 - The native image dialog accepts JPEG and PNG files on a local drive. A worker uses Windows Imaging Component to orient, downsample and flatten each image before re-encoding. The coordinator strips metadata and requests confirmation before sending. See [image limits](../shared/README.md#image-input).
 
+## Saved dictation
+
+In a regular chat, choose **Dictate and save audio on this device** or use the optional hold gesture. Stop or release to save up to 60 seconds locally and transcribe. Slide up and release, or press Escape while dictating, to discard. An interruption such as switching applications can leave an incomplete recording. Vey stops input when it loses foreground and suppresses the interrupted result. If the microphone supplies no samples or storage fails, there may be no recoverable recording.
+
+**Recent recording** opens the newest recordings. Typing, closing the shortcut or switching chats hides the shortcut. Find the recording again under **More options → Saved recordings** or **Settings → Saved recordings**. Choose **Play** or, with a matching Microsoft desktop speech pack, **Transcribe on device**. Check or edit the text and choose **Add to draft**. Recognition never sends a message.
+
+**Keep recordings** defaults to **Until I delete them**. A positive number of minutes, hours or days sets a period from the time of saving. Shortening a period or turning on automatic deletion asks for confirmation and affects existing recordings. Expiry runs while the app is open and at startup. Deleting a chat and deleting a recording are independent.
+
+Temporary chats and the explicit **More options → System dictation · Text only** command use the existing configured in-process SAPI engine. Use a trusted installed engine. These paths keep no recording in Vey. Local-only chats, the offline demo and calculator have no recording history.
+
+### Local implementation
+
+The ordinary route starts a single [WASAPI input](https://learn.microsoft.com/en-us/windows/win32/coreaudio/capturing-a-stream) after a gesture. It requests shared-mode PCM16 at 16 kHz mono with [Windows format conversion](https://learn.microsoft.com/en-us/windows/win32/coreaudio/audclnt-streamflags-xxx-constants). The input closes before recognition. The app verifies a per-user DPAPI record against the captured bytes. A filename contains a random identifier, save time, sample count and interruption flag. The record stores PCM. It carries no transcript or chat identifier and stays outside chat export and device transfer. Windows account access, system backups and storage recovery are separate considerations.
+
+The native recognizer receives only [an explicit memory stream](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee413281%28v%3Dvs.85%29) and requires a matching Microsoft desktop token in the [MS-1033-80-DESK family](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.-ctor?view=netframework-4.8). Availability depends on the installed Windows components. No fallback microphone, automatic download, online transcription request or default-engine change is used. Vey accepts genuine final phrases only after the stream ends successfully. The [Windows worker checks](tests/recordings.cpp) and [renderer checks](../shared/tests/windows-recordings.cjs) use synthetic input.
+
 ## Device transfer
 
 The transfer workflow uses a native file dialog with a .veytransfer filter, overwrite confirmation and the option to omit recent documents. The ordinary text path rejects transfer file names and recognized envelopes. Minimize or close the key page when leaving your desk. Vey also requests dismissal of sensitive transfer views when minimized. The [shared transfer guide](../shared/README.md#encrypted-device-transfer) explains key handling and retention limits.

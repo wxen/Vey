@@ -316,6 +316,9 @@ final class Session {
             if routesChanged || prefs.selectedChat != oldValue.selectedChat
                 || prefs.speechMode != oldValue.speechMode || prefs.voiceLanguage != oldValue.voiceLanguage
                 || prefs.voiceGesture != oldValue.voiceGesture
+                || prefs.liveDictationReceipt != oldValue.liveDictationReceipt
+                || prefs.lowerKeyboardOnHold != oldValue.lowerKeyboardOnHold
+                || prefs.language != oldValue.language
             {
                 stopVoice()
             }

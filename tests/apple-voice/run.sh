@@ -16,6 +16,6 @@ for source in vendor/ai-providers-sdk/src/ai_providers.cpp vendor/agents-sdk/src
     xcrun clang++ -mmacosx-version-min=14.0 -std=c++17 -Ivendor "${incs[@]}" -c "$source" -o "$scratch/$(basename "$source").o"
 done
 xcrun swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library -swift-version 5 -strict-concurrency=complete -warnings-as-errors "${incs[@]}" -import-objc-header platforms/apple/VeyBridge.h \
-    platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift platforms/apple/Media/*.swift platforms/apple/Voice/{AppleSpeech,Dictation,FluxSpeech}.swift platforms/apple/Localization/Language.swift \
+    platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift platforms/apple/Media/*.swift platforms/apple/Voice/{AppleSpeech,Dictation,DictationTake,RecordingLibrary,FluxSpeech,NovaSpeech}.swift platforms/apple/Localization/Language.swift \
     tests/apple-voice/*.swift "$scratch"/*.o -lc++ -o "$scratch/checks"
 "$scratch/checks"

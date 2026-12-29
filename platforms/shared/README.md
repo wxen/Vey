@@ -26,6 +26,19 @@ Each saved conversation keeps a local service ID and non-secret route generation
 
 Temporary chats, attachments and sensitive context, saved notes in use, sensitive custom instructions, research budgets, unknown MCP operations, unselected destinations and longer-context switches still require review. Estimated inputs above 256,000 tokens and requests whose preview identifies omitted history also require confirmation. Cancelling leaves the draft and staged attachment in place. The provider handles submitted data under its own privacy and retention policy.
 
+## Keyboard and dictation
+
+Tap empty space in a chat to hide the keyboard and keep the draft. Turn this off in **Settings → Conversation**. Enable **Hold the composer to dictate** there to speak by holding the message field. The field stays in place by default. Enable **Hide the keyboard while holding to dictate** to lower it. A short tap still edits the draft.
+
+Wait for the listening indicator. Slide up and release to cancel, or move back down before releasing to keep the result. The microphone button also starts and stops dictation. The timer begins when the system signals readiness or input. Sound levels reflect reported levels or captured samples. Only recognizers that supply provisional text can show a live transcript. The microphone button and hold gesture are unavailable in local-only chats and the offline demo.
+
+- Android uses the [on-device recognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer) and requests the interface language. After a microphone permission prompt, start dictation again. System [recognition callbacks](https://developer.android.com/reference/android/speech/RecognitionListener) and [haptic feedback](https://developer.android.com/reference/android/view/HapticFeedbackConstants) vary by device and settings.
+- [Windows regular dictation](../windows/README.md#saved-dictation) saves audio on this device before attempting transcription with a matching Microsoft desktop pack. The microphone stops before recognition starts. Choose **Saved recordings** to listen again, retry, or set a retention period. Temporary chats and explicit text-only dictation use the configured SAPI engine. [SAPI events](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee431845%28v%3Dvs.85%29) distinguish provisional text from a final result. Use a trusted engine.
+
+Direct text-only recognizers provide no reliable audio copy for Vey to save or retranscribe. If final recognition fails after returning some words, review them and choose **Use partial text** to append them to the draft. Typing, starting another dictation, leaving the chat or putting the app in the background clears this temporary preview. Vey sends no message until you choose Send.
+
+The [shared gesture and event checks](tests/dictation.cjs) and [Android callback checks](../android/tests/dictation.py) run without a microphone.
+
 ## Read replies aloud
 
 Tap the speaker under an assistant reply. The same button stops playback while the voice is starting or speaking. Starting another reply replaces the first. The stop action near the composer also works when the reading message is off screen. A background transition, a new chat, dictation, revocation or a new send cancels playback.

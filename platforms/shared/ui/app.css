@@ -208,6 +208,30 @@ footer { position:relative; flex:none; padding:6px var(--gutter) 16px; z-index:2
 main.blank footer { min-height:min(50%,calc(100% - 252px)); }
 #composer { padding:17px 15px 13px; background:var(--glass); border-radius:29px; border:1px solid var(--edge); box-shadow:var(--shadow); backdrop-filter:var(--frost); position:relative; }
 #draft { display:block; color:var(--ink); width:100%; resize:none; min-height:41px; max-height:min(30vh,260px); padding:1px 7px 9px; line-height:1.6; background:transparent; outline:0; border:0; font-size:max(16px,var(--text-size)); }
+/* Independent of the draft, its placeholder, and the in-flow footer height. */
+#dictation { position:absolute; left:50%; transform:translateX(-50%); z-index:2;
+  --voice-gap:48px; --voice-room:112px;
+  bottom:min(max(calc(100% + var(--voice-gap)),calc(100vh - var(--voice-anchor,100vh))),calc(100vh - var(--voice-room)));
+  width:min(calc(100% - 24px),400px);
+  padding:12px 16px; border-radius:20px; background:var(--surface); box-shadow:var(--floater);
+  display:grid; gap:5px; pointer-events:none; font-size:14px; line-height:20px; }
+#dictation .voice-status { display:flex; align-items:center; gap:8px; font-weight:600; }
+#dictation .voice-status svg { color:var(--accent); }
+#dictation .voice-level, #dictation time { font-variant-numeric:tabular-nums; white-space:nowrap; }
+#dictation .voice-level { font-size:12px; font-weight:450; color:var(--sub); }
+#dictation .voice-preview { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-height:20px; }
+#dictation .voice-hint { color:var(--sub); font-size:13px; }
+#dictation.cancelling { box-shadow:var(--floater), inset 0 0 0 2px var(--danger); }
+#dictation.cancelling :is(.voice-status,svg,.voice-hint) { color:var(--danger); }
+#dictation.review { bottom:min(calc(100% + 7px),calc(100vh - 176px)); max-height:min(168px,85vh);
+  overflow:auto; pointer-events:auto; }
+#dictation.review .voice-preview { white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto;
+  max-height:42px; user-select:text; -webkit-user-select:text; }
+#dictation.review .button-row { margin:0; }
+#dictation.review button { min-height:42px; }
+@media(max-height:300px) {
+  #dictation { gap:1px; padding:6px 12px; --voice-gap:20px; --voice-room:82px; }
+}
 #actions { display:flex; gap:6px; align-items:center; }
 #actions .ico, #actions .control { height:36px; }
 #actions .ico {width:36px;}
@@ -500,3 +524,11 @@ dialog header .ico+h2 { padding-left:0; }
 .catalog-entry .catalog-state {color:var(--accent);font-weight:600;}
 .catalog-entry .inline-actions button {min-height:44px;}
 .catalog-status:empty {display:none;}
+
+/* The recording view exists on Android only. Keep status and actions legible at narrow widths. */
+.recording-list { display:flex; flex-direction:column; gap:12px; }
+.recording-list .card > :is(strong,span) { display:block; }
+.recording-list .card > span { font-variant-numeric:tabular-nums; color:var(--sub); font-size:14px; }
+.recording-list button { min-height:44px; }
+.recording-list button .ellipsis { white-space:normal; overflow-wrap:anywhere; }
+.recording-list .field + .field { margin-top:12px; }

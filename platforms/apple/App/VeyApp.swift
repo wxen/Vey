@@ -41,6 +41,7 @@ import AppIntents
     }
     private var root: some View {
         Workspace()
+            .modifier(DictationMaintenance(minutes: session.prefs.dictationRetentionMinutes))
             .environment(session)
             .environment(\.locale, Locale(identifier: Language.code == "zh" ? "zh-Hans" : Language.code))
             .preferredColorScheme(session.prefs.theme.colorScheme)

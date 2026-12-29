@@ -1,4 +1,4 @@
-"NSMicrophoneUsageDescription" = "Dictate locally or send audio to your selected transcription or live voice service.";
+"NSMicrophoneUsageDescription" = "Use the microphone for voice input or calls. Regular dictation recordings stay on this device for replay. A selected speech service can receive audio.";
 "NSSpeechRecognitionUsageDescription" = "Turn speech into editable text on this device.";
 "NSCameraUsageDescription" = "Take a photo for a message or review it before sharing it in a live call.";
 "NSPhotoLibraryAddUsageDescription" = "Save a generated image or video when you choose Save.";

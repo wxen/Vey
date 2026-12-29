@@ -60,6 +60,9 @@ jobs:
           java-version: '17'
       - run: javac -version
       - run: python3 -IB platforms/android/tests/public-page.py
+      - run: python3 -IB platforms/android/tests/dictation.py
+      - run: python3 -IB platforms/android/tests/recordings.py
+      - run: python3 -IB platforms/android/tests/whisper.py
       - name: Install headers for the in-memory curl transport test
         run: |
           sudo apt-get update
@@ -119,3 +122,10 @@ jobs:
       - run: tests/apple-voice/turns/run.sh
       - run: bash tests/apple-voice/boundary/run.sh macos
       - run: bash tests/apple-voice/boundary/run.sh ios
+      - run: bash tests/apple-voice/gesture/run.sh
+      - run: bash tests/apple-voice/capture/run.sh
+      - run: bash tests/apple-voice/archive/run.sh --sdks
+      - run: bash tests/apple-voice/recovery/run.sh --sdks
+      - run: bash tests/apple-voice/nova/run.sh
+      - run: bash tests/apple-voice/replay/run.sh macosx
+      - run: bash tests/apple-voice/replay/run.sh iphoneos

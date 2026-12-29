@@ -19,7 +19,7 @@ xcrun swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library -swift-ver
     "${incs[@]}" -import-objc-header platforms/apple/VeyBridge.h \
     platforms/apple/Network/Wire.swift platforms/apple/Agent/{Native,ChatTransport}.swift \
     platforms/apple/Settings/Services.swift vendor/app-ui-sdk/Sources/AppUI/Theme.swift \
-    platforms/apple/Media/*.swift platforms/apple/Voice/{AppleSpeech,Dictation,FluxSpeech,VoiceTurns,TurnReader}.swift \
+    platforms/apple/Media/*.swift platforms/apple/Voice/{AppleSpeech,Dictation,DictationTake,RecordingLibrary,FluxSpeech,NovaSpeech,VoiceTurns,TurnReader}.swift \
     platforms/apple/Localization/Language.swift tests/apple-voice/turns/*.swift "$scratch"/*.o -lc++ -o "$scratch/checks"
 passes=${1:-1}
 if [[ ! $passes =~ ^[1-9][0-9]*$ ]]; then echo 'Expected a positive number of runs.' >&2; exit 2; fi

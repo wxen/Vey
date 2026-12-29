@@ -7,6 +7,9 @@ import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
@@ -17,22 +20,64 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** Instance-local Android Keystore key and authenticated, atomically replaced records. */
 final class Vault {
-    private static final String ALIAS = "Vey.DeviceRecords.v1";
+    private final String alias;
     private final File directory;
     private SecretKey key;
 
     Vault(Context context) {
-        directory = new File(context.getNoBackupFilesDir(), "records");
+        this(new File(context.getNoBackupFilesDir(),"records"),"Vey.DeviceRecords.v1");
+    }
+
+    private Vault(File directory,String alias) {
+        this.directory=directory;
+        this.alias=alias;
+    }
+
+    // Never expose this vault to Bridge or device transfer. Each take is an
+    // immutable record. Enumeration only touches names, never audio data.
+    static Vault recordings(Context context) {
+        return new Vault(new File(context.getNoBackupFilesDir(),"dictation"),"Vey.Dictation.v1");
+    }
+
+    Vault staging() {return new Vault(new File(directory,"pending"),alias);}
+
+    synchronized void publish(String name) throws IOException {
+        File source=staging().record(name).getBaseFile(),target=record(name).getBaseFile();
+        if (target.exists()) throw new IOException();
+        Files.move(source.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    synchronized void clearPending() throws IOException {
+        File folder=staging().directory;
+        if (!folder.exists()) return;
+        File[] files=folder.listFiles();
+        if (files==null) throw new IOException();
+        for (File file:files) if (!file.isFile() || !file.delete()) throw new IOException();
+    }
+
+    synchronized String[] names() throws IOException {
+        if (!directory.exists()) return new String[0];
+        String[] found=directory.list();
+        if (found==null) throw new IOException();
+        return found;
+    }
+
+    synchronized void removeChecked(String name) throws IOException {
+        AtomicFile file=record(name);
+        file.delete();
+        File base=file.getBaseFile();
+        if (base.exists() || new File(base+".bak").exists())
+            throw new IOException();
     }
 
     private SecretKey key(boolean create) throws Exception {
         if (key != null) return key;
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
-        key = (SecretKey) store.getKey(ALIAS, null);
+        key = (SecretKey) store.getKey(alias, null);
         if (key == null && create) {
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+            generator.init(new KeyGenParameterSpec.Builder(alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

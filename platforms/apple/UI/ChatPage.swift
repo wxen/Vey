@@ -9,6 +9,7 @@ struct ChatPage: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State private var wallpaper: Image?
     @State private var showDepth = false
+    @FocusState private var composerFocused: Bool
     let openMenu: () -> Void
     var theme: ChatTheme { app.prefs.theme }
     var body: some View {
@@ -41,6 +42,7 @@ struct ChatPage: View {
                             Spacer(minLength: 12)
                             Welcome(desktop: true)
                                 .frame(height: !app.chatReady || app.current.privateMode ? 130 : 84)
+                                .background(blankSpace)
                             entry
                             if app.prefs.showSuggestions && !app.current.privateMode {
                                 ViewThatFits(in: .horizontal) {
@@ -53,12 +55,21 @@ struct ChatPage: View {
                     }
                 } else {
                     if app.messages.isEmpty && !app.running {
-                        Welcome().frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+                        Welcome().frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(blankSpace).transition(.opacity)
                     } else {
-                        TranscriptView()
+                        GeometryReader { viewport in
+                            TranscriptView(viewportHeight: viewport.size.height, blankSpace: blankSpace)
+                        }
                     }
                     entry
                 }
+            }
+        }
+        .overlayPreferenceValue(DictationOverlay.self) { presentation in
+            if let presentation {
+                DictationHUD(presentation: presentation, reduceMotion: reduceMotion || theme.reduceMotion)
+                    .allowsHitTesting(false)
             }
         }
         .task(id: app.prefs.wallpaper) {
@@ -73,6 +84,13 @@ struct ChatPage: View {
         .onChange(of: app.mode) { _, _ in showDepth = false }
         .foregroundStyle(theme.background(in: scheme).foreground.color)
         .animation(reduceMotion || theme.reduceMotion ? nil : .easeOut(duration: 0.18), value: showDepth)
+    }
+    // A background only receives a tap where no control or selectable content handled it.
+    private var blankSpace: some View {
+        Color.clear.contentShape(Rectangle())
+            .onTapGesture { composerFocused = false }
+            .allowsHitTesting(app.prefs.dismissKeyboardOnBlank && composerFocused)
+            .accessibilityHidden(true)
     }
     private var entry: some View {
         VStack(spacing: 0) {
@@ -98,7 +116,7 @@ struct ChatPage: View {
                 .chatSurface(theme, radius: 22)
                 .padding(.bottom, 9)
             }
-            Composer(showDepth: $showDepth)
+            Composer(showDepth: $showDepth, focus: $composerFocused)
         }
         .frame(maxWidth: theme.contentWidth)
         .padding(.horizontal, Platform.desktop ? 24 : 12)
@@ -367,7 +385,9 @@ private struct ReplyFragment: View, Equatable {
     var body: some View { RichText(value: value, streaming: true, continuedCode: continuedCode, streamIndex: index) }
 }
 
-struct TranscriptView: View {
+struct TranscriptView<Blank: View>: View {
+    let viewportHeight: CGFloat
+    let blankSpace: Blank
     @Environment(Session.self) var app
     @State private var following = true
     @State private var showDown = false
@@ -420,7 +440,8 @@ struct TranscriptView: View {
                 .padding(.horizontal, Platform.desktop ? 26 : 19)
                 .padding(.top, 15).padding(.bottom, 3)
                 .frame(maxWidth: app.prefs.theme.contentWidth)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: viewportHeight, alignment: .top)
+                .background(blankSpace)
                 .onGeometryChange(for: BottomEdge.self, of: { content in
                     guard let viewport = content.bounds(of: .scrollView), viewport.height > 0 else {
                         return .between

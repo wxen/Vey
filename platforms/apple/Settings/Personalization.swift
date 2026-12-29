@@ -219,6 +219,20 @@ struct ColorField: View {
         }
     }
 }
+extension Preferences {
+    var novaDictationRevision: String? {
+        guard speechMode == "remote", let service = ordered(.transcription).first,
+            service.provider == "deepgram", service.enabled, configured(service),
+            NovaSpeech.supports(model: service.model, baseURL: service.baseURL)
+        else { return nil }
+        return chatRevision(service)
+    }
+    var streamsNovaDictation: Bool {
+        guard let revision = novaDictationRevision else { return false }
+        return revision == liveDictationReceipt
+    }
+}
+
 struct VoiceSettings: View {
     @Environment(Session.self) var app
     var body: some View {
@@ -243,21 +257,36 @@ struct VoiceSettings: View {
                     Text(L("On device · Performance")).tag("fast")
                     Text(L("Configured transcription service")).tag("remote")
                 }
+                Picker(L("Recognition language"), selection: $app.prefs.voiceLanguage) {
+                    Text(L("App language")).tag("auto"); Text("English").tag("en-US")
+                    Text("普通话").tag("zh-CN"); Text("粵語").tag("zh-HK"); Text("日本語").tag("ja-JP")
+                }.accessibilityIdentifier("recognition-language")
                 if app.prefs.speechMode == "remote" {
-                    Text(
-                        L(
-                            "Use nova-3 to upload after recording, or flux-general-multi to stream as you speak. Discarding a stream only clears the transcript."
-                        )
-                    ).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Picker(L("Language"), selection: $app.prefs.voiceLanguage) {
-                        Text(L("App language")).tag("auto"); Text("English").tag("en-US")
-                        Text("普通话").tag("zh-CN"); Text("粵語").tag("zh-HK"); Text("日本語").tag("ja-JP")
+                    if !app.current.privateMode && !app.localChatOnly && app.prefs.novaDictationRevision != nil {
+                        Toggle(L("Show words as I speak"), isOn: Binding(
+                            get: { app.prefs.streamsNovaDictation },
+                            set: { enabled in
+                                app.prefs.liveDictationReceipt = enabled ? app.prefs.novaDictationRevision : nil
+                            }))
+                            .accessibilityIdentifier("stream-nova-dictation")
+                        if !app.prefs.streamsNovaDictation {
+                            Text(L("Turning this on sends live audio to Deepgram. Text can change until you finish. The service may charge for the stream."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                    DictationLanguageHint(liveNova: app.prefs.streamsNovaDictation)
                 }
                 Picker(L("Dictation"), selection: $app.prefs.voiceGesture) {
                     Text(L("Tap microphone")).tag("tap")
                     Text(L("Hold input field")).tag("hold")
+                }.accessibilityIdentifier("dictation-gesture")
+                Toggle(L("Tap empty space to hide the keyboard"), isOn: $app.prefs.dismissKeyboardOnBlank)
+                    .accessibilityIdentifier("dismiss-on-blank")
+                if app.prefs.voiceGesture == "hold" {
+                    Picker(L("Keyboard while holding"), selection: $app.prefs.lowerKeyboardOnHold) {
+                        Text(L("Keep its height")).tag(false)
+                        Text(L("Lower smoothly")).tag(true)
+                    }.accessibilityIdentifier("hold-keyboard-choice")
                 }
             } footer: {
                 Text(
@@ -265,6 +294,7 @@ struct VoiceSettings: View {
                         "Quality adds punctuation. Performance uses larger audio buffers. On-device recognition never switches to a network service. Hold to speak, then release to keep or slide up to discard."
                     ))
             }
+            DictationStorageSettings()
             Section {
                 Toggle(L("Read replies aloud"), isOn: $app.prefs.readAloud)
                     .accessibilityIdentifier("auto-read-replies")

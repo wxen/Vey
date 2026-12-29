@@ -304,6 +304,12 @@ struct Preferences: Codable, Equatable, Sendable {
     var enterToSend = true
     var speechMode = "quality"
     var voiceGesture = "tap"
+    var dismissKeyboardOnBlank = true
+    var lowerKeyboardOnHold = false
+    // Zero retains all ordinary dictation until the user chooses to remove it.
+    var dictationRetentionMinutes = 0
+    // Live transmission requires a choice for this exact model, key and proxy revision.
+    var liveDictationReceipt: String?
     var voiceLanguage = "auto"
     var readAloud = false
     var customPrompt = ""

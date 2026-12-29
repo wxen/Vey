@@ -30,16 +30,22 @@ private func route(_ provider: String, _ model: String) -> ServiceRoute {
 
 private actor MockHTTP: MediaTransport {
     private var responses: [(Int, Data)]
+    private let failure: Error?
     private(set) var requests = [URLRequest]()
     private(set) var waits = [Int]()
 
-    init(_ data: [(Int, Data)]) { responses = data }
+    init(_ data: [(Int, Data)], failure: Error? = nil) {
+        responses = data
+        self.failure = failure
+    }
 
     func data(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse) {
-        guard let url = request.url, url.host == "api.example", route.accepts(url), !responses.isEmpty else {
-            throw CheckFailure(description: "Unexpected route or additional request")
+        guard let url = request.url, url.host == "api.example", route.accepts(url) else {
+            throw CheckFailure(description: "Unexpected route")
         }
         requests.append(request)
+        if let failure { throw failure }
+        guard !responses.isEmpty else { throw CheckFailure(description: "Unexpected additional request") }
         let (status, content) = responses.removeFirst()
         guard
             let response = HTTPURLResponse(
@@ -227,20 +233,94 @@ private struct Checks {
         try await expectFailure { _ = try await tts.speak("test") }
         let voiceRequest = await speech.requests[0]
         try check(voiceRequest.value(forHTTPHeaderField: "xi-api-key") == "fixture-credential")
+        try await transcription(mp4Header)
+    }
+
+    static func transcription(_ mp4Header: Data) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
         defer { try? FileManager.default.removeItem(at: file) }
         try mp4Header.write(to: file, options: .withoutOverwriting)
-        let result = try bytes(["results": ["channels": [["alternatives": [["transcript": " Kyoto "]]]]]])
-        let transcription = MockHTTP([(200, result)])
-        let transcriber = MediaClient(route: route("deepgram", "nova-3"), transport: transcription)
-        try check(try await transcriber.transcribe(file) == "Kyoto")
-        let uploaded = await transcription.requests[0]
+        func reply(_ alternative: Object) throws -> Data {
+            try bytes(["results": ["channels": [["alternatives": [alternative]]]]])
+        }
+        let result = try reply(["transcript": " 京都 "])
+        let nova = route("deepgram", "nova-3")
+        let upload = MockHTTP([(200, result)])
+        let transcriber = MediaClient(route: nova, transport: upload)
+        try check(try await transcriber.transcribe(file) == "京都")
+        let uploaded = await upload.requests[0]
+        try check(uploaded.url?.query == "model=nova-3&detect_language=true&smart_format=true")
         try check(uploaded.value(forHTTPHeaderField: "Content-Type") == "audio/mp4")
         try check(uploaded.httpBody == mp4Header)
         try await expectFailure {
             _ = try await transcriber.transcribe(URL(string: "https://other.example/voice")!)
         }
-        try check(await transcription.requests.count == 1)
+        try check(await upload.requests.count == 1)
+
+        let languages: [(String, String, String?)] = [
+            ("nova-3", "zh-CN", "zh-CN"), ("nova-3", "zh-HK", "zh-HK"),
+            ("nova-3", "en-US", "en-US"), ("nova-3", "ja-JP", "ja"),
+            ("nova-3-general", "ja_JP", "ja"), ("nova-2", "zh-CN", "zh-CN"),
+            ("nova-2-general", "zh-HK", "zh-HK"), ("nova-3", "auto", nil),
+            ("nova-3-medical", "ja-JP", nil), ("nova-2-meeting", "zh-CN", nil),
+            ("whisper-local", "zh-CN", nil), ("custom", "en-US", nil),
+            ("nova-3", "en-US&detect_language=true", nil),
+        ]
+        for (model, locale, expected) in languages {
+            try check(MediaEngine.transcriptionLanguage(model: model, language: locale) == expected)
+            let http = MockHTTP([(200, result)])
+            let client = MediaClient(route: route("deepgram", model), transport: http)
+            try check(try await client.transcribe(file, language: locale) == "京都")
+            let requests = await http.requests
+            try check(requests.count == 1)
+            let request = requests[0]
+            let parameter = expected.map { "language=\($0)" } ?? "detect_language=true"
+            let url = "https://api.example/v1/listen?model=\(model)&\(parameter)&smart_format=true"
+            try check(request.url?.absoluteString == url)
+            try check(request.httpMethod == "POST" && request.httpBody == mp4Header)
+            try check(request.value(forHTTPHeaderField: "Authorization") == "Token fixture-credential")
+        }
+        let blocked = MockHTTP([])
+        let flux = MediaClient(route: route("deepgram", "flux-general-multi"), transport: blocked)
+        try await expectFailure { _ = try await flux.transcribe(file, language: "ja-JP") }
+        try check(await blocked.requests.isEmpty)
+
+        func reject<E: Error & Equatable>(_ http: MockHTTP, _ expected: E, line: Int = #line) async throws {
+            let client = MediaClient(route: nova, transport: http)
+            do {
+                _ = try await client.transcribe(file, language: "zh-CN")
+                throw CheckFailure(description: "Expected transcription failure at line \(line)")
+            } catch let error as E {
+                try check(error == expected, line: line)
+            }
+            try check(await http.requests.count == 1, line: line)
+        }
+        for blank in ["", " \n\u{3000}"] {
+            let empty = try reply(["transcript": blank, "words": [], "confidence": 0])
+            try await reject(MockHTTP([(200, empty)]), VeyFault.native("speech_empty"))
+        }
+        let empty = try reply(["transcript": ""])
+        try await reject(MockHTTP([(200, empty)]), VeyFault.native("speech_empty"))
+        let malformed: [Object] = [
+            [:], ["transcript": NSNull()], ["transcript": "", "words": false],
+            ["transcript": "", "words": [["word": "hello"]]],
+        ]
+        for invalid in malformed {
+            try await reject(MockHTTP([(200, try reply(invalid))]), NetworkFault.response)
+        }
+        let wrongType = try reply(["transcript": 1])
+        try await reject(MockHTTP([(200, wrongType)]), VeyFault.native("invalid_string"))
+        let missing = try bytes(["results": ["channels": [["alternatives": []]]]])
+        try await reject(MockHTTP([(200, missing)]), VeyFault.native("invalid_structure"))
+        let stream = try bytes(["type": "TurnInfo", "transcript": "Unexpected stream"])
+        try await reject(MockHTTP([(200, stream)]), NetworkFault.response)
+        try await reject(MockHTTP([(200, Data())]), NetworkFault.response)
+        let rejected = try bytes(["err_code": "INVALID_AUTH"])
+        try await reject(MockHTTP([(200, rejected)]), VeyFault.native("provider_error"))
+        try await reject(MockHTTP([(403, empty)]), NetworkFault.http(403))
+        try await reject(MockHTTP([(429, empty)]), NetworkFault.http(429))
+        try await reject(MockHTTP([], failure: VeyFault.permission), VeyFault.permission)
+        try await reject(MockHTTP([], failure: URLError(.timedOut)), URLError(.timedOut))
     }
 
     static func expectFailureForImage(_ client: MediaClient) async {

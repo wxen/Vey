@@ -18,8 +18,21 @@ enum MediaEngine {
         try await MediaClient(route: route).video(prompt, hosted: hosted)
     }
 
-    static func transcribe(_ file: URL, route: ServiceRoute) async throws -> String {
-        try await MediaClient(route: route).transcribe(file)
+    /// Dictation resolves App language before upload. Callers without a preference retain SDK detection.
+    static func transcriptionLanguage(model: String, language: String) -> String? {
+        // Custom adapters such as whisper-local require the original detect_language query.
+        guard ["nova-3", "nova-3-general", "nova-2", "nova-2-general"].contains(model) else { return nil }
+        switch language.replacingOccurrences(of: "_", with: "-").lowercased() {
+        case "zh", "zh-cn", "zh-hans": return "zh-CN"
+        case "zh-hk": return "zh-HK"
+        case "en", "en-us": return "en-US"
+        case "ja", "ja-jp": return "ja"
+        default: return nil
+        }
+    }
+
+    static func transcribe(_ file: URL, route: ServiceRoute, language: String = "auto") async throws -> String {
+        try await MediaClient(route: route).transcribe(file, language: language)
     }
 
     static func speak(_ text: String, route: ServiceRoute) async throws -> Data {
@@ -205,7 +218,7 @@ actor MediaClient {
         return audio
     }
 
-    func transcribe(_ file: URL) async throws -> String {
+    func transcribe(_ file: URL, language: String = "auto") async throws -> String {
         try Task.checkCancellation()
         guard route.provider == "deepgram", file.isFileURL else { throw VeyFault.config }
         let bytes: Data = try autoreleasepool {
@@ -224,14 +237,24 @@ actor MediaClient {
             return data
         }
         let mime = try MediaBytes.audioMIME(bytes, extension: file.pathExtension)
-        var request = try build("deepgram", fields: ["mimeType": mime, "stream": false])
+        var fields: Object = ["mimeType": mime, "stream": false]
+        fields["language"] = MediaEngine.transcriptionLanguage(model: route.model, language: language)
+        var request = try build("deepgram", fields: fields)
         request.httpBody = bytes
         let response = try await fetch(request, limit: 4 * Self.mib)
-        let results = try Native.provider([
-            "op": "parse", "provider": route.provider, "data": Native.object(response),
-        ])
-        let transcript = results.string("text").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !transcript.isEmpty else { throw NetworkFault.response }
+        let payload = try Native.object(response)
+        let results = try Native.provider(["op": "parse", "provider": route.provider, "data": payload])
+        guard results.flag("done"), let text = results["text"] as? String else { throw NetworkFault.response }
+        let transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if transcript.isEmpty {
+            // The SDK also normalizes a missing or null transcript to an empty string.
+            guard let channel = payload.object("results").objects("channels").first,
+                let alternative = channel.objects("alternatives").first,
+                alternative["transcript"] is String,
+                alternative["words"] == nil || (alternative["words"] as? [Object])?.isEmpty == true
+            else { throw NetworkFault.response }
+            throw VeyFault.native("speech_empty")
+        }
         return transcript
     }
 }

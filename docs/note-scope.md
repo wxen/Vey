@@ -39,3 +39,10 @@ Apple keeps note IDs in a separate SQLite table keyed by conversation. A local c
 Android and Windows keep IDs in the protected conversation record. The shared client narrows the list before ranking, preview, research and tool dispatch. The native engine enforces its existing record eligibility and revision checks. An unsent first-message branch holds its inherited choices in memory until it is saved. Restoring a choice there does not create a durable draft.
 
 Use a disposable test profile for the [four-request Apple device test](../tests/apple-ui/README.md). [Navigation checks](../tests/apple-navigation/README.md), [store tests](../tests/store_test.cpp), [Apple recall tests](../tests/apple-host/NoteChecks.swift) and [shared-client checks](../platforms/shared/tests/revocation.cjs) cover persistence, changed entries and branch isolation.
+
+
+## Include a title in the body
+
+A label such as “Selected design” can distinguish two incompatible notes. The model may receive the passage without that title. To include the label, open a saved note or a note linked to a recent reply and select **Add title to note text**. Read the first line before saving. A title may contain names or details you want to keep local.
+
+The editor copies a bracketed title into the editable text. Undo removes the first line it inserted and keeps changes below it. Closing without saving leaves the stored record alone. Later renames do not rewrite the body. A committed heading follows the same permissions, transfer, export and retrieval rules as the rest of the passage. If an old instruction should never apply, disable the old note or exclude it in that conversation.

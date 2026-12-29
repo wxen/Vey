@@ -818,3 +818,82 @@ This search returned results. The page reader returned no usable text.	本轮有
 Add title to note text	将标题放到正文开头	タイトルを本文の先頭に追加
 Undo title insertion	撤销添加标题	タイトルの追加を取り消す
 The copied title becomes part of the note text the model can receive. Renaming the note later will not update the copy.	复制的标题会成为正文的一部分，可能随笔记发给模型。修改标题不会同步改正文。	追加したタイトルは本文の一部としてモデルに送信される場合があります。後からタイトルを変えても本文は変わりません。
+Dismiss keyboard	收起键盘	キーボードを閉じる
+Waiting for audio…	等待声音输入…	音声入力を待っています…
+No audio input	没有收到声音	音声入力なし
+Quiet input	音量较低	音量が小さめです
+Paused at 55 seconds	已录满 55 秒，暂停录音	55 秒で録音を一時停止
+Slide back to keep	下滑返回可保留	下に戻すと保持
+Recording may be incomplete	录音可能不完整	録音が一部欠けている可能性があります
+Text appears after you finish	结束录音后显示文字	録音終了後に文字が表示されます
+Release to cancel	松手取消	離すとキャンセル
+Release to keep · Slide up to discard	松手保留 · 上滑丢弃	離すと保持 · 上にスライドで破棄
+Slide up to discard	上滑丢弃	上にスライドで破棄
+Closing this view clears the transcript. Copy any text you want to keep.	关闭此页面会清除转写文本。请先复制要保留的内容。	この画面を閉じると文字起こしが消えます。残したいテキストは先にコピーしてください。
+Copied	已复制	コピーしました
+Couldn’t add the transcript to this draft. You can still copy it.	无法将转写文本添加到当前草稿。你仍可复制文本。	この下書きに文字起こしを追加できませんでした。テキストはコピーできます。
+Couldn’t delete the recording. Try again.	无法删除录音，请重试。	録音を削除できませんでした。もう一度お試しください。
+Couldn’t load recordings.	无法加载录音。	録音を読み込めませんでした。
+Couldn’t play this recording.	无法播放这段录音。	この録音を再生できませんでした。
+Delete recording	删除录音	録音を削除
+Delete this recording?	删除这段录音吗？	この録音を削除しますか？
+Dictation recordings	听写录音	音声入力の録音
+No recordings	暂无录音	録音はありません
+On-device transcription timed out. Try again.	本机转写超时，请重试。	端末上の文字起こしがタイムアウトしました。もう一度お試しください。
+Pause	暂停	一時停止
+Playback position	播放进度	再生位置
+Recording	录音	録音
+Resume	继续播放	再生を再開
+Retry on this device	在本机重新转写	この端末でもう一度文字起こし
+The audio will be removed from this device. Drafts and messages will stay as they are.	这段录音将从本机删除。草稿和消息会保留。	この端末から録音を削除します。下書きとメッセージはそのまま残ります。
+This recording is no longer available.	这段录音已不可用。	この録音は利用できなくなりました。
+This service detects the language automatically.	此服务会自动检测语言。	このサービスは言語を自動で検出します。
+This service will receive the recording and may charge for this request.	此服务将收到这段录音，并可能收取本次转写费用。	録音がこのサービスに送信され、今回の文字起こしに料金がかかる場合があります。
+To upload a recording, select a file transcription service. Flux only accepts live audio.	如需上传录音，请选择支持文件转写的服务。Flux 仅支持实时语音。	録音を送信するには、ファイルの文字起こしに対応するサービスを選んでください。Flux はリアルタイム音声専用です。
+Transcript	转写文本	文字起こし結果
+Try again	重试	もう一度試す
+Upload and retry	上传并重新转写	録音を送信して再度文字起こし
+Use in draft	用于草稿	下書きに使う
+Recording storage is unavailable. The microphone did not start.	无法使用本机录音存储，麦克风未启动。	録音の保存先が使えないため、マイクは起動しませんでした。
+Could not save playable audio. Check the available storage.	未能保存可播放的录音，请检查可用存储空间。	再生できる録音を保存できませんでした。空き容量を確認してください。
+No playable audio was captured. Check the microphone and try again.	未录到可播放的声音，请检查麦克风后再试。	再生できる音声がありません。マイクを確認してもう一度お試しください。
+Could not delete this recording.	无法删除这段录音。	この録音を削除できませんでした。
+Recording interrupted.	录音中断。	録音が中断されました。
+Transcription stopped.	已停止转写。	文字起こしを停止しました。
+Stop transcription and keep audio	停止转写并保留录音	文字起こしを止めて録音を残す
+Recognition language	识别语言	認識する言語
+Tap empty space to hide the keyboard	轻点空白处收起键盘	余白をタップしてキーボードを閉じる
+Keyboard while holding	长按说话时的键盘	長押しで話すときのキーボード
+Keep its height	保持原高度	高さを維持
+Lower smoothly	平滑收起	なめらかに閉じる
+This chat uses only on-device recognition.	当前对话仅使用本机识别。	このチャットでは端末上の音声認識のみを使用します。
+Streaming sends audio as you speak. Discarding cannot recall audio already sent.	流式识别会边说边发送音频。丢弃录音不能撤回已经发出的音频。	ストリーミングでは発話中に音声を送信します。録音を破棄しても送信済みの音声は取り消せません。
+Check Chinese support for this streaming model. You can also choose on-device recognition or a compatible file service.	请确认这个流式模型支持中文。也可以选用本机识别或支持中文的文件转写服务。	このストリーミングモデルの中国語対応をご確認ください。端末上の音声認識や対応するファイル文字起こしも選べます。
+Audio is sent after recording. Recognition language	录音结束后发送 · 识别语言	録音後に送信 · 認識する言語
+Audio is sent after recording. This adapter uses service language detection.	录音结束后发送。这个接口由服务自动判断语言。	録音後に音声を送信し、サービスが言語を自動判定します。
+Add a transcription service or choose on-device recognition.	请添加转写服务，或选择本机识别。	文字起こしサービスを追加するか、端末上の音声認識を選んでください。
+Keep recordings	录音保留时间	録音の保存期間
+Regular dictation stays on this device, including failed transcriptions. Recordings are excluded from sync and backups. Discarded takes and temporary chats are not added to the list.	普通对话的听写录音保存在本机，转写失败也会保留。录音不参与同步或备份。已丢弃的录音和临时对话的录音不进入列表。	通常の音声入力は文字起こしに失敗しても端末に保存されます。同期やバックアップの対象外です。破棄した録音と一時チャットの録音は一覧に残りません。
+Until I delete them	保留至手动删除	手動で削除するまで
+days	天	日
+hours	小时	時間
+minutes	分钟	分
+Delete older recordings automatically	自动清理过期录音	古い録音を自動削除
+Keep for	保留时长	保存期間
+Unit	单位	単位
+Enter a positive whole number.	请输入大于零的整数。	1 以上の整数を入力してください。
+The time runs from recording. Older audio is removed while Vey is open or the next time it opens. Chat text is unchanged.	从录音时开始计时。到期后，Vey 会在运行时或下次打开时删除录音。对话文字不受影响。	録音開始時から計算します。期間を過ぎた録音は Vey の使用中または次回の起動時に削除されます。チャットのテキストは残ります。
+Recordings stay on this device until you delete them.	录音一直保存在本机，直到你手动删除。	手動で削除するまで録音をこの端末に保存します。
+Delete recordings older than this limit?	删除超过保留时间的录音？	保存期間を過ぎた録音を削除しますか？
+Apply and delete older recordings	应用并删除过期录音	適用して期限切れの録音を削除
+This also applies to existing recordings. Deletion cannot be undone.	此设置也适用于已有录音，删除后无法恢复。	既存の録音にも適用されます。削除は取り消せません。
+Couldn’t check local recording storage. Review your recordings and try again.	无法检查本机录音存储。请查看录音列表后重试。	録音の保存先を確認できません。録音一覧を確認して再試行してください。
+Temporary audio	临时录音	一時録音
+Recording saved on this device	录音已保存在本机	端末に録音を保存しました
+Listen or transcribe again	回听或重新转写	再生・再文字起こし
+Hide recording shortcut	收起录音入口	録音のショートカットを閉じる
+Share details	分享详情	詳細を共有
+Show words as I speak	边说边显示文字	話しながら文字を表示
+Turning this on sends live audio to Deepgram. Text can change until you finish. The service may charge for the stream.	开启后会把音频实时发送给 Deepgram。文字在说完前可能变化，服务可能收费。	オンにすると音声をリアルタイムで Deepgram に送信します。入力中は文字が変わることがあり、サービスの利用料が発生する場合があります。
+Live transcription stopped. Audio is still being recorded on this device.	实时转写已中断，仍在本机录音。	リアルタイムの文字起こしが中断されました。端末での録音は続いています。
+Recording locally while connecting…	正在本机录音，等待连接…	端末で録音中です。接続を待っています…

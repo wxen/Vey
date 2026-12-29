@@ -83,6 +83,7 @@ const defaults = {
   language:"system",theme:"system",accent:"black",appearanceVersion:1,size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
+  dismissKeyboard:true,lowerKeyboard:false,
   finishFromSearch:true,confirmEvery:false,registryProxy:"",routeLonger:false,disabledChatTools:[],readAloud:false,
   sustainedTokens:0,sustainedMinutes:60,sustainedRounds:32
 };
@@ -129,6 +130,7 @@ const errorMap = {
   loop:"errorLoop",empty:"errorIncomplete",vault:"errorVault",file:"errorFile",large:"errorLarge",busy:"errorBusy",
   permission:"errorPermission",dictation:"errorDictation",speech:"errorSpeech",tool:"errorTool",catalog:"errorCatalog",
   calculator_format:"calculatorFormat",calculator_zero:"calculatorZero",calculator_range:"calculatorRange",
+  recording_io:"clipStorage",recording_play:"clipPlayFailed",recording_unsupported:"clipUnsupported",
   cancelled:"stopped",speech_failed:"speechFailed",speech_unverified:"speechUnverified"
 };
 const reason = e => t(e?.error==="http" && e.status===429 ? "errorRate" :
@@ -196,11 +198,14 @@ function receive(e) {
         if(panel.open && panel.classList.contains("appearance"))appearance(panelBack);
       }
     }
-    if (response.event==="transfer.hide") {transfers?.hide();hideSensitiveContext();stopSpeaking();}
-    if (response.event==="speech.hide") stopSpeaking();
+    if (response.event==="transfer.hide") leaveForeground();
+    if (response.event==="recordings.changed") {
+      if(recentRecording&&response.value?.lastExpired===true){recentRecording=null;renderControls();}
+      recordingView?.refresh();
+    }
+    if (response.event==="speech.hide") {hideRecordings();stopSpeaking();if(!listening?.awaitingPermission)clearDictation();}
     if (response.event==="back") back();
     if (response.event==="share") void paste(response.value);
-    if (response.event==="dictating" && listening) $("draft").placeholder=response.value;
     return;
   }
   const slot=inbox.get(response.id);
@@ -272,6 +277,9 @@ const saveNotes=(next=notes)=>{
 function savedPreferences(saved) {
   const next={...defaults,...(saved||{})};
   next.finishFromSearch=next.finishFromSearch===true;
+  next.dismissKeyboard=next.dismissKeyboard!==false;
+  next.lowerKeyboard=next.lowerKeyboard===true;
+  next.hold=next.hold===true;
   // Older records have no accent-selection flag. Migrate only a complete
   // factory appearance. The next normal save records the new version so an
   // intentional choice of violet will survive a restart.
@@ -378,6 +386,7 @@ let panelBack=null, transfers=null, panelRevision=0, stopServiceCheck=null;
 const panel=$("panel"), confirmation=$("confirm");
 function closePanel() {
   if(transfers?.writing)return;
+  leaveRecordings();
   panelRevision++;
   stopServiceCheck?.();
   stopServiceCheck=null;
@@ -389,6 +398,7 @@ function closePanel() {
 }
 function page(title,body,up=null,kind="") {
   if(transfers?.writing)return;
+  leaveRecordings();
   panelRevision++;
   stopServiceCheck?.();
   stopServiceCheck=null;
@@ -614,6 +624,8 @@ const transferText=value=>typeof value==="string"&&!!globalThis.VeyTransfer&&
   value.includes(VeyTransfer.protectedPart+"..");
 const usableNote=n=>!transferText(n?.text)&&!!globalThis.VeyTransferUI?.allowedNote(n);
 function leaveForeground() {
+  hideRecordings();
+  clearDictation();
   stopSpeaking();
   transfers?.hide();
   hideSensitiveContext();
@@ -674,6 +686,7 @@ function settings() {
     group(
       item("sliders",t("behavior"),()=>behavior(settings)),
       platform.speech===true?readAloudSettings():null,
+      ordinaryAudio()?item("mic",t(archiveAudio()?"archiveTitle":"clipTitle"),()=>openRecordings(settings)):null,
       item("memory",t("memory"),()=>memories(settings),String(notes.length)),
       transfers?item("share",t("transfer"),transfers.home):null,
       item("shield",t("sendPrivacy"),()=>privacy(settings)),
@@ -1415,19 +1428,24 @@ function behavior(up) {
   const effort=select(depthSteps.map(x=>[x,t(x)]),preferences.depth);
   const desc=select(["native","guided"].map(x=>[x,t(x)]),preferences.description);
   let reopen=preferences.reopen, persistent=preferences.persistent, hold=preferences.hold;
+  let {dismissKeyboard,lowerKeyboard}=preferences;
+  const lower=toggle("lowerKeyboard",lowerKeyboard,v=>lowerKeyboard=v,"lowerKeyboardNote");
+  lower.hidden=!hold;
   const resume=toggle("reopen",reopen,v=>reopen=v);
   resume.hidden=persistent;
   page(t("behavior"),[form([
     field(t("instructions"),instructions,t("instructionsNote")),field(t("depth"),effort,t("depthNote")),
     field(t("description"),desc),toggle("persistent",persistent,v=>{persistent=v;resume.hidden=v;}),
-    resume,switchPref("olderEvidence","olderEvidenceNote"),toggle("hold",hold,v=>hold=v,"holdNote")
+    resume,switchPref("olderEvidence","olderEvidenceNote"),
+    toggle("dismissKeyboard",dismissKeyboard,v=>dismissKeyboard=v),
+    toggle("hold",hold,v=>{hold=v;lower.hidden=!v;},"holdNote"),lower,muted(archiveAudio()?"archiveGuide":ordinaryAudio()?"clipGuide":"voiceNoClip")
   ],async()=>{
     if(preferences.instructions!==instructions.value)invalidateApprovals();
     preferences.instructions=instructions.value;
     preferences.depth=effort.value;
     preferences.description=desc.value;
     if (persistent && !preferences.persistent) preferences.home=state.temporary||state.offlineDemo?"":state.id;
-    Object.assign(preferences,{persistent,reopen,hold});
+    Object.assign(preferences,{persistent,reopen,hold,dismissKeyboard,lowerKeyboard});
     await savePrefs();
     renderControls();
     up();
@@ -2431,6 +2449,8 @@ async function canLeave(current) {
   return true;
 }
 function switchThread(next,draft="") {
+  if(state.id!==next.id)recentRecording=null;
+  clearDictation();
   stopSpeaking();
   toolActivity=new WeakMap();
   researchRuns.clear();clearResearch();
@@ -2699,6 +2719,9 @@ async function calculator(id="") {
 
 function renderControls() {
   if(!initialized)return;
+  if(recordingView&&!ordinaryAudio())hideRecordings();
+  if(recentRecording&&(recentRecording.thread!==state.id||!archiveAudio()))recentRecording=null;
+  if((listening||dictationReview)&&(localChat()||listening?.archive&&!archiveAudio()))clearDictation();
   if(speaking&&(localChat()||platform.speech===false||speaking.thread!==state.id))return stopSpeaking();
   const blank=!state.messages.length;
   const demo=!!state.offlineDemo;
@@ -2750,6 +2773,14 @@ function renderControls() {
       dom("span",{class:"available"},t("availableSources")),label(labels),icon("right",14)));
   }
   if(!blank&&state.temporary)modes.push(dom("span",{class:"control"},icon("temporary"),t("temporary")));
+  if(recentRecording&&!listening&&!running) {
+    const current=recentRecording;
+    modes.push(action(t("archiveRecent"),()=>{
+      if(recentRecording===current&&current.thread===state.id)return openRecordings(null);
+    },"control","mic"),ico("close",t("archiveHide"),()=>{
+      if(recentRecording===current){recentRecording=null;renderControls();}
+    }));
+  }
   if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
   replace($("modes"),...modes);
   $("attachment").hidden=!selectedFile&&!selectedImage&&!picking;
@@ -2758,9 +2789,8 @@ function renderControls() {
   if(selectedImage)$("attachment").append(photoPreview(selectedImage,true));
   if(picking)$("attachment").append(muted("loading"));
   const draft=$("draft");
-  draft.placeholder=demo?t("demoInput"):listening?t("listening"):t("message");
+  draft.placeholder=t(demo?"demoInput":"message");
   draft.setAttribute("aria-label",t(demo?"demoInput":"message"));
-  draft.readOnly=!!listening;
   const sustained=sustainedFor(service());
   const depthButton=action(t(preferences.depth),()=>depth(),"control depth"+
     (preferences.depth!=="auto"||sustained?" current":"")+(sustained?" sustained-active":""),
@@ -2780,9 +2810,10 @@ function renderControls() {
   modelButton.append(icon("down",14));
   const send=ico(running?"stop":"arrow",t(running?"stop":"send"),()=>running?stopRunning():sendMessage(),"send");
   send.id="send";
-  const mic=ico(listening?"stop":"mic",t(listening?"stop":"dictate"),()=>listening?stopListening(false):startListening(),
+  const mic=ico(listening?"stop":"mic",t(listening?"stop":archiveAudio()?"archiveMic":ordinaryAudio()?"clipSystem":"dictate"),
+    ()=>listening?stopListening(false):startListening(),
     listening?"current":"");
-  mic.disabled=!!running;
+  mic.disabled=!!running||!!listening?.finishing;
   const extra=$("footnote");
   if(demo) {
     replace($("actions"),ico("plus",t("more"),addMenu,"outline"),ico("attach",t("attach"),attach),
@@ -3603,6 +3634,12 @@ function addMenu() {
   const list=[image?item("image",t("attachImage"),attachImage):null,item("attach",t("attach"),attach),
     options.ready&&!selectedImage&&!running?item("research",t("research"),chooseResearch,"",research):null,
     options.any?item("toolbox",t("chatTools"),()=>chatTools(addMenu)):null,
+    ordinaryAudio()?item("mic",t(archiveAudio()?"archiveTitle":"clipTitle"),()=>openRecordings(addMenu)):null,
+    archiveAudio()&&platform.dictation?item("mic",t("clipSystem"),()=>{
+      if(!archiveAudio()||document.hidden||navigationBusy())return;
+      closePanel();
+      return startListening(false,0,true);
+    }):null,
     item("memory",t("memory"),()=>memories(addMenu)),
     platform.platform==="android"?item("shield",t("startDemo"),startDemo):null,
     item("temporary",t(state.temporary?"normal":"temporary"),()=>freshChat(!state.temporary)),
@@ -3620,7 +3657,7 @@ async function attach() {
   renderControls();
   $("draft").focus();
 }
-async function paste(text) {
+async function paste(text,focus=true) {
   if(!initialized){initialShare=text;return;}
   if(typeof text!=="string" || !text)return;
   if(transferText(text)){notify(t("transferWrongPicker"));return;}
@@ -3629,24 +3666,371 @@ async function paste(text) {
   if(exceedsBytes(JSON.stringify(next),contextByteLimit)){notify(t("contextMessage"));return;}
   $("draft").value=next;
   autoSize();
-  $("draft").focus();
+  if(focus)$("draft").focus();
+  return true;
 }
-async function startListening() {
-  if(listening||running)return;
+// The Windows host explicitly advertises dictation archival. Android's
+// separate recorder and legacy text-only recognizers retain their contracts.
+let recordingView=null,recentRecording=null;
+const windowsArchive=()=>platform.platform==="windows"&&platform.archiveDictation===1;
+const ordinaryAudio=()=>(platform.platform==="android"||windowsArchive())&&platform.recordings===true&&state&&
+  !state.temporary&&!state.private&&!state.privateMode&&!state.calculator&&!localChat();
+const archiveAudio=()=>windowsArchive()&&ordinaryAudio();
+function leaveRecordings() {
+  const current=recordingView;
+  if(!current)return;
+  recordingView=null;
+  current.prompt?.cancel?.();
+  void rpc("recordings",{action:"close",view:current.view}).catch(()=>{});
+}
+function hideRecordings() {
+  if(recordingView)closePanel();
+}
+async function openRecordings(up) {
+  if(!ordinaryAudio()||document.hidden||navigationBusy()||confirmation.open||recordingView)return;
+  stopSpeaking();
+  const container=dom("div",{class:"recording-list"},muted("loading"));
+  page(t(archiveAudio()?"archiveTitle":"clipTitle"),[container],up,"recordings");
+  const ctx=recordingView={view:uuid(),thread:state,revision:panelRevision};
+  let generation=0,offset=0,busy=false;
+  const live=()=>recordingView===ctx&&panel.open&&ctx.revision===panelRevision&&
+    state===ctx.thread&&ordinaryAudio()&&!document.hidden;
+  const request=(action,fields={},events=null,tracker=null)=>{
+    if(!live())throw {error:"cancelled"};
+    return rpc("recordings",{view:ctx.view,temporary:false,private:false,localOnly:false,
+      ...fields,action},events,tracker);
+  };
+  const show=items=>{
+    generation++;
+    replace(container,...items);
+    panel.querySelector(".panel-body").scrollTop=0;
+  };
+  const stamp=row=>new Date(row.saved).toLocaleString(locales[locale]);
+  const duration=count=>(count/16000).toFixed(1)+" s";
+  const message=e=>known(voiceErrors,e?.error)?t(voiceErrors[e.error]):reason(e);
+  const confirm=async(title,body,yes)=>{
+    const prompt=ctx.prompt={live};
+    try{return await ask(t(title),body,t(yes),t("cancel"),true,prompt)&&live();}
+    finally{ctx.prompt=null;}
+  };
+  const button=(key,fn,style="secondary",symbol="")=>{
+    const target=generation+1;
+    return action(t(key),()=>{if(live()&&!busy&&generation===target)return fn();},style,symbol);
+  };
+  async function run(op,row) {
+    if(!live()||busy)return;
+    busy=true;
+    const record=op==="record",tracker=new Set();
+    const status=dom("strong",{role:"status"},t(record?"voiceStarting":op==="play"?"clipPlaying":"voiceProcessing"));
+    const clock=dom("span",{},row?duration(row.samples):"");
+    let ending=false;
+    async function end(cancel) {
+      const target=[...tracker][0];
+      if(!live()||ending||!target)return;
+      ending=true;
+      stop.disabled=save.disabled=true;
+      status.textContent=t(record&&!cancel?"clipSaving":"stop");
+      try {await request("end",{target,cancel});}
+      catch(e) {if(live()&&tracker.size){hideRecordings();report(e);}}
+    }
+    const stop=action(t(record?"cancel":"stop"),()=>end(true));
+    const save=action(t("clipFinish"),()=>end(false),"primary");
+    save.disabled=true;
+    show([row?dom("p",{},stamp(row)):null,dom("div",{class:"card"},status,clock,
+      dom("div",{class:"button-row"},stop,record?save:null)),record?muted("clipWhileRecording"):null]);
+    let text=null,notice="";
+    try {
+      const value=await request(op,row?{clip:row.clip}:{},({event,value})=>{
+        if(!live()||!record)return;
+        if(event==="voicePermission"){status.textContent=t("errorPermission");return;}
+        if(event==="saveFailed")ending=false;
+        if(ending||!Number.isSafeInteger(value)||value<1||value>960000)return;
+        const labels={samples:"clipRecording",limit:"clipLimit",interrupted:"clipInterrupted",saveFailed:"clipSaveFailed"};
+        if(!known(labels,event))return;
+        clock.textContent=duration(value);
+        status.textContent=t(labels[event]);
+        stop.disabled=save.disabled=false;
+      },tracker);
+      if(record&&value===true)notice=t("clipSaved");
+      if(op==="retry"&&typeof value==="string"&&value.trim()&&value.length<=16384&&!transferText(value))text=value;
+    } catch(e) {
+      if(e?.error!=="cancelled")notice=e?.error==="dictation_granted"?t("clipGranted"):message(e);
+      // The permission sheet can close the view. A grant never starts capture.
+      if(!live()&&record&&!recordingView&&state===ctx.thread&&ordinaryAudio()&&!document.hidden&&
+          ["dictation_granted","permission"].includes(e?.error))notify(notice);
+    }
+    if(!live())return;
+    busy=false;
+    if(text) {
+      const editor=dom("textarea",{value:text,rows:5,maxLength:16384,dir:"auto"});
+      show([field(t("clipText"),editor),muted("clipDraftNote"),dom("div",{class:"button-row"},
+        button("cancel",()=>load()),button("clipUse",async()=>{
+          if(navigationBusy()||!editor.value.trim())return;
+          busy=true;
+          try {if(await paste(editor.value,false)&&live())closePanel();}
+          finally {busy=false;}
+        },"primary"))]);
+    } else await load(record?0:offset,false,notice);
+  }
+  function editPeriod(minutes) {
+    const scale=minutes%1440===0?1440:minutes%60===0?60:1;
+    const number=input(String(minutes/scale||1),"",{type:"text",inputMode:"numeric",maxLength:10});
+    const unit=select([["1",t("clipMinutes")],["60",t("clipHours")],["1440",t("clipDays")]],String(scale));
+    const fields=dom("div",{hidden:!minutes},field(t("clipAmount"),number),field(t("clipUnit"),unit));
+    let enabled=minutes>0;
+    const automatic=toggle("clipAuto",enabled,v=>{enabled=v;fields.hidden=!v;});
+    show([automatic,fields,muted("clipExpiry"),dom("div",{class:"button-row"},
+      button("cancel",()=>load()),button("save",async()=>{
+        const amount=number.value.trim(),next=enabled?Number(amount)*Number(unit.value):0;
+        if(enabled&&(!/^[1-9][0-9]{0,9}$/.test(amount)||!Number.isSafeInteger(next)||next>2147483647||
+          !["1","60","1440"].includes(unit.value))) {notify(t("clipInvalid"));return;}
+        const tighter=next>0&&(!minutes||next<minutes);
+        busy=true;
+        try {
+          if(tighter&&!await confirm("clipApplyTitle",[dom("p",{},amount+" "+
+            t(unit.value==="1"?"clipMinutes":unit.value==="60"?"clipHours":"clipDays")),muted("clipApplyNote")],"clipApply"))return;
+          await request("period",{minutes:next,previous:minutes,confirm:tighter});
+        } finally {busy=false;}
+        if(live())await load(0);
+      },"primary"))]);
+  }
+  async function remove(row) {
+    busy=true;
+    try {
+      if(!await confirm("clipDeleteTitle",[dom("p",{},stamp(row)+" · "+duration(row.samples)),muted("clipDeleteNote")],"delete"))return;
+      await request("delete",{clip:row.clip,confirm:true});
+      if(recentRecording?.clip===row.clip){recentRecording=null;renderControls();}
+    } finally {busy=false;}
+    if(live())await load();
+  }
+  async function load(start=offset,opening=false,notice="") {
+    if(!live()||busy)return;
+    busy=true;
+    try {
+      const data=await request(opening?"open":"list",opening?{locale:locales[locale]}:{offset:start});
+      if(!live())return;
+      offset=data.offset;
+      if(recentRecording&&!offset&&!data.more&&!data.rows.some(row=>row.clip===recentRecording.clip)){
+        recentRecording=null;renderControls();
+      }
+      const minutes=data.minutes;
+      const period=minutes?minutes%1440===0?(minutes/1440)+" "+t("clipDays"):
+        minutes%60===0?(minutes/60)+" "+t("clipHours"):minutes+" "+t("clipMinutes"):t("clipForever");
+      const rows=data.rows.map(row=>dom("div",{class:"card"},dom("strong",{},stamp(row)),
+        dom("span",{},duration(row.samples)+(row.partial?" · "+t("clipPartial"):"")),
+        dom("div",{class:"button-row"},button("clipListen",()=>run("play",row),"secondary","talk"),
+          data.retry===true?button("clipRetry",()=>run("retry",row)):null,
+          button("delete",()=>remove(row),"secondary danger"))));
+      const edit=button("clipKeep",()=>editPeriod(minutes),"secondary stretch","time");
+      show([notice?dom("p",{role:"status"},notice):null,muted(archiveAudio()?"archiveGuide":"clipNote"),
+        archiveAudio()?(data.retry===true?null:muted("archivePack")):muted(data.retry===true?"clipAvailable":"clipUnsupported"),
+        archiveAudio()?null:button("clipStart",()=>run("record"),"primary stretch","mic"),edit,
+        dom("span",{class:"muted"},period),heading("clipHistory"),...rows,rows.length?null:muted("clipEmpty"),
+        dom("div",{class:"button-row"},offset?button("clipNewer",()=>load(Math.max(0,offset-40))):null,
+          data.more?button("clipOlder",()=>load(offset+40)):null)]);
+    } catch(e) {if(live()){hideRecordings();report(e);}}
+    finally {busy=false;}
+  }
+  ctx.refresh=()=>{if(!busy&&container.querySelector(".card"))void load();};
+  await load(0,true);
+}
+
+// A live system recognizer can supply real interim text. A finite stream can only return finals.
+const voiceErrors={
+  permission:"errorPermission",dictation_granted:"voiceGranted",dictation_audio:"voiceInput",
+  dictation_language:"voiceLanguage",dictation_silent:"voiceSilent",dictation_unmatched:"voiceUnclear",
+  dictation:"errorDictation",busy:"errorBusy",dictation_service:"voiceService",recording_io:"clipStorage"
+};
+let dictationReview=null,composingDraft=false;
+function clearDictation() {
+  if(listening)void stopListening(true,false);
+  if(!dictationReview)return;
+  dictationReview=null;
+  $("dictation").hidden=true;
+  replace($("dictation"));
+}
+function reviewDictation(session,message) {
+  const box=$("dictation");
+  const review=dictationReview={thread:state,text:session.partial};
+  box.className="review";
+  replace(box,dom("strong",{role:"status"},message),dom("div",{class:"voice-preview",dir:"auto"},review.text),
+    dom("div",{class:"button-row"},action(t("close"),()=>{
+      if(dictationReview===review)clearDictation();
+    }),action(t("voiceUse"),async()=>{
+      if(dictationReview!==review||state!==review.thread||localChat()||navigationBusy()||document.hidden)return;
+      if(await paste(review.text)&&dictationReview===review)clearDictation();
+    },"primary")));
+  box.hidden=false;
+}
+function dictationTime(session) {
+  if(session.started===undefined)return;
+  const seconds=Math.floor(((session.ended??performance.now())-session.started)/1000);
+  session.clock.textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+}
+function paintDictation(session) {
+  const {title,hint,preview,armed,held}=session;
+  $("dictation").classList.toggle("cancelling",armed);
+  const label=armed?t("voiceCancel"):session.releaseNotice||session.failure||t(session.text?"voiceReady":session.finishing?
+    "voiceProcessing":session.heard?"voiceHeard":session.started===undefined?"voiceStarting":"listening");
+  if(title.textContent!==label)title.textContent=label;
+  hint.textContent=held?t(armed?"voiceResume":session.archive?"archiveRelease":"voiceRelease"):session.archive&&!session.finishing?
+    t("archiveStop"):session.locale;
+  const words=session.text||session.partial||(held?session.locale:"");
+  if(preview.textContent!==words) {
+    preview.textContent=words;
+    preview.scrollLeft=preview.scrollWidth;
+  }
+  dictationTime(session);
+}
+function stopClock(session) {
+  if(session.ended===undefined)session.ended=performance.now();
+  clearTimeout(session.tick);
+  clearTimeout(session.fade);
+  session.level.textContent="";
+  session.finishing=true;
+}
+function voiceEvent(session,{event,value}) {
+  if(session!==listening||document.hidden||localChat()||session.done)return;
+  if(session.archive) {
+    if(!archiveAudio()||state!==session.thread)return;
+    if(event==="voiceStored"&&typeof value?.clip==="string"&&/^voice1_[0-9a-f_]{1,73}$/.test(value.clip)){
+      session.saved=value.clip;
+      session.partialAudio=value.partial===true;
+      return;
+    }
+    if(event==="voiceUnsaved"){session.unsaved=true;return;}
+    if(event==="voiceLimit"&&session.held) {
+      clearTimeout(session.timeout);
+      session.releaseNotice=t(value===true?"archiveInterrupted":"archiveLimit");
+      stopClock(session);
+      paintDictation(session);
+      return;
+    }
+    if(event==="voiceEnd") {
+      clearTimeout(session.timeout);
+      session.timeout=setTimeout(()=>expireDictation(session),82000);
+    }
+    if(event==="dictating")return;
+  }
+  if(event==="voicePermission") {
+    session.title.textContent=t("errorPermission");
+    session.awaitingPermission=true;
+    return;
+  }
+  if(event==="dictating") {
+    if(typeof value!=="string"||!value.trim()||value.length>16384||transferText(value))return;
+    session.partial=value;
+    session.heard=true;
+  } else if(session.finishing)return;
+  else if(event==="voiceEnd")stopClock(session);
+  else if(event==="voiceSpeech")session.heard=true;
+  else if(event==="voiceLevel"&&Number.isFinite(value)) {
+    session.level.textContent=Math.round(value)+(platform.platform==="android"?" dB":"%");
+    clearTimeout(session.fade);
+    session.fade=setTimeout(()=>session.level.textContent="",550);
+  } else if(event!=="voiceReady")return;
+  if(!session.finishing&&session.started===undefined) {
+    session.started=performance.now();
+    const tick=()=>{
+      if(session!==listening||session.finishing)return;
+      dictationTime(session);
+      session.tick=setTimeout(tick,250);
+    };
+    tick();
+  }
+  paintDictation(session);
+}
+function completeDictation(session,cancel=false) {
+  if(session!==listening)return;
+  stopClock(session);
+  clearTimeout(session.timeout);
+  listening=null;
+  const box=$("dictation");
+  box.hidden=true;
+  replace(box);
+  const current=!cancel&&state===session.thread&&!document.hidden&&!localChat()&&(!session.archive||archiveAudio());
+  if(current&&session.saved)recentRecording={thread:state.id,clip:session.saved};
+  renderControls();
+  if(!current)return;
+  if(session.text)void paste(session.text,!session.fromHold).catch(report);
+  if(session.unsaved)notify(t("archiveLost"));
+  else if(session.saved&&session.failure)notify(session.partialAudio?t("archiveIncomplete"):
+    session.failure+" "+t("archiveSaved"));
+  else if(!session.text&&session.partial)reviewDictation(session,session.failure);
+  else if(session.failure)notify(session.failure);
+}
+async function startListening(held=false,anchorY=0,textOnly=false) {
+  if(navigationBusy()||document.hidden||composingDraft||panel.open||confirmation.open)return;
   if(localChat()){notify(t("localBoundary"));return;}
   if(!platform.dictation) {notify(t("errorDictation"));return;}
+  clearDictation();
   stopSpeaking();
-  const session={cancelled:false};
-  listening=session;renderControls();
+  const box=$("dictation"),session={held,fromHold:held,thread:state,locale:locales[locale],requests:new Set(),
+    armed:false,partial:"",title:dom("span",{role:"status"}),level:dom("span",{class:"voice-level","aria-hidden":true}),
+    clock:dom("time"),preview:dom("div",{class:"voice-preview",dir:"auto"}),
+    hint:dom("div",{class:"voice-hint"})};
+  session.archive=!textOnly&&!!archiveAudio();
+  listening=session;
+  box.className="";
+  // Reserve the upward cancellation distance above the initial touch even after IME dismissal.
+  box.style.setProperty("--voice-anchor",held?Math.max(0,Math.round(anchorY)-96)+"px":"100vh");
+  replace(box,dom("div",{class:"voice-status"},icon("mic",18),session.title,spacer(),session.level,session.clock),
+    session.preview,session.hint);
+  paintDictation(session);
+  box.hidden=false;
+  renderControls();
+  // A broken host must not leave the composer blocked indefinitely.
+  session.timeout=setTimeout(()=>expireDictation(session),75000);
   try {
-    const words=await rpc("listen",{locale:locales[locale]});
-    if (!session.cancelled && words)await paste(words);
-  } finally {listening=null;renderControls();}
+    const request=session.archive?{locale:session.locale,held,archive:true,temporary:false,private:false,localOnly:false}:
+      {locale:session.locale};
+    const text=await rpc("listen",request,e=>voiceEvent(session,e),session.requests);
+    if(typeof text==="string"&&text.trim()&&(!session.archive||text.length<=16384&&!transferText(text)))session.text=text;
+    else session.failure=t("voiceUnclear");
+  } catch(e) {
+    if(e?.error==="cancelled")return completeDictation(session,true);
+    session.failure=t(known(voiceErrors,e?.error)?voiceErrors[e.error]:"voiceService");
+    if(e?.error==="dictation_language")session.failure+=" "+session.locale;
+  }
+  if(listening!==session)return;
+  // The OS may finalize a phrase before pointer-up. The user can still cancel.
+  session.done=true;
+  stopClock(session);
+  if(session.held)paintDictation(session);
+  else completeDictation(session);
 }
-async function stopListening(cancel) {
-  if(!listening)return;
-  listening.cancelled=cancel;
-  await rpc("finishListening",{cancel});
+function expireDictation(session) {
+  if(listening!==session)return;
+  if(session.done||session.awaitingPermission)return completeDictation(session,true);
+  for(const target of session.requests) {
+    receive({data:{id:target,ok:false,error:"dictation_service"}});
+    void rpc("finishListening",{target,cancel:true}).catch(()=>{});
+  }
+}
+async function stopListening(cancel,discard=cancel) {
+  const session=listening;
+  if(!session)return;
+  session.held=false;
+  if(cancel) {
+    completeDictation(session,true);
+    for(const target of session.requests) {
+      receive({data:{id:target,ok:false,error:"cancelled"}});
+      void rpc("finishListening",{target,cancel:true,...(session.archive?{discard:!!discard}:{})}).catch(report);
+    }
+    return;
+  }
+  if(session.done)return completeDictation(session);
+  if(session.finishing&&!session.releaseNotice||session.awaitingPermission)return;
+  session.releaseNotice="";
+  stopClock(session);
+  paintDictation(session);
+  renderControls();
+  clearTimeout(session.timeout);
+  session.timeout=setTimeout(()=>expireDictation(session),session.archive?82000:10000);
+  for(const target of session.requests) {
+    try {await rpc("finishListening",{target,cancel:false});}
+    catch {expireDictation(session);}
+  }
 }
 function readAloudSettings() {
   const row=toggle("readAloud",preferences.readAloud===true,async enabled=>{
@@ -3741,8 +4125,10 @@ function stopSpeaking() {
 }
 function autoSize() {
   const draft=$("draft");
-  draft.style.height="auto";
-  draft.style.height=draft.scrollHeight+"px";
+  if(!listening) {
+    draft.style.height="auto";
+    draft.style.height=draft.scrollHeight+"px";
+  }
   const send=$("send");
   if(send)send.disabled=!running&&(!!listening||picking||confirming||savingChatNotes||(!draft.value.trim()&&!selectedFile&&!selectedImage));
 }
@@ -3753,7 +4139,11 @@ function setupInput() {
   $("stream").addEventListener("scroll",updateLatest,{passive:true});
   window.addEventListener("resize",updateLatest);
   const draft=$("draft");
-  draft.addEventListener("input",autoSize);
+  draft.addEventListener("input",()=>{
+    clearDictation();
+    if(recentRecording){recentRecording=null;renderControls();}
+    autoSize();
+  });
   draft.addEventListener("paste",e=>{
     if(transferText(e.clipboardData?.getData("text/plain"))) {
       e.preventDefault();
@@ -3767,32 +4157,85 @@ function setupInput() {
       if(!running)void sendMessage().catch(report);
     }
   });
-  let hold=null;
+  // Never intercept a drag on the transcript, a selection, or a control.
+  const blank=e=>document.activeElement===draft&&!listening&&!panel.open&&!confirmation.open&&
+    e.target.matches?.("main,#stream,#welcome,#messages,#bar,footer,#footnote,#composer,#modes,#actions,#attachment,.offline-actions,.header-actions,main .spacer")&&
+    window.getSelection?.()?.isCollapsed!==false;
+  document.addEventListener("mousedown",e=>{
+    if(!preferences.dismissKeyboard&&e.button===0&&blank(e))e.preventDefault();
+  });
+  document.addEventListener("click",e=>{
+    if(!e.defaultPrevented&&preferences.dismissKeyboard&&blank(e))draft.blur();
+  });
+  let hold=null,swallowTouch=false;
+  function release(e,cancel) {
+    if(!hold||(e&&hold.id!==e.pointerId))return;
+    const item=hold;
+    clearTimeout(item.timer);
+    hold=null;
+    if(!item.active||listening!==item.session)return;
+    const discard=!!(e&&!cancel&&item.start-e.screenY>56);
+    void stopListening(cancel||discard,discard).catch(report);
+  }
+  draft.addEventListener("compositionstart",()=>{composingDraft=true;release(null,true);clearDictation();});
+  draft.addEventListener("compositionend",()=>composingDraft=false);
+  draft.addEventListener("beforeinput",()=>{release(null,true);clearDictation();});
   draft.addEventListener("pointerdown",e=>{
-    if(!platform.dictation||localChat()||!preferences.hold||running||listening || !e.isPrimary || e.button!==0)return;
-    const item={start:e.clientY,active:false,cancel:false,id:e.pointerId};
-    hold=item;
+    if(!e.isPrimary){release(null,true);return;}
+    swallowTouch=false;
+    if(!platform.dictation||localChat()||!preferences.hold||navigationBusy()||composingDraft||
+       e.button!==0||draft.selectionStart!==draft.selectionEnd)return;
+    const item=hold={start:e.screenY,x:e.screenX,id:e.pointerId,thread:state};
     item.timer=setTimeout(()=>{
+      if(hold!==item||state!==item.thread||!preferences.hold||navigationBusy()||localChat()||
+         document.hidden||composingDraft||draft.selectionStart!==draft.selectionEnd)return;
+      void startListening(true,e.clientY).catch(report);
+      if(!listening)return;
+      item.session=listening;
       item.active=true;
+      swallowTouch=e.pointerType==="touch";
       try {draft.setPointerCapture(item.id);} catch {}
-      void startListening().catch(report);
+      if(preferences.lowerKeyboard&&document.activeElement===draft) {
+        // Use the system IME transition. Smooth a single-step resize on older WebViews.
+        const composer=draft.closest?.("#composer"),top=composer?.getBoundingClientRect().top;
+        draft.blur();
+        if(composer?.animate&&!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const settle=()=>{
+            const delta=top-composer.getBoundingClientRect().top;
+            if(delta < -70&&listening===item.session)
+              composer.animate([{transform:"translateY("+delta+"px)"},{transform:"none"}],
+                {duration:190,easing:"ease-out"});
+          };
+          window.addEventListener("resize",settle,{once:true});
+          setTimeout(()=>window.removeEventListener("resize",settle),500);
+        }
+      }
     },460);
   });
-  draft.addEventListener("pointermove",e=>{
+  // Screen coordinates stay anchored to the finger when the IME resizes the WebView.
+  document.addEventListener("pointermove",e=>{
     if(!hold||hold.id!==e.pointerId)return;
-    const diff=hold.start-e.clientY;
-    if(!hold.active && Math.abs(diff)>10) {clearTimeout(hold.timer);hold=null;return;}
-    if(hold.active) {
-      hold.cancel=diff>64;draft.placeholder=t(hold.cancel?"cancel":"listening");
+    const diff=hold.start-e.screenY;
+    if(!hold.active) {
+      if(Math.hypot(diff,hold.x-e.screenX)>10)release(e,true);
+    } else if(hold.session===listening&&listening.armed!==(diff>56)) {
+      listening.armed=diff>56;
+      paintDictation(listening);
     }
   });
-  for (const type of ["pointerup","pointercancel"]) draft.addEventListener(type,e=>{
-    if(!hold||hold.id!==e.pointerId)return;
-    clearTimeout(hold.timer);
-    if(hold.active)void stopListening(hold.cancel||type==="pointercancel").catch(report);
-    hold=null;
-  });
-  draft.addEventListener("contextmenu",e=>{if(preferences.hold&&hold)e.preventDefault();});
+  document.addEventListener("pointerup",e=>release(e,false));
+  document.addEventListener("pointercancel",e=>release(e,true));
+  draft.addEventListener("lostpointercapture",e=>release(e,true));
+  // Leave touch scrolling enabled until the hold is actually recognized.
+  draft.addEventListener("touchmove",e=>{
+    if(hold?.active&&e.cancelable)e.preventDefault();
+  },{passive:false});
+  draft.addEventListener("touchend",e=>{
+    if(swallowTouch&&e.cancelable)e.preventDefault();
+    swallowTouch=false;
+  },{passive:false});
+  draft.addEventListener("contextmenu",e=>{if(hold?.active)e.preventDefault();});
+  window.addEventListener("blur",()=>release(null,!listening?.awaitingPermission));
   $("scrim").addEventListener("click",()=>sidebar(false));
   media.addEventListener("change",()=>{sidebar(!media.matches);renderSidebar();renderControls();});
   night.addEventListener("change",()=>applySettings());
@@ -4471,6 +4914,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   message.pending=true;
   thread.messages.push(message);
   thread.title=title;
+  clearDictation();
   $("draft").value="";
   selectedFile="";
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];

@@ -26,13 +26,13 @@ actor Microphone: DictationSource {
     private var waiting: CheckedContinuation<String?, Never>?
     private(set) var closed = false
     private(set) var finishing = false
-    init(mode: Mode) {
+    init(mode: Mode, language: String = "auto", take: DictationTake? = nil) {
         switch mode {
         case .local(_, let quality): label = quality ? "quality" : "fast"
         case .file: label = "file"
         }
     }
-    init(route: ServiceRoute, locale: String) { label = "stream" }
+    init(route: ServiceRoute, locale: String, take: DictationTake? = nil) { label = "stream" }
     func start(update: @escaping DictationUpdate) async throws {
         self.update = update
         await MainActor.run {

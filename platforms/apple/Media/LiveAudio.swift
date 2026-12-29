@@ -89,7 +89,11 @@ private final class MicrophoneEncoder: @unchecked Sendable {
 /// The actor owns the audio graph, interruption observers and playback budget.
 actor SystemLiveAudio: LiveAudioDevice {
     private let inputOnly: Bool
-    init(inputOnly: Bool = false) { self.inputOnly = inputOnly }
+    private let allowHaptics: Bool
+    init(inputOnly: Bool = false, allowHaptics: Bool = false) {
+        self.inputOnly = inputOnly
+        self.allowHaptics = allowHaptics
+    }
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var playerFormat: AVAudioFormat?
@@ -99,8 +103,8 @@ actor SystemLiveAudio: LiveAudioDevice {
     private var playbackEpoch: UInt64 = 0
     private var installedTap = false
     #if os(iOS)
-        private var previousSession:
-            (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+        private var previousSession: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+        private var previousHaptics: Bool?
     #endif
 
     func authorized() async -> Bool {
@@ -117,7 +121,9 @@ actor SystemLiveAudio: LiveAudioDevice {
                 let session = AVAudioSession.sharedInstance()
                 previousSession = (session.category, session.mode, session.categoryOptions)
                 if inputOnly {
-                    try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+                    if allowHaptics { previousHaptics = session.allowHapticsAndSystemSoundsDuringRecording }
+                    try session.setCategory(.record, mode: .measurement)
+                    if allowHaptics { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
                 } else {
                     try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker])
                 }
@@ -264,6 +270,10 @@ actor SystemLiveAudio: LiveAudioDevice {
                 previousSession = nil
                 let session = AVAudioSession.sharedInstance()
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                if let previousHaptics {
+                    self.previousHaptics = nil
+                    try? session.setAllowHapticsAndSystemSoundsDuringRecording(previousHaptics)
+                }
                 try? session.setCategory(previous.0, mode: previous.1, options: previous.2)
             }
         #endif

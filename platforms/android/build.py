@@ -105,8 +105,11 @@ def signing(args) -> tuple[dict,str,Path]:
     return env,"vey-dev",path
 
 
-def java_sources(work: Path, staging: bool) -> list[Path]:
+def java_sources(work: Path, staging: bool, whisper: bool=False) -> list[Path]:
     files=sorted((HERE/"src").rglob("*.java"))
+    if whisper:
+        files.remove(HERE/"src/app/wxen/vey/RecordingDecoder.java")
+        files.append(HERE/"whisper/RecordingDecoder.java")
     if not staging:
         return files
     # The suite needs both a simulated external origin and an actual local
@@ -129,16 +132,22 @@ def main():
     p.add_argument("--staging",action="store_true",help="Use an isolated test package without replacing Vey")
     p.add_argument("--abis",nargs="+",choices=tuple(ABIS),default=["arm64-v8a","armeabi-v7a","x86_64"])
     p.add_argument("--jobs",type=int,default=3)
+    p.add_argument("--local-whisper",type=Path,metavar="DIRECTORY",
+                   help="Opt into offline saved-file transcription using the two pinned local inputs")
     p.add_argument("--keystore",type=Path)
     p.add_argument("--alias",default="vey")
     p.add_argument("--symbol-reference", action="store_true", dest="native_symbols",
                    help="Match the library layout of a bundle built with --native-symbols")
     p.add_argument("--llvm-objcopy", type=Path, help="Trusted llvm-objcopy for --symbol-reference")
     args = p.parse_args()
+    if args.local_whisper and args.native_symbols:
+        p.error("--local-whisper is an APK variant with no Play symbol reference")
     configure_symbols(args)
     args.build = args.build.resolve()
     args.build.mkdir(parents=True,exist_ok=True)
     default = "Vey-staging.apk" if args.staging else "Vey.apk" if args.keystore else "Vey-development.apk"
+    if args.local_whisper:
+        default=default.replace("Vey","Vey-whisper",1)
     output = (args.output or args.build/default).resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
     sdk = Path(os.getenv("ANDROID_HOME","."))
@@ -151,11 +160,20 @@ def main():
 
     with tempfile.TemporaryDirectory(dir=args.build) as tmp:
         work = Path(tmp)
+        if args.local_whisper:
+            sys.path.insert(0,str(HERE))
+            import local_whisper
+            source,weights=local_whisper.prepare(args.local_whisper,work)
         libs = shared_objects(args,work)
+        if args.local_whisper:
+            for abi in args.abis:
+                libs.append(local_whisper.library(source,abi,ABIS[abi],toolchain(),args.jobs))
         resources = generate_resources(work)
         assets = work/"assets"
         stage_web(assets,True)
         notices(assets/"notices")
+        if args.local_whisper:
+            local_whisper.notices(source,assets/"notices")
         subprocess.run([exe("aapt2"),"compile","--dir",resources,"-o",work/"res.zip"],check=True)
         manifest = HERE/"AndroidManifest.xml"
         if args.staging:
@@ -174,11 +192,14 @@ def main():
         classes.mkdir()
         subprocess.run(["javac","--release","8","-encoding","UTF-8","-g:none","-cp",jar,
                         "-d",classes,
-                        *java_sources(work,args.staging)],check=True)
+                        *java_sources(work,args.staging,bool(args.local_whisper))],check=True)
         subprocess.run([exe("d8"),"--min-api","26","--lib",jar,"--release","--output",work,
                         *sorted(classes.rglob("*.class"))],check=True)
         with zipfile.ZipFile(work/"base.apk","a") as package:
             package.write(work/"classes.dex","classes.dex",zipfile.ZIP_DEFLATED)
+            if args.local_whisper:
+                # Android openFd requires an uncompressed asset.
+                package.write(weights,local_whisper.ASSET,zipfile.ZIP_STORED)
             for file,arc in libs:
                 package.write(file,arc,zipfile.ZIP_STORED)
         subprocess.run([exe("zipalign"),"-P","16","4",work/"base.apk",work/"aligned.apk"],check=True)

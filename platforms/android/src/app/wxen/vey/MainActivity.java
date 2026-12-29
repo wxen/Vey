@@ -14,8 +14,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.view.Gravity;
 import android.view.View;
@@ -42,7 +40,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
@@ -85,9 +82,9 @@ public final class MainActivity extends Activity {
     private String sharedText;
     private String fileId, export;
     private int fileRequest;
-    private String listenId;
-    private String language;
-    private SpeechRecognizer speech;
+    private String microphonePermission;
+    private DeviceDictation speech;
+    private Recordings recordings;
     private OfflineReader reader;
     private boolean resumed;
     private boolean ready;
@@ -103,6 +100,8 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(-1,-1));
         launcher = new Launcher(this);
+        recordings = new Recordings(getApplicationContext(),main,this::result,this::recordingEvent,
+                ()->event("recordings.changed",""));
         bridge = new Bridge(getApplicationContext(), this::deliver);
         reader = new OfflineReader(getApplicationContext(),main,
                 (id,error) -> result(id,error == null ? Boolean.TRUE : null,error));
@@ -265,7 +264,7 @@ public final class MainActivity extends Activity {
                     ready = true;
                     result(id,new JSONObject().put("platform","android").put("locale",Locale.getDefault().toLanguageTag())
                             .put("launcher",launcher.current())
-                            .put("dictation",dictationAvailable()).put("speech",true),null);
+                            .put("dictation",dictationAvailable()).put("speech",true).put("recordings",true),null);
                     dispatchShare();
                     return;
                 case "launcher":
@@ -357,24 +356,41 @@ public final class MainActivity extends Activity {
                     try {startActivityForResult(picker,fileRequest);}
                     catch (Exception ex) {fileId=export=null;fileRequest=0;throw ex;}
                     return;
+                case "recordings":
+                    if (!"close".equals(request.optString("action")) &&
+                            (!resumed || !ready || report!=null || speech!=null || microphonePermission!=null)) {
+                        result(id,null,"busy");return;
+                    }
+                    if ("open".equals(request.optString("action"))) reader.cancel();
+                    recordings.submit(id,request,this::canRecord);
+                    return;
                 case "listen":
-                    if (listenId != null) {result(id,null,"busy"); return;}
+                    if (!resumed || !ready || report != null || speech != null || recordings.open() || microphonePermission != null) {
+                        result(id,null,"busy");
+                        return;
+                    }
                     if (!dictationAvailable()) {result(id,null,"dictation"); return;}
                     reader.cancel();
-                    listenId = id;
-                    language = request.optString("locale",Locale.getDefault().toLanguageTag());
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},RECORD);
-                    else listen();
+                    if (!canRecord(id)) return;
+                    Object lease=new Object();
+                    if (!Microphone.claim(lease)) {result(id,null,"busy");return;}
+                    speech=new DeviceDictation(id,main,web,this::dictationEvent,(target,text,error)->{
+                        Microphone.release(lease);
+                        if (speech!=null && speech.id.equals(target)) {
+                            speech=null;
+                            result(target,text,error);
+                        }
+                    });
+                    speech.start(request.optString("locale"));
                     return;
                 case "finishListening":
-                    if (request.optBoolean("cancel")) finishListen(null,"cancelled");
-                    else if (speech != null) speech.stopListening();
+                    if (speech!=null && speech.id.equals(request.optString("target")))
+                        speech.stop(request.optBoolean("cancel"));
                     result(id,true,null);
                     return;
                 case "speak":
-                    if (!resumed || !ready || report != null || listenId != null
-                            || (request.optBoolean("automatic") && request.optBoolean("temporary"))) {
+                    if (!resumed || !ready || report != null || speech != null || microphonePermission != null
+                            || recordings.open() || (request.optBoolean("automatic") && request.optBoolean("temporary"))) {
                         result(id,null,"cancelled");
                         return;
                     }
@@ -470,52 +486,38 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private boolean canRecord(String id) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) return true;
+        microphonePermission=id;
+        dictationEvent(id,"voicePermission",true);
+        try {requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},RECORD);}
+        catch (RuntimeException ex) {microphonePermission=null;result(id,null,"permission");}
+        return false;
+    }
+
     private boolean dictationAvailable() {
         return Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code,names,results);
-        if (code == RECORD && listenId != null) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
-            else finishListen(null,"permission");
+        if (code == RECORD && microphonePermission != null) {
+            // A permission sheet interrupts the gesture. Never start listening on a late grant.
+            String id=microphonePermission;
+            microphonePermission=null;
+            result(id,null,results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED?
+                    "dictation_granted":"permission");
         }
     }
 
-    private void listen() {
-        try {
-            speech = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
-            speech.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {}
-                @Override public void onBeginningOfSpeech() {}
-                @Override public void onRmsChanged(float rmsdB) {}
-                @Override public void onBufferReceived(byte[] buffer) {}
-                @Override public void onEndOfSpeech() {}
-                @Override public void onEvent(int eventType,Bundle params) {}
-                @Override public void onError(int error) {finishListen(null,"dictation");}
-                @Override public void onResults(Bundle bundle) {
-                    ArrayList<String> words = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (words == null || words.isEmpty()) finishListen(null,"dictation");
-                    else finishListen(words.get(0),null);
-                }
-                @Override public void onPartialResults(Bundle bundle) {
-                    ArrayList<String> words = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (words != null && !words.isEmpty()) event("dictating",words.get(0));
-                }
-            });
-            speech.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE,language)
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true));
-        } catch (Exception e) {finishListen(null,"dictation");}
+    private void dictationEvent(String id,String name,Object value) {
+        if (!id.equals(microphonePermission) && (speech==null || !speech.id.equals(id))) return;
+        recordingEvent(id,name,value);
     }
 
-    private void finishListen(String text, String error) {
-        String id = listenId;
-        listenId = null;
-        if (speech != null) {speech.destroy();speech = null;}
-        result(id,text,error);
+    private void recordingEvent(String id,String name,Object value) {
+        try {deliver(new JSONObject().put("id",id).put("event",name).put("value",value).toString());}
+        catch (Exception ignored) {}
     }
 
     private void readPrivacyPolicy(String id, String locale) {
@@ -532,6 +534,8 @@ public final class MainActivity extends Activity {
     }
 
     private void openReport(String id, String locale) {
+        recordings.close();
+        if (speech != null) speech.stop(true);
         reader.cancel();
         report = new ReportView(this,locale,() -> closeReport(false),() -> main.post(() -> {
             if (id.equals(reportId)) closeReport(true);
@@ -564,6 +568,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (renderer.attached()) recordings.foreground(true);
         if (ready && launcher != null) {
             String selected=launcher.current();
             event("launcher",selected==null?"":selected);
@@ -571,6 +576,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         resumed = false;
+        recordings.foreground(false);
+        if (speech != null) speech.stop(true);
         if (reader != null) reader.cancel();
         if (ready) event("speech.hide","");
         super.onPause();
@@ -578,14 +585,13 @@ public final class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         if (ready && fileId == null) event("transfer.hide","");
-        if (listenId != null) finishListen(null,"cancelled");
     }
     // Release exactly once. The old Activity will never own another port.
     private void releaseMainView() {
         WebView gone = web;
         web = null;
         ready = false;
-        fileId = export = sharedText = listenId = language = null;
+        fileId = export = sharedText = microphonePermission = null;
         fileRequest = 0;
         WebMessagePort old = port;
         port = null;
@@ -597,11 +603,12 @@ public final class MainActivity extends Activity {
             gone.destroy();
         }
         if (bridge != null) bridge.close();
+        recordings.foreground(false);
         // Let an already approved file export finish. No result can be sent
         // to the new page, which has a new Activity and a separate port.
         files.shutdown();
         if (reader != null) reader.cancel();
-        if (speech != null) {speech.destroy();speech = null;}
+        if (speech != null) speech.stop(true);
     }
 
     // Do not retry automatically. A new renderer may be under the same

@@ -94,7 +94,7 @@
  <key>UILaunchScreen</key><dict/>
  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
  <key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
- <key>NSMicrophoneUsageDescription</key><string>Dictate locally or send audio to your selected transcription or live voice service.</string>
+ <key>NSMicrophoneUsageDescription</key><string>Use the microphone for voice input or calls. Regular dictation recordings stay on this device for replay. A selected speech service can receive audio.</string>
  <key>NSSpeechRecognitionUsageDescription</key><string>Turn speech into editable text on this device.</string>
  <key>NSCameraUsageDescription</key><string>Take a photo for a message or review it before sharing it in a live call.</string>
  <key>NSPhotoLibraryAddUsageDescription</key><string>Save a generated image or video when you choose Save.</string>

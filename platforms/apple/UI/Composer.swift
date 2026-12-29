@@ -7,18 +7,36 @@ struct Composer: View {
     @Environment(\.scenePhase) var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showDepth: Bool
-    @FocusState var focus: Bool
+    @FocusState.Binding var focus: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var mic = Dictation()
+    @State private var insert: DictationInsertion?
+    @State private var recordings: DictationReview?
+    private struct DictationReview: Identifiable {
+        let id = UUID()
+        let thread: String
+        let epoch: String
+        let revision: UInt64
+        let original: String
+        let clip: VoiceClip?
+    }
     @State private var showingFiles = false
     @State private var pickerSource: Session.NavigationSource?
     @State private var item: PhotosPickerItem?
     @State private var showingPhotos = false
     @State private var researchEditor = false
     @State private var camera = false
-    @State private var pressing = false
-    @State private var pendingPress: Task<Void, Never>?
-    @State private var pressTicket = uuid()
-    @State private var discard = false
+    @GestureState private var touching = false
+    @State private var hold: DictationHold?
+    @State private var finger = DictationFinger()
+    @State private var discardPulse: UInt64 = 0
+    private var pressing: Bool { hold?.active == true }
+    private var usesHold: Bool { app.prefs.voiceGesture == "hold" && !voiceOver }
+    private var busy: Bool { mic.recording || mic.transcribing }
+    private var canStartHold: Bool {
+        usesHold && scene == .active && !busy && !app.running && !app.preparing
+            && !app.navigationPending && app.panel == nil
+    }
     var theme: ChatTheme { app.prefs.theme }
     var placeholder: String {
         switch app.mode {
@@ -34,8 +52,22 @@ struct Composer: View {
     var body: some View {
         let epoch = app.composerEpoch
         let input = Binding(get: { app.composerEpoch == epoch ? app.draft : "" },
-                            set: { app.editDraft($0, from: epoch) })
+                            set: { text in
+                                guard epoch == app.composerEpoch, !app.changingChat,
+                                    !text.utf8.elementsEqual(app.draft.utf8) else { return }
+                                if busy { interruptVoice() }
+                                clearShortcut()
+                                app.editDraft(text, from: epoch)
+                            })
         VStack(spacing: 7) {
+            if let clip = mic.recent {
+                RecentDictation(clip: clip, issue: mic.recoveryMessage,
+                                inspect: { showRecordings(clip) }, hide: clearShortcut)
+                    .opacity(busy || pressing ? 0 : 1)
+                    .accessibilityHidden(busy || pressing || scene != .active)
+                    .disabled(busy || pressing)
+                    .privacySensitive()
+            }
             if app.draftChangedBeforeSend {
                 Label(L("Draft changed before sending. Check the text and send again."), systemImage: "pencil")
                     .font(.callout).foregroundStyle(.secondary)
@@ -97,6 +129,7 @@ struct Composer: View {
                     .frame(minHeight: 33)
                     .onKeyPress(.return, phases: .down) { press in
                         guard epoch == app.composerEpoch else { return .ignored }
+                        guard !busy else { return .handled }
                         if press.modifiers.contains(.command)
                             || (Platform.desktop && app.prefs.enterToSend && !press.modifiers.contains(.shift))
                         {
@@ -104,54 +137,23 @@ struct Composer: View {
                         }
                         return .ignored
                     }
-                    .opacity(mic.recording || mic.transcribing ? 0 : 1)
                     .accessibilityIdentifier("composer")
-                if mic.recording || mic.transcribing {
-                    HStack {
-                        Image(systemName: "waveform").symbolEffect(
-                            .variableColor.iterative, options: .repeating, isActive: mic.recording
-                        ).foregroundStyle(.red)
-                        Text(
-                            discard
-                                ? L("Release to discard")
-                                : mic.partial.isEmpty
-                                    ? L(
-                                        mic.releasePending
-                                            ? "Release to keep"
-                                            : mic.preparing
-                                                ? "Preparing…" : mic.recording ? "Listening…" : "Transcribing…")
-                                    : mic.partial
-                        )
-                        .font(.callout).lineLimit(2).foregroundStyle(.secondary)
+                    .accessibilityAction(named: Text(L("Dismiss keyboard"))) { focus = false }
+                    .overlay {
+                        // Keep the field focusable even before a tap has opened the keyboard.
+                        // While editing text, cursor placement and selection stay native.
+                        Color.clear.contentShape(Rectangle())
+                            .allowsHitTesting(pressing || (canStartHold && (!focus || app.draft.isEmpty)))
+                            .accessibilityHidden(true)
                     }
-                }
             }
             .padding(.horizontal, 10).padding(.top, 2).contentShape(Rectangle())
+            .simultaneousGesture(trackFinger, including: usesHold ? .all : .subviews)
             .simultaneousGesture(
-                DragGesture(minimumDistance: 0).onChanged { v in
-                    guard app.prefs.voiceGesture == "hold" else { return }
-                    if !pressing {
-                        pressing = true
-                        pendingPress?.cancel()
-                        let ticket = uuid()
-                        let revision = app.voiceBoundary.revision
-                        pressTicket = ticket
-                        pendingPress = Task {
-                            do { try await Task.sleep(nanoseconds: 380_000_000) } catch { return }
-                            if revision == app.voiceBoundary.revision && ticket == pressTicket && pressing
-                                && !mic.recording && !mic.transcribing
-                            {
-                                focus = false; beginVoice()
-                            }
-                        }
-                    }
-                    discard = v.translation.height < -55
-                }.onEnded { v in
-                    guard pressing else { return }
-                    pressing = false; pressTicket = uuid(); pendingPress?.cancel(); pendingPress = nil
-                    if discard || mic.preparing { mic.cancel() } else if mic.recording { mic.finish() }
-                    discard = false
-                })
+                LongPressGesture(minimumDuration: 0.38, maximumDistance: DictationHold.slop)
+                    .onEnded { recognized in if recognized { startHold() } },
+                including: usesHold ? .all : .subviews
+            )
             HStack(spacing: 5) {
                 options
                 if app.hasChatControls {
@@ -176,12 +178,21 @@ struct Composer: View {
                 }
                 Spacer(minLength: 3)
                 if mic.recording || mic.transcribing {
-                    IconButton(icon: "trash", label: "Discard", size: 38) { mic.cancel() }.foregroundStyle(.red)
-                    if mic.recording { sendIcon("checkmark", label: "Finish dictation") { mic.finish() } }
+                    IconButton(icon: "trash", label: "Discard", size: 38) {
+                        hold?.invalidate()
+                        mic.cancel()
+                    }.foregroundStyle(.red)
+                    if mic.recording {
+                        sendIcon("checkmark", label: "Finish dictation") { mic.finish() }.disabled(pressing)
+                    } else if !mic.preparing {
+                        sendIcon("stop.fill", label: "Stop transcription and keep audio") { mic.interrupt() }
+                    }
                 } else {
                     if !app.running {
-                        IconButton(icon: "mic", label: "Dictate", size: 38) { beginVoice() }
-                            .accessibilityIdentifier("dictate")
+                        IconButton(icon: "mic", label: "Dictate", size: 38) {
+                            guard hold == nil, !busy else { return }
+                            beginVoice()
+                        }.accessibilityIdentifier("dictate")
                     }
                     if app.running {
                         sendIcon("stop.fill", label: "Stop") { app.stop() }
@@ -207,13 +218,58 @@ struct Composer: View {
                 .animation(reduceMotion || theme.reduceMotion ? nil : .easeOut(duration: 0.16), value: focus)
         }
         .shadow(color: .black.opacity(0.07), radius: 17, y: 5)
-        .onChange(of: app.keyboardFocus) { _, _ in focus = true }
-        .onChange(of: app.current.id) { _, _ in clearMic() }
-        .onChange(of: app.voiceBoundary.revision) { _, _ in clearMic() }
+        .anchorPreference(key: DictationOverlay.self, value: .bounds) { bounds in
+            busy ? DictationOverlay.Presentation(
+                bounds: bounds, mic: mic, finger: pressing ? finger : nil, discard: hold?.discard == true
+            ) : nil
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: mic.startedPulse)
+        .sensoryFeedback(.impact(weight: .light), trigger: mic.stoppedPulse)
+        .sensoryFeedback(.selection, trigger: discardPulse)
+        .onChange(of: touching) { _, down in
+            // System cancellation can reset GestureState without sending onEnded.
+            guard !down, let id = hold?.id else { return }
+            Task { @MainActor in
+                await Task.yield()
+                guard !touching, hold?.id == id else { return }
+                interruptHold()
+                hold = nil
+            }
+        }
+        .onChange(of: busy) { _, active in if !active { hold?.invalidate() } }
+        .onChange(of: usesHold) { _, enabled in if !enabled { interruptHold() } }
+        .onChange(of: app.keyboardFocus) { _, _ in if !pressing { focus = true } }
+        .onChange(of: app.current.id) { _, _ in
+            interruptVoice()
+            clearShortcut()
+            recordings = nil
+        }
+        .onChange(of: app.current.privateMode) { _, _ in
+            interruptVoice()
+            clearShortcut()
+            recordings = nil
+        }
+        .onChange(of: app.voiceBoundary.revision) { _, _ in interruptVoice() }
+        .onChange(of: mic.recent?.id) { _, _ in
+            if mic.recoveryText.isEmpty { insert = nil }
+        }
+        .sheet(item: $recordings) { review in
+            RecordingHistory(clip: review.clip, onUse: { clip, words in
+                use(words, from: clip, review: review)
+            }, onDelete: { clip in
+                if mic.recent?.id == clip.id { clearShortcut() }
+            })
+        }
         .sheet(isPresented: $researchEditor) {
             ResearchEditor(plan: app.researchPlan, thread: app.current.id)
         }
-        .onChange(of: scene) { _, phase in if phase == .background { clearMic() } }
+        .onChange(of: scene) { _, phase in
+            if phase == .background {
+                interruptVoice()
+            } else if phase != .active {
+                interruptHold()
+            }
+        }
         .onChange(of: mic.failure) { _, text in if let text { app.error = text; mic.failure = nil } }
         .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result, let origin = pickerSource {
@@ -252,25 +308,111 @@ struct Composer: View {
                 }.ignoresSafeArea()
             }
         #endif
-        .onDisappear { clearMic() }
+        .onDisappear { interruptVoice() }
     }
-    private func clearMic() {
-        pendingPress?.cancel(); pendingPress = nil; pressTicket = uuid(); pressing = false; discard = false
-        mic.cancel()
+
+    private var holdOwner: DictationHold.Owner {
+        .init(thread: app.current.id, epoch: app.composerEpoch, revision: app.voiceBoundary.revision)
+    }
+    private var trackFinger: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($touching) { _, down, _ in down = true }
+            .onChanged { value in
+                if hold == nil {
+                    guard canStartHold else { return }
+                    hold = DictationHold(owner: holdOwner, origin: value.startLocation)
+                }
+                guard var press = hold else { return }
+                if press.move(to: value.location) { discardPulse &+= 1 }
+                if press != hold { hold = press }
+                if press.active { finger.y = value.location.y }
+            }
+            .onEnded { value in
+                guard let press = hold else { return }
+                hold = nil
+                let valid = usesHold && scene == .active && press.owner == holdOwner && !app.navigationPending
+                switch press.release(at: value.location, valid: valid, preparing: mic.preparing) {
+                case .tap:
+                    if !focus && !busy { focus = true }
+                case .discard: mic.cancel()
+                case .finish: if mic.recording { mic.finish() }
+                case .interrupt: mic.interrupt()
+                case .ignore: break
+                }
+            }
+    }
+
+    private func startHold() {
+        guard touching, canStartHold, var press = hold, press.activate(for: holdOwner) else { return }
+        hold = press
+        finger.y = press.origin.y
+        beginVoice()
+        if busy && app.prefs.lowerKeyboardOnHold && focus {
+            // SwiftUI follows the keyboard's own animation. Never refocus on release.
+            focus = false
+        }
+    }
+
+    private func interruptHold() {
+        let active = pressing
+        hold?.invalidate()
+        if active { mic.interrupt() }
+    }
+
+    private func interruptVoice() {
+        hold?.invalidate()
+        mic.interrupt()
     }
     private func beginVoice() {
         let thread = app.current.id
         let revision = app.voiceBoundary.revision
         let onDevice = app.localChatOnly || app.current.privateMode
+        let previousDraft = app.draft
+        let epoch = app.composerEpoch
         mic.begin(
             prefs: app.chatPreferences, waitForRelease: pressing, localOnly: onDevice,
-            boundary: app.voiceBoundary
+            boundary: app.voiceBoundary, library: .shared, temporary: app.current.privateMode,
+            streamNova: !onDevice && app.prefs.streamsNovaDictation
         ) { text in
             guard thread == app.current.id, revision == app.voiceBoundary.revision,
-                onDevice == (app.localChatOnly || app.current.privateMode)
+                epoch == app.composerEpoch, previousDraft.utf8.elementsEqual(app.draft.utf8),
+                onDevice == (app.localChatOnly || app.current.privateMode),
+                let edit = DictationInsertion.proposal(text: text, draft: app.draft, previous: nil, replace: false)
             else { return }
-            app.draft += (app.draft.isEmpty ? "" : " ") + text
+            insert = edit
+            app.draft = edit.after
         }
+    }
+
+    private func clearShortcut() {
+        mic.dismissRecovery()
+        insert = nil
+    }
+
+    private func showRecordings(_ clip: VoiceClip?) {
+        guard !busy && !pressing && !app.navigationPending && !app.preparing && !app.running,
+            (clip?.temporary ?? false) == app.current.privateMode else { return }
+        focus = false
+        recordings = DictationReview(thread: app.current.id, epoch: app.composerEpoch,
+                                     revision: app.voiceBoundary.revision, original: app.draft, clip: clip)
+    }
+
+    private func use(_ words: String, from clip: VoiceClip, review: DictationReview) -> Bool {
+        guard review.id == recordings?.id, app.current.id == review.thread, app.composerEpoch == review.epoch,
+            app.voiceBoundary.revision == review.revision, !busy && !pressing && !app.navigationPending,
+            !app.running && !app.preparing && app.current.privateMode == clip.temporary,
+            (review.clip == nil || review.clip == clip), review.original.utf8.elementsEqual(app.draft.utf8)
+        else { return false }
+        let current = mic.recent?.id == clip.id
+        guard let edit = DictationInsertion.proposal(
+            text: words, draft: app.draft, previous: insert, replace: current && insert != nil)
+        else { return false }
+        if current {
+            insert = edit
+            mic.acceptRetry(edit.words, for: clip)
+        } else { clearShortcut() }
+        app.draft = edit.after
+        return true
     }
     private func sendIcon(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -316,6 +458,11 @@ struct Composer: View {
     }
     private var options: some View {
         Menu {
+            if !app.current.privateMode {
+                Button(L("Dictation recordings"), systemImage: "waveform") { showRecordings(nil) }
+                    .disabled(busy || pressing || app.running || app.preparing)
+                    .accessibilityIdentifier("compose-recordings")
+            }
             Button(L("Attach a file"), systemImage: "paperclip") { openPicker($showingFiles) }
             if canAttachPhoto {
                 Button(L("Photo library"), systemImage: "photo") { openPicker($showingPhotos) }

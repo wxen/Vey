@@ -43,6 +43,13 @@ if(EXISTS "${ROOT}/platforms/windows/tests/speech-policy.cpp")
     add_executable(speech-policy "${ROOT}/platforms/windows/tests/speech-policy.cpp")
     add_test(NAME client-speech-policy COMMAND speech-policy)
 endif()
+if(EXISTS "${ROOT}/platforms/windows/tests/recordings.cpp")
+    add_executable(windows-recordings "${ROOT}/platforms/windows/tests/recordings.cpp")
+    target_include_directories(windows-recordings PRIVATE "${VENDOR}")
+    target_link_libraries(windows-recordings PRIVATE Threads::Threads)
+    add_test(NAME client-windows-recordings COMMAND windows-recordings)
+    set_tests_properties(client-windows-recordings PROPERTIES TIMEOUT 30)
+endif()
 if(WIN32)
     # Reuse the actual platform implementation. The only substitution here is
     # a test-owned directory in place of the application's data directory.
@@ -73,7 +80,7 @@ endif()
 # The JS drivers exercise the actual app renderer and native executable,
 # with synthetic storage and transport. No browser or account is required.
 find_program(NODE node REQUIRED)
-foreach(suite IN ITEMS catalog revocation controls context context-window web history orchestration grants progress message-cache numeric-markdown turn-controls read-aloud)
+foreach(suite IN ITEMS catalog revocation controls context context-window web history orchestration grants progress message-cache numeric-markdown turn-controls read-aloud dictation recordings windows-recordings)
     set(params "")
     if(suite STREQUAL "context-window" OR suite STREQUAL "history")
         set(params "--large")

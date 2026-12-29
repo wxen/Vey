@@ -38,11 +38,17 @@ enum InstalledVoice {
 private final class LocalSpeechSink: @unchecked Sendable {
     private let lock = NSLock()
     private var input: SFSpeechAudioBufferRecognitionRequest?
-    init(_ input: SFSpeechAudioBufferRecognitionRequest) { self.input = input }
-    func append(_ buffer: AVAudioPCMBuffer) {
+    private let take: DictationTake?
+    init(_ input: SFSpeechAudioBufferRecognitionRequest, take: DictationTake?) {
+        self.input = input
+        self.take = take
+    }
+    func append(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime) {
         lock.lock()
         defer { lock.unlock() }
-        input?.append(buffer)
+        guard let input else { return }
+        take?.append(buffer, at: time)
+        input.append(buffer)
     }
     func end() {
         lock.lock()
@@ -50,6 +56,29 @@ private final class LocalSpeechSink: @unchecked Sendable {
         input = nil
         lock.unlock()
         previous?.endAudio()
+    }
+}
+
+private final class RecorderErrors: NSObject, AVAudioRecorderDelegate {
+    let take: DictationTake
+    let update: DictationUpdate
+
+    init(take: DictationTake, update: @escaping DictationUpdate) {
+        self.take = take
+        self.update = update
+    }
+
+    func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error: Error?) {
+        failed()
+    }
+
+    func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
+        if !flag { failed() }
+    }
+
+    private func failed() {
+        take.markIncomplete()
+        Task { @MainActor [update] in update(.failed(VeyFault.invalidFile)) }
     }
 }
 
@@ -63,20 +92,29 @@ actor AppleSpeech: DictationSource {
 
     private nonisolated let gate = DictationGate()
     private let mode: Mode
+    private let language: String
+    private let take: DictationTake?
     private var engine: AVAudioEngine?
     private var sink: LocalSpeechSink?
     private var recognizer: SFSpeechRecognizer?
     private var recognition: SFSpeechRecognitionTask?
     private var recorder: AVAudioRecorder?
+    private var recorderErrors: RecorderErrors?
+    private var metering: Task<Void, Never>?
     private var audioFile: URL?
     private var installed = false
     private var closed = false
     private var observers = [NSObjectProtocol]()
     #if os(iOS)
         private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+        private var previousHaptics: Bool?
     #endif
 
-    init(mode: Mode) { self.mode = mode }
+    init(mode: Mode, language: String = "auto", take: DictationTake? = nil) {
+        self.mode = mode
+        self.language = language
+        self.take = take
+    }
 
     nonisolated func invalidate() { gate.invalidate() }
 
@@ -107,14 +145,20 @@ actor AppleSpeech: DictationSource {
             #if os(iOS)
                 let audio = AVAudioSession.sharedInstance()
                 previous = (audio.category, audio.mode, audio.categoryOptions)
-                try audio.setCategory(.record, mode: .measurement, options: .duckOthers)
+                if take != nil { previousHaptics = audio.allowHapticsAndSystemSoundsDuringRecording }
+                try audio.setCategory(.record, mode: .measurement)
+                if take != nil { try? audio.setAllowHapticsAndSystemSoundsDuringRecording(true) }
                 try audio.setActive(true)
                 observe(AVAudioSession.interruptionNotification, object: nil, update: update)
             #endif
             switch mode {
             case .file:
-                let path = FileManager.default.temporaryDirectory.appendingPathComponent(
-                    UUID().uuidString + ".m4a")
+                let path =
+                    take?.url
+                    ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+                guard path.isFileURL, path.pathExtension.lowercased() == "m4a",
+                    !FileManager.default.fileExists(atPath: path.path)
+                else { throw VeyFault.invalidFile }
                 audioFile = path
                 let capture = try AVAudioRecorder(
                     url: path,
@@ -125,15 +169,53 @@ actor AppleSpeech: DictationSource {
                         AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
                     ])
                 recorder = capture
+                if let take {
+                    capture.isMeteringEnabled = true
+                    recorderErrors = RecorderErrors(take: take, update: update)
+                    capture.delegate = recorderErrors
+                }
+                try check()
                 guard capture.record() else { throw VeyFault.unavailable }
+                if let take {
+                    take.beginRecorder()
+                    startMetering(update: update)
+                }
             case .local(let language, let quality):
                 try beginLocal(language: language, quality: quality, update: update)
             }
             try check()
         } catch {
-            close()
+            await close()
             throw error
         }
+    }
+
+    private func sampleRecorder() -> Bool {
+        guard let recorder, let take else { return false }
+        guard recorder.isRecording else {
+            take.markIncomplete()
+            return false
+        }
+        recorder.updateMeters()
+        take.observeRecorder(
+            seconds: recorder.currentTime, averageDB: recorder.averagePower(forChannel: 0),
+            peakDB: recorder.peakPower(forChannel: 0))
+        return true
+    }
+
+    private func startMetering(update: @escaping DictationUpdate) {
+        let task = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                if !(await self.sampleRecorder()) {
+                    if !Task.isCancelled { await update(.failed(VeyFault.invalidFile)) }
+                    return
+                }
+            }
+        }
+        metering = task
+        gate.track(task)
     }
 
     private func beginLocal(language: String, quality: Bool, update: @escaping DictationUpdate) throws {
@@ -156,18 +238,19 @@ actor AppleSpeech: DictationSource {
             format.channelCount > 0
         else { throw VeyFault.unavailable }
         let frames = AVAudioFrameCount(format.sampleRate * (quality ? 0.1 : 0.24))
-        let input = LocalSpeechSink(request)
+        take?.preparePCM(sampleRate: format.sampleRate)
+        let input = LocalSpeechSink(request, take: take)
         sink = input
         #if compiler(>=6.4)
             if #available(iOS 27, macOS 27, *) {
-                try node.installAudioTap(onBus: 0, bufferSize: frames, format: nil) { buffer, _ in
-                    input.append(AVAudioPCMBuffer(copying: buffer))
+                try node.installAudioTap(onBus: 0, bufferSize: frames, format: nil) { buffer, time in
+                    input.append(AVAudioPCMBuffer(copying: buffer), at: time)
                 }
             } else {
-                node.installTap(onBus: 0, bufferSize: frames, format: nil) { buffer, _ in input.append(buffer) }
+                node.installTap(onBus: 0, bufferSize: frames, format: nil) { input.append($0, at: $1) }
             }
         #else
-            node.installTap(onBus: 0, bufferSize: frames, format: nil) { buffer, _ in input.append(buffer) }
+            node.installTap(onBus: 0, bufferSize: frames, format: nil) { input.append($0, at: $1) }
         #endif
         installed = true
         recognition = recognizer.recognitionTask(with: request) { result, error in
@@ -185,6 +268,7 @@ actor AppleSpeech: DictationSource {
             }
         }
         audio.prepare()
+        try check()
         try audio.start()
         observe(.AVAudioEngineConfigurationChange, object: audio, update: update)
     }
@@ -205,8 +289,13 @@ actor AppleSpeech: DictationSource {
         }
         engine?.stop()
         engine = nil
+        metering?.cancel()
+        metering = nil
+        // currentTime resets to zero at stop. Read the last sample first.
+        if recorder != nil, take != nil { _ = sampleRecorder() }
         recorder?.stop()
         recorder = nil
+        recorderErrors = nil
         sink?.end()
         sink = nil
         #if os(iOS)
@@ -214,21 +303,29 @@ actor AppleSpeech: DictationSource {
                 self.previous = nil
                 let session = AVAudioSession.sharedInstance()
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                if let previousHaptics {
+                    self.previousHaptics = nil
+                    try? session.setAllowHapticsAndSystemSoundsDuringRecording(previousHaptics)
+                }
                 try? session.setCategory(previous.0, mode: previous.1, options: previous.2)
             }
         #endif
     }
 
-    func pauseCapture() { stopInput() }
+    func pauseCapture() async {
+        stopInput()
+        await take?.finalize()
+    }
 
     func finish() async throws -> String? {
         try check()
-        stopInput()
+        await pauseCapture()
+        try check()
         switch mode {
         case .file(let route):
             guard let audioFile else { throw VeyFault.invalidFile }
             try check()
-            let result = try await MediaEngine.transcribe(audioFile, route: route)
+            let result = try await MediaEngine.transcribe(audioFile, route: route, language: language)
             try check()
             return result
         case .local:
@@ -239,14 +336,16 @@ actor AppleSpeech: DictationSource {
         }
     }
 
-    func close() {
-        guard !closed else { return }
-        closed = true
-        stopInput()
-        recognition?.cancel()
-        recognition = nil
-        recognizer = nil
-        if let audioFile { try? FileManager.default.removeItem(at: audioFile) }
-        audioFile = nil
+    func close() async {
+        if !closed {
+            closed = true
+            stopInput()
+            recognition?.cancel()
+            recognition = nil
+            recognizer = nil
+            if take == nil, let audioFile { try? FileManager.default.removeItem(at: audioFile) }
+            audioFile = nil
+        }
+        await take?.finalize()
     }
 }

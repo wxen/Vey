@@ -62,7 +62,7 @@ function setup(platform,lang,seed={}) {
   const src=read("app"),tail=src.lastIndexOf("})();");
   const hooks=[
     "globalThis.hooks={t,lexicon,reason,receive,turn,details,settings,closePanel,back,initialNotes,contextButton,memories,",
-    "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,attachImage,",
+    "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,stopListening,setupInput,savedPreferences,behavior,attachImage,",
     "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
     "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
     "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,openChat,visibleTurns,",

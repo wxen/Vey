@@ -17,6 +17,10 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 以下功能尚未包含在 1.6.1 下载包中。
 
+- iPhone、iPad 和 Mac 的[听写录音](docs/voice.md#recover-a-dictation)默认保存在本机。没听清或转写出错时，可以回听、换语言重试，再把确认过的文字放回草稿。你可以手动删除或自定保留时间。支持的 Nova-3 服务可选边说边显示文字，开启后会实时发送音频。
+- 轻点空白处可以收起键盘，草稿保留。长按说话时可选择保持原高度或平滑收起。录音提示会避开按住输入框的手指。
+- Android 可单独使用「录音与历史记录」保留原音，[可选安装包](platforms/android/whisper/README.md)支持本机转写。系统听写仍只返回文字。[Windows](platforms/windows/README.md) 可保存音频，并用已安装的语音包在本机重试。
+- 同一件事有不同版本时，可以[把标题复制到笔记正文](docs/note-scope.md#include-a-title-in-the-body)，让模型看到来源。保存前可以检查或撤销，之后改名不会改写正文。
 - Android 和 Windows 也能[本机直接读页](docs/web-routing.md#read-on-this-device)。新配置使用符合条件的直连模型时，在普通对话里粘贴公开 HTTPS 文章链接即可，无需专用读页密钥。已有安装可在「工具 → 读取网页 → 本机直接读页」启用。
 - Android 和 Windows 上使用符合条件的直连模型、尚未配置搜索服务时，可在「工具」里[启用 Tavily 免密搜索](docs/web-routing.md#try-search-without-a-key)。试用有额度限制，查询词会在搜索时发给 Tavily。关闭搜索后仍可保留本机读页。
 - Android 和 Windows 默认开启「工具 → [读页失败时根据搜索结果作答](docs/web-routing.md#answer-from-search-results-if-reading-fails)」。符合条件的新对话首问中，若托管读页服务超时或域名解析失败，原模型可以根据已有摘要收尾，可能额外计费一次。回复开头会标明只取得了搜索摘要。在本机重新打开这条对话时，提示仍然可见。

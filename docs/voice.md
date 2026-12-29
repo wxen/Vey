@@ -1,5 +1,18 @@
 # Voice calls on Apple devices
 
+## Recover a dictation
+
+These controls describe the development branch after 1.6.1. On Apple devices, use **Settings → Voice and input**. Choose whether tapping an empty area dismisses the keyboard. In **Hold input field** mode, keep the keyboard at its prior height or let it slide down. Neither action discards existing draft text.
+
+The indicator stays above the field or finger. The elapsed duration and bars come from accepted audio. Starting, quiet input, no frames arriving, a stalled source and transcription are separate states. A compatible device can provide feedback on the first actual audio, a slide into discard and the end of capture. Slide back before release to keep the take. File transmission cannot start while you hold at the 55-second limit.
+
+For ordinary chats choose **+ → Dictation recordings** or open the list in **Voice and input**. A retained clip also appears beside the draft, even if the service returned no words. Tap the shortcut for playback and retry. Edit the result and choose **Use in draft**. Replacing the last insertion requires the same conversation and the original, unchanged draft. Dictation never sends the chat message. Manual edits or changing chats dismiss the shortcut. Regular recordings remain until you delete them. **Keep recordings** also accepts a custom number of minutes, hours or days. When enabled, the limit applies to existing clips as well. Cleanup runs in the active app or at the next foreground launch. Temporary chat audio stays out of this list.
+
+The built-in [file adapter](voice-language.md) can send a selected recognition language. Use **App language** or choose a specific spoken language. With compatible Nova-3 services, **Show words as I speak** is an explicit per-route choice. While enabled, speech can be transmitted before release. Discarding cannot recall audio already sent. The file path stays the default. A failed stream never triggers another upload. A stored file retry is a separate explicit request and can incur another charge. See the [synthetic checks](../tests/apple-voice/nova/README.md).
+
+Android’s system recognizer returns text. On regular chats, use **Record audio and history** for a separate locally protected recording. The [optional Whisper APK](../platforms/android/whisper/README.md) can also transcribe the saved audio offline, including after closing the app. The standard APK and Play bundle do not include this model. On Windows, local recognition requires a matching installed speech pack. Check the [Windows usage guide](../platforms/windows/README.md) before testing.
+
+
 ## Opening a call and reading replies
 
 With a configured voice or chat route, use the waveform on an empty composer. With a draft, open **+ → Live voice** or **+ → Voice turns**. An empty profile keeps setup under Settings. The call page is also under **Settings → Voice and input → Voice chat**. Opening it leaves the microphone off. A local-only thread offers voice turns instead of a hosted live model. Dictation adds text to a draft and uses its own microphone control.

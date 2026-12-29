@@ -62,17 +62,67 @@ struct FluxTranscript {
     }
 }
 
+/// Drain the microphone independently of WebSocket backpressure. Revoking
+/// network access cancels the reader of frames, never the writer of the WAV.
+/// Both streaming sources stop the device and await capture before finalizing.
+struct DictationRelay {
+    enum Event: Sendable {
+        case backlog
+        case inputEnded(Error?)
+    }
+
+    let frames: MicrophoneFrames
+    let capture: Task<Void, Never>?
+
+    init(
+        _ input: MicrophoneFrames, take: DictationTake?, bufferedPackets: Int = 16,
+        report: @escaping @Sendable (Event) async -> Void
+    ) {
+        guard let take else {
+            frames = input
+            capture = nil
+            return
+        }
+        let relay = MicrophoneFrames.makeStream(bufferingPolicy: .bufferingOldest(bufferedPackets))
+        capture = Task {
+            do {
+                for try await packet in input {
+                    guard packet.count <= 32_000, packet.count.isMultiple(of: 2) else {
+                        take.markIncomplete()
+                        throw VeyFault.malformed
+                    }
+                    take.appendPCM16(packet)
+                    if case .dropped = relay.continuation.yield(packet) {
+                        relay.continuation.finish(throwing: NetworkFault.overloaded)
+                        await report(.backlog)
+                    }
+                }
+                relay.continuation.finish()
+                await report(.inputEnded(nil))
+            } catch {
+                if error as? NetworkFault == .overloaded { take.markIncomplete() }
+                relay.continuation.finish(throwing: error)
+                await report(.inputEnded(error))
+            }
+        }
+        frames = relay.stream
+    }
+}
+
 actor FluxSpeech: DictationSource {
     private nonisolated let gate = DictationGate()
     private let resume = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     private var paused = false
     private let route: ServiceRoute
     private let locale: String
+    private let take: DictationTake?
     private let device: any LiveAudioDevice
     private let connection: any BinaryInputTransport
     private let completion = AsyncThrowingStream<Void, Error>.makeStream(bufferingPolicy: .bufferingNewest(1))
     private var sender: Task<Void, Never>?
     private var receiver: Task<Void, Never>?
+    private var capture: Task<Void, Never>?
+    private var stopping: Task<Void, Never>?
     private var onUpdate: DictationUpdate?
     private var transcript = FluxTranscript()
     private var finishing = false
@@ -83,13 +133,14 @@ actor FluxSpeech: DictationSource {
     private var connected = false
 
     init(
-        route: ServiceRoute, locale: String,
-        device: any LiveAudioDevice = SystemLiveAudio(inputOnly: true),
+        route: ServiceRoute, locale: String, take: DictationTake? = nil,
+        device: (any LiveAudioDevice)? = nil,
         transport: any BinaryInputTransport = LiveSocket()
     ) {
         self.route = route
         self.locale = locale
-        self.device = device
+        self.take = take
+        self.device = device ?? SystemLiveAudio(inputOnly: true, allowHaptics: take != nil)
         self.connection = transport
     }
 
@@ -149,8 +200,25 @@ actor FluxSpeech: DictationSource {
         }
         try checkActive()
         connected = true
-        let frames = try await device.start(inputRate: 16_000, outputRate: 24_000)
-        try checkActive()
+        take?.preparePCM(sampleRate: 16_000)
+        let input: MicrophoneFrames
+        do {
+            try checkActive()
+            input = try await device.start(inputRate: 16_000, outputRate: 24_000)
+            try checkActive()
+        } catch {
+            await device.stop()
+            await take?.finalize()
+            throw error
+        }
+        let relay = DictationRelay(input, take: take) { [weak self] event in
+            switch event {
+            case .backlog: await self?.fail(NetworkFault.overloaded)
+            case .inputEnded(let error): if let error { await self?.fail(error) }
+            }
+        }
+        capture = relay.capture
+        let frames = relay.frames
         onUpdate = update
         sender = Task { [weak self] in
             do { try await self?.send(frames) } catch { await self?.fail(error) }
@@ -160,6 +228,24 @@ actor FluxSpeech: DictationSource {
         }
         if let sender { gate.track(sender) }
         if let receiver { gate.track(receiver) }
+    }
+
+    private func stopCapture() async {
+        guard let take else {
+            await device.stop()
+            return
+        }
+        if let stopping { return await stopping.value }
+        // Revocation cancels the network tasks synchronously. The local pump
+        // must instead drain the bounded input before the file is finalized.
+        let task = Task { [device, capture] in
+            await device.stop()
+            await capture?.value
+            await take.finalize()
+        }
+        stopping = task
+        await task.value
+        capture = nil
     }
 
     private func send(_ frames: MicrophoneFrames) async throws {
@@ -212,7 +298,7 @@ actor FluxSpeech: DictationSource {
     func pauseCapture() async {
         guard !closed, !finishing else { return }
         paused = true
-        await device.stop()
+        await stopCapture()
     }
 
     func finish() async throws -> String? {
@@ -221,7 +307,8 @@ actor FluxSpeech: DictationSource {
         finishing = true
         resume.continuation.yield(())
         resume.continuation.finish()
-        await device.stop()
+        await stopCapture()
+        try checkActive()
         let signal = completion.stream
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -240,7 +327,10 @@ actor FluxSpeech: DictationSource {
     }
 
     func close() async {
-        guard !closed else { return }
+        guard !closed else {
+            await stopping?.value
+            return
+        }
         closed = true
         gate.invalidate()
         resume.continuation.finish()
@@ -248,7 +338,7 @@ actor FluxSpeech: DictationSource {
         sender?.cancel()
         sender = nil
         completion.continuation.finish()
-        await device.stop()
+        await stopCapture()
         await connection.close(
             event: connected && finishing && receivedFinal ? #"{"type":"CloseStream"}"# : nil, failed: failed)
         receiver?.cancel()
