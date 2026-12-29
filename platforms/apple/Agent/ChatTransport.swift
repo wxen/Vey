@@ -253,6 +253,14 @@ enum ChatTransport {
         provider == "openai-responses" && root == "https://api.openai.com/v1"
     }
 
+    // The caller gates the configured route. For the local receipt, check the
+    // URL produced by the adapter, including normalization of complete paths.
+    static func directDeepSeekRequest(_ provider: String, url: URL?) -> Bool {
+        guard provider == "deepseek", let path = url?.absoluteString else { return false }
+        return path == "https://api.deepseek.com/chat/completions"
+            || path == "https://api.deepseek.com/v1/chat/completions"
+    }
+
     static func labUsage(
         _ provider: String, root: String, localSample: Bool = false, model: String = ""
     ) -> Bool {
@@ -344,8 +352,8 @@ enum ChatTransport {
         }
         var request = try Native.request(packet, for: route)
         if finishOnly, params.flag("answerFromResults"), !tools.isEmpty,
-           !researchWorker, !comparison, route.provider == "deepseek",
-           Service.isDeepSeekRoot(route.baseURL), messages.last?.string("role") == "tool" {
+           !researchWorker, !comparison, directDeepSeekRequest(route.provider, url: request.url),
+           messages.last?.string("role") == "tool" {
             let wire = packet.object("body")
             answer.closedWithResults = wire["tools"] == nil && wire["tool_choice"] == nil
                 && wire.objects("messages").last?.string("role") == "user"

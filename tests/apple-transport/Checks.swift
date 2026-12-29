@@ -178,6 +178,17 @@ private func check(_ ok: Bool, _ name: String) {
         check(ChatTransport.labUsage("openai", root:"https://api.openai.com/v1"), "Official chat usage")
         check(!ChatTransport.labUsage("openai-responses", root:"https://api.openai.com/v1"), "Responses has its own usage")
 
+        for path in ["/chat/completions", "/v1/chat/completions"] {
+            let url = URL(string: "https://api.deepseek.com" + path)
+            check(ChatTransport.directDeepSeekRequest("deepseek", url: url), "normalized official chat address")
+            check(!ChatTransport.directDeepSeekRequest("openai", url: url), "provider mismatch")
+        }
+        for address in ["https://gateway.invalid/chat/completions", "https://api.deepseek.com/v1",
+                        "https://api.deepseek.com.evil.invalid/chat/completions",
+                        "https://api.deepseek.com/chat/completions?mode=test"] {
+            check(!ChatTransport.directDeepSeekRequest("deepseek", url: URL(string: address)), "different destination")
+        }
+        check(!ChatTransport.directDeepSeekRequest("deepseek", url: nil), "missing destination")
         check(ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com"), "explicit official endpoint")
         check(ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com/v1"), "official versioned endpoint")
         check(!ChatTransport.labUsage("deepseek", root:"https://api.deepseek.com/custom"), "unrecognized resource path")
