@@ -136,22 +136,26 @@ struct Workspace: View {
             if presented == nil, let id { app.resolve(id, allowed: false) }
         })) { v in
             VStack(alignment: .leading, spacing: 16) {
-                Label(v.capacityChange ? L("Use a longer context for this turn?") : L("Allow this tool call?"), systemImage: v.capacityChange ? "arrow.triangle.branch" : "hand.raised").font(.title2.bold())
-                Text(v.name).font(.headline)
-                Text(v.destination).foregroundStyle(.secondary)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let reason = v.lookupReview {
-                            Text(reason.explanation).font(.callout)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("lookup-review-reason")
-                            Divider()
-                        }
-                        Text(verbatim: v.preview).font(.system(.callout, design: .monospaced))
-                            .textSelection(.enabled)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                if let interval = v.calendarWindow {
+                    CalendarReadReview(interval: interval, decision: v)
+                } else {
+                    Label(v.capacityChange ? L("Use a longer context for this turn?") : L("Allow this tool call?"), systemImage: v.capacityChange ? "arrow.triangle.branch" : "hand.raised").font(.title2.bold())
+                    Text(v.name).font(.headline)
+                    Text(v.destination).foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let reason = v.lookupReview {
+                                Text(reason.explanation).font(.callout)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("lookup-review-reason")
+                                Divider()
+                            }
+                            Text(verbatim: v.preview).font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    }
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
                 }
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
                 HStack {
                     Spacer()
                     Button(v.capacityChange ? L("Cancel send") : L("Decline")) { app.resolve(v.id, allowed: false) }.keyboardShortcut(.cancelAction)
@@ -165,6 +169,68 @@ struct Workspace: View {
         }
     }
 }
+private struct CalendarReadReview: View {
+    let interval: CalendarWindow
+    let decision: Decision
+
+    var body: some View {
+        Label(L("Read calendar events?"), systemImage: "calendar")
+            .font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(L("The selected model can receive the titles and times of up to 100 events in this range."))
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 12) {
+                    boundary(L("Starts"), "start")
+                    Divider()
+                    boundary(L("Ends"), "end")
+                }
+                .padding(14)
+                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
+                DisclosureGroup(L("Request details")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(verbatim: decision.name)
+                        Text(verbatim: decision.preview).textSelection(.enabled)
+                    }
+                    .font(.system(.callout, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                }
+                .accessibilityIdentifier("calendar-request-parameters")
+            }
+            .padding(.horizontal, 2).padding(.vertical, 4)
+        }
+    }
+
+    private func boundary(_ label: String, _ field: String) -> some View {
+        // These strings come from the frozen, round-tripped ISO instants.
+        // Do not resolve a floating date again after the device changes zone.
+        let value = interval.review.string(field)
+        let day = String(value.prefix(10))
+        let time = String(value.dropFirst(11).prefix(8))
+        let clock = time.hasSuffix(":00") ? String(time.dropLast(3)) : time
+        let offset = value.hasSuffix("Z") ? "UTC" : "UTC" + value.dropFirst(19)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(label).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(verbatim: day)
+                Text(verbatim: clock).fontWeight(.semibold)
+                Text(verbatim: String(offset)).font(.caption).foregroundStyle(.secondary)
+            }
+            .monospacedDigit().fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: day + "   " + clock).fontWeight(.medium).monospacedDigit()
+                Text(verbatim: String(offset)).font(.caption).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [label, day, clock, String(offset)].joined(separator: " ")))
+        .accessibilityIdentifier("calendar-window-" + field)
+    }
+}
+
 struct Sidebar: View {
     @Environment(Session.self) var app
     let onChoose: () -> Void

@@ -204,6 +204,7 @@ async function finalToolResults(platform,lang) {
     assert.equal(requests.length,before);
     assert.equal(panel.textContent.includes(note),test==="live",test);
     if(test!=="live")continue;
+    assert(!panel.textContent.includes(t("toolStartNote")));
     assert(panel.textContent.includes("cachedTokens 0")&&panel.textContent.includes(t("noMetrics")));
     assert(!Object.hasOwn(message.info.usage,"cachedTokens"));
     api.closePanel();

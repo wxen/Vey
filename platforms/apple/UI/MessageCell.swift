@@ -170,12 +170,12 @@ struct MessageCell: View {
                                 Text(L("Searches with results") + " · " + String(web.searches))
                                 Text(L("Reads with page text") + " · " + String(web.pages))
                                 Text(L("Counts include excerpts sent to the model. A search result alone does not confirm a page was read."))
-                            } else if tools.started > 0 {
+                            } else if tools.started > 0 && !tools.localResult && !tools.closedWithResults {
                                 Text(L("A tool can start without returning a result."))
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .combine)
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("message-tool-activity")
                     }
                     Text(message.id)

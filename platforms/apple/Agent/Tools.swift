@@ -9,6 +9,7 @@ struct Decision: Identifiable, Sendable {
     let preview: String
     var capacityChange = false
     var lookupReview: LookupReview?
+    var calendarWindow: CalendarWindow?
 }
 
 /// Displayed only when the existing policy has already requested a review.
@@ -838,7 +839,7 @@ struct ToolBench {
                     : nil
                 let request = Decision(
                     name: origin, destination: destination, preview: try Native.json(window?.review ?? args),
-                    lookupReview: reason)
+                    lookupReview: reason, calendarWindow: window)
                 guard await allow(request) else {
                     approvalMissing = true
                     throw VeyFault.toolDenied

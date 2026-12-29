@@ -327,6 +327,23 @@ extension Integration {
         precondition(observed() == true)
         account.loseAccounting()
         precondition(observed() == nil)
+        for (source, outcome, started, evidence) in [
+            ("", ToolOutcome.matches(1), true, true),
+            ("", .empty, true, false),
+            ("", .declined, false, false),
+            ("remote", .matches(1), true, false),
+        ] {
+            var record = ToolContinuity.Log()
+            record.recordResponse(offered: 3, proposed: 1)
+            record.record(ToolDelivery(id: "schedule", name: "calendar_list", content: "Fixture event",
+                                       outcome: outcome, evidence: RequestEvidence(), web: nil,
+                                       enteredHandler: started),
+                          bindings: ["calendar_list": ["source": source, "name": "calendar_list"]])
+            record.recordResponse(offered: 3, proposed: 0, closedWithResults: true)
+            let view = ToolContinuity.Bound(record, thread: t, user: user, reply: reply)?
+                .activity(t, user: user, reply: reply)
+            precondition(view?.localResult == evidence && view?.closedWithResults == evidence)
+        }
         var missing = ToolContinuity.Log()
         precondition(ToolContinuity.Bound(missing,thread:t,user:user,reply:reply)?.activity(t,user:user,reply:reply) == nil)
         missing.recordResponse(offered:3,proposed:1)

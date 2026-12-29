@@ -880,6 +880,9 @@ extension Integration {
         precondition(calendarDecisions.count == 1 && externalCalendar.isEmpty)
         let displayed = try Native.object(Data(calendarDecisions[0].preview.utf8))
         let expected = CalendarWindow(parameters)!
+        precondition(calendarDecisions[0].calendarWindow?.start == expected.start)
+        precondition(calendarDecisions[0].calendarWindow?.end == expected.end)
+        precondition(decisions.dropLast().allSatisfy { $0.calendarWindow == nil })
         precondition(ISO8601DateFormatter().date(from: displayed.string("start")) == expected.start)
         precondition(ISO8601DateFormatter().date(from: displayed.string("end")) == expected.end)
         precondition(!local.enteredHandler && local.outcome == .declined && repeated.outcome == .duplicate)

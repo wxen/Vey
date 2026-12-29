@@ -1960,7 +1960,7 @@ function toolActivityCard(message) {
       ?muted(counts.proposed?"toolCallNotStarted":counts.offered?"noToolCall":"firstMenuEmpty"):null,
     counts.webDelivery?row("searchesWithResults",counts.webDelivery.searches):null,
     counts.webDelivery?row("readsWithText",counts.webDelivery.pages):null,
-    counts.webDelivery?muted("webDeliveryNote"):counts.started?muted("toolStartNote"):null,
+    counts.webDelivery?muted("webDeliveryNote"):counts.started&&!counts.finalToolResults?muted("toolStartNote"):null,
     counts.finalToolResults?muted("finalToolResults"):null,
     counts.pageIssue?dom("p",{class:"muted"},pageIssueText(counts.pageIssue)):null);
 }

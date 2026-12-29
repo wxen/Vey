@@ -90,6 +90,7 @@ struct ToolContinuity: Sendable {
         fileprivate(set) var started = 0
         fileprivate(set) var unapproved = 0
         fileprivate(set) var webDelivery: WebDelivery?
+        fileprivate(set) var localResult = false
         fileprivate(set) var closedWithResults = false
     }
 
@@ -190,7 +191,6 @@ struct ToolContinuity: Sendable {
         private var complete = true
         fileprivate var counts: Counts?
         private var webUncertain = false
-        private var localResult = false
         // A zero page count alone can mean no read, a refusal or a duplicate.
         // Only a verified handler outcome can qualify a completed answer.
         fileprivate var unreadPage = false
@@ -253,7 +253,7 @@ struct ToolContinuity: Sendable {
                 let webResult = previous.webDelivery.map { $0.searches > 0 || $0.pages > 0 } ?? false
                 counts?.closedWithResults = closedWithResults && proposed == 0
                     && previous.offered > 0 && previous.proposed > 0 && previous.started > 0
-                    && (localResult || webResult)
+                    && (previous.localResult || webResult)
             }
             counts?.proposed += proposed
         }
@@ -279,16 +279,22 @@ struct ToolContinuity: Sendable {
                              standardReader: Bool = false) -> PageCandidate? {
             if delivery.enteredHandler { counts?.started += 1 }
             else if delivery.approvalMissing && delivery.outcome == .declined { counts?.unapproved += 1 }
-            guard complete else { return nil }
             let binding = bindings.object(delivery.name)
+            // A returned calendar row is a result too. Retain one bit for
+            // local presentation. No event or method enters the next turn.
+            if delivery.enteredHandler, binding["source"] as? String == "",
+               binding.string("name") == delivery.name, !delivery.content.isEmpty {
+                switch (delivery.name, delivery.outcome) {
+                case ("calculate", .completed), ("local_time", .completed): counts?.localResult = true
+                case ("calendar_list", .matches(let n)) where n > 0: counts?.localResult = true
+                default: break
+                }
+            }
+            guard complete else { return nil }
             guard entries.count < 8, let name = Name(rawValue: delivery.name),
                 binding["source"] as? String == "", binding.string("name") == name.rawValue,
                 delivery.evidence.memories.isEmpty, delivery.evidence.documents.isEmpty
             else { invalidate(); return nil }
-            if (name == .local_time || name == .calculate) && delivery.enteredHandler
-                && delivery.outcome == .completed && !delivery.content.isEmpty {
-                localResult = true
-            }
             let state: String
             if !delivery.enteredHandler { state = "not_dispatched" }
             else if delivery.outcome.failed { state = "failed" }

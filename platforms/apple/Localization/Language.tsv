@@ -906,3 +906,7 @@ After recording, the local service receives the audio and chooses the recognitio
 Search returned results. The model service failed while generating the answer.	搜索已返回结果，模型在生成回答时出错。	検索結果を取得しましたが、モデルの回答生成中にエラーが発生しました。
 Check the calendar time range.	请检查日历查询的时间范围。	カレンダーの検索期間を確認してください。
 The final request used tool results without the tool list. This changes the prefix used for caching.	最后一次请求保留了工具结果，移除了工具列表。用于匹配缓存的请求前缀随之改变。	最後のリクエストではツールの結果を残し、ツール一覧を省きました。キャッシュ照合に使う先頭部分が変わります。
+Read calendar events?	允许读取日程吗？	予定を読み取りますか？
+Starts	开始	開始
+Ends	结束	終了
+The selected model can receive the titles and times of up to 100 events in this range.	所选模型可收到这段时间内最多 100 条日程的标题和起止时间。	選択したモデルには、この期間の予定のタイトルと開始・終了時刻が最大 100 件送られます。
