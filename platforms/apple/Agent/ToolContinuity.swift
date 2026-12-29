@@ -90,6 +90,7 @@ struct ToolContinuity: Sendable {
         fileprivate(set) var started = 0
         fileprivate(set) var unapproved = 0
         fileprivate(set) var webDelivery: WebDelivery?
+        fileprivate(set) var closedWithResults = false
     }
 
     /// Numbers of operations whose fitted output contains usable evidence.
@@ -189,6 +190,7 @@ struct ToolContinuity: Sendable {
         private var complete = true
         fileprivate var counts: Counts?
         private var webUncertain = false
+        private var localResult = false
         // A zero page count alone can mean no read, a refusal or a duplicate.
         // Only a verified handler outcome can qualify a completed answer.
         fileprivate var unreadPage = false
@@ -245,8 +247,14 @@ struct ToolContinuity: Sendable {
             if !seen.isEmpty { self.counts?.webDelivery = next }
         }
 
-        mutating func recordResponse(offered: Int, proposed: Int) {
+        mutating func recordResponse(offered: Int, proposed: Int, closedWithResults: Bool = false) {
             if counts == nil { counts = Counts(offered: offered) }
+            if let previous = counts {
+                let webResult = previous.webDelivery.map { $0.searches > 0 || $0.pages > 0 } ?? false
+                counts?.closedWithResults = closedWithResults && proposed == 0
+                    && previous.offered > 0 && previous.proposed > 0 && previous.started > 0
+                    && (localResult || webResult)
+            }
             counts?.proposed += proposed
         }
 
@@ -277,6 +285,10 @@ struct ToolContinuity: Sendable {
                 binding["source"] as? String == "", binding.string("name") == name.rawValue,
                 delivery.evidence.memories.isEmpty, delivery.evidence.documents.isEmpty
             else { invalidate(); return nil }
+            if (name == .local_time || name == .calculate) && delivery.enteredHandler
+                && delivery.outcome == .completed && !delivery.content.isEmpty {
+                localResult = true
+            }
             let state: String
             if !delivery.enteredHandler { state = "not_dispatched" }
             else if delivery.outcome.failed { state = "failed" }

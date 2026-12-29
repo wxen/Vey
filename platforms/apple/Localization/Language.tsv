@@ -905,3 +905,4 @@ The service at this local address receives the audio. Its settings determine any
 After recording, the local service receives the audio and chooses the recognition language.	录音结束后交给本机服务。识别语言由该服务决定。	録音後に端末内のサービスに音声を渡します。認識言語はサービス側で決まります。
 Search returned results. The model service failed while generating the answer.	搜索已返回结果，模型在生成回答时出错。	検索結果を取得しましたが、モデルの回答生成中にエラーが発生しました。
 Check the calendar time range.	请检查日历查询的时间范围。	カレンダーの検索期間を確認してください。
+The final request used tool results without the tool list. This changes the prefix used for caching.	最后一次请求保留了工具结果，移除了工具列表。用于匹配缓存的请求前缀随之改变。	最後のリクエストではツールの結果を残し、ツール一覧を省きました。キャッシュ照合に使う先頭部分が変わります。

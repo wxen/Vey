@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Explain a change in the cache prefix in reply details when a verified DeepSeek answer uses earlier tool results without the original tool list. Keep this diagnostic out of saved messages, exports and model requests.
 - Review resolved Apple calendar intervals before each read. Support device-local whole-second timestamps, reject unavailable or repeated wall times before review and preserve elapsed time for events crossing a clock change.
 - Keep selectable Mac reply tables stable while accessibility clients read the transition from streamed text. Preserve column names and link destinations.
 - Let a new Apple dictation reserve storage while an earlier recording list or cleanup is scanning. Restart a stale list if the library changes.

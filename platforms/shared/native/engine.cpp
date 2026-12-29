@@ -3636,6 +3636,7 @@ struct Task {
             !access.contains("currentOnly")&&(!input.contains("private")||input.at("private")==false)&&
             (!input.contains("privateMode")||input.at("privateMode")==false);
         WebDelivery delivery;
+        bool sentToolList=false,nonWebResult=false;
         // Keep tool continuations on the approved destination. Charge only
         // the appended messages so image bytes and the original transcript
         // are never counted twice.
@@ -3739,6 +3740,17 @@ struct Task {
             // Check actual prior delivery in the encoded model request. An
             // earlier parser hit, a pasted URL and a sibling call are not proof.
             const auto& wire=request.at("body");
+            // The codec validates the current turn's call/result pairs before
+            // projecting them. A denied call alone can also close the menu.
+            // Optional route flags in older profiles may be malformed. A
+            // diagnostic must never make an otherwise usable request fail.
+            if(round==0&&reportActivity&&officialDeepSeek&&source==target&&
+               (!s.contains("legacy")||s.at("legacy").is_boolean())&&
+               (!s.contains("fallback")||s.at("fallback").is_boolean())&&plainRoute(route))
+                sentToolList=wire.contains("tools")&&wire.at("tools").is_array()&&!wire.at("tools").empty();
+            const bool finalToolResults=sentToolList&&round>0&&parameters.value("answerFromResults",false)&&
+                !wire.contains("tools")&&!wire.contains("functions")&&startedCalls>0&&
+                (nonWebResult||(delivery.known&&(delivery.searches||delivery.pages)));
             if(round==1&&firstSearch) {
                 const auto rows=wire.find("messages");
                 const auto& last=messages.back();
@@ -4116,6 +4128,7 @@ struct Task {
                     if(delivery.seen&&delivery.known&&delivery.searches+delivery.pages<=startedCalls)
                         reply["webDelivery"]={{"searches",delivery.searches},{"pages",delivery.pages}};
                     if(answeredRead)reply["hostedReadIssue"]=hostedReadIssue;
+                    if(finalToolResults)reply["finalToolResults"]=true;
                 }
                 // Only a completed follow-up round can deliver a material
                 // receipt. No excerpts are placed in progress or diagnostics.
@@ -4198,6 +4211,11 @@ struct Task {
                 execute(call,false);
                 const auto& result=results.at(call.at("id").get<std::string>());
                 screenValues(result);
+                if(sentToolList&&!nonWebResult&&(result.contains("result")||result.contains("time")||
+                   (result.contains("isError")&&result.at("isError")==false&&
+                    result.contains("text")&&result.at("text").is_string()&&
+                    visibleReply(result.at("text").get_ref<const std::string&>()))))
+                    nonWebResult=true;
                 Json message{{"role","tool"},{"name",call.at("name")},{"tool_call_id",call.at("id")},
                              {"content",result.dump()}};
                 if(!webBatch) {

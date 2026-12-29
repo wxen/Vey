@@ -63,6 +63,8 @@ The separate Apple Model Lab tests isolated requests. With its instruction optio
 
 ## Distinguish an absent report from a cache miss
 
+The details for an eligible ordinary reply can also explain a change in request layout. An official DeepSeek turn can finish with the tool results and no function list. This changes the input prefix. The note describes the final request, without assigning a cause to any individual cache reading. It lives only in the local details for the matching reply. On Apple devices this is limited to the latest eligible reply. Android and Windows also require the directly selected, versioned official route without a proxy or backup. A failed or declined operation by itself cannot produce the note. No decision depends on it, and it does not create a usage reading.
+
 A streaming service can send the text and report usage in a final event with an empty list of choices. A stopped stream may have delivered the text before those counters arrived. The client does not guess a read ratio or start another request to fill in missing data.
 
 Development builds request this event for ordinary Chat Completions on the [official OpenAI endpoint](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) and the bundled **Vey Local Text** sample with its original name, address and port. Other compatible relays and arbitrary loopback endpoints can reject the option, so they retain their existing settings. The local sample disables prompt reuse. A reported zero is expected there.

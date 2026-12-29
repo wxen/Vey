@@ -303,6 +303,30 @@ extension Integration {
         let t = Conversation(title:"Uncertain", chatRecipientRevision:"a")
         let user = Message(role:"user",text:"Hello")
         let reply = Message(role:"assistant",text:"Hi")
+        var account = ToolContinuity.Log()
+        func observed() -> Bool? {
+            ToolContinuity.Bound(account, thread: t, user: user, reply: reply)?.activity(t, user: user, reply: reply)?.closedWithResults
+        }
+        account.recordResponse(offered: 3, proposed: 0, closedWithResults: true)
+        precondition(observed() == false)
+        account.recordResponse(offered: 3, proposed: 1, closedWithResults: true)
+        precondition(observed() == false)
+        account.recordResponse(offered: 3, proposed: 0, closedWithResults: true)
+        precondition(observed() == false)
+        let binding: Object = ["calculate": ["source": "", "name": "calculate"]]
+        account.record(ToolDelivery(id: "denial", name: "calculate", content: "No result",
+                                    outcome: .declined, evidence: RequestEvidence(), web: nil,
+                                    approvalMissing: true), bindings: binding)
+        account.recordResponse(offered: 3, proposed: 0, closedWithResults: true)
+        precondition(observed() == false)
+        account.recordResponse(offered: 3, proposed: 1)
+        account.record(ToolDelivery(id: "ok", name: "calculate", content: "42",
+                                    outcome: .completed, evidence: RequestEvidence(), web: nil,
+                                    enteredHandler: true), bindings: binding)
+        account.recordResponse(offered: 3, proposed: 0, closedWithResults: true)
+        precondition(observed() == true)
+        account.loseAccounting()
+        precondition(observed() == nil)
         var missing = ToolContinuity.Log()
         precondition(ToolContinuity.Bound(missing,thread:t,user:user,reply:reply)?.activity(t,user:user,reply:reply) == nil)
         missing.recordResponse(offered:3,proposed:1)

@@ -547,15 +547,16 @@ function eligibleWeb(s,pref) {
   if(s.provider==="brave"&&pref==="readId")return false;
   return s.keyless===true?s.provider==="tavily"&&!s.hasKey:s.hasKey===true;
 }
+const officialDeepSeek=model=>model?.provider==="deepseek"&&
+  ["","/v1","/chat/completions","/v1/chat/completions"].some(path=>model.baseURL===formats.deepseek[1]+path);
 // Reuse only the deliberately selected official model. A saved web
 // connector, even when inactive, keeps the existing independent controls.
 function deepSeekWeb() {
   const model=service();
-  if(model?.provider!=="deepseek"||model.localOnly||!usableRoute(model)||
+  if(!officialDeepSeek(model)||model.localOnly||!usableRoute(model)||
      model.hasKey!==true||model.keyless||!currentDestination("model",model)||
      config.services.some(s=>webProviders.includes(s.provider)))return null;
-  return ["","/v1","/chat/completions","/v1/chat/completions"].some(
-    path=>model.baseURL===formats.deepseek[1]+path)?model:null;
+  return model;
 }
 function permitsDeviceReader() {
   const model=service();
@@ -1960,6 +1961,7 @@ function toolActivityCard(message) {
     counts.webDelivery?row("searchesWithResults",counts.webDelivery.searches):null,
     counts.webDelivery?row("readsWithText",counts.webDelivery.pages):null,
     counts.webDelivery?muted("webDeliveryNote"):counts.started?muted("toolStartNote"):null,
+    counts.finalToolResults?muted("finalToolResults"):null,
     counts.pageIssue?dom("p",{class:"muted"},pageIssueText(counts.pageIssue)):null);
 }
 function hasPrivateContext(message) {
@@ -5129,8 +5131,15 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     attachReceipt(reply,result,request);
     if(readReady&&!plan&&state===thread&&running===task) {
       keepToolActivity(reply,result,request,task.pageIssue);
-      if(!task.revoked&&!reply.webPartial&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false)
-        task.timing?.keep(reply,task.partialText,elapsed);
+      const counts=toolActivity.get(reply);
+      const completed=!task.revoked&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false;
+      if(completed&&result.finalToolResults===true&&counts?.started>0&&counts.offered===reply.info.toolCount&&
+         counts.started<=reply.info.calls&&reply.info.calls<=counts.proposed&&
+         reply.info.rounds>=2&&reply.info.rounds<=counts.proposed+1&&!task.direct&&
+         !request.approvedContext?.switched&&request.sourceService===model.id&&service()===model&&
+         officialDeepSeek(model)&&!model.proxyId&&!model.fallback&&!model.binding&&currentDestination("model",model)&&
+         permissionKey(model)===authorized)counts.finalToolResults=true;
+      if(completed&&!reply.webPartial)task.timing?.keep(reply,task.partialText,elapsed);
     }
     if(!historyRoute||task.direct||(result.info?.omitted>0&&!preserveRoute))delete thread.historyRoute;
   } catch(e) {

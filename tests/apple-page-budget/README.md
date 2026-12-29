@@ -6,7 +6,7 @@ The controller charges the actual serialized messages and the schema menu. It ca
 
 The 48 ordinary cases cross two protocols with buffered or streamed responses, zero, two or three research workers, and four input profiles. Twelve tiny budgets must stop without a paid lookup. The other 36 reach synthesis with intact source and result associations. An additional 16 refusal cases include one declined batch followed by a correction opportunity, equivalent requests in one batch, two unsuccessful rounds and an invalid request for a new operation in the final response. The last case must not dispatch. A sweep of 209 capacities checks the encoded length, UTF-8 boundaries and source sharing.
 
-On direct OpenAI Responses, an answer-only round sets `tool_choice` to `none` and preserves the existing menu when it fits. On official DeepSeek, the host validates the complete turn and projects the results into an answer-only request. These checks confirm serialized behavior. They do not measure model quality, provider latency or cache discounts.
+On direct OpenAI Responses, an answer-only round sets `tool_choice` to `none` and preserves the existing menu when it fits. On official DeepSeek, the host validates the complete turn and projects the results into an answer-only request. For ordinary replies, the local detail is present only when the adapter really omitted the DeepSeek tool list at synthesis. The fixture compares the flag with the final serialized request and excludes it from every provider packet. These checks confirm serialized behavior. They do not measure model quality, provider latency or cache discounts.
 
 ## Reserving space before another public read
 

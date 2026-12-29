@@ -146,6 +146,83 @@ async function scenario(platform,lang,mode) {
     assert(!panel.textContent.includes(t("webDeliveryNote")));
   }
 }
+async function finalToolResults(platform,lang) {
+  const service={id:"local",provider:"deepseek",model:"deepseek-v4-flash",name:"Fixture",
+    baseURL:"https://api.deepseek.com/v1",routeVersion:1,stream:false};
+  const profile={...testProfile,services:[{...service,apiKey:"offline-model"},testProfile.services[1]]};
+  const packets=Array.from({length:5},(_,i)=>tool("calc"+i,"calculate",{expression:(i+1)+"*7"}));
+  packets[0].body.usage={prompt_cache_hit_tokens:0};
+  packets.push(model("Complete."));
+  const native=(command,testWeb=[])=>{
+    const input=JSON.stringify({testProfile:profile,testWeb,command})+"\n";
+    const proc=spawnSync(driver,[],{encoding:"utf8",input,timeout:10000});
+    assert.equal(proc.status,0,proc.stderr);
+    return JSON.parse(proc.stdout);
+  };
+  let receipt;
+  for(const test of ["live","missing","malformed","single","noStart","failed","stale","fallback","gateway","cancelled"]) {
+    const {api,ctx,ids,bridge,t,requests,button,panel,store}=setup(platform,lang,
+      {prefs:{modelVersion:1,confirmEvery:false,notes:false,metrics:true}});
+    const selected={...service,hasKey:true};
+    if(test==="gateway")selected.baseURL="https://gateway.invalid/v1";
+    const visible={...profile,services:[selected,testProfile.services[1]]};
+    api.setConfig(visible);
+    bridge["context.preview"]=q=>api.receive({data:native(q).reply});
+    bridge.chat=(q,done,emit)=>{
+      if(test==="live") {
+        const {reply,events,calls}=native(q,packets);
+        assert.equal(calls,6);
+        assert.equal(reply.value.finalToolResults,true);
+        assert.doesNotMatch(JSON.stringify(events),/finalToolResults/);
+        receipt=reply.value;
+      }
+      const result=structuredClone(receipt);
+      if(test==="missing") {
+        delete result.finalToolResults;
+        result.info.finalToolResults=true;
+        emit("finalToolResults",true);
+      }
+      if(test==="malformed")result.finalToolResults=1;
+      if(test==="single")result.info.rounds=1;
+      if(test==="noStart")result.toolActivity.started=0;
+      if(test==="failed")result.failure=true;
+      if(test==="stale")api.setConfig({...visible,revision:4});
+      if(test==="fallback")emit("fallback","fixture");
+      if(test==="cancelled")void api.stopRunning();
+      done(result);
+    };
+    ids.draft.value="Calculate the totals.";
+    await api.sendMessage();
+    const state=api.scope().state,message=state.messages.at(-1),note=t("finalToolResults");
+    assert(note===api.lexicon.finalToolResults[lang]&&note!=="finalToolResults");
+    assert.equal(requests.filter(q=>q.op==="chat").length,1);
+    const row=api.turn(message,1);
+    assert(!row.textContent.includes(note));
+    if(test==="cancelled") {assert.equal(message.failure.error,"cancelled");assert(!message.info);continue;}
+    const before=requests.length;
+    await button("diagnostics",row).click();
+    assert.equal(requests.length,before);
+    assert.equal(panel.textContent.includes(note),test==="live",test);
+    if(test!=="live")continue;
+    assert(panel.textContent.includes("cachedTokens 0")&&panel.textContent.includes(t("noMetrics")));
+    assert(!Object.hasOwn(message.info.usage,"cachedTokens"));
+    api.closePanel();
+    const projection=ctx.VeyTransferUI.projection({thread:state,notes:[],prefs:api.scope().preferences,labels:api.lexicon.attachment});
+    await api.shareVisible(state,"export");
+    const saved=JSON.stringify([requests,state,store,projection,api.visibleTurns(state.messages)])+api.markdown(state);
+    assert(!saved.includes("finalToolResults")&&!saved.includes(note));
+    await button("diagnostics",api.turn({...message,importedHistory:true,finalToolResults:true},1)).click();
+    assert(!panel.textContent.includes(note));
+    api.closePanel();
+    await api.branch(1);
+    await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
+    assert(!panel.textContent.includes(note));
+    api.closePanel();
+    await api.openChat(state.id);
+    await button("diagnostics",api.turn(api.scope().state.messages[1],1)).click();
+    assert(!panel.textContent.includes(note));
+  }
+}
 async function streamedTiming(platform,lang) {
   const {api,bridge,ids,ctx,button,panel,t}=setup(platform,lang,{prefs:{tools:false,notes:false,confirmEvery:false}});
   const profile={...testProfile,services:[{...testProfile.services[0],stream:true}]};
@@ -844,6 +921,7 @@ async function afterSearch(platform,lang) {
 }
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await finalToolResults(platform,lang);
     await afterSearch(platform,lang);
     await checkSavedRoute(platform,lang);
     await checkTestReply(platform,lang);

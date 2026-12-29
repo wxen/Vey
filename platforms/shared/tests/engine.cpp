@@ -624,6 +624,7 @@ void cacheReceipts() {
             return Response{200,0,{},{}};
         };
         auto response=m.call(chat());
+        assert(!response.contains("finalToolResults")); // The second request still offers tools.
         const auto& info=response.at("info");
         const auto& totals=info.at("usage");
         assert(info.at("usageByRound").size()==2 && totals.at("inputTokens")==200);
@@ -664,14 +665,14 @@ void activityScope() {
         assert(req.modelRequest&&req.body.find("toolActivity")==std::string::npos&&
                req.body.find("webDelivery")==std::string::npos);
         // Neither text nor an invented provider field is a host receipt.
-        sink(R"({"choices":[{"message":{"role":"assistant","content":"I ran 9 tools"},"finish_reason":"stop"}],"webDelivery":{"searches":9,"pages":9},"toolActivity":{"offered":9,"proposed":9,"started":9}})");
+        sink(R"({"choices":[{"message":{"role":"assistant","content":"I ran 9 tools"},"finish_reason":"stop"}],"finalToolResults":true,"webDelivery":{"searches":9,"pages":9},"toolActivity":{"offered":9,"proposed":9,"started":9}})");
         return Response{200,0,{},{}};
     };
     auto q=chat();
     q["tools"]=false;
     const auto fabricated=m.call(q);
     activity(fabricated,0,0,0);
-    assert(!fabricated.contains("webDelivery"));
+    assert(!fabricated.contains("webDelivery")&&!fabricated.contains("finalToolResults"));
     assert(!Json::parse(m.requests.back().body).contains("tools"));
     for(auto field:{"temporary","private","privateMode","research","researchPlan"}) {
         auto hidden=chat();
@@ -728,6 +729,7 @@ void unavailableProposal() {
             return late?callTool(sink,"memory_search",{{"query","Never"}}, "late"):plain(sink,"Available answer");
         };
         const auto response=m.call(question,late?"loop":"");
+        assert(!response.contains("finalToolResults"));
         if(!late)assert(response.at("text")=="Available answer"&&response.at("info").at("calls")==0);
         if(!late)activity(response,Json::parse(m.requests.front().body).at("tools").size(),1,0);
         assert(count==2);
@@ -2803,7 +2805,7 @@ void terminalEvidence() {
                 }
             } else {
                 for(auto key:{"tools","tool_choice","parallel_tool_calls","functions","function_call",
-                              "finishOnly","answerFromResults"})assert(!body.contains(key));
+                              "finishOnly","answerFromResults","finalToolResults"})assert(!body.contains(key));
                 if(official) {
                     for(auto marker:{"OPAQUE_FIXTURE_","reasoning_content","fixtureCall","tool_calls","tool_call_id"})
                         assert(req.body.find(marker)==std::string::npos);
@@ -2842,8 +2844,11 @@ void terminalEvidence() {
             return Response{200,0,{},{}};
         };
         auto reply=m.call(q,extraCall?"loop":"");
+        assert(reply.contains("finalToolResults")==(!extraCall&&official));
         if(!extraCall) {
             assert(reply.at("info").at("rounds")==6&&reply.at("info").at("calls")==5);
+            assert(!reply.at("info").contains("finalToolResults"));
+            if(official)assert(reply.at("finalToolResults")==true);
             activity(reply,menu.size(),5,5);
             assert(reply.at("text")==Json(streaming?"Good 晚上":"Done."));
         }
@@ -2851,6 +2856,7 @@ void terminalEvidence() {
         int executed=0;
         for(const auto& event:m.events) {
             assert(event.at("event")!="permission"&&event.dump().find("OPAQUE_FIXTURE_")==std::string::npos);
+            assert(event.dump().find("finalToolResults")==std::string::npos);
             if(event.at("event")=="tool")++executed;
         }
         assert(executed==5);
@@ -2861,6 +2867,29 @@ void terminalEvidence() {
     for(bool streaming:{false,true})scenario(root,"deepseek",streaming,true,false,true);
     scenario("https://gateway.example/v1","deepseek",false,false,false);
     scenario(root,"openai",false,false,false);
+    // A genuine local result followed by an unoffered proposal can also
+    // close early. An error-only batch or private turn cannot supply a note.
+    for(const std::string mode:{"local","error","temporary","private","research","failed","legacy-null"}) {
+        Mock m;
+        auto model=demoService(),q=chat();
+        model.update({{"baseURL",root},{"provider","deepseek"},{"model","deepseek-v4-flash"},{"stream",false}});
+        m.call({{"op","service.save"},{"value",model}});
+        if(mode=="legacy-null") {
+            auto config=Json::parse(m.data["services"]);
+            config["services"][0]["legacy"]=nullptr;
+            m.data["services"]=config.dump();
+        }
+        if(mode=="temporary"||mode=="private"||mode=="research")q[mode]=true;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            assert(req.body.find("finalToolResults")==std::string::npos);
+            if(m.requests.size()==1)return callTool(sink,"calculate",{{"expression",mode=="error"?"1/0":"6*7"}});
+            if(m.requests.size()==2)return callTool(sink,"unavailable",Json::object(),"other");
+            assert(m.requests.size()==3&&!Json::parse(req.body).contains("tools"));
+            return mode=="failed"?Response{500,0,{},{}}:plain(sink,"Done.");
+        };
+        const auto answer=m.call(q,mode=="failed"?"http":"");
+        assert(m.requests.size()==3&&answer.contains("finalToolResults")== (mode=="local"));
+    }
     std::cout<<"Six-round DeepSeek evidence projection, JSON/SSE terminal refusal and custom route isolation passed.\n";
 }
 
@@ -4713,6 +4742,7 @@ void webClosure() {
             return Response{200,0,{},{}};
         };
         auto answer=m.call(q,late?"loop":"");
+        assert(answer.contains("finalToolResults")==(!late&&flash&&pages));
         int dispatched=0;
         for(const auto& event:m.events) {
             if(event.at("event")=="tool")++dispatched;
@@ -4729,6 +4759,7 @@ void webClosure() {
         for(auto mode:{"pages","late","twice","duplicate","distinct"})scenario(stream,"direct",mode);
         scenario(stream,"gateway","pages");
         scenario(stream,"flash","pages");
+        scenario(stream,"flash","duplicate"); // Only denials were projected.
     }
     std::cout<<"Web closure, Responses prefix, JSON/SSE receipts and terminal operation rejection passed.\n";
 }

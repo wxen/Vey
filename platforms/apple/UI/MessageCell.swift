@@ -162,6 +162,10 @@ struct MessageCell: View {
                                     Text(L("Vey sent the first request without tools. Check the selected model and tool settings."))
                                 }
                             }
+                            if tools.closedWithResults {
+                                Text(L("The final request used tool results without the tool list. This changes the prefix used for caching."))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             if let web = tools.webDelivery {
                                 Text(L("Searches with results") + " · " + String(web.searches))
                                 Text(L("Reads with page text") + " · " + String(web.pages))

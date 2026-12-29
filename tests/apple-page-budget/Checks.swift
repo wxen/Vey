@@ -773,7 +773,7 @@ enum Fixture {
         print("One search and one direct read reached a bounded answer. Only delivered page text supplied a site.")
     }
 
-    static func denied(_ store: LocalStore, _ provider: String, _ stream: Bool) async throws {
+    @MainActor static func denied(_ store: LocalStore, _ provider: String, _ stream: Bool) async throws {
         for kind in ["denied-once", "denied-pair", "denied-twice", "denied-ignore"] {
             var model = Service.preset(.chat, provider)
             model.stream = stream
@@ -785,10 +785,12 @@ enum Fixture {
             prefs.choose(.binding(source), for: .search)
             prefs.incremental = true
             prefs.maxRounds = 8
-            let conversation = Conversation(title: "Search outcome")
+            let conversation = Conversation(title: "Search outcome", modelID: model.id, chatRecipientRevision: "fixture")
             let user = Message(role: "user", text: "Check the library hours.")
             try await store.persist(conversation, messages: [user])
-            let turn = UserTurn(conversation: conversation, history: [user], research: false, image: nil, mime: nil)
+            var turn = UserTurn(conversation: conversation, history: [user], research: false, image: nil, mime: nil)
+            var captured: ToolContinuity.Log?
+            turn.toolContinuity = ToolContinuity(previous: nil) { captured = $0 }
             let log = Network.shared
             await log.reset(0, 0, kind)
             let agent = Agent(prefs: prefs, store: store, events: { await log.notice($0) }, allow: { await log.grant($0) })
@@ -806,6 +808,14 @@ enum Fixture {
             let closed = provider == "openai-responses" ? last.string("tool_choice") == "none" : !last.keys.contains("tools")
             precondition(closed != single)
             precondition(text == (kind == "denied-ignore" ? "" : "Unavailable."))
+            if kind == "denied-ignore" {
+                precondition(captured == nil)
+            } else {
+                let reply = Message(role: "assistant", text: text)
+                let bound = ToolContinuity.Bound(captured, thread: conversation, user: user, reply: reply)
+                let counts = bound?.activity(conversation, user: user, reply: reply)
+                precondition(counts?.started == 0 && counts?.closedWithResults == false)
+            }
         }
     }
 
@@ -873,6 +883,16 @@ enum Fixture {
                     + ["r1", "r2"] + (size == 0 ? ["s4", "s5"] : ["r3"])
                 let byID: [String: String]
                 let closed = responses ? final.string("tool_choice") == "none" : !final.keys.contains("tools")
+                if size == 0 {
+                    let reply = Message(role: "assistant", text: text)
+                    let bound = ToolContinuity.Bound(receipt, thread: conversation, user: user, reply: reply)
+                    let counts = bound?.activity(conversation, user: user, reply: reply)
+                    precondition(counts?.closedWithResults == (!responses && closed))
+                    for packet in belong {
+                        let request = String(decoding: packet, as: UTF8.self)
+                        precondition(!request.contains("closedWithResults") && !request.contains("prefix used for caching"))
+                    }
+                }
                 let attached = !responses && closed ? 2 : 3
                 for (phase, packet) in modelPackets.prefix(attached).enumerated() {
                     let current = try Native.json(packet.objects("tools"))

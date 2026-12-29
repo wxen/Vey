@@ -591,7 +591,8 @@ struct Agent: Sendable {
                     // Count only the menu actually supplied to the first request.
                     // A rejected proposal still counts, a denied operation never starts.
                     if turn.toolContinuity?.reportCounts == true {
-                        toolLog.recordResponse(offered: available.count, proposed: answer.calls.count)
+                        toolLog.recordResponse(offered: available.count, proposed: answer.calls.count,
+                                               closedWithResults: projectResults && answer.closedWithResults)
                     }
                     if answer.calls.isEmpty {
                         if let continuity = turn.toolContinuity, sameRoute, !turn.research,

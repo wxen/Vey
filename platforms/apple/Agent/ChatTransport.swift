@@ -198,6 +198,8 @@ struct Answer {
     var refused = false
     var effort = ""
     var effortReceipt: EffortReceipt?
+    // Set by the local adapter only. No response field can supply this fact.
+    var closedWithResults = false
     var emptyFailure: VeyFault? {
         guard calls.isEmpty, !text.contains(where: { !$0.isWhitespace }) else { return nil }
         if refused { return .native("provider_refused") }
@@ -341,6 +343,13 @@ enum ChatTransport {
             }
         }
         var request = try Native.request(packet, for: route)
+        if finishOnly, params.flag("answerFromResults"), !tools.isEmpty,
+           !researchWorker, !comparison, route.provider == "deepseek",
+           Service.isDeepSeekRoot(route.baseURL), messages.last?.string("role") == "tool" {
+            let wire = packet.object("body")
+            answer.closedWithResults = wire["tools"] == nil && wire["tool_choice"] == nil
+                && wire.objects("messages").last?.string("role") == "user"
+        }
         if let seconds = sustainedSeconds { request.timeoutInterval = seconds }
         timing.requestReadyMS = timing.now()
         answer.effort = packet.string("appliedEffort")
