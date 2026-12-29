@@ -171,6 +171,24 @@ enum RecoveryChecks {
         var service = Service.preset(.transcription)
         service.baseURL = "https://speech.invalid"
         service.keyID = "synthetic-reference"
+        try check(!service.directLocalTranscription)
+        var local = service
+        local.model = "whisper-local"
+        for host in ["127.0.0.1", "localhost", "[::1]"] {
+            local.baseURL = "http://\(host):19647"
+            try check(local.directLocalTranscription)
+        }
+        for root in ["https://127.0.0.1.example", "https://other.example",
+                     "https://user@127.0.0.1", "http://127.0.0.1:19647?forward=true"] {
+            local.baseURL = root
+            try check(!local.directLocalTranscription)
+        }
+        local.baseURL = "http://127.0.0.1:19647"
+        local.proxyID = "proxy"
+        try check(!local.directLocalTranscription)
+        local.proxyID = nil
+        local.directOnProxyAuth = true
+        try check(!local.directLocalTranscription)
         app.prefs.services = [service]
         try check(RecordingScope(app).allows(clip) && RecordingScope(app).allows(nil))
         try check(RecordingDestination.selected(app, clip: clip) == nil)

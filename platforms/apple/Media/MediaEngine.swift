@@ -31,6 +31,17 @@ enum MediaEngine {
         }
     }
 
+    // Only the bundled, same-machine file service documents 422 as a
+    // successful decode with no recognized words. Preserve generic errors for
+    // hosted APIs, custom paths and adapters using another protocol.
+    static func localWhisperFile(_ route: ServiceRoute) -> Bool {
+        guard route.provider == "deepgram", route.model == "whisper-local",
+            route.proxyID == nil, route.proxyURL == nil, !route.directOnProxyAuth,
+            let port = URLComponents(string: route.baseURL)?.port, (1024...65535).contains(port)
+        else { return false }
+        return route.baseURL == "http://127.0.0.1:\(port)"
+    }
+
     static func transcribe(_ file: URL, route: ServiceRoute, language: String = "auto") async throws -> String {
         try await MediaClient(route: route).transcribe(file, language: language)
     }
@@ -241,7 +252,13 @@ actor MediaClient {
         fields["language"] = MediaEngine.transcriptionLanguage(model: route.model, language: language)
         var request = try build("deepgram", fields: fields)
         request.httpBody = bytes
-        let response = try await fetch(request, limit: 4 * Self.mib)
+        let response: Data
+        do {
+            response = try await fetch(request, limit: 4 * Self.mib)
+        } catch NetworkFault.http(422) where MediaEngine.localWhisperFile(route) {
+            try Task.checkCancellation()
+            throw VeyFault.native("speech_empty")
+        }
         let payload = try Native.object(response)
         let results = try Native.provider(["op": "parse", "provider": route.provider, "data": payload])
         guard results.flag("done"), let text = results["text"] as? String else { throw NetworkFault.response }

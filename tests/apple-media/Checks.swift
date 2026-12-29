@@ -31,16 +31,18 @@ private func route(_ provider: String, _ model: String) -> ServiceRoute {
 private actor MockHTTP: MediaTransport {
     private var responses: [(Int, Data)]
     private let failure: Error?
+    private let expectedHost: String
     private(set) var requests = [URLRequest]()
     private(set) var waits = [Int]()
 
-    init(_ data: [(Int, Data)], failure: Error? = nil) {
+    init(_ data: [(Int, Data)], failure: Error? = nil, expectedHost: String = "api.example") {
+        self.expectedHost = expectedHost
         responses = data
         self.failure = failure
     }
 
     func data(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse) {
-        guard let url = request.url, url.host == "api.example", route.accepts(url) else {
+        guard let url = request.url, url.host == expectedHost, route.accepts(url) else {
             throw CheckFailure(description: "Unexpected route")
         }
         requests.append(request)
@@ -285,8 +287,10 @@ private struct Checks {
         try await expectFailure { _ = try await flux.transcribe(file, language: "ja-JP") }
         try check(await blocked.requests.isEmpty)
 
-        func reject<E: Error & Equatable>(_ http: MockHTTP, _ expected: E, line: Int = #line) async throws {
-            let client = MediaClient(route: nova, transport: http)
+        func reject<E: Error & Equatable>(
+            _ http: MockHTTP, _ expected: E, on endpoint: ServiceRoute? = nil, line: Int = #line
+        ) async throws {
+            let client = MediaClient(route: endpoint ?? nova, transport: http)
             do {
                 _ = try await client.transcribe(file, language: "zh-CN")
                 throw CheckFailure(description: "Expected transcription failure at line \(line)")
@@ -295,6 +299,30 @@ private struct Checks {
             }
             try check(await http.requests.count == 1, line: line)
         }
+        func companion(_ base: String, model: String = "whisper-local") -> ServiceRoute {
+            ServiceRoute(id: "local-speech", provider: "deepgram", model: model,
+                         baseURL: base, apiKey: "fixture-credential")
+        }
+        let local = companion("http://127.0.0.1:19647")
+        try check(MediaEngine.localWhisperFile(local))
+        try check(MediaEngine.localWhisperFile(companion("http://127.0.0.1:1024")))
+        for root in ["http://127.0.0.1", "http://127.0.0.1:80", "https://127.0.0.1:19647",
+                     "http://127.0.0.1:19647/relay", "http://127.0.0.1:19647?service=other",
+                     "https://api.example", "https://127.0.0.1.example:19647"] {
+            try check(!MediaEngine.localWhisperFile(companion(root)))
+        }
+        var proxied = local
+        proxied.proxyID = "test"
+        try check(!MediaEngine.localWhisperFile(proxied))
+        let loop = "127.0.0.1"
+        try await reject(MockHTTP([(422, Data())], expectedHost: loop), VeyFault.native("speech_empty"), on: local)
+        try await reject(MockHTTP([], failure: NetworkFault.http(422), expectedHost: loop),
+                         VeyFault.native("speech_empty"), on: local)
+        try await reject(MockHTTP([(502, Data())], expectedHost: loop), NetworkFault.http(502), on: local)
+        try await reject(MockHTTP([(422, Data())], expectedHost: loop), NetworkFault.http(422),
+                         on: companion("http://127.0.0.1:19647", model: "nova-3"))
+        try await reject(MockHTTP([(422, Data())]), NetworkFault.http(422), on: route("deepgram", "whisper-local"))
+        try await reject(MockHTTP([(422, Data())]), NetworkFault.http(422))
         for blank in ["", " \n\u{3000}"] {
             let empty = try reply(["transcript": blank, "words": [], "confidence": 0])
             try await reject(MockHTTP([(200, empty)]), VeyFault.native("speech_empty"))

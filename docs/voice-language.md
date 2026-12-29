@@ -15,6 +15,12 @@ Vey sends the finished recording to the configured service using [Deepgram’s f
 
 [Selecting one language](https://developers.deepgram.com/docs/language) limits recognition to that language. If a clip returns no words, check the spoken language and the microphone input before recording again. Vey does not resubmit the clip to guess a different language or try another provider.
 
+## Retrying with a local service
+
+The recording detail view separates system recognition from a configured file service. **Retry with system speech recognition** uses the installed recognizer and the selected language. **Retry with the local service** sends a copy to the displayed loopback address. Check the local service's own language setting and any further processing it performs. A remote adapter shows its destination and potential cost before retry.
+
+The bundled Mac launcher uses the model name `whisper-local` and the root `http://127.0.0.1:PORT`. When this direct service returns HTTP 422 after decoding a recording without recognized words, the composer and replay screen explain that no speech was recognized. The original clip remains available. Other HTTP failures and other adapters keep their normal error handling. No request is repeated automatically.
+
 ## Other configurations
 
 - Specialized models, unknown adapters and the [local Whisper companion](../examples/local-voice/README.md) retain their original request format. The companion’s operator controls recognition with the server’s language setting.

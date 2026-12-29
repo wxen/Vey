@@ -103,6 +103,8 @@ private actor ObservingSocket: LiveTransport {
         return packet
     }
 
+    nonisolated func prepareToClose() { socket.prepareToClose() }
+
     func close(event: String?, failed: Bool) async {
         closed += 1
         if let event {
@@ -235,7 +237,7 @@ private struct Interop {
             try require(await device.starts == 1)
             try require(await socket.hello == 1)
             switch mode {
-            case "roundtrip", "partial-stop", "tap-roundtrip", "unaligned":
+            case "roundtrip", "no-ack", "partial-stop", "tap-roundtrip", "unaligned":
                 let size = mode == "tap-roundtrip" ? 4_800 : (mode == "unaligned" ? 4_096 : 960)
                 let count = mode == "partial-stop" ? 8 : (24_000 + size - 1) / size
                 for i in 0..<count {
@@ -286,13 +288,14 @@ private struct Interop {
         try require(trust.snapshot.redirects == 0)
         if mode != "bad-root" && mode != "bad-host" { try require(trust.snapshot.verified > 0) }
         if !rejected && mode != "cancel-setup" {
-            try require(await socket.requestedClose)
+            // A server-initiated end must not trigger another close frame.
+            try require(await socket.requestedClose == (mode != "server-close"))
             try require(await traffic.code == 101)
             try require(await traffic.bytesIn > 0)
             try require(await traffic.bytesOut > 0)
-            if ["roundtrip", "tap-roundtrip", "unaligned", "partial-stop", "server-close"].contains(mode) {
+            if ["roundtrip", "tap-roundtrip", "unaligned", "partial-stop", "server-close", "no-ack"].contains(mode) {
                 try require(call.status == "idle")
-                try require(await traffic.failed == false)
+                try require(await traffic.failed == (mode == "no-ack"))
             }
         }
     }

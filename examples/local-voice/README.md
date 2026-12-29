@@ -40,7 +40,11 @@ Choose `ggml-tiny-q5_1.bin` for a lower memory footprint. Explicit languages are
 
 1. In Vey, add **Transcription → Deepgram**, use the API root `http://127.0.0.1:19647`, and enter `whisper-local` as the model. Leave the proxy blank. Read the dedicated token from the private file named by the launcher, normally `~/.config/vey-voice/access.key`. It is created with owner-only permissions in a private directory. Do not place it in the URL.
 2. Use **Check connection** to confirm the model name. Under **Voice and input**, choose the configured transcription service. Review the recognized text before sending.
-3. Keep the terminal open while using it. Control-C stops both processes. There is no background installation. This profile accepts one short AAC recording at a time, up to 30 seconds of decoded audio and 2 MiB of encoded data. A silent or unrecognized recording returns HTTP 422. A second concurrent clip is rejected with HTTP 429.
+3. Keep the terminal open while using it. Control-C stops both processes. There is no background installation. This profile accepts one AAC recording at a time, up to 60 seconds of decoded audio and 2 MiB of encoded data. Rebuild the native decoder above when upgrading from a 30-second version. The existing Whisper server and models need no change. A silent or unrecognized recording returns HTTP 422. A second concurrent clip is rejected with HTTP 429.
+
+The Mac launcher can process a full 55-second Apple dictation in one upload. Clips up to 30 seconds follow the original single-window path. For longer clips the launcher first shortens digital silence beyond 400 ms in a working copy. Quiet speech stays intact. If the remaining audio still exceeds 30 seconds, it chooses a quiet point near the middle. A nearly full minute with no quiet midpoint can require three windows. They run in order in the same local worker. No window overlaps another. The child server keeps its 1 MiB request limit. The full request, including decoding and all recognition windows, still has a 50-second deadline.
+
+If any window returns no text, the whole recording returns HTTP 422. A recognizer error or timeout fails the request. Vey never substitutes a successful prefix for a failed later window. Recognition itself can still mishear words or miss phrases even on success. Check the end before sending. With the recording library enabled, the original audio remains available to review and retry.
 
 The authentication scheme is the token format used by the existing transcription adapter. A caller must match the loopback host and port. The service rejects browser-origin requests. Use a trusted personal computer. The upstream whisper.cpp server does not provide its own access control. Its random local path reduces accidental discovery but is no substitute for process isolation. See [local trust and resource limits](whisper/README.md).
 
@@ -74,7 +78,7 @@ python -m vey_voice --dictation-only --decoder build/decode-m4a \
   --host "$VOICE_LAN_IP" --port 9444 --cert "$VOICE_CERT" --key "$VOICE_KEY"
 ```
 
-On the client select the Deepgram recording adapter, model `whisper-local`, the dedicated credential and the HTTPS origin including port 9444. Do not add a path. This profile does not implement live transcription with Flux.
+On the client select the Deepgram recording adapter, model `whisper-local`, the dedicated credential and the HTTPS origin including port 9444. Do not add a path. The HTTPS recording profile keeps its 30-second limit. It does not implement live transcription with Flux.
 
 For conversational voice, supply a local chat service and a local PCM speech service as well. Use the alias `vey-local` in Vey. Upstream model and voice IDs are set by the operator at launch, so a client cannot select arbitrary processes or endpoints.
 
@@ -109,12 +113,13 @@ python -B whisper/test_probe.py
 python -IB tests/test_bridge.py
 python -IB tests/test_cancel_io.py
 python -IB tests/test_script_display.py
+python -IB tests/test_local_recording.py
 python -IB tests/test_privacy.py
 python -IB tests/apple/verify.py --ios
 python -IB tests/apple/verify_dictation.py --ios
 python -B measurements/summary.py
 ```
 
-The [Apple suites](tests/apple/README.md) use production codecs and isolated, test-only TLS anchors, with no microphone or playback. Live tests cover 18 fault cases, 10 actual bridge fixture sessions and clean shutdown. Recorded tests cover 16 cases including cancellation, malformed data, authentication, duplicate work and the silence guard. Public speech was separately tested against real Whisper. The end-to-end smoke check used local, deterministic chat and synthesis substitutes. No live third-party TTS quality, native phone microphone, acoustic echo cancellation or large-scale concurrency claim follows from those checks.
+The [Apple suites](tests/apple/README.md) use production codecs and isolated, test-only TLS anchors, with no microphone or playback. Live tests cover 19 fault cases, 10 actual bridge fixture sessions and clean shutdown. Recorded tests cover 16 cases including cancellation, malformed data, authentication, duplicate work and the silence guard. Public speech was separately tested against real Whisper. The end-to-end smoke check used local, deterministic chat and synthesis substitutes. No live third-party TTS quality, native phone microphone, acoustic echo cancellation or large-scale concurrency claim follows from those checks.
 
 The integration source is MIT licensed. Pipecat, ONNX Runtime, the upstream engine, models and datasets have their own licenses. This example does not redistribute their code or recordings.

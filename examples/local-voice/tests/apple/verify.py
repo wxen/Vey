@@ -95,6 +95,7 @@ async def inject(executable, work):
             "partial-stop",
             "close-handshake",
             "server-close",
+            "no-ack",
             "cancel-setup",
             "late-start",
             "early-close",
@@ -118,13 +119,8 @@ async def inject(executable, work):
                     identifier, outcome = await asyncio.wait_for(peer.outcomes.get(), 2)
                 except TimeoutError:
                     raise Failure(f"{scenario} received no peer verdict") from None
-                valid = (
-                    ("ok", "transport-close") if scenario in ("roundtrip", "partial-stop") else ("ok",)
-                )
-                if identifier != scenario or outcome not in valid:
+                if identifier != scenario or outcome != "ok":
                     raise Failure(f"{scenario} peer verdict {outcome}")
-                if outcome == "transport-close":
-                    print("fault peer  NOTE transport closed before application close", flush=True)
             print(f"fault peer  PASS {scenario}", flush=True)
     async with listen(work, token, "mismatch") as (peer, port):
         await check(executable, work, token, port, "bad-host")

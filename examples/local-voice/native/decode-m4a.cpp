@@ -12,7 +12,6 @@
 
 namespace {
 constexpr std::size_t input_limit = 2 * 1024 * 1024;
-constexpr std::size_t frame_limit = 30 * 16000;
 using Bytes = std::vector<uint8_t>;
 
 OSStatus read_at(void *context, SInt64 offset, UInt32 count, void *dst, UInt32 *actual) {
@@ -39,7 +38,7 @@ struct Source {
     }
 };
 
-int convert() {
+int convert(std::size_t frame_limit) {
     if (isatty(STDIN_FILENO) || isatty(STDOUT_FILENO)) return 2;
     Bytes data(input_limit + 1);
     const auto count = std::fread(data.data(), 1, data.size(), stdin);
@@ -81,6 +80,10 @@ int convert() {
 }
 } // namespace
 
-int main() {
-    try { return convert(); } catch (...) { return 2; }
+int main(int argc, char **argv) {
+    // A same-machine recording may span two ordinary recognition windows.
+    // No argument keeps the 30-second HTTPS adapter contract.
+    const bool local = argc == 2 && std::strcmp(argv[1], "--local-file") == 0;
+    if (argc != 1 && !local) return 2;
+    try { return convert((local ? 60U : 30U) * 16000U); } catch (...) { return 2; }
 }

@@ -126,6 +126,16 @@ struct Service: Identifiable, Codable, Equatable, Sendable {
         }
         return ["127.0.0.1", "localhost", "[::1]", "::1"].contains(host.lowercased())
     }
+    /// Describes the first recipient only. A user-configured local adapter can
+    /// make its own downstream requests, independent of Vey.
+    var directLocalTranscription: Bool {
+        guard kind == .transcription, provider == "deepgram", targetsLoopback,
+            proxyID == nil, !directOnProxyAuth,
+            let parts = URLComponents(string: baseURL), let url = parts.url, Wire.accepts(url),
+            let host = parts.percentEncodedHost?.lowercased(), parts.query == nil
+        else { return false }
+        return ["127.0.0.1", "localhost", "[::1]", "::1"].contains(host)
+    }
     var isLocalChat: Bool { kind == .chat && (targetsLoopback || loopbackOnly == true || isLocalConnector) }
     /// A stored secret belongs to a single endpoint, adapter and connector.
     func sharesCredentialScope(with old: Self) -> Bool {

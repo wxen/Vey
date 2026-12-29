@@ -237,13 +237,13 @@ private struct RecordingLabel: View {
                     Button(L("Cancel")) { speech.stop() }.buttonStyle(.borderless)
                 }
             } else {
-                Button(L("Retry on this device"), systemImage: "waveform") {
+                Button(L("Retry with system speech recognition"), systemImage: "waveform") {
                     speech.retry(language: language)
                 }
                 .disabled(speech.busy)
                 .accessibilityIdentifier("recording-retry-local")
                 if let destination = RecordingDestination.selected(app, clip: speech.clip) {
-                    upload(destination).disabled(speech.busy)
+                    retryService(destination).disabled(speech.busy)
                 } else if app.prefs.speechMode == "remote", !speech.clip.temporary, !app.localChatOnly {
                     Text(
                         L(
@@ -258,24 +258,31 @@ private struct RecordingLabel: View {
         }
     }
 
-    private func upload(_ target: RecordingDestination) -> some View {
-        Button {
+    private func retryService(_ target: RecordingDestination) -> some View {
+        let local = target.service.directLocalTranscription
+        return Button {
             speech.retry(language: language, destination: target)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Label(L("Upload and retry"), systemImage: "arrow.up.circle")
+                Label(local ? L("Retry with the local service") : L("Upload and retry"),
+                      systemImage: local ? "waveform.circle" : "arrow.up.circle")
                 Text(verbatim: target.endpoint + " · " + target.service.model)
                     .font(.callout).foregroundStyle(.primary)
                     .lineLimit(nil)
                 if let proxy = target.proxy {
                     Text(verbatim: L("Proxy") + " · " + proxy.name).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(L("This service will receive the recording and may charge for this request."))
-                    .font(.caption).foregroundStyle(.secondary)
+                if local {
+                    Text(L("The service at this local address receives the audio. Its settings determine any further processing."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(L("This service will receive the recording and may charge for this request."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if MediaEngine.transcriptionLanguage(
                     model: target.service.model, language: RecordedSpeech.language(language)) == nil
                 {
-                    Text(L("This service detects the language automatically."))
+                    Text(L("The service chooses the language. The selection above applies to system recognition."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

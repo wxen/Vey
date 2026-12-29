@@ -25,7 +25,6 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var lastPlan: ResearchPlan?
     init() { prefs = Preferences(); draft = "Offline fixture" }
     func resetTurn() { token = uuid(); pendingPrompt = nil; draftChangedBeforeSend = false }
-    func stopVoice() {}
     var decision: Decision?
     var pendingPrompt: PendingPrompt?
     var conversations = [Conversation]()
@@ -44,9 +43,20 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
         }
         savedNotes.append(note)
     }
-'''+section('    func stop() {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    let voiceBoundary')+section('    var maySend: Bool','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
+'''+section('    func stop() {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
         _ = (runID, thread, snapshot, verifyBackup)
         lastPlan = selectedPlan
+    }
+}
+
+// The real session owns its stopVoice() implementation. Model only the
+// device boundary so tests can see whether the observer revoked a capture.
+@MainActor final class VoiceBoundary {
+    var dictating = false
+    private(set) var revocations = 0
+    func revoke() {
+        revocations += 1
+        dictating = false
     }
 }
 

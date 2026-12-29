@@ -78,6 +78,28 @@ extension Integration {
             precondition(observed.automaticStops == automatic + 1 && observed.stops == original)
         }
         print("Turning off automatic reading stopped that mode exactly once. No manual stop was issued.")
+        do {
+            let session = setup()
+            let boundary = session.voiceBoundary
+            let initial = boundary.revocations
+            let readerStops = VoiceReader.shared.stops
+            boundary.dictating = true
+            let previous = session.prefs.depth
+            session.prefs.depth = previous == 3 ? 1 : 3
+            precondition(boundary.dictating && boundary.revocations == initial)
+            precondition(VoiceReader.shared.stops == readerStops)
+            var changed = session.prefs
+            changed.depth = previous
+            changed.voiceLanguage = "ja-JP"
+            session.prefs = changed
+            precondition(!boundary.dictating && boundary.revocations == initial + 1)
+            precondition(VoiceReader.shared.stops == readerStops + 1)
+            boundary.dictating = true
+            session.prefs.services[0].model += "-new"
+            precondition(!boundary.dictating && boundary.revocations == initial + 2)
+            precondition(session.draft == "What else?" && session.mode == .research)
+        }
+        print("Depth-only edits preserve dictation. Changing the language or model revokes the original input.")
         for first in ["", "中", "📚"] {
             let valid = setup()
             valid.draft = first + String(repeating: "a", count: 65_536 - first.utf8.count)

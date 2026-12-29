@@ -15,10 +15,13 @@ struct DictationLanguageHint: View {
                     if !liveNova && language.hasPrefix("zh") && !service.model.hasPrefix("flux-general-multi-v1.5") {
                         Text(L("Check Chinese support for this streaming model. You can also choose on-device recognition or a compatible file service."))
                     }
+                } else if service.directLocalTranscription
+                    && MediaEngine.transcriptionLanguage(model: service.model, language: language) == nil {
+                    Text(L("After recording, the local service receives the audio and chooses the recognition language."))
                 } else if let code = MediaEngine.transcriptionLanguage(model: service.model, language: language) {
                     Text(L("Audio is sent after recording. Recognition language") + " · " + code)
                 } else {
-                    Text(L("Audio is sent after recording. This adapter uses service language detection."))
+                    Text(L("Audio is sent after recording. The service chooses the recognition language."))
                 }
             } else {
                 Text(L("Add a transcription service or choose on-device recognition."))

@@ -89,24 +89,23 @@ class Peer:
                 return "missing-application-close"
             await socket.send_json({"type": "session.closed"})
             return "ok"
-        count = {"roundtrip": 25, "partial-stop": 8}.get(mode, 1)
+        count = {"roundtrip": 25, "no-ack": 25, "partial-stop": 8}.get(mode, 1)
         for _ in range(count):
             frame = await self.frame(socket)
             if frame != {"type": "session.input_audio.append", "audio": silence(960)}:
                 return "wrong-audio"
-        if mode == "roundtrip":
+        if mode in ("roundtrip", "no-ack"):
             await socket.send_json(
                 {"type": "session.input_transcript.delta", "delta": "Sample question"}
             )
             await socket.send_json({"type": "session.output_transcript.delta", "delta": "Sample answer"})
             await socket.send_json({"type": "session.output_audio.delta", "delta": silence(4800)})
-        if mode in ("roundtrip", "partial-stop"):
-            close = await self.frame(socket)
-            # The tap may finish before the best-effort close event. The
-            # separate close-handshake case requires an explicit event.
-            if close is None and socket.closed:
-                return "transport-close"
-            return "ok" if close == {"type": "session.close"} else "no-close"
+        if mode in ("roundtrip", "partial-stop", "no-ack"):
+            if await self.frame(socket) != {"type": "session.close"}:
+                return "missing-application-close"
+            if mode != "no-ack":
+                await socket.send_json({"type": "session.closed"})
+            return "ok"
         if mode == "server-close":
             for source, identifier, content, kind in [
                 ("input", "q1", "Re", "interim"),
@@ -141,6 +140,8 @@ class Peer:
         # The production client treats a close event as best effort after a
         # provider failure. No additional payload is accepted.
         final = await self.frame(socket)
+        if mode == "server-close" and final is not None:
+            return "repeated-close"
         return "ok" if final in (None, {"type": "session.close"}) else "unexpected-after-close"
 
 

@@ -844,10 +844,10 @@ Pause	暂停	一時停止
 Playback position	播放进度	再生位置
 Recording	录音	録音
 Resume	继续播放	再生を再開
-Retry on this device	在本机重新转写	この端末でもう一度文字起こし
+Retry with system speech recognition	用系统语音识别重试	システムの音声認識で再試行
 The audio will be removed from this device. Drafts and messages will stay as they are.	这段录音将从本机删除。草稿和消息会保留。	この端末から録音を削除します。下書きとメッセージはそのまま残ります。
 This recording is no longer available.	这段录音已不可用。	この録音は利用できなくなりました。
-This service detects the language automatically.	此服务会自动检测语言。	このサービスは言語を自動で検出します。
+The service chooses the language. The selection above applies to system recognition.	识别语言由服务决定。上方的语言选项适用于系统语音识别。	認識言語はサービス側で決まります。上の言語設定はシステムの音声認識に適用されます。
 This service will receive the recording and may charge for this request.	此服务将收到这段录音，并可能收取本次转写费用。	録音がこのサービスに送信され、今回の文字起こしに料金がかかる場合があります。
 To upload a recording, select a file transcription service. Flux only accepts live audio.	如需上传录音，请选择支持文件转写的服务。Flux 仅支持实时语音。	録音を送信するには、ファイルの文字起こしに対応するサービスを選んでください。Flux はリアルタイム音声専用です。
 Transcript	转写文本	文字起こし結果
@@ -870,7 +870,7 @@ This chat uses only on-device recognition.	当前对话仅使用本机识别。	
 Streaming sends audio as you speak. Discarding cannot recall audio already sent.	流式识别会边说边发送音频。丢弃录音不能撤回已经发出的音频。	ストリーミングでは発話中に音声を送信します。録音を破棄しても送信済みの音声は取り消せません。
 Check Chinese support for this streaming model. You can also choose on-device recognition or a compatible file service.	请确认这个流式模型支持中文。也可以选用本机识别或支持中文的文件转写服务。	このストリーミングモデルの中国語対応をご確認ください。端末上の音声認識や対応するファイル文字起こしも選べます。
 Audio is sent after recording. Recognition language	录音结束后发送 · 识别语言	録音後に送信 · 認識する言語
-Audio is sent after recording. This adapter uses service language detection.	录音结束后发送。这个接口由服务自动判断语言。	録音後に音声を送信し、サービスが言語を自動判定します。
+Audio is sent after recording. The service chooses the recognition language.	录音结束后发送。识别语言由服务决定。	録音後に送信します。認識言語はサービス側で決まります。
 Add a transcription service or choose on-device recognition.	请添加转写服务，或选择本机识别。	文字起こしサービスを追加するか、端末上の音声認識を選んでください。
 Keep recordings	录音保留时间	録音の保存期間
 Regular dictation stays on this device, including failed transcriptions. Recordings are excluded from sync and backups. Discarded takes and temporary chats are not added to the list.	普通对话的听写录音保存在本机，转写失败也会保留。录音不参与同步或备份。已丢弃的录音和临时对话的录音不进入列表。	通常の音声入力は文字起こしに失敗しても端末に保存されます。同期やバックアップの対象外です。破棄した録音と一時チャットの録音は一覧に残りません。
@@ -899,3 +899,6 @@ Live transcription stopped. Audio is still being recorded on this device.	实时
 Recording locally while connecting…	正在本机录音，等待连接…	端末で録音中です。接続を待っています…
 No final transcript arrived.	未收到最终转写结果。	最終的な文字起こし結果を受信できませんでした。
 Partial text. Check it before using it.	这是临时识别的片段，使用前请先核对。	途中の認識結果です。使用する前に確認してください。
+Retry with the local service	交给本机服务重新转写	端末内のサービスで再試行
+The service at this local address receives the audio. Its settings determine any further processing.	录音会交给这个本机地址。后续处理取决于该服务的设置。	この端末内のアドレスに音声を渡します。その後の処理はサービスの設定によって異なります。
+After recording, the local service receives the audio and chooses the recognition language.	录音结束后交给本机服务。识别语言由该服务决定。	録音後に端末内のサービスに音声を渡します。認識言語はサービス側で決まります。

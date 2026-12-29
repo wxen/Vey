@@ -25,8 +25,9 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "whisper"))
 
 from probe_whisper import local_server
-from vey_voice.dictation import application, recognize_speech
+from vey_voice.dictation import application
 from vey_voice.engines import Endpoint
+from vey_voice.local_recording import transcribe_recording
 from vey_voice.script_display import profile
 
 
@@ -70,7 +71,7 @@ async def run(options, token):
         recognition = Endpoint(child["inference_url"])
 
         async def on_clip(pcm):
-            return await recognize_speech(pcm, recognition, language)
+            return await transcribe_recording(pcm, recognition, language)
 
         app = application(token, on_clip, options.decoder, local_port=options.port, render=render)
         runner = web.AppRunner(app, access_log=None, handler_cancellation=True, shutdown_timeout=3)

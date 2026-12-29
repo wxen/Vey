@@ -4,6 +4,8 @@ Run `bash tests/apple-research-modes/run.sh` on macOS with Xcode, Python 3 and a
 
 The approval fixture takes the real selection, model change, send, review and plan snapshot code from Session. It replaces unrelated persistence, device side effects and application startup. The user interface is compiled but never mounted. The agent exercises real storage and request projections independently. See the [interface checks](../apple-ui/README.md) for what is tested in a simulator.
 
+The preference fixture includes the production voice-revocation path with an in-memory observer. Changing reasoning depth alone keeps active dictation alive. A combined language and depth edit or a service change revokes it without changing the research draft.
+
 ## Keyboard updates before dispatch
 
 The staged request checks replace the draft at the last preflight callback. They verify the actual serialized bytes, number of requests, SQLite writes and draft state. They include trailing spaces, a newline, changed internal whitespace, canonically equivalent Unicode with different bytes, real edits and deletion. Separate cases keep temporary, reviewed and attached drafts exact. These checks inject an edit deterministically. They do not measure a physical keyboard's timing.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Handle up to 60 seconds of AAC in the same-machine Mac dictation launcher. Keep earlier recordings intact and require text from every window before returning a result. The standalone HTTPS and live services retain their existing limits.
+- Identify the system recognizer and the configured local service separately. Explain the Mac Whisper companion’s no-speech response in the composer and on retry.
 - Keep the draft and separate recording feedback from the input field. Add configurable blank tap and hold behavior. Signal actual audio, silence, interruption and transcription separately.
 - Save regular Apple dictation in a protected local library before file transcription. Preserve recoverable audio on failure and support playback, language selection, retry, explicit insertion and optional age cleanup. Add opt-in live text for compatible Nova-3 routes.
 - In the optional Android Whisper build, save ordinary microphone and hold dictation locally before transcription. Keep the recording after a failed attempt and support reviewed retry from the draft or saved list. The standard Android build supports separate recording and playback. Regular Windows dictation can save audio for playback and in-process retry. Retain text-only system recognition as a separate option.

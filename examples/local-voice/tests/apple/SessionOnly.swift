@@ -18,14 +18,20 @@ actor MemoryTraffic {
     private(set) var bytesIn = 0
     private(set) var code = 0
     private(set) var failed = false
-    func reserve(_ route: ServiceRoute) throws {
+    @discardableResult
+    func reserve(_ route: ServiceRoute) throws -> TimeInterval {
         guard leases - releases < 2, route.id == "loopback", route.proxyID == nil, route.proxyURL == nil
         else { throw NetworkFault.originMismatch }
         leases += 1
+        return ProcessInfo.processInfo.systemUptime
+    }
+    func abandon(_ route: ServiceRoute, at ticket: TimeInterval) {
+        precondition(route.id == "loopback" && leases > releases)
+        leases -= 1
     }
     func release(
         _ route: ServiceRoute, code: Int, sent: Int, received: Int, start: TimeInterval,
-        fallback: Bool, failed: Bool
+        fallback: Bool, failed: Bool, liveSeconds: Double? = nil
     ) {
         releases += 1
         bytesOut += sent

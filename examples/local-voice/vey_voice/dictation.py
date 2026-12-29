@@ -19,15 +19,20 @@ from .pipeline import ServiceFailure
 
 MAX_BYTES = 2 * 1024 * 1024
 MODEL = "whisper-local"
+WINDOW_BYTES = 30 * 16_000 * 2
+LOCAL_FILE_BYTES = 2 * WINDOW_BYTES
 
 
-async def decode_m4a(data: bytes, decoder: Path) -> bytes:
+async def decode_m4a(data: bytes, decoder: Path, *, local_file: bool = False) -> bytes:
     if not 12 <= len(data) <= MAX_BYTES or data[4:8] != b"ftyp":
         raise ServiceFailure()
     # Only two anonymous pipes cross this boundary. The decoder never receives
     # an endpoint, token, client file name or user-controlled command argument.
+    args = ("--local-file",) if local_file else ()
+    limit = LOCAL_FILE_BYTES if local_file else WINDOW_BYTES
     helper = await asyncio.create_subprocess_exec(
         str(decoder),
+        *args,
         env={"PATH": os.defpath},
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
@@ -36,7 +41,7 @@ async def decode_m4a(data: bytes, decoder: Path) -> bytes:
     try:
         async with asyncio.timeout(8):
             pcm, _ = await helper.communicate(data)
-        if helper.returncode or not pcm or len(pcm) % 2 or len(pcm) > 960_000:
+        if helper.returncode or not pcm or len(pcm) % 2 or len(pcm) > limit:
             raise ServiceFailure()
         return pcm
     finally:
@@ -149,7 +154,7 @@ def application(
                     payload = await request.read()
                     if len(payload) != request.content_length:
                         raise ServiceFailure()
-                    pcm = await decode_m4a(payload, decoder)
+                    pcm = await decode_m4a(payload, decoder, local_file=local_port is not None)
                     text = (await transcribe(pcm)).strip()
                     if len(text.encode()) > 8192:
                         raise ServiceFailure()

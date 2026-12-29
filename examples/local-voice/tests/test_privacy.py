@@ -21,6 +21,7 @@ CASES = [
     "tests/test_bridge.py",
     "tests/test_cancel_io.py",
     "tests/test_script_display.py",
+    "tests/test_local_recording.py",
     "vey_voice",
 ]
 
