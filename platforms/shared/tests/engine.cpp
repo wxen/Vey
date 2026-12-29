@@ -3906,6 +3906,57 @@ void contextFailures() {
     std::cout<<"Context errors are separated from refusals, generic HTTP and 429, with no replay after tools or output.\n";
 }
 
+// An SDK length stop may discard an unfinished tool call. Only the decoder
+// can attest to its absence. Use the real host envelope and both wire formats.
+void replyBudgetAdvice() {
+    for(bool stream:{false,true})for(const std::string mode:{"full","missing","part","tool","text",
+            "strict-room","same-cap","temporary","no-record","changed","later"}) {
+        Mock m;
+        const int window=mode=="same-cap"?32768:49152;
+        const Json service{{"id","model"},{"name","Test"},{"provider","deepseek"},{"model","deepseek-flash"},
+            {"baseURL","https://api.deepseek.com"},{"contextWindow",window},{"stream",stream}};
+        const auto cfg=m.call({{"op","service.save"},{"value",service}});
+        Json prefs{{"model","model"},{"modelVersion",cfg.at("services")[0].at("routeVersion")},{"depth","medium"}};
+        m.data["data-prefs"]=prefs.dump();
+        auto q=chat();
+        q.update({{"depth","medium"},{"temporary",mode=="temporary"},{"revision",cfg.at("revision")}});
+        if(mode=="no-record")q["messages"][0]["content"]="Do not save this. Describe a wave.";
+        auto preview=q;
+        preview["op"]="context.preview";
+        q["approvedContext"]=m.call(preview);
+        q.update({{"id","cap"},{"approvedService","model"},{"approvedRevision",cfg.at("revision")}});
+        int calls=0;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            assert(req.modelRequest&&!req.headers.contains("Authorization")&&body.at("max_tokens")==8192&&
+                   body.at("reasoning_effort")=="high");
+            ++calls;
+            if(mode=="later"&&calls==1&&!stream)return callTool(sink,"calculate",{{"expression","2+3"}});
+            const bool first=mode=="later"&&calls==1;
+            if(mode=="changed"){prefs["depth"]="high";m.data["data-prefs"]=prefs.dump();}
+            Json part{{"role","assistant"},{"content",mode=="text"?"Partial":""}};
+            if(mode=="tool"||first) {
+                Json fn{{"name","calculate"},{"arguments",first?R"({"expression":"2+3"})":"{"}};
+                part["tool_calls"]=Json::array({{{"index",0},{"id","c1"},{"type","function"},{"function",fn}}});
+            }
+            Json usage{{"completion_tokens",8192},{"prompt_tokens",mode=="strict-room"?16385:200}};
+            if(mode!="missing")usage["completion_tokens_details"]={{"reasoning_tokens",mode=="part"?8191:8192}};
+            Json choice{{"index",0},{stream?"delta":"message",part},{"finish_reason",first?"tool_calls":"length"}};
+            Json packet{{"choices",Json::array({choice})}};
+            if(mode=="tool")packet["textOnlyLimit"]=true;
+            if(stream) {
+                sink("data: "+packet.dump()+"\n\n");
+                sink("data: "+Json{{"choices",Json::array()},{"usage",usage}}.dump()+"\n\ndata: [DONE]\n\n");
+            } else {packet["usage"]=usage;sink(packet.dump());}
+            return Response{200,0,{},{}};
+        };
+        const auto failure=Json::parse(run(m,q.dump()));
+        assert(failure.at("error")=="output_limit"&&failure.at("status")==0&&calls==(mode=="later"?2:1));
+        assert(failure.contains("replyBudget")== (mode=="full"));
+        if(mode=="full")assert(failure.at("replyBudget")==Json({{"used",8192},{"higher",12288}}));
+    }
+}
+
 void outputCaps() {
     for(const std::string type:{"openai","openai-responses","anthropic","google","deepseek"}) {
         Mock m;
@@ -5272,6 +5323,7 @@ int main() {
     researchWindows();
     recordBoundaries();
     outputCaps();
+    replyBudgetAdvice();
     longWindows();
     creditFailures();
     modelRejections();

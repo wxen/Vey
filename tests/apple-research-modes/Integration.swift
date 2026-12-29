@@ -115,6 +115,18 @@ actor Fixture {
             let choice: Object = ["message": ["role":"assistant", "content":""], "finish_reason":"length"]
             return try JSONSerialization.data(withJSONObject:["choices":[choice], "usage":usage] as Object)
         }
+        if value == "reasoning-only" || value == "capped-call" {
+            let usage: Object = ["prompt_tokens":192, "completion_tokens":8192,
+                                 "completion_tokens_details":["reasoning_tokens":8192]]
+            var message: Object = ["role":"assistant","content":""]
+            if value == "capped-call" {
+                let fragment: Object = ["id":"unfinished","function":["name":"calculate","arguments":"{"]]
+                message["tool_calls"] = [fragment]
+                message["textOnlyLimit"] = true
+            }
+            let choice: Object = ["message":message, "finish_reason":"length"]
+            return try JSONSerialization.data(withJSONObject:["choices":[choice], "usage":usage] as Object)
+        }
         if value == "capped-empty" {
             let usage = ["prompt_tokens": 192, "completion_tokens": 8192,
                          "prompt_cache_hit_tokens": 128, "prompt_cache_miss_tokens": 64]
@@ -418,6 +430,7 @@ actor Fixture {
         try await recipientChecks()
         try await pageReferenceChecks()
         try await terminalAnswerChecks()
+        try await replyBudgetChecks()
         try await memoryControls()
         try await automaticMemoryDiagnostics()
         try await pendingWebApproval()

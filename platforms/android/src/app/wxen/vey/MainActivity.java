@@ -102,7 +102,7 @@ public final class MainActivity extends Activity {
         launcher = new Launcher(this);
         recordings = new Recordings(getApplicationContext(),main,this::result,this::recordingEvent,
                 ()->event("recordings.changed",""));
-        bridge = new Bridge(getApplicationContext(), this::deliver);
+        bridge = new Bridge(getApplicationContext(), this::deliver, main, this::deliverNow);
         reader = new OfflineReader(getApplicationContext(),main,
                 (id,error) -> result(id,error == null ? Boolean.TRUE : null,error));
         restoreBars((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
@@ -230,11 +230,13 @@ public final class MainActivity extends Activity {
 
     private void deliver(String value) {
         if (!renderer.attached()) return;
-        main.post(() -> {
-            if (renderer.attached() && port != null && !isDestroyed() && START.equals(web.getUrl())) {
-                try {port.postMessage(new WebMessage(value));} catch (IllegalStateException ignored) {}
-            }
-        });
+        main.post(() -> deliverNow(value));
+    }
+
+    private void deliverNow(String value) {
+        if (renderer.attached() && port != null && !isDestroyed() && START.equals(web.getUrl())) {
+            try {port.postMessage(new WebMessage(value));} catch (IllegalStateException ignored) {}
+        }
     }
 
     private void result(String id, Object value, String error) {

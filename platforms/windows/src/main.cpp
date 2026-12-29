@@ -2,6 +2,7 @@
 #include "platform.h"
 #include "photo.h"
 #include "speech-policy.h"
+#include "reply-wake.h"
 #include "recording-device.h"
 #include <WebView2.h>
 #include <curl/curl.h>
@@ -22,6 +23,8 @@ namespace {
 constexpr auto startPage = L"https://vey.invalid/index.html";
 constexpr UINT delivery = WM_APP+23;
 constexpr UINT microphone = WM_APP+24;
+constexpr UINT startReplyWake = WM_APP+25;
+constexpr UINT_PTR replyTimer = 0x5244; // separate from speech tokens
 using Guard = std::lock_guard<std::mutex>;
 
 void checked(HRESULT code) {
@@ -189,6 +192,7 @@ class Window {
     std::string microphoneId;
     std::thread recognizer;
     WindowsHost host;
+    ReplyWake replyWake;
     std::mutex mutex;
     std::condition_variable signal;
     struct Job {
@@ -208,8 +212,13 @@ class Window {
             post(Json{{"id",id},{"event",name},{"value",std::move(data)}}.dump());
         }};
 public:
-    Window():host([this](std::string data){post(std::move(data));}) {}
+    Window():host([this](std::string data){post(std::move(data));}) {
+        host.deferDelta=[this](const std::string& id,uint64_t ticket) {
+            return replyWake.request(id,ticket,[this]{return PostMessageW(window,startReplyWake,0,0)!=0;});
+        };
+    }
     ~Window() {
+        replyWake.close();
         {
             Guard lock(mutex);
             exiting=true;
@@ -247,6 +256,23 @@ public:
         { Guard lock(mutex);pending.swap(replies); }
         if (!trusted()) return;
         for (auto& value : pending) view->PostWebMessageAsString(wide(value).c_str());
+    }
+    void drainReplyWake() {
+        auto tickets=replyWake.take();
+        if(tickets.empty())return;
+        // A previous delivery may still be queued. Preserve its place before
+        // claiming any prefix from these tickets, then deliver inline.
+        drain();
+        for(const auto& [id,ticket]:tickets) {
+            if(!trusted())return;
+            std::wstring encoded;
+            const auto state=takeDelta(id,ticket,{},[&](const std::string& message){
+                encoded=wide(message);
+                return true;
+            });
+            if(state==DeltaStatus::ready)view->PostWebMessageAsString(encoded.c_str());
+            if(state==DeltaStatus::retry)host.deferDelta(id,ticket);
+        }
     }
     void background() {
         while (true) {
@@ -560,7 +586,15 @@ public:
                     info->ptMinTrackSize={420,450};
                     return 0;
                 }
+                case startReplyWake:
+                    if(!SetTimer(handle,replyTimer,24,nullptr))self->replyWake.take();
+                    return 0;
                 case WM_TIMER:
+                    if(wp==replyTimer){
+                        KillTimer(handle,replyTimer);
+                        self->drainReplyWake();
+                        return 0;
+                    }
                     if (!self->reading.owns(wp)) break;
                     self->pollSpeech(wp);
                     return 0;
@@ -596,6 +630,8 @@ public:
                     self->microphoneId.clear();
                     return 0;
                 case WM_DESTROY:
+                    self->replyWake.close();
+                    KillTimer(handle,replyTimer);
                     self->stopMic=2;
                     self->recordings.hide();
                     self->endSpeech("cancelled",false);

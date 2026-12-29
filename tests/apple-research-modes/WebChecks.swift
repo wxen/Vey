@@ -1343,6 +1343,112 @@ extension Integration {
 }
 
 extension Integration {
+    @MainActor static func replyBudgetChecks() async throws {
+        let store = LocalStore(at:URL(fileURLWithPath:CommandLine.arguments[1]+".budget-advice"),origin:"fixture")
+        var model = Service.preset(.chat, "deepseek")
+        model.stream = false
+        model.keyID = "fixture-web-key"
+        var prefs = Preferences()
+        prefs.services = [model]
+        prefs.selectedChat = model.id
+        let ordinary = try ModelCapacity(model, depth:"medium", preferences:prefs)
+        let applied = EffortReceipt(["outputLimit":8192, "effortField":"reasoning_effort", "effortValue":"high"])
+        var answer = Answer()
+        answer.effortReceipt = applied
+        answer.add(["done":true, "truncated":true, "finishReason":"length", "textOnlyLimit":true])
+        answer.usage = ["outputTokens":8192,"reasoningTokens":8192]
+        func advice(_ reply: Answer, service:Service? = nil, input:Int = 1024) throws -> ReplyBudgetAdvice? {
+            let capacity = try service.map { try ModelCapacity($0, depth:"medium", preferences:prefs) } ?? ordinary
+            return ReplyBudgetAdvice(answer:reply,capacity:capacity,preferences:prefs,input:input,tools:[])
+        }
+        guard let value = try advice(answer) else { preconditionFailure("Missing budget advice") }
+        precondition(value.used == 8192 && value.higher == 16384 && !value.message.contains("{"))
+        for key in ["missing","short","mismatch","refused","partial","proposal","missingReceipt","changedEffort",
+                    "missingEvidence","priorTool","otherStop","staleEvidence",
+                    "inconsistentTotal","lowTotal","largeReported","overflowTotal"] {
+            var invalid = answer
+            switch key {
+            case "missing": invalid.usage["reasoningTokens"] = nil
+            case "short": invalid.usage["outputTokens"] = 8191
+            case "mismatch": invalid.usage["reasoningTokens"] = 8193
+            case "refused": invalid.refused = true
+            case "partial": invalid.text = "Partial"
+            case "proposal": invalid.calls = [["name":"calculate"]]
+            case "missingReceipt": invalid.effortReceipt = nil
+            case "inconsistentTotal":
+                invalid.usage["inputTokens"] = 1200
+                invalid.usage["totalTokens"] = 80000
+            case "lowTotal": invalid.usage["totalTokens"] = 8191
+            case "largeReported": invalid.usage["inputTokens"] = Int.max
+            case "overflowTotal": invalid.usage["totalTokens"] = Int.max
+            case "missingEvidence": invalid.textOnlyLimit = false
+            case "priorTool": invalid.timing.firstToolMS = 0
+            case "otherStop": invalid.finishReason = "max_tokens"
+            case "staleEvidence": invalid.add(["done":true,"truncated":true,"finishReason":"length"])
+            default: invalid.effortReceipt = EffortReceipt(["outputLimit":8192,"effortField":"reasoning_effort","effortValue":"low"])
+            }
+            let rejected = try advice(invalid)
+            precondition(rejected == nil, key)
+        }
+        for key in ["custom","gateway","other","small"] {
+            var service = model
+            switch key {
+            case "custom": service.extra = #"{"max_tokens":8192}"#
+            case "gateway": service.baseURL = "https://gateway.example.org"
+            case "other": service.model = "other"
+            default: service.contextWindow = 32768
+            }
+            let rejected = try advice(answer, service:service)
+            precondition(rejected == nil, key)
+        }
+        var narrow = model
+        narrow.contextWindow = 65536
+        let tight = try advice(answer,service:narrow,input:50_000)
+        precondition(tight == nil)
+        let initialBudget = prefs.contextBudget
+        for (budget,room) in [(24576,24576), (65536,49152)] {
+            prefs.contextBudget = budget
+            var metered = answer
+            metered.usage["inputTokens"] = room
+            metered.usage["totalTokens"] = room + 8192
+            let fits = try advice(metered,service:narrow)
+            precondition(fits == value)
+            metered.usage["inputTokens"] = room + 1
+            metered.usage["totalTokens"] = room + 8193
+            let outside = try advice(metered,service:narrow)
+            precondition(outside == nil)
+        }
+        prefs.contextBudget = initialBudget
+        for key in ["normal","private","unreported","noRecord","noReceipt","otherModel","partialCall"] {
+            let thread = Conversation(title:"Empty", privateMode:key=="private", modelID:model.id,
+                                      chatRecipientRevision:prefs.chatRevision(model))
+            let question = Message(role:"user", text:"I need an idea for a poster.")
+            if !thread.privateMode { try await store.persist(thread,messages:[question]) }
+            var turn = UserTurn(conversation:thread, history:[question], research:false, image:nil, mime:nil)
+            if key != "noReceipt" {
+                turn.toolContinuity = ToolContinuity(previous:nil, reportCounts:key != "noRecord") { _ in }
+            }
+            var observations = [ReplyBudgetAdvice]()
+            turn.exhaustedReply = { observations.append($0) }
+            var actual = prefs
+            if key == "otherModel" { actual.services[0].model = "deepseek-v4-pro" }
+            let sample = key == "unreported" ? "capped-empty" : (key == "partialCall" ? "capped-call" : "reasoning-only")
+            await Fixture.shared.reset([sample])
+            do {
+                try await Agent(prefs:actual, store:store, events:{ await Fixture.shared.countUsage($0) },
+                                allow:{ _ in preconditionFailure("No extra approval") }).run(turn)
+                preconditionFailure("No text must stay a failure")
+            } catch VeyFault.native("model_output_limit") {}
+            let (packets,count) = await Fixture.shared.result()
+            precondition(packets.count == 1 && count == 1)
+            let wire = try Native.object(packets[0])
+            precondition(wire.integer("max_tokens") == 8192 && wire.string("reasoning_effort") == "high")
+            precondition(!String(decoding:packets[0],as:UTF8.self).contains(value.message))
+            precondition(observations == (key=="normal" ? [value] : []),key)
+        }
+        print("Verified output exhaustion, local High guidance, unchanged model calls and opt-outs.")
+    }
+
     static func terminalAnswerChecks() async throws {
         let store = LocalStore(at:URL(fileURLWithPath:CommandLine.arguments[1]+".closing"),origin:"closing")
         for suffix in ["","/v1"] {

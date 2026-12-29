@@ -191,6 +191,8 @@ struct Answer {
     var done = false
     var incomplete = false
     var outputLimitReached = false
+    // A truncated call is absent from calls. Only the SDK can attest that no fragment arrived.
+    var textOnlyLimit = false
     var resumable = false
     var continuationBytes = 0
     var assistantWireBytes = 0
@@ -211,6 +213,7 @@ struct Answer {
         usage.merge(batch.object("usage")) { _, new in new }
         done = done || batch.flag("done")
         refused = refused || batch.flag("refused")
+        if batch.flag("done") { textOnlyLimit = batch.flag("textOnlyLimit") }
         if !batch.string("finishReason").isEmpty { finishReason = batch.string("finishReason") }
         if let bytes = batch["assistantWireBytes"] as? Int { assistantWireBytes = bytes }
         if batch.flag("resumable") {

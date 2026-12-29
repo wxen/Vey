@@ -16,7 +16,7 @@ compile "$sdk/agents-sdk/src/agents.cpp" agents
 compile "$sdk/mcp-tools-sdk/src/tools.cpp" tools
 compile "$sdk/ai-providers-sdk/src/ai_providers.cpp" providers
 compile "$here/../native/engine.cpp" engine
-for test in engine fixture outbound catalog memory-revocation sustained demo-driver; do
+for test in engine fixture outbound catalog memory-revocation sustained reply-release demo-driver; do
     source="$here/$test.cpp"
     if [ "$test" = demo-driver ]; then source="$root/platforms/android/tests/demo-driver.cpp"; fi
     compile "$source" "test-$test"
@@ -27,3 +27,4 @@ done
 "$out/catalog" </dev/null
 "$out/memory-revocation"
 "$out/sustained"
+"$out/reply-release"

@@ -74,6 +74,10 @@ Apple stages a normal message before model dispatch. A late keyboard callback ma
 
 Android and Windows keep short reads without a line ending in a bounded buffer. An SSE event boundary can be processed as soon as it arrives, including a carriage return, a split CRLF or the end of the stream. Transport accounting and cancellation still run on each read.
 
+An eligible ordinary stream on Android or Windows can leave a short burst queued when the provider pauses between reads. The sender keeps ownership until a host callback claims a matching prefix. The first visible text, normal 8,192-byte flush, tool transition and terminal response retain their usual delivery path. A delayed callback may present up to 8,191 bytes after a short pause. The 24 ms timer is a scheduling target. A busy host can wait for the next ordinary flush.
+
+The host holds a request ID and a ticket. A delayed Android callback whose ticket has changed returns to the tail of the main queue before attempting delivery. Windows drains older messages first. Cancellation, a changed revision, an obsolete ticket or a failed content check prevents a claim. Android can use an idle worker for a large pending check. Ordinary requests keep their original capacity of four running and 32 waiting. Two independent permits bound the optional work. The sender accounts for a claimed prefix exactly once and retains the full response for storage.
+
 While a reply streams, the shared renderer appends plain text and keeps earlier text nodes in place. Long replies start a new node at a text boundary. This keeps an existing selection in the partial reply stable as new text arrives. A tool-stage reset or revocation discards the transient view. When the turn finishes, the normal message renderer takes over.
 
 Apple prepares the normalized message, one-turn policy, research plan and narrowed settings once per synchronous send. The original draft remains available until staging or submission succeeds. This is an immutable local value. It is never reused across sends, after a review sheet or to authorize later tool calls. A new check validates the current destination and evidence before dispatch.

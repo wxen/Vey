@@ -64,6 +64,13 @@ class AndroidHost final : public Host {
     }
 public:
     AndroidHost(JNIEnv* e, jobject o) : env(e),bridge(o) {
+        deferDelta=[this](const std::string& id,uint64_t ticket) {
+            Frame frame(env);
+            const auto scheduled=env->CallBooleanMethod(bridge,method("deferDelta","([BJ)Z"),
+                                                        makeBytes(env,id),static_cast<jlong>(ticket));
+            check(env);
+            return scheduled==JNI_TRUE;
+        };
         restricted=[this](std::string_view text) {
             Frame frame(env);
             auto blocked=env->CallBooleanMethod(bridge,method("restricted","([B)Z"),makeBytes(env,text));
@@ -148,6 +155,33 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_app_wxen_vey_Bridge_run(
         AndroidHost host(env,owner);
         return makeBytes(env,vey::client::run(host,readBytes(env,payload)));
     } catch (...) {return nullptr;}
+}
+
+// Construct the checker on the callback's own thread. No worker environment,
+// response pointer or decoder survives into this independent JNI entry.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_app_wxen_vey_Bridge_takeDelta(
+        JNIEnv* env,jobject owner,jbyteArray key,jlong ticket,jboolean stage) {
+    try {
+        AndroidHost local(env,owner);
+        jbyteArray encoded=nullptr;
+        const auto state=vey::client::takeDelta(readBytes(env,key),static_cast<uint64_t>(ticket),
+            local.restricted,[&](const std::string& text){
+                encoded=makeBytes(env,text);
+                return encoded!=nullptr;
+            },stage?vey::client::DeltaPass::stage:vey::client::DeltaPass::main);
+        if(state==vey::client::DeltaStatus::retry)return env->NewByteArray(0);
+        if(state==vey::client::DeltaStatus::background)return env->NewByteArray(1);
+        if(state==vey::client::DeltaStatus::ready||state==vey::client::DeltaStatus::staged)return encoded;
+    } catch(...) {}
+    return nullptr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_app_wxen_vey_Bridge_claimDelta(
+        JNIEnv* env,jobject,jbyteArray key,jlong ticket) {
+    try {
+        using namespace vey::client;
+        return takeDelta(readBytes(env,key),static_cast<uint64_t>(ticket),{},{},DeltaPass::commit)==DeltaStatus::ready;
+    } catch(...) {return JNI_FALSE;}
 }
 
 extern "C" JNIEXPORT void JNICALL Java_app_wxen_vey_Bridge_cancel(

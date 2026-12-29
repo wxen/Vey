@@ -39,6 +39,8 @@ public final class JSONObject {
 driver = r'''#include "engine.h"
 #include <cassert>
 namespace vey::client {
+DeltaStatus takeDelta(const std::string&,uint64_t,const std::function<bool(std::string_view)>&,
+                      const std::function<bool(const std::string&)>&,DeltaPass) {std::abort();}
 void cancel(const std::string&) {std::abort();}
 bool answer(const std::string&,const std::string&,bool) {std::abort();}
 std::string run(Host& host,std::string_view scenario) {

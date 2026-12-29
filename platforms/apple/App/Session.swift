@@ -1026,6 +1026,7 @@ final class Session {
         run = Task { [weak self] in
             guard let self else { return }
             var searchHTTP: Int?
+            var budgetAdvice: ReplyBudgetAdvice?
             do {
                 if !staged && !thread.privateMode { try await store.persist(thread, messages: [user]) }
                 guard runID == self.token else { return }
@@ -1053,6 +1054,7 @@ final class Session {
                             self.finishedTools = log
                         }
                         turn.searchAnswerFailure = { searchHTTP = $0 }
+                        turn.exhaustedReply = { budgetAdvice = $0 }
                     }
                     try await agent.run(turn) { [weak self] in
                         guard let self else { throw CancellationError() }
@@ -1082,12 +1084,13 @@ final class Session {
             } catch {
                 let sameTurn = self.current.id == thread.id && self.messages.last?.id == user.id
                 await self.finish(id: runID, action: action, approved: snapshot, failure: error,
-                                  searchHTTP: sameTurn ? searchHTTP : nil)
+                                  searchHTTP: sameTurn ? searchHTTP : nil,
+                                  budgetAdvice: sameTurn ? budgetAdvice : nil)
             }
         }
     }
     private func finish(id: String, action: Composition, approved: Preferences, failure: Error?,
-                        searchHTTP: Int? = nil) async {
+                        searchHTTP: Int? = nil, budgetAdvice: ReplyBudgetAdvice? = nil) async {
         guard token == id else { return }
         if let decision { resolve(decision.id, allowed: false) }
         let wasCancelled = Task.isCancelled || failure is CancellationError
@@ -1097,7 +1100,17 @@ final class Session {
         #endif
         if wasCancelled { notices.append(L("Stopped")) }
         if let failure, !wasCancelled {
-            if let code = searchHTTP, (failure as? NetworkFault) == .http(code),
+            if let budgetAdvice, (failure as? VeyFault) == .native("model_output_limit"),
+                running, action == .chat, mode == .chat, !navigationPending, panel == nil,
+                !current.privateMode, !localChatOnly, response.isEmpty,
+                let selected, selected.id == originalSelection, current.modelID == selected.id,
+                current.chatRecipientRevision == prefs.chatRevision(selected),
+                approved.services.first(where: { $0.id == selected.id }) == selected,
+                approved.effort == prefs.effort, approved.boundedInput == prefs.boundedInput,
+                approved.longTokenLimit == prefs.longTokenLimit
+            {
+                error = budgetAdvice.message
+            } else if let code = searchHTTP, (failure as? NetworkFault) == .http(code),
                 running, action == .chat, mode == .chat, !navigationPending, panel == nil,
                 !current.privateMode, !localChatOnly, response.isEmpty,
                 let selected, selected.id == originalSelection, current.modelID == selected.id,

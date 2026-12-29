@@ -55,3 +55,7 @@ The native reader has its own review step. These checks decline every valid requ
 ## Automatic note receipts
 
 The fixture checks the production maintenance path with synthetic content and a local SQLite store. It verifies a single request with the current user message, default prompt and output limit. An output-limit stop, an empty result, declined extraction, explicit abstention, local rejection, a new note and a verified duplicate have distinct diagnostic outcomes. The tests also cover ordinary short calls, cancellation, changed routes and disabled or stale diagnostics. All displayed labels must remain separate from input text and stored messages.
+
+## Output limit evidence
+
+The ordinary Flash checks distinguish a verified reasoning-only length stop from a partial call or partial text. They exercise the smaller of the configured input budget and the remaining window, including an exact fit and a one-token overrun. A reported total that conflicts with input and output suppresses the suggestion. The original error, usage and request count remain unchanged. All cases use the local fixture.

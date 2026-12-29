@@ -1838,7 +1838,7 @@ function attachReceipt(reply,result,request) {
 }
 // Only the live native result can supply these counts. Never reconstruct
 // them from saved info.calls, progress events or the assistant's text.
-let toolActivity=new WeakMap(),searchFailures=new WeakMap();
+let toolActivity=new WeakMap(),searchFailures=new WeakMap(),replyBudgets=new WeakMap();
 const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout";
 function pageIssueText(issue) {
   if(!issue||!known(pageErrors,issue.reason))return "";
@@ -1855,6 +1855,11 @@ function hasExcerptNotice(message) {
 }
 function qualifiedText(message) {
   return hasExcerptNotice(message)?t("searchExcerptsOnly")+"\n\n"+message.text:message.text;
+}
+function budgetSelection(model,key,windowSize) {
+  return officialDeepSeek(model)&&model.model==="deepseek-flash"&&model.contextWindow===windowSize&&
+    !model.proxyId&&!model.fallback&&!model.binding&&!model.plugin&&currentDestination("model",model)&&
+    ["auto","medium"].includes(preferences.depth)&&!preferences.sustainedTokens&&permissionKey(model)===key;
 }
 function canKeepActivity(request) {
   const scope=request.approvedContext?.toolScope;
@@ -2478,6 +2483,7 @@ function switchThread(next,draft="") {
   stopSpeaking();
   toolActivity=new WeakMap();
   searchFailures=new WeakMap();
+  replyBudgets=new WeakMap();
   researchRuns.clear();clearResearch();
   state=next;
   closePanel();
@@ -2971,6 +2977,13 @@ function turn(message,position) {
        saved.model===service()?.id&&saved.revision===config.revision)
       content.append(muted("modelAfterSearch"));
     content.append(dom("div",{class:"failure"},reason(message.failure)));
+    const budget=replyBudgets.get(message);
+    if(budget&&budget.failure===message.failure&&message.failure.error==="output_limit"&&!message.text&&
+       state.messages[position]===message&&position===state.messages.length-1&&
+       !state.temporary&&!state.private&&!state.privateMode&&!localChat()&&
+       budgetSelection(service(),budget.key,budget.window))
+      content.append(dom("p",{class:"muted"},t("replyBudgetAdvice").replace("{used}",tokenCount(budget.used))
+        .replace("{higher}",tokenCount(budget.higher)).replace("{depth}",t(preferences.depth))));
   }
   if(message.unsaved===true)content.append(muted("contextUnsaved"));
   if(message.info?.switched===true)content.append(muted("contextOnce"));
@@ -5084,7 +5097,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
-  let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false;
+  let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false,budgetAdvice=null;
   $("partial").hidden=false;
   $("output").textContent="";
   $("progress").textContent=t("preparing");
@@ -5144,6 +5157,16 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
         !task.direct&&!task.pageIssue&&!task.partialText&&running===task&&state===thread&&canKeepActivity(request)&&
         service()===model&&permissionKey(model)===authorized&&request.sourceService===model.id&&
         !request.approvedContext?.switched&&!!request.searchId&&request.approvedContext?.toolScope?.searchId===request.searchId;
+      const cap=e?.replyBudget,context=request.approvedContext;
+      if(e?.ok===false&&e.error==="output_limit"&&e.status===0&&cap&&
+         Number.isSafeInteger(cap.used)&&cap.used>0&&cap.used===context?.reserve&&
+         Number.isSafeInteger(cap.higher)&&cap.higher>cap.used&&cap.higher<=context.window/4&&
+         context.estimated<=context.window-cap.higher&&!context.needs_compaction&&!context.switched&&
+         !plan&&!photo&&!message.photo&&!message.hasAttachment&&!request.imageToken&&
+         !task.cancelled&&!task.revoked&&!task.direct&&!task.partial&&!task.partialText&&
+         running===task&&state===thread&&thread.messages.at(-1)===message&&canKeepActivity(request)&&
+         request.sourceService===model.id&&service()===model&&budgetSelection(model,authorized,context.window))
+        budgetAdvice={used:cap.used,higher:cap.higher,key:authorized,window:context.window};
       if(task.review)failStage(task.review.final,task.cancelled?{error:"cancelled"}:e);
       throw e;
     }
@@ -5175,6 +5198,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     const failure=known(errorMap,e?.error)?e.error:"internal";
     reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
+    if(budgetAdvice&&reply.failure.error==="output_limit"&&!reply.text)
+      replyBudgets.set(reply,{...budgetAdvice,failure:reply.failure});
     if(modelAfterSearch)searchFailures.set(reply,{failure:reply.failure,status:reply.failure.status,
       model:model.id,revision:config.revision});
     if(["output_limit","truncated","sustained_limit","sustained_usage"].includes(reply.failure.error))reply.incomplete=true;

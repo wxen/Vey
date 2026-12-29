@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Let a short pending burst reach the renderer during a network pause on Android and Windows. Preserve its position behind already queued text, and discard a stale preview on cancellation or a route change.
+- Explain a verified DeepSeek Flash output limit in ordinary chat. Keep the original question available for editing. Changing the limit and sending a new request both require user action.
+
 - Distinguish an early stream read from visible text. Wait briefly before changing the label, retire it on cancellation and preserve tool progress. Ignore formatting alone when checking for an empty reply. Keep the original UTF-8 bytes of visible text and bound Apple preview work on long combining sequences.
 - Respect explicit requests to avoid the web in ordinary chat and parallel review. Restore the configured web tools on the next turn. Keep local tools available throughout.
 - Keep upstream and locally shortened research sources distinct across worker preparation, final synthesis and the Apple research review.

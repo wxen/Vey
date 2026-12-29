@@ -349,6 +349,8 @@ Test search	测试搜索	検索をテスト
 Text size	字号	文字サイズ
 Text to speech	语音合成	音声合成
 The description model receives public outcomes and counts. Built-in search sends a query to DuckDuckGo. Both web tools have separate routes in Proxies.	说明模型只接收公开的执行状态和数量。内置搜索会将查询发给 DuckDuckGo。可在“代理”中分别设置搜索和网页读取的线路。	説明用モデルには公開できる実行状態と件数だけを送ります。内蔵検索は検索語を DuckDuckGo に送ります。検索とページ取得の経路は「プロキシ」で個別に指定できます。
+The service reported using all {used} output tokens for reasoning. No reply text arrived.	服务报告本次输出的 {used} 个令牌全部用于推理，没有返回正文。	サービスの報告では、出力トークン {used} 個をすべて推論に使い、返信本文が届きませんでした。
+Choose Edit below your question to open a branch. High in Thinking depth allows up to {higher} output tokens per request and stays selected. Resending may take longer and cost more.	点原问题下方的「编辑」可打开分支。将「思考深度」设为「高」后，每次请求的输出上限可提高到 {higher} 个令牌。此设置会保留，重发可能更慢并另行计费。	質問の下の「編集」で分岐できます。「思考の深さ」を「高」にすると、出力上限がリクエストごとに {higher} トークンに増えます。設定は維持され、再送すると時間や料金が増える場合があります。
 The model reached its output limit before returning an answer. Try a shorter question or a larger output budget.	模型在给出回答前已用完输出额度。可以缩短问题或提高输出上限。	回答を返す前にモデルの出力上限に達しました。質問を短くするか、出力上限を増やしてください。
 The provider returned an incomplete reply.	服务方返回的回答不完整。	サービスからの回答は途中で終了しました。
 The model reached its output limit.	模型已达到输出上限。	モデルの出力上限に達しました。

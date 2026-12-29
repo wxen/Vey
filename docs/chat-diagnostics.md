@@ -69,6 +69,18 @@ For example, the bundled Vey Local Text profile with its default settings, no at
 
 The separate Apple Model Lab tests isolated requests. With its instruction option on, it uses the comparison prompt and a fixed output budget. For a production chat, inspect the actual chat receipt and [the local adapter checks](../tests/apple-effort/README.md).
 
+### No text after reasoning
+
+In an ordinary chat with the official DeepSeek Flash profile, a reply can exhaust the output allowance before any text appears. When the service confirms that every output token went to reasoning, Vey checks whether **High** would leave enough room for the input. If it would, the local explanation gives the two limits.
+
+1. Choose **Edit** below the question. The original stays in the previous branch.
+2. Open **Thinking depth** next to the message box and choose **High**. This choice persists. Switch it back after the reply if you only need it once.
+3. Review the draft before sending. The next request can take longer and cost more. Vey never resends it from this notice.
+
+Auto and High may use the same provider reasoning setting. In that case, the change gives the response more room. It cannot guarantee a complete or more accurate answer. Only the reported counts appear in the explanation.
+
+Vey keeps the usual error for uncertain cases. A missing usage field, a partially received tool request, an earlier tool round, a temporary conversation or an incompatible custom limit can all suppress the suggestion. Partial text remains available. The explanation is local to that failure and never becomes a message to the model.
+
 ## Automatic memory on Apple devices
 
 When both automatic memory and diagnostics are on, **Details** can show the result of a background extraction for the active conversation. A saved entry, an existing note, a model decision to propose no note, an unusable response and an explicitly reported output limit are different outcomes. An existing note is reported only when a local lookup confirms the same text. The inspector receives fixed, localized labels. It receives neither the message nor the note body through this diagnostic.

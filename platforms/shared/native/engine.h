@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -52,6 +53,9 @@ class Host {
 public:
     // Optional on-device text check. No network, disk writes or prompt edits.
     std::function<bool(std::string_view)> restricted;
+    // Optional worker-side request for ONE delayed UI callback. Only the
+    // opaque ticket and ID cross threads. Never carry a native address.
+    std::function<bool(const std::string&,uint64_t)> deferDelta;
     // Opt in to a separate, credential-free text statistics conversation.
     virtual bool offlineDemo() const {return false;}
     virtual ~Host() = default;
@@ -67,6 +71,13 @@ public:
 // A request has one terminal reply and zero or more progress events, all with
 // the same id. Hosts deliver cancel() independently of the worker queue.
 std::string run(Host&, std::string_view input);
+// Only a serial UI queue may deliver, either directly or by committing
+// a checked copy. A staging worker can only prepare, never claim bytes.
+enum class DeltaPass { direct, main, stage, commit };
+enum class DeltaStatus { stale, retry, ready, background, staged };
+DeltaStatus takeDelta(const std::string& id,uint64_t ticket,
+    const std::function<bool(std::string_view)>& restricted,
+    const std::function<bool(const std::string&)>& prepare,DeltaPass pass=DeltaPass::direct);
 void cancel(const std::string& id);
 bool answer(const std::string& id, const std::string& challenge, bool approve);
 

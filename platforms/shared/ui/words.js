@@ -721,6 +721,10 @@ const lexicon = {
   errorNetwork: ["Couldn’t connect. Check the service or proxy.", "无法连接，请检查服务地址或代理。", "接続できません。サービスまたはプロキシを確認してください。"],
   errorTls: ["The secure connection failed. Check the certificate.", "安全连接失败，请检查证书。", "安全な接続に失敗しました。証明書を確認してください。"],
   errorTimeout: ["The request timed out.", "请求超时。", "リクエストがタイムアウトしました。"],
+  replyBudgetAdvice: [
+    "The service reported that reasoning used all {used} output tokens. No reply text arrived. Choose Edit below your question to start a branch. Beside the message box, open {depth} and choose High for up to {higher} output tokens per request. High stays selected. Resending may take longer and cost more.",
+    "服务报告，本次 {used} 个输出令牌全部用于推理，未返回正文。点问题下方的「编辑」打开分支，再点输入框旁的「{depth}」选「高」，每次请求的输出上限为 {higher} 个令牌。此选择会保留，重发可能耗时更长、费用更高。",
+    "サービスの報告では、出力枠の {used} トークンすべてが推論に使われ、回答本文は届きませんでした。質問の下の「編集」で分岐を開き、入力欄の横の「{depth}」から「高」を選ぶと、１回の出力上限が {higher} トークンになります。「高」の設定は次回以降も続きます。再送には時間と費用が余分にかかる場合があります。"],
   replyLimit: ["The reply reached its output limit. This incomplete exchange will be left out of later requests.", "回复达到输出上限。本轮内容不完整，后续请求将跳过本轮问答。", "出力上限に達し、回答が途中で切れました。今回のやり取りは次のリクエストに含めません。"],
   contentCheck: ["Vey checks request and reply text on this device for signs of child exploitation, fraud and other restricted content. These checks can miss content or block text by mistake. They do not inspect images or send text to a moderation service.", "Vey 在本机检查请求和回复中的文字，识别涉及剥削儿童、欺诈等违规内容的迹象。检查可能漏判或误判，不分析图片，也不会将文字发送到审核服务。", "Vey はこの端末で、リクエストと回答の文章に児童の搾取や詐欺などの禁止コンテンツが含まれていないか確認します。見落としや誤判定があり得ます。画像は検査せず、審査サービスに文章を送信することもありません。"],
   restrictedRequest: ["Vey blocked this request during an on-device safety check. Review your message and the context included with it.", "本机安全检查拦截了这次请求。请检查消息及随附的上下文。", "端末上の安全チェックでリクエストをブロックしました。メッセージと一緒に送る情報を確認してください。"],

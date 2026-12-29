@@ -872,6 +872,44 @@ async function staleResearch() {
     "destination changed after approval screen");
 }
 
+async function replyBudgetFlow(platform,lang) {
+  for(const mode of ["shown","old-sdk","changed","temporary","no-record","invalid"]) {
+    const {api,ids,t,bridge,decide,button,store,requests}=setup(platform,lang,{thread:{temporary:mode==="temporary"},
+      prefs:{modelVersion:1,confirmEvery:false,notes:false,depth:"medium",readVersion:0,searchVersion:0}});
+    api.setConfig({revision:1,proxies:[],services:[{id:"local",name:"Fixture",provider:"deepseek",
+      baseURL:"https://api.deepseek.com",model:"deepseek-flash",routeVersion:1,contextWindow:49152,hasKey:true}]});
+    bridge["context.preview"]=(q,done)=>done({source:q.serviceId,id:q.serviceId,estimated:200,
+      window:49152,reserve:8192,input_budget:16384,switched:false,needs_compaction:false,
+      toolScope:{tools:true,mcpId:"",readId:"",searchId:"",noRecord:mode==="no-record"}});
+    bridge.chat=q=>{
+      if(mode==="changed")api.scope().preferences.depth="high";
+      const replyBudget=mode==="old-sdk"?undefined:{used:8192,higher:mode==="invalid"?8192:12288};
+      api.receive({data:{id:q.id,ok:false,error:"output_limit",status:0,replyBudget}});
+    };
+    ids.draft.value="Describe a wave.";
+    const send=api.sendMessage();
+    if(mode==="temporary")await decide();
+    await send;
+    const {state,preferences}=api.scope(),reply=state.messages.at(-1);
+    const line=api.turn(reply,1).textContent;
+    check(reply.failure?.error==="output_limit"&&reply.incomplete&&line.includes(t("replyLimit")),
+      "preserve the output-limit error");
+    check(line.includes(["reasoning","推理","推論"][lang])===(mode==="shown"),"live advice in the selected language");
+    check(!/replyBudget|12,288|12288/.test(JSON.stringify([reply,store])+api.markdown(state)),"no saved advice");
+    if(mode==="shown") {
+      check(line.includes(t("edit"))&&line.includes(t("medium"))&&line.includes(t("high"))&&
+        line.includes("12,288")&&preferences.depth==="medium","actual controls and projected output limit");
+      check(!api.turn(clone(reply),1).textContent.includes("12,288"),"no advice on replay");
+      await button("edit",api.turn(state.messages[0],0)).click();
+      check(ids.draft.value==="Describe a wave."&&api.scope().state.branch,"edit opens the branch");
+      await ids.actions.walk().find(x=>x.classList.contains("depth")).click();
+      await button("high").click();
+      check(store.prefs.depth==="high","only the manual choice persists");
+    }
+    check(requests.filter(q=>q.op==="chat").length===1,"no implicit retry");
+  }
+}
+
 async function effortFlow(platform,lang) {
   const app=setup(platform,lang,{prefs:{depth:"auto"}});
   const {api,ids,t,requests,bridge,button,panel,decide,ctx}=app;
@@ -1121,6 +1159,7 @@ async function main() {
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);
+    await runFlow(replyBudgetFlow,host,lang);
     await runFlow(memoryFlow,host,lang);
     await runFlow(noteTitleFlow,host,lang);
     await runFlow(legacyFlow,host,lang);

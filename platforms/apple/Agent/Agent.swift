@@ -15,6 +15,7 @@ struct UserTurn: Sendable {
     var toolContinuity: ToolContinuity?
     // Ephemeral UI handoff. Leave the original thrown error and recovery policy intact.
     var searchAnswerFailure: (@MainActor @Sendable (Int) -> Void)?
+    var exhaustedReply: (@MainActor @Sendable (ReplyBudgetAdvice) -> Void)?
     var query: String { history.last?.text ?? "" }
     var previousInstruction: String? { TurnContextPolicy.previous(in: history.dropLast()) }
     var runsAnalyses: Bool { research && researchPlan.runsAnalyses }
@@ -23,6 +24,49 @@ struct UserTurn: Sendable {
         var copy = self
         copy.researchPlan = researchPlan.resolved(for: query)
         return copy
+    }
+}
+
+/// Local guidance after an empty answer. No new request, setting or persisted field.
+struct ReplyBudgetAdvice: Equatable, Sendable {
+    let used: Int
+    let higher: Int
+
+    init?(answer: Answer, capacity: ModelCapacity, preferences: Preferences, input: Int, tools: [Object]) {
+        let service = capacity.service
+        guard service.kind == .chat, service.provider == "deepseek", service.model == "deepseek-flash",
+              Service.isDeepSeekRoot(service.baseURL), service.pluginID == nil, !service.isLocalChat,
+              service.extra.isEmpty, ["auto", "medium"].contains(preferences.effort),
+              preferences.longTokenLimit == 0, capacity.sustained == nil,
+              answer.done, answer.incomplete, answer.textOnlyLimit, answer.finishReason == "length",
+              answer.timing.firstToolMS == nil, answer.emptyFailure == .native("model_output_limit"),
+              let receipt = answer.effortReceipt, receipt.field == "reasoning_effort", receipt.value == "high",
+              let limit = receipt.outputLimit, limit == capacity.maximumOutput, limit == capacity.reserved
+        else { return nil }
+        let usage = ReportedUsage(answer.usage, provider: service.provider)
+        guard usage.output == limit, usage.reasoning == limit, limit > 0,
+              let next = try? ModelCapacity(service, depth: "high", schemas: tools, preferences: preferences),
+              next.maximumOutput > limit, next.maximumOutput == next.reserved,
+              input >= 0, input <= next.available(preferences.boundedInput)
+        else { return nil }
+        let room = next.available(preferences.boundedInput)
+        if answer.usage["inputTokens"] != nil && usage.input == nil { return nil }
+        if let reported = usage.input, reported > room { return nil }
+        if let total = answer.usage["totalTokens"] {
+            guard let count = total as? Int, count >= limit, count - limit <= room,
+                  usage.input == nil || usage.input == count - limit
+            else { return nil }
+        }
+        used = limit
+        higher = next.maximumOutput
+    }
+
+    var message: String {
+        let summary = L("The service reported using all {used} output tokens for reasoning. No reply text arrived.")
+            .replacingOccurrences(of: "{used}", with: used.formatted())
+        let action = L("Choose Edit below your question to open a branch. High in Thinking depth allows up to {higher} output tokens per request and stays selected. Resending may take longer and cost more.")
+            .replacingOccurrences(of: "{higher}", with: higher.formatted())
+        return summary + "\n\n" + action
     }
 }
 
@@ -586,7 +630,20 @@ struct Agent: Sendable {
                         await events(.incomplete)
                         throw VeyFault.native("unavailable_continuation")
                     }
-                    if let issue = answer.emptyFailure { throw issue }
+                    if let issue = answer.emptyFailure {
+                        if issue == .native("model_output_limit"), round == 0, index == 0,
+                           !hasStarted, started.isEmpty,
+                           sameRoute, !longerUsed, !turn.research, !turn.conversation.privateMode,
+                           bench.cacheableChat, !bench.externalContext, prep.integer("omitted_messages") == 0,
+                           turn.toolContinuity?.reportCounts == true,
+                           let report = turn.exhaustedReply,
+                           let advice = ReplyBudgetAdvice(answer: answer, capacity: capacity, preferences: prefs,
+                                                          input: inputCount + schemaCost, tools: bench.selected) {
+                            try Task.checkCancellation()
+                            await report(advice)
+                        }
+                        throw issue
+                    }
                     if answer.incomplete && !answer.refused {
                         await events(.incomplete)
                         await events(.notice(answer.outputLimitReached

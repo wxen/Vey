@@ -19,6 +19,7 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 - iPhone、iPad、Mac の[音声入力の録音](docs/voice.md#recover-a-dictation)は端末に保存されます。聞き直し、言語を変えて再試行し、確認したテキストを下書きに戻せます。削除するまで残すか、保存期間を指定できます。対応する Nova-3 でリアルタイム表示をオンにすると、話している間に音声を送ります。
 - 余白をタップしても下書きは消えません。長押し中にキーボードの高さを維持するか、なめらかに閉じるかを選べます。録音状態は指の上に表示されます。
+- DeepSeek Flash が出力枠をすべて推論に使った場合、Vey は[上限と変更方法](docs/chat-diagnostics.md#no-text-after-reasoning)を案内できます。再送するかどうかは自分で決められます。
 - Apple デバイスでは、カレンダーの読み取りを許可する前に[開始・終了時刻と UTC オフセット](docs/chat-runtime.md#calendar-time-ranges-on-apple-devices)を確認できます。診断をオンにすると、[詳細](docs/chat-diagnostics.md#automatic-memory-on-apple-devices)で自動メモリの保存、見送り、重複、応答の中断を区別できます。
 - Android の[オフライン版](platforms/android/whisper/README.md)では、通常のチャットで音声入力すると録音を端末に保存してから文字に起こします。「直前の録音」で再生や再試行ができます。システムの音声入力で取得するのはテキストのみです。[Windows](platforms/windows/README.md) では保存した録音とインストール済みの音声パックで再試行できます。
 - 同じ話題について複数のメモがある場合は、[タイトルを本文に追加](docs/note-scope.md#include-a-title-in-the-body)して出典を明示できます。保存前に取り消すことができ、後からタイトルを変えても本文は変わりません。

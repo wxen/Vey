@@ -34,6 +34,7 @@ struct Failure {
     // Positive evidence from a direct hosted call, never a provider error string.
     bool emptyLoss=false;
     bool modelAfterSearch=false;
+    int usedOutput=0,higherOutput=0;
 };
 
 [[noreturn]] void fail(const char* code, int status = 0) {
@@ -227,7 +228,41 @@ bool balanceRejected(const std::string& format, int status, const Bytes& body) {
       catch(const Json::exception&) {return false;}
 }
 
+// One writer on the request thread, a reader on the host's serial delivery
+// queue. Only published bytes are readable, and they are never overwritten.
+// A positive count can be extended or claimed exactly once. Zero retires
+// this ticket. A negative count is the prefix claimed by the UI.
+struct BriefDelta {
+    static constexpr size_t limit=8191, overlap=1024;
+    std::array<char,limit+overlap+3> data;
+    const size_t prefix;
+    const int64_t revision;
+    const bool screened;
+    const Clock::time_point due=Clock::now()+16ms;
+    uint64_t ticket=0;
+    std::atomic<int> count{0};
+    std::atomic<int> checked{0}; // a staged Android copy, never a claim
+    BriefDelta(std::string_view previous,std::string_view bytes,int64_t version,bool filter)
+        :prefix(previous.size()),revision(version),screened(filter) {
+        std::copy(previous.begin(),previous.end(),data.begin());
+        std::copy(bytes.begin(),bytes.end(),data.begin()+prefix);
+        count.store(static_cast<int>(bytes.size()),std::memory_order_release);
+    }
+    bool append(std::string_view bytes) {
+        int seen=count.load(std::memory_order_acquire);
+        if(seen<=0)return false;
+        if(size_t(seen)==bytes.size())return true;
+        std::copy(bytes.begin()+seen,bytes.end(),data.begin()+prefix+seen);
+        return count.compare_exchange_strong(seen,static_cast<int>(bytes.size()),std::memory_order_release);
+    }
+    ~BriefDelta() {
+        volatile char* memory=data.data();
+        for(size_t i=0;i<data.size();i++)memory[i]=0;
+    }
+};
+
 struct Work {
+    std::shared_ptr<BriefDelta> delta; // registration protected by activeMutex
     std::atomic_bool cancelled{false};
     std::mutex mutex;
     std::condition_variable signal;
@@ -254,6 +289,65 @@ bool permitsSearchFinish(const Json& settings) {
 }
 std::map<std::string, std::shared_ptr<Work>> active;
 std::map<std::string, Quota> quotas;
+
+// The sender owns normal flushes. No UI code retains the sender's Host,
+// stack state, JNI handles, decoder or permission logic.
+struct DeltaWindow {
+    Work& work;
+    bool enabled;
+    std::shared_ptr<BriefDelta> slot;
+    size_t delivered=0;
+    DeltaWindow(Work& w,bool enable):work(w),enabled(enable){}
+    DeltaWindow(const DeltaWindow&)=delete;
+    void retire() {
+        if(!slot)return;
+        const int n=slot->count.exchange(0);
+        if(n<0)delivered=size_t(-n);
+        {
+            Lock guard(activeMutex);
+            if(work.delta==slot)work.delta.reset();
+        }
+        slot.reset();
+    }
+    ~DeltaWindow(){retire();}
+    size_t finish() {
+        retire();
+        const auto result=delivered;
+        delivered=0;
+        return result;
+    }
+    void offer(Host& host,const std::string& key,const std::string& text,
+               const std::string& pending,int64_t revision) {
+        if(!enabled||delivered||pending.empty())return;
+        if(pending.size()>BriefDelta::limit){retire();return;}
+        if(slot) {
+            if(!slot->append(pending))retire();
+            return;
+        }
+        const size_t sent=text.size()-pending.size();
+        size_t begin=sent;
+        if(host.restricted) {
+            begin=sent>BriefDelta::overlap?sent-BriefDelta::overlap:0;
+            while((static_cast<unsigned char>(text[begin])&0xc0)==0x80)--begin;
+        }
+        try {
+            slot=std::make_shared<BriefDelta>(std::string_view(text).substr(begin,sent-begin),
+                                               pending,revision,bool(host.restricted));
+            {
+                Lock guard(activeMutex);
+                static uint64_t serial=0;
+                if(++serial==0)++serial;
+                slot->ticket=serial;
+                work.delta=slot;
+            }
+            if(host.deferDelta(key,slot->ticket))return;
+        } catch(...) {}
+        // Scheduling is an optional display optimization. Keep all bytes on
+        // the normal path if the host cannot enqueue a wake-up.
+        enabled=false;
+        retire();
+    }
+};
 
 class Permit {
     std::string key;
@@ -1094,17 +1188,27 @@ struct Task {
         Permit permit(route.proxy);
         size_t received = 0;
         std::exception_ptr failure;
+        // The host can take time to finish a rejected transfer. Withdraw
+        // any unclaimed display ticket as soon as failure is known.
+        auto withdrawDelta=[&] {
+            Lock guard(activeMutex);
+            if(auto& frame=work->delta) {
+                int n=frame->count.load();
+                if(n>0)frame->count.compare_exchange_strong(n,0);
+            }
+        };
         auto sink = [&](std::string_view bytes) {
             if (work->cancelled || failure) return false;
             try {
                 if(!sustained.is_null())live();
                 received += bytes.size();
                 check(received <= limit, "large");
-                return receive(bytes);
+                if(receive(bytes))return true;
             } catch (...) {
                 failure = std::current_exception();
-                return false;
             }
+            withdrawDelta();
+            return false;
         };
         auto authorize=[&](bool debit) {
             if(authorizedMemory<0&&webRevision<0)return;
@@ -1175,7 +1279,10 @@ struct Task {
                 live();
                 check(finishRevocations==searchFinishRevocations.load(),"consent");
             }
-            return host.request(req,sink,work->cancelled);
+            auto response=host.request(req,sink,work->cancelled);
+            if(response.status<200||response.status>=300||response.proxyStatus>=300||!response.error.empty())
+                withdrawDelta();
+            return response;
         };
         auto reply = dispatch();
         // A first CONNECT rejection precedes origin traffic. Once the
@@ -2008,7 +2115,7 @@ struct Task {
 
     // Scan only decoded text. Keep JNI allocations bounded and overlap
     // adjacent windows so a short phrase cannot straddle a chunk boundary.
-    static constexpr size_t overlap=1024;
+    static constexpr size_t overlap=BriefDelta::overlap;
     void screen(std::string_view text,const char* error="restricted_request") {
         if(!host.restricted)return;
         constexpr size_t block=65536;
@@ -3186,6 +3293,44 @@ struct Task {
             s.at("routeVersion").is_number_integer()&&s.at("routeVersion")>0;
     }
 
+    // Optional local explanation for one failed request. A settings read or
+    // preview failure must leave the original output_limit error untouched.
+    int higherReplyLimit(const Json& input,const Route& route,const Json& info,
+                         const Json& reported,const Json& schemas) const noexcept {
+        try {
+            const auto& s=route.service;
+            const auto& current=info.at("effort");
+            const auto& plan=input.at("approvedContext");
+            const int used=info.at("reserve");
+            if(used<=0||s.at("model")!="deepseek-flash"||!plainRoute(route)||!s.value("plugin","").empty()||
+               customWorkerLimit(s)||(s.contains("params")&&!s.at("params").empty())||
+               (input.contains("toolQuery")&&input.at("toolQuery")!=input.at("messages").back().at("content"))||
+               (input.at("depth")!="auto"&&input.at("depth")!="medium")||
+               info.at("depth")!="medium"||info.at("switched")!=false||plan.at("needs_compaction")!=false||
+               info.at("omitted")!=0||info.at("recovered")!=0||info.at("memoryCount")!=0||
+               current.at("effortField")!="reasoning_effort"||current.at("effortValue")!="high"||
+               current.at("outputLimit")!=used||reported.at("outputTokens")!=used||
+               reported.at("reasoningTokens")!=used)return 0;
+            const auto preview=previewRequest(s,"high",!schemas.empty(),{},schemas);
+            if(!compatibilityIssue(preview).empty())return 0;
+            const auto next=workerSettings(preview,"high");
+            const int higher=next.at("outputLimit");
+            const int room=std::min(inputBudget(input),contextWindow(s)-higher);
+            const auto prompt=reported.value("inputTokens",int64_t(-1));
+            const auto total=reported.value("totalTokens",int64_t(-1));
+            if(next.at("outputField")!="max_tokens"||higher<=used||info.at("estimated")>room||
+               plan.at("estimated")>room||prompt>room||total>room+used||
+               (total>=0&&(total<used||(prompt>=0&&total!=prompt+used))))return 0;
+            Lock guard(storageMutex);
+            if(!currentReplyRoute(readConfig(host),route,webRevision))return 0;
+            const auto prefs=controls(decode(host.read("data-prefs"),"vault"));
+            if(prefs.at("model")!=id(s)||prefs.at("modelVersion")!=routeVersion(route)||
+               prefs.at("depth")!=input.at("depth")||prefs.at("budget")!=inputBudget(input)||
+               prefs.at("sustainedTokens")!=0)return 0;
+            return higher;
+        } catch(...) { return 0; }
+    }
+
     Json webLookup(Route target,const Route& model,const std::string& name,const Json& args,
                    bool temporary,ResearchMaterials& materials,bool& automaticBatch,bool& fromResult) {
         const bool read=name=="page_read";
@@ -3801,7 +3946,7 @@ struct Task {
             req.modelRequest=true;
             request.clear(); // Do not retain a full second wire body during streaming.
             bool done = false,refused=false,incomplete=false,outputLimit=false;
-            bool paused=false;
+            bool paused=false,textOnlyLimit=false;
             std::string text=std::move(pausedText),pending;
             pausedText.clear();
             const auto hasText=worker?visibleContent:visibleReply;
@@ -3812,7 +3957,10 @@ struct Task {
             // credit prevents a fast producer flooding the host bridge.
             constexpr auto frameInterval=16ms;
             auto nextDelta=Clock::now()-3*frameInterval;
+            DeltaWindow delayed(*work,stream&&reportActivity&&!extended&&!loop&&authorizedMemory<0&&
+                noteDeadline==0&&bool(host.deferDelta));
             auto flush = [&](){
+                const size_t sentEarly=delayed.finish();
                 if(pending.empty())return;
                 if(host.restricted) {
                     if(refused){pending.clear();return;}
@@ -3821,7 +3969,10 @@ struct Task {
                     while((static_cast<unsigned char>(text[start])&0xc0)==0x80)--start;
                     screen(std::string_view(text).substr(start),"restricted_reply");
                 }
-                progress("delta",pending);
+                // Keep exactly the original full screening window even
+                // when the UI already claimed its checked prefix.
+                if(sentEarly==0)progress("delta",pending);
+                else if(sentEarly<pending.size())progress("delta",pending.substr(sentEarly));
                 pending.clear();
                 const auto now=Clock::now();
                 // Size and terminal flushes cannot borrow future frame time.
@@ -3945,8 +4096,13 @@ struct Task {
                     check(bytes.is_number_integer()&&bytes>=0&&bytes<=8*1024*1024,"context");
                     continuationBytes=bytes.get<size_t>();
                 }
+                // Only the local decoder can attest that a truncated tool call was never seen.
+                textOnlyLimit=reason=="length"&&fragment.value("done",false)&&
+                    fragment.contains("textOnlyLimit")&&fragment.at("textOnlyLimit")==true;
                 outputLimit|=reason=="length"||reason=="max_tokens"||reason=="MAX_TOKENS";
                 incomplete|=fragment.value("truncated",false)||outputLimit||reason=="incomplete";
+                if(refused||incomplete||fragment.value("done",false)||
+                   (fragment.contains("calls")&&!fragment.at("calls").empty()))delayed.retire();
                 if(!done&&fragment.value("done",false)&&!refused)screen(text,"restricted_reply");
                 const bool first=!visible&&hasText(chunk);
                 visible|=first;
@@ -3955,6 +4111,8 @@ struct Task {
                     else pending+=chunk;
                     if(first || Clock::now()>=nextDelta || pending.size()>=8192 ||
                        fragment.value("done",false)||(fragment.contains("calls")&&!fragment.at("calls").empty()))flush();
+                    else if(!chunk.empty()&&!refused&&!incomplete&&!done)
+                        delayed.offer(host,requestId,text,pending,selectedRevision);
                 }
                 if (fragment.contains("usage") && fragment["usage"].is_object())
                     roundUsage.update(fragment["usage"]);
@@ -4122,6 +4280,12 @@ struct Task {
                 pausedText=std::move(text);
                 resuming=true;
                 continue;
+            }
+            if(incomplete&&outputLimit&&textOnlyLimit&&round==0&&officialDeepSeek&&reportActivity&&
+               !loop&&!extended&&source==target&&mcp.empty()&&token.empty()&&!automaticNotes&&
+               text.empty()&&calls.empty()&&!modelDirect&&input.contains("approvedContext")) {
+                const int higher=higherReplyLimit(input,route,info,reported,schemas);
+                if(higher)throw Failure{"output_limit",0,false,false,info.at("reserve").get<int>(),higher};
             }
             check(!incomplete,outputLimit?(worker?"worker_length":"output_limit"):"truncated");
             if (calls.empty()) {
@@ -4541,6 +4705,8 @@ std::string run(Host& host, std::string_view input) {
     } catch (const Failure& e) {
         reply = {{"ok",false},{"error",e.code},{"status",e.status}};
         if(e.modelAfterSearch)reply["modelAfterSearch"]=true;
+        if(e.higherOutput>e.usedOutput&&e.usedOutput>0)
+            reply["replyBudget"]={{"used",e.usedOutput},{"higher",e.higherOutput}};
     } catch (const Json::exception&) {
         reply = {{"ok",false},{"error","invalid"}};
     } catch (const std::exception&) {
@@ -4557,6 +4723,52 @@ std::string run(Host& host, std::string_view input) {
     return reply.dump(-1,' ',false,Json::error_handler_t::replace);
 }
 
+DeltaStatus takeDelta(const std::string& id,uint64_t ticket,
+        const std::function<bool(std::string_view)>& restricted,
+        const std::function<bool(const std::string&)>& prepare,DeltaPass pass) {
+    const bool committing=pass==DeltaPass::commit;
+    if(!ticket||(!committing&&!prepare))return DeltaStatus::stale;
+    std::shared_ptr<Work> owner;
+    std::shared_ptr<BriefDelta> frame;
+    {
+        Lock lock(activeMutex);
+        const auto it=active.find(id);
+        if(it==active.end())return DeltaStatus::stale;
+        owner=it->second;
+        frame=owner->delta;
+    }
+    if(!frame||frame->ticket!=ticket)return DeltaStatus::stale;
+    if(pass!=DeltaPass::direct&&!frame->screened)return DeltaStatus::stale;
+    if(!committing&&frame->screened!=bool(restricted))return DeltaStatus::stale;
+    auto valid=[&]{
+        return !owner->cancelled&&(frame->revision<0||capabilityRevision.load()==frame->revision);
+    };
+    int n=frame->count.load(std::memory_order_acquire);
+    if(n<=0||!valid())return DeltaStatus::stale;
+    if(Clock::now()<frame->due)return DeltaStatus::retry;
+    if(pass==DeltaPass::main&&n>2048)return DeltaStatus::background;
+    if(committing) {
+        // No byte count or screening decision is supplied by Java. Only
+        // the identical published span can consume the worker's receipt.
+        if(frame->checked.exchange(0)!=n||!valid())return DeltaStatus::stale;
+    } else {
+        const std::string_view input(frame->data.data(),frame->prefix+size_t(n));
+        if(restricted&&restricted(input))return DeltaStatus::stale;
+        if(!valid())return DeltaStatus::stale;
+        const auto value=Json{{"id",id},{"event","delta"},{"value",std::string(input.substr(frame->prefix))}};
+        if(!prepare(value.dump())||!valid())return DeltaStatus::stale;
+        if(pass==DeltaPass::stage) {
+            int seen=frame->count.load(std::memory_order_acquire);
+            if(seen!=n)return seen>0?DeltaStatus::retry:DeltaStatus::stale;
+            int empty=0;
+            return frame->checked.compare_exchange_strong(empty,n)?DeltaStatus::staged:DeltaStatus::stale;
+        }
+    }
+    // While screening or encoding, the worker may have added bytes, flushed
+    // the complete span, or unwound. A stale copy must never be delivered.
+    if(frame->count.compare_exchange_strong(n,-n))return DeltaStatus::ready;
+    return n>0?DeltaStatus::retry:DeltaStatus::stale;
+}
 void cancel(const std::string& id) {
     Lock guard(activeMutex);
     auto it = active.find(id);
