@@ -815,3 +815,6 @@ This choice applies to future note lookups in this chat and new branches on this
 Disabling a note affects all chats.	停用笔记会影响所有对话。	メモを無効にすると、すべてのチャットに適用されます。
 Draft changed before sending. Check the text and send again.	发送前文字有改动，消息未发出。请核对后重新发送。	送信前に下書きが変更されました。内容を確認してもう一度送信してください。
 This search returned results. The page reader returned no usable text.	本轮有搜索结果，读页未取得可用正文。	検索結果は得られましたが、利用できるページ本文は取得できませんでした。
+Add title to note text	将标题放到正文开头	タイトルを本文の先頭に追加
+Undo title insertion	撤销添加标题	タイトルの追加を取り消す
+The copied title becomes part of the note text the model can receive. Renaming the note later will not update the copy.	复制的标题会成为正文的一部分，可能随笔记发给模型。修改标题不会同步改正文。	追加したタイトルは本文の一部としてモデルに送信される場合があります。後からタイトルを変えても本文は変わりません。

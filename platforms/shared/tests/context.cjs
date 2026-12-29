@@ -196,7 +196,10 @@ async function memoryFlow(platform,lang) {
   await button("edit").click();
   const edit=panel.querySelector("form"),box=edit.querySelector("textarea");
   check(box.value===body&&box.attrs["aria-label"]===t("note"),"accessible editor");
-  box.value="Corrected NoteBody-912";edit.querySelector("input").value="Corrected";
+  typeInto(box,"Corrected NoteBody-912");typeInto(edit.querySelector("input"),"Corrected");
+  await button("addNoteTitle").click();
+  check(box.value==="[Corrected]\nCorrected NoteBody-912"&&store.memory[0].text===body,
+    "reply inspector edits only the disabled note draft");
   await edit.events.submit({preventDefault(){}});
   check(store.memory[0].id===noteId&&store.memory[0].enabled===false&&store.memory[0].text===box.value&&
     store.memory[0].extra==="preserved"&&store.memory[0].tags[0]==="lantern","correct preserves unknown fields and status");
@@ -217,6 +220,109 @@ async function memoryFlow(platform,lang) {
     "deleted note and receipt excluded on next turn");
   await api.branch(1);
   check(api.initialNotes(current().messages[1]).length===1,"local branch retains evidence");
+}
+function typeInto(field,value) {
+  field.value=value;
+  field.events.input();
+}
+async function noteTitleFlow(platform,lang) {
+  const other={id:"other",text:"Unchanged",enabled:false};
+  const prefs={confirmEvery:false,modelVersion:0,noteRoute:{id:"local",version:0}};
+  const {api,t,ids,panel,button,requests,store,decide,transport}=setup(platform,lang,{notes:[seedNote(),other],prefs});
+  const title="OTP 123456 · 花🌿",prefix="["+title+"]\n";
+  const original=api.scope().notes[0],permission=api.permissionKey(api.service());
+  api.memories();await button("edit").click();
+  const form=panel.querySelector("form"),name=form.querySelector("input"),text=form.querySelector("textarea");
+  const copy=button("addNoteTitle");
+  check(copy.type==="button"&&!copy.disabled&&form.textContent.includes(t("noteTitleCopy"))&&
+    ["addNoteTitle","undoNoteTitle","noteTitleCopy"].every(key=>api.lexicon[key][lang]===t(key)),
+    "localized non-submit action and disclosure");
+  typeInto(name,"  "+title+"  ");
+  typeInto(text,"  "+body+"\n ");
+  await copy.click();
+  check(name.value==="  "+title+"  "&&text.value===prefix+"  "+body+"\n "&&button("undoNoteTitle")===copy,
+    "one trimmed heading, one LF and the unchanged draft");
+  typeInto(name,headline);
+  check(text.value===prefix+"  "+body+"\n ","renaming does not rewrite the copy");
+  typeInto(text,prefix+"New text\n尾");
+  await copy.click();
+  check(text.value==="New text\n尾"&&name.value===headline,"undo keeps edits below the old prefix");
+  await copy.click();api.back();
+  const cancelled=text.value;
+  await copy.click();await form.events.submit({preventDefault(){}});
+  check(text.value===cancelled&&api.scope().notes[0]===original&&original.text===body&&
+    !requests.some(q=>q.op==="write")&&api.permissionKey(api.service())===permission,
+    "back cancels the draft and detached controls have no effect");
+
+  await button("edit").click();
+  typeInto(panel.querySelector("input"),title);
+  await button("addNoteTitle").click();
+  typeInto(panel.querySelector("input"),headline);
+  await panel.querySelector("form").events.submit({preventDefault(){}});
+  check(store.memory[0].title===headline&&store.memory[0].text===prefix+body&&
+    JSON.stringify(store.memory[1])===JSON.stringify(other)&&requests.filter(q=>q.op==="write").length===1&&
+    !requests.some(q=>q.op==="write"&&q.record==="prefs"),"explicit save preserves other notes and permissions");
+  api.closePanel();
+  ids.draft.value="What was the lantern color?";
+  const send=api.sendMessage();
+  await decide("send",root=>{
+    const plan=requests.find(q=>q.op==="context.preview");
+    check(plan?.checkNoteReview&&plan.memories[0].review&&plan.memories[0].text===prefix+body&&
+      !root.textContent.includes(title)&&!transport.length,"copied sensitive title requires review before dispatch");
+  });
+  await send;
+  const packet=transport[0],expected=JSON.stringify({memories:[prefix+body]});
+  check(packet.reply.value.initialContext.notes[0].id===noteId&&
+    packet.sent.messages.some(m=>m.content.includes(expected))&&!JSON.stringify(packet.sent).includes(headline),
+    "selected packet contains the edited body without the renamed title");
+
+  const reply=api.scope().state.messages.at(-1);
+  await button("saveNote",api.turn(reply,1)).click();
+  check(button("addNoteTitle").disabled,"a reply starts without a title");
+  typeInto(panel.querySelector("input"),"Reply");
+  await button("addNoteTitle").click();
+  await panel.querySelector("form").events.submit({preventDefault(){}});
+  check(store.memory[0].text==="[Reply]\nfixture"&&reply.text==="fixture","saving a reply edits a new note only");
+}
+async function noteTitleLimits(platform) {
+  const {api,ctx,panel,button,store}=setup(platform,0);
+  api.memories();await button("addNote").click();
+  const name=panel.querySelector("input"),text=panel.querySelector("textarea"),copy=button("addNoteTitle");
+  const marker=ctx.VeyTransfer.protectedPart+"..",full="🌿".repeat(128)+"a".repeat(512),tail="花".repeat(2388)+"a";
+  for(const [title,value] of [["","x"],[" t ","　"],[marker,"x"],["t",marker],[full+"a","x"],[full,tail+"b"],
+    [" t "," t \nhello"],["t","  [t] \u2028hello"],["t","[t]"],
+    ...["\n","\r","\0","\t","\x7f","\x85","\u009f","\u2028","\u2029","\ud800"].map(c=>["t"+c,"x"])]) {
+    typeInto(name,title);typeInto(text,value);await copy.click();
+    check(copy.disabled&&text.value===value,"blank, duplicate, transfer, malformed and oversized edits stay untouched");
+  }
+  typeInto(name,"t");typeInto(text,"x");
+  for(const control of [name,text]) {
+    control.events.compositionstart();control.events.input();await copy.click();
+    check(copy.disabled&&text.value==="x","no changes during IME composition");
+    control.events.compositionend();
+  }
+  await copy.click();
+  text.selectionStart=0;text.events.beforeinput();typeInto(text,"[t]\nReplacement");
+  check(button("addNoteTitle").disabled,"pasted matching heading has no undo");
+  typeInto(text,"x");await copy.click();
+  typeInto(text,"[t!]\nx");typeInto(text,"[t]\nx");
+  check(button("addNoteTitle").disabled,"manually restoring a changed heading never restores undo");
+  typeInto(name,full);typeInto(text,tail);
+  await copy.click();
+  check(text.value==="["+full+"]\n"+tail&&Buffer.byteLength(text.value)===8192,"exact UTF-8 limits fit without truncation");
+  await panel.querySelector("form").events.submit({preventDefault(){}});
+  const transfer=ctx.VeyTransferUI.projection({thread:api.scope().state,notes:api.scope().notes,
+    prefs:api.scope().preferences,labels:api.lexicon.attachment});
+  check(name.maxLength>=full.length&&store.memory[0].text===text.value&&store.memory[0].title===full&&
+    panel.querySelector("h3").textContent===full&&transfer.profile.notes[0].title===full,
+    "exact limits persist, render and fit the transfer profile");
+  await button("edit").click();
+  check(button("addNoteTitle").disabled,"reopening a saved heading gives no undo");
+  typeInto(panel.querySelector("textarea"),"Changed");
+  store.memory=[{...store.memory[0],text:"Newer version"}];await api.syncNotes();
+  await button("addNoteTitle").click();await panel.querySelector("form").events.submit({preventDefault(){}});
+  check(panel.querySelector("textarea").value==="Changed"&&store.memory[0].text==="Newer version",
+    "a stale editor cannot insert or overwrite newer text");
 }
 async function legacyFlow(platform,lang) {
   const earlier={role:"assistant",text:"Visible answer",model:"Local",info:{
@@ -1010,11 +1116,13 @@ async function main() {
   for(const host of ["android","windows"]) {
     await runFlow(navigationRace,host);
     await runFlow(activityFlow,host);
+    await runFlow(noteTitleLimits,host);
   }
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);
     await runFlow(memoryFlow,host,lang);
+    await runFlow(noteTitleFlow,host,lang);
     await runFlow(legacyFlow,host,lang);
     await runFlow(privateFlow,host,lang);
     await runFlow(defaultResearch,host,lang);

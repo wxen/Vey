@@ -94,6 +94,45 @@ struct InitialNote: Codable, Identifiable, Equatable, Sendable {
         }
     }
 }
+/// One explicit edit, owned by the open form. A reopened note has no undo
+/// token. Renaming a note cannot silently rewrite or resend its body.
+struct NoteTitleDraft {
+    private(set) var inserted: String?
+
+    static func prefix(title: String, text: String) -> String? {
+        guard !title.isEmpty, !text.isEmpty, text.utf8.count <= 8192,
+              !title.unicodeScalars.contains(where: {
+                  $0.properties.generalCategory == .control || $0 == "\u{2028}" || $0 == "\u{2029}"
+              }) else { return nil }
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.utf8.count <= 1024,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let first = text.prefix { !$0.isNewline }.trimmingCharacters(in: .whitespacesAndNewlines)
+        let heading = "[" + name + "]"
+        guard first != name, first != heading, text.utf8.count + heading.utf8.count + 1 <= 8192
+        else { return nil }
+        return heading + "\n"
+    }
+
+    func canUndo(_ text: String) -> Bool {
+        guard let inserted else { return false }
+        return text.utf8.starts(with: inserted.utf8)
+    }
+    mutating func observe(_ text: String) {
+        if inserted != nil && !canUndo(text) { inserted = nil }
+    }
+    mutating func edit(title: String, text: String) -> String? {
+        if let previous = inserted {
+            defer { inserted = nil }
+            guard canUndo(text) else { return nil }
+            return String(decoding: text.utf8.dropFirst(previous.utf8.count), as: UTF8.self)
+        }
+        guard let header = Self.prefix(title: title, text: text) else { return nil }
+        inserted = header
+        return header + text
+    }
+}
+
 struct Recall: Codable, Identifiable, Equatable, Sendable {
     var id = uuid()
     var title: String = ""

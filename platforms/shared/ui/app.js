@@ -2039,23 +2039,75 @@ function memories(up=null) {
   page(t("memory"),[...noteSettings(),action(t("addNote"),()=>noteEditor({},here),"primary stretch","plus"),
        canRestore?muted("chatNoteEffect"):null,cards.length?heading("library"):muted("notesEmpty"),...cards],up,"note-context");
 }
+function noteTitlePrefix(raw,body) {
+  const title=raw.trim();
+  if(!title||/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(raw)||exceedsBytes(title,1024)||
+    !body.trim()||transferText(title)||transferText(body))return "";
+  const first=body.split(/[\r\n\u0085\u2028\u2029]/,1)[0].trim(),heading="["+title+"]";
+  if(first===title||first===heading||exceedsBytes(heading+"\n"+body,8192))return "";
+  return heading+"\n";
+}
 function noteEditor(old,up) {
   if(old.id)assertCurrent(old);
-  const name=input(old.title||"",t("untitledNote"),{maxLength:512});
+  const revision=panelRevision+1,current=()=>panel.open&&revision===panelRevision;
+  const name=input(old.title||"",t("untitledNote"),{maxLength:1024});
   const text=dom("textarea",{rows:8,maxLength:8192,required:true,autocomplete:"off",spellcheck:false,value:old.text||""});
-  let active=old.enabled!==false;
+  // A single-line input can strip line breaks from a legacy title on load.
+  let titleSanitized=name.value!==(old.title||""),inserted="",replacingPrefix=false;
+  let composing=false,saving=false,active=old.enabled!==false;
+  const locked=()=>composing||saving||name.disabled||text.disabled||text.readOnly;
+  const prefix=()=>titleSanitized?"":noteTitlePrefix(name.value,text.value);
+  const hint=muted("noteTitleCopy");
+  const copy=action(t("addNoteTitle"),()=>{
+    if(!current()||locked())return;
+    if(old.id)assertCurrent(old);
+    if(inserted) {
+      if(text.value.startsWith(inserted))text.value=text.value.slice(inserted.length);
+      inserted="";
+    } else {
+      inserted=prefix();
+      if(inserted)text.value=inserted+text.value;
+    }
+    text.scrollTop=0;
+    refresh();
+  });
+  hint.id="note-title-copy";
+  copy.setAttribute("aria-describedby",hint.id);
+  function refresh() {
+    if(locked()){copy.disabled=true;return;}
+    // Undo belongs only to the exact prefix inserted in this editor.
+    if(inserted&&!text.value.startsWith(inserted))inserted="";
+    copy.textContent=t(inserted?"undoNoteTitle":"addNoteTitle");
+    copy.disabled=!inserted&&!prefix();
+    hint.hidden=copy.disabled;
+  }
+  for(const control of [name,text]) {
+    control.addEventListener("compositionstart",()=>{composing=true;refresh();});
+    control.addEventListener("compositionend",()=>{composing=false;refresh();});
+  }
+  name.addEventListener("input",()=>{titleSanitized=false;refresh();});
+  // Pasting a whole note can supply an identical heading in a single edit.
+  text.addEventListener("beforeinput",()=>{replacingPrefix=text.selectionStart<inserted.length;});
+  text.addEventListener("input",()=>{
+    if(replacingPrefix)inserted="";
+    replacingPrefix=false;
+    refresh();
+  });
+  refresh();
+  const titleAction=dom("div",{class:"inline-actions note-actions"},copy,hint);
   const enable=toggle("transferNoteUse",active,v=>{active=v;});
-  page(t("saveNote"),[form([field(t("title"),name),field(t("note"),text),enable,muted("notesNote")],async()=>{
+  page(t("saveNote"),[form([field(t("title"),name),field(t("note"),text),titleAction,enable,muted("notesNote")],async()=>{
+    if(!current())return;
     const value=text.value.trim(),title=name.value.trim();
     validation(value);
     if(transferText(value)||transferText(title))throw {error:"transferWrongPicker"};
-    if (new TextEncoder().encode(value).length>8192 || new TextEncoder().encode(title).length>1024 ||
-        (!old.id&&notes.length>=512)) throw {error:"large"};
+    if(exceedsBytes(value,8192)||exceedsBytes(title,1024)||(!old.id&&notes.length>=512))throw {error:"large"};
     if(old.id)assertCurrent(old);
     const entry={...old,id:old.id||uuid(),title,text:value,updated:noteTimestamp(old),enabled:active};
-    const revision=panelRevision;
-    await saveNotes(old.id?notes.map(n=>n===old?entry:n):[entry,...notes]);
-    if(revision===panelRevision) {
+    saving=copy.disabled=true;
+    try {await saveNotes(old.id?notes.map(n=>n===old?entry:n):[entry,...notes]);}
+    finally {saving=false;refresh();}
+    if(current()) {
       up();
       notify(t("saved"));
     }

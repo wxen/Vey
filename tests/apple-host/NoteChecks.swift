@@ -14,7 +14,47 @@ private actor IncludedNoteLog {
 }
 
 extension Checks {
+    static func noteTitleEdits() {
+        let original = "  Keep these spaces.\n下一行\n"
+        for name in ["Plan", "項目", "青い机", "🕊️", "café"] {
+            var draft = NoteTitleDraft()
+            guard let added = draft.edit(title: "  " + name + " ", text: original) else {
+                preconditionFailure("Cannot add a valid title")
+            }
+            precondition(added == "[\(name)]\n" + original && draft.canUndo(added))
+            precondition(NoteTitleDraft.prefix(title: name, text: added) == nil)
+            precondition(NoteTitleDraft.prefix(title: name, text: name + "\r\n" + original) == nil)
+            precondition(NoteTitleDraft.prefix(title: name, text: " [" + name + "] \n" + original) == nil)
+            let later = added + "edited below"
+            draft.observe(later)
+            precondition(draft.edit(title: "renamed", text: later) == original + "edited below")
+            precondition(!draft.canUndo(added))
+            _ = draft.edit(title: name, text: original)
+            draft.observe("Changed the first line\n" + original)
+            precondition(!draft.canUndo(added))
+            var reopened = NoteTitleDraft()
+            precondition(reopened.edit(title: name, text: added) == nil)
+        }
+        let lastByte = String(repeating: "语", count: 2729) + "x"
+        var draft = NoteTitleDraft()
+        let limit = draft.edit(title: "a", text: lastByte)
+        precondition(limit?.utf8.count == 8192)
+        precondition(NoteTitleDraft.prefix(title: "a", text: lastByte + "y") == nil)
+        let full = String(repeating: "📝", count: 256)
+        precondition(NoteTitleDraft.prefix(title: full, text: original) != nil)
+        for bad in ["","   ",full + "x","a\n","\tA","A\u{0000}","B\u{0085}","A\u{2028}B","a\u{2029}"] {
+            precondition(NoteTitleDraft.prefix(title: bad, text: original) == nil)
+        }
+        precondition(NoteTitleDraft.prefix(title: "reference", text: " \n\t ") == nil)
+        precondition(draft.edit(title: "a", text: "a different first line") == nil)
+        var same = NoteTitleDraft()
+        _ = same.edit(title: "é", text: original)
+        precondition(!same.canUndo("[e\u{301}]\n" + original))
+        print("Optional title insertion retained edits, UTF-8 limits and exact first-line ownership.")
+    }
+
     static func noteChecks(_ path: URL) async throws {
+        noteTitleEdits()
         try await notebookEditChecks(path.appendingPathExtension(uuid()))
         try await ignoredNoteChecks(path.appendingPathExtension(uuid()))
         let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "references")

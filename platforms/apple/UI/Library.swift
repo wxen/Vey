@@ -276,6 +276,40 @@ struct Notebook: View {
             }
     }
 }
+struct NoteTitleAction: View {
+    let title: String
+    @Binding var text: String
+    @State private var draft = NoteTitleDraft()
+
+    private var mayInsert: Bool {
+        NoteTitleDraft.prefix(title: title, text: text) != nil &&
+            !TransferMarker.contains(title) && !TransferMarker.contains(text)
+    }
+
+    var body: some View {
+        let undo = draft.canUndo(text)
+        let available = undo || mayInsert
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                guard draft.canUndo(text) || mayInsert else { return }
+                if let next = draft.edit(title: title, text: text) { text = next }
+            } label: {
+                Label(undo ? L("Undo title insertion") : L("Add title to note text"),
+                      systemImage: undo ? "arrow.uturn.backward" : "text.badge.plus")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!available)
+            .accessibilityIdentifier("note-title-insertion")
+            if available {
+                Text(L("The copied title becomes part of the note text the model can receive. Renaming the note later will not update the copy."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onChange(of: text) { _, latest in draft.observe(latest) }
+    }
+}
+
 struct RecallEditor: View {
     @Environment(Session.self) var app
     @State var item: Recall
@@ -325,6 +359,7 @@ struct RecallEditor: View {
                     "notebook-body")
                 Text("\(item.text.utf8.count) / \(documents ? 65536:8192) " + L("bytes")).font(.caption)
                     .foregroundStyle(.secondary)
+                if !documents { NoteTitleAction(title: item.title, text: $item.text) }
                 ShareLink(item: item.text) { Label(L("Share"), systemImage: "square.and.arrow.up") }
             }.formStyle(.grouped).navigationTitle(L(documents ? "Document" : "Memory"))
                 .modifier(

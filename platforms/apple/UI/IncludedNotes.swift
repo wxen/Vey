@@ -194,6 +194,7 @@ private struct IncludedNoteEdit: View {
                 TextEditor(text: $original.text).frame(minHeight: 170)
                     .accessibilityIdentifier("included-note-body")
                 Text("\(original.text.utf8.count) / 8192 " + L("bytes")).font(.caption)
+                NoteTitleAction(title: original.title, text: $original.text)
             }
             .privacySensitive()
             .formStyle(.grouped)
