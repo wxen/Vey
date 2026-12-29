@@ -608,10 +608,43 @@ S unique_name(const S &base, Terms &used, std::map<S, size_t> &next) {
 // natural-language question has no lexical overlap with the tool names.
 // A hint never enables a service, authorizes a call or starts discovery.
 struct ToolHints {
+    // "The web" can be the object of a refusal, or modify an unrelated
+    // object (web app, web editor, webcam). Match only the former. Earlier
+    // offline and search rules are checked independently and cannot be relaxed.
+    static bool excludes_web(const vey_tools_detail::TurnControls::CueWindow &window) {
+        using Controls = vey_tools_detail::TurnControls;
+        using Text = Controls::Text;
+        if (!window.has({"web", "网页", "網頁", "ウェブ"})) return false;
+        const auto quoted = Controls::attributed(window.text);
+        const Text text = quoted.empty() ? window.text : Text(quoted);
+        if (Controls::any(text, {"不要浏览网页", "别浏览网页", "不要访问网页", "别访问网页",
+                                 "不要用网页搜索", "不要使用网页搜索", "不要瀏覽網頁", "別瀏覽網頁",
+                                 "ウェブを使わず", "ウェブを使わないで", "ウェブ検索はしないで",
+                                 "webを使わず", "webを使わないで", "web検索はしないで"})) return true;
+        const auto ends = [](Text tail) {
+            return tail.empty() || Text(".,;:!?)]}").find(tail.front()) != Text::npos ||
+                Controls::starts(tail, {"。", "，", "！", "？", "、", "；", "：", "—", "…",
+                                        " for ", " on ", " to ", " when ", " while ", " or ", " and ",
+                                        " in ", " this ", " please", " today", " here", " again"});
+        };
+        for (Text cue : {"do not use the web", "don't use the web", "do not access the web", "don't access the web",
+                         "do not use web", "don't use web", "without using the web", "without the web",
+                         "without using web", "without web", "no web browsing"}) {
+            for (size_t at = 0; (at = text.find(cue, at)) != Text::npos; at += cue.size()) {
+                if (at && Text("abcdefghijklmnopqrstuvwxyz0123456789_").find(text[at-1]) != Text::npos) continue;
+                auto tail = text.substr(at + cue.size());
+                if (tail == " " || ends(tail)) return true;
+                for (Text action : {" search", " browsing", " access"})
+                    if (tail.substr(0, action.size()) == action && ends(tail.substr(action.size()))) return true;
+            }
+        }
+        return false;
+    }
+
     bool inventory = false, no_tools = false, offline = false, no_web = false;
     bool no_memory = false, no_record = false, current_only = false;
     ToolHints() = default;
-    explicit ToolHints(const S &raw) {
+    explicit ToolHints(const S &raw, std::string_view surrounding = {}) {
         const auto q = vey_tools_detail::TurnControls::directives(raw);
         using Controls = vey_tools_detail::TurnControls;
         const Controls::CueWindow window(q);
@@ -652,6 +685,16 @@ struct ToolHints {
                                 "不要查网页", "不需要搜索", "禁止搜索", "不许搜索", "别查网页",
                                 "don’t browse", "don’t search", "no online search", "ウェブ検索しない",
                                 "不用搜索", "不要检索网页", "検索しないで", "検索せず", "ネット検索不要"});
+        if (!no_web && excludes_web(window)) {
+            // A window can end at "web" in "web app" or begin inside a
+            // quoted example. Confirm positive matches against nearby text
+            // before combining the windows. Keep the scan bounded.
+            if (surrounding.empty()) no_web = true;
+            else {
+                const auto extra = Controls::directives(lower(S(surrounding)));
+                no_web = excludes_web(Controls::CueWindow(extra));
+            }
+        }
     }
     bool permitted(const S &source, const S &name) const {
         if (no_tools) return false;
@@ -719,7 +762,9 @@ J select_tools(const J &j) {
         constexpr size_t step = 16384, overlap = 128;
         if (raw.size() <= query.size()) hints = ToolHints(query);
         else for (size_t start = 0; start < raw.size(); start += step) {
-            const ToolHints next(lower(raw.substr(start, step + overlap)));
+            const size_t before = std::min(overlap, start);
+            const auto context = std::string_view(raw).substr(start - before, before + step + 2 * overlap);
+            const ToolHints next(lower(raw.substr(start, step + overlap)), context);
             hints.inventory |= next.inventory;
             hints.no_tools |= next.no_tools;
             hints.offline |= next.offline;

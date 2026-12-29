@@ -12,6 +12,8 @@ With a new profile, sending normal text in a new conversation uses the intended 
 
 ## Per-message scope
 
+A typed request such as “Do not use the web”, “不要浏览网页” or “ウェブを使わずに” removes the standard web search and page reader for that turn. A selected three-angle review can still run without a search. The next question uses the configured tools again. The model still receives the question. For a durable restriction, use the web settings and disable any separate connector that can perform its own lookup. Free text alone cannot cover every phrasing or third-party alias.
+
 The host recognizes a small set of direct requests in English, Chinese and Japanese. The controls narrow access for one message. A request to edit the next passage can carry a saved-note exclusion into that passage. They leave the global preference and existing chat history unchanged.
 
 | Request | Behavior |

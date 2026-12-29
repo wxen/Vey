@@ -359,6 +359,7 @@ actor Fixture {
         try await memoryControls()
         try await automaticMemoryDiagnostics()
         try await pendingWebApproval()
+        try await researchWebRestrictions()
         try await researchWebScope()
         try await libraryChecks()
         try await followUp()

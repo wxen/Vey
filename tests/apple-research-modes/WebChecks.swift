@@ -447,6 +447,62 @@ extension Integration {
         print("Count-only synthesis, approved excerpts, refusal, revocation and single-call bounds passed.")
     }
 
+    // An explicit three-angle plan keeps its analyses even when this question rules out the web.
+    @MainActor static func researchWebRestrictions() async throws {
+        let app = Session()
+        var chat = Service.preset(.chat, "deepseek")
+        chat.stream = false
+        chat.useTools = true
+        let web = webService("tavily", trial: true)
+        app.prefs.services = [chat, web]
+        app.prefs.selectedChat = chat.id
+        app.prefs.enabledTools = true
+        app.prefs.alwaysAllowReadTools = false
+        app.prefs.choose(.binding(web), for: .research)
+        app.prefs.choose(.binding(web), for: .read)
+        app.mode = .research
+        app.researchPlan.count = 3
+        app.researchPlan.search = true
+        app.current.chatRecipientRevision = app.prefs.chatRevision(chat)
+
+        for (restricted, ordinary) in [
+            ("Do not use the web. Compare the opening hours.", "Compare the opening hours."),
+            ("不要浏览网页，比较开放时间。", "比较开放时间。"),
+            ("ウェブを使わずに営業時間を比べて。", "営業時間を比べて。"),
+        ] {
+            for (question, online) in [(restricted, false), (ordinary, true)] {
+                app.draft = question
+                let input = app.deliveryInput(.research, question: app.deliveryQuestion)
+                guard let review = try app.disclosure(for: input), let plan = review.research else {
+                    preconditionFailure("Missing research disclosure")
+                }
+                precondition(!plan.automatic && plan.count == 3 && plan.search && plan.readLinks)
+                await WebLog.shared.clear()
+                await Fixture.shared.reset(["stop", "stop", "stop"])
+                let research = Research(prefs: input.settings, service: chat, events: { _ in },
+                    authorize: { await WebLog.shared.decide($0, allow: true) })
+                let draft = try await research.collect(question: question, documents: [], scope: app.current.id,
+                    plan: plan, store: app.store, attachmentCount: 0)
+                let (workers, _) = await Fixture.shared.result()
+                let (approvals, requests) = await WebLog.shared.data()
+                let bodies = try workers.map { try Native.object($0).objects("messages").last!.string("content") }
+                precondition(bodies.count == 3 && draft.reports.count == 3 && draft.reports.allSatisfy { $0["text"] != nil })
+                precondition(plan.topics.allSatisfy { angle in bodies.contains { $0.contains(angle) && $0.contains(question) } })
+                let purposes = review.recipients.filter { $0.name == app.prefs.webTitle(web) }.map(\.purpose)
+                precondition(review.recipients.count == (online ? 3 : 1) && review.recipients.first?.name == chat.title)
+                precondition(purposes == (online ? [L(WebUse.research.label), L(WebUse.read.label)] : []))
+                precondition(approvals.map(\.name) == (online ? ["web_search"] : []))
+                precondition(requests.count == (online ? 1 : 0) && draft.materials.count == requests.count)
+                if online {
+                    let body = try Native.object(requests[0].httpBody!)
+                    precondition(approvals[0].preview == question && body.string("query") == question)
+                }
+                app.messages += [Message(role: "user", text: question), Message(role: "assistant", text: "Done")]
+            }
+        }
+        print("Three analyses respected each web restriction and restored search on the next turn.")
+    }
+
     static func researchWebScope() async throws {
         let query = "  查找展览资料。\n\t比较两个日期。\r\n参考链接  "
         let normalized = "查找展览资料。 比较两个日期。 参考链接"

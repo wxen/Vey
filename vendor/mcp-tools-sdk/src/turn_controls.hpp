@@ -95,8 +95,8 @@ struct TurnControls {
         return s;
     }
 
-    // Only the memory classifier considers attributed speech. Do not change
-    // the independent restrictions on tools, online operations or access.
+    // Ignore clearly attributed examples for note cues and "use the web".
+    // Existing offline, tool and direct search restrictions stay independent.
     static std::string attributed(Text text) {
         if (!any(text, {"“", "「", "『", "《", "«", "\""})) return {};
         std::string result(text);

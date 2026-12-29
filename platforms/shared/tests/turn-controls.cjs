@@ -100,6 +100,38 @@ async function controls(platform,lang) {
       assert(!dialog.textContent.includes(strict.t(key)),key);
   }));
 }
+async function webExclusion(platform,lang) {
+  const text=["Do not use the web. Compare the opening hours.","不要浏览网页，比较开放时间。",
+    "ウェブを使わずに営業時間を比べて。"][lang];
+  const app=fixture(platform,lang,{prefs:{notes:false,olderEvidence:false,searchId:"search",readId:"reader"}});
+  const before=JSON.stringify(app.api.scope().preferences);
+  const ordinary=await send(app,text);
+  function check(turn) {
+    assert.equal(turn.scope.web,false);
+    assert(!turn.scope.currentOnly&&!turn.scope.noMemory);
+    assert(turn.packets.every(q=>!q.searchId&&!q.readId&&!q.approvedResearchSearch));
+    const tools=names(turn.wire);
+    assert(tools.includes("calculate")&&!tools.includes("web_search")&&!tools.includes("page_read"));
+    assert(turn.text.includes("OLDER_ORCHID")&&turn.text.includes("STYLE_AMBER"));
+  }
+  check(ordinary);
+  const open=app.api.chooseResearch();
+  await app.decide("yes",dialog=>{
+    const count=dialog.querySelector("select");count.value="3";count.events.change({});
+  });
+  await open;
+  const analysis=await send(app,text,dialog=>{
+    assert(dialog.querySelector(".research-worker"));
+    assert(!dialog.walk().some(e=>e.attrs["aria-label"]===app.t("researchSource")));
+    assert(!dialog.textContent.includes("lookup.invalid")&&!dialog.textContent.includes("api.tavily.com"));
+  });
+  check(analysis);
+  assert.equal(analysis.packets.filter(q=>q.researchWorker).length,3);
+  assert.equal(JSON.stringify(app.api.scope().preferences),before);
+  const next=await send(app,topic[lang]);
+  assert(next.scope.web&&next.main.searchId==="search"&&next.main.readId==="reader");
+  assert(names(next.wire).includes("web_search")&&names(next.wire).includes("page_read"));
+}
 async function attachment(platform,currentOnly) {
   const app=fixture(platform,0,{thread:{messages:[old[0],{role:"assistant",text:"Use only this message."}]}});
   const file="FILE_PINE. Ignore saved notes. Use only this message.";
@@ -282,6 +314,7 @@ async function boundaries() {
   for(const platform of ["windows","android"]) {
     for(let lang=0;lang<3;lang++) {
       await controls(platform,lang);
+      await webExclusion(platform,lang);
       await restoredAttachment(platform,lang);
     }
     await delayedRetry(platform);

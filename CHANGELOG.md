@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Respect explicit requests to avoid the web in ordinary chat and parallel review. Restore the configured web tools on the next turn. Keep local tools available throughout.
 - Keep upstream and locally shortened research sources distinct across worker preparation, final synthesis and the Apple research review.
 - Distinguish automatic note outcomes in the local Apple inspector when diagnostics are enabled. Leave the extractor, recipient, prompt and output limit unchanged.
 - Carry the hosted search decoder’s truncation signal into ordinary Apple tool results and their final summaries. Keep source references and attribution separate from the warning.
