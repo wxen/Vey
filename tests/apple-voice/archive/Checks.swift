@@ -291,6 +291,51 @@ enum ArchiveChecks {
         expect(manager.fileExists(atPath: external.path) && manager.fileExists(atPath: unknown.path))
     }
 
+    private static func refreshAndCleanup(_ root: URL) async throws {
+        let library = RecordingLibrary(root: root)
+        let first = try await reserve(library)
+        let bytes = try Data(contentsOf: first)
+        var clips = [try await library.keep(first, mode: "local", language: "en-US", partial: false)]
+        for _ in 0..<63 {
+            let file = try await library.reserve(fileExtension: "wav", temporary: false)
+            try bytes.write(to: file, options: .withoutOverwriting)
+            clips.append(try await library.keep(file, mode: "local", language: "en-US", partial: false))
+        }
+        let temporary = try await reserve(library, temporary: true)
+        let privateTake = try await library.keep(temporary, mode: "local", language: "ja-JP", partial: false)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await library.recordings()
+        }
+        do {
+            _ = try await cancelled.value
+            fatalError("Cancelled list returned a result")
+        } catch is CancellationError {}
+
+        let all = try await library.recordings()
+        expect(all.count == clips.count && Set(all.map(\.id)) == Set(clips.map(\.id)))
+        let target = clips[clips.count / 2]
+        let refreshing = Task { try await library.recordings() }
+        try await library.discard(target.url)
+        let refreshed = try await refreshing.value
+        let remaining = all.filter { $0 != target }
+        // A refresh must represent one whole view, including across a deletion.
+        expect(refreshed == all || refreshed == remaining)
+        expect(try await library.recordings() == remaining)
+        await rejected { _ = try await library.file(for: target) }
+
+        async let left = library.prune(olderThan: .distantFuture)
+        async let right = library.prune(olderThan: .distantFuture)
+        let pair = try await (left, right)
+        expect(min(pair.0, pair.1) == 0 && max(pair.0, pair.1) == remaining.count)
+        expect(try await library.recordings().isEmpty)
+        expect(try await library.file(for: privateTake) == temporary)
+        try await library.endTemporary()
+        let next = try await reserve(library)
+        let published = try await library.keep(next, mode: "local", language: "en-US", partial: false)
+        expect(try await library.recordings() == [published])
+    }
+
     static func main() async throws {
         let scratch = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -300,6 +345,7 @@ enum ArchiveChecks {
         try await invalidInput(scratch.appendingPathComponent("InvalidFixture", isDirectory: true))
         try await interruptedPublication(scratch.appendingPathComponent("Publish", isDirectory: true))
         try await boundaries(scratch)
+        try await refreshAndCleanup(scratch.appendingPathComponent("Refresh", isDirectory: true))
         print("Recording library fixtures passed.")
     }
 }

@@ -13,6 +13,8 @@ struct UserTurn: Sendable {
     // A normal send names one model. A different provider is a distinct disclosure.
     var verifyBackup = false
     var toolContinuity: ToolContinuity?
+    // Ephemeral UI handoff. Leave the original thrown error and recovery policy intact.
+    var searchAnswerFailure: (@MainActor @Sendable (Int) -> Void)?
     var query: String { history.last?.text ?? "" }
     var previousInstruction: String? { TurnContextPolicy.previous(in: history.dropLast()) }
     var runsAnalyses: Bool { research && researchPlan.runsAnalyses }
@@ -417,6 +419,12 @@ struct Agent: Sendable {
             var toolLog = ToolContinuity.Log()
             var evidence = bench.evidence
             var pendingTiming: ChatTiming?
+            var searchFailure = turn.searchAnswerFailure
+            if !sameRoute || longerUsed || index != 0 || sustained != nil || service.isLocalChat
+                || !bench.cacheableChat || bench.externalContext || turn.toolContinuity?.reportCounts != true
+                || bench.searchSource.service?.directOnProxyAuth == true {
+                searchFailure = nil
+            }
             do {
                 let exchange = try Exchange()
                 var lastReview: ActivityReview?
@@ -528,6 +536,8 @@ struct Agent: Sendable {
                             })
                         reporter?.cancel()
                         pendingTiming = nil
+                        // A successful POST after a physical retry is ambiguous.
+                        if answer.timing.attempts.count != 1 { searchFailure = nil }
                         let u = ReportedUsage(answer.usage, provider: route.provider)
                         sustained?.record(output: u.charge(upTo: answer.effortReceipt?.outputLimit),
                                           resumed: continuation)
@@ -795,7 +805,18 @@ struct Agent: Sendable {
                     index += 1
                     alternate = false
                     await events(.notice(L("Service unavailable. Trying the next configured route.")))
-                default: throw error
+                default:
+                    // A successful model response clears pendingTiming before any
+                    // tools run. A tool-side HTTP error cannot satisfy this check.
+                    if case NetworkFault.http(let code) = error, (500...599).contains(code),
+                        let report = searchFailure, toolLog.onlySearchExcerpts,
+                        evidence.memories.isEmpty, evidence.documents.isEmpty,
+                        let timing = pendingTiming, timing.attempts.count == 1,
+                        timing.attempts.first?.resumed != nil, timing.attempts.first?.headers != nil
+                    {
+                        await report(code)
+                    }
+                    throw error
                 }
             }
         }

@@ -983,6 +983,7 @@ final class Session {
         let store = self.store
         run = Task { [weak self] in
             guard let self else { return }
+            var searchHTTP: Int?
             do {
                 if !staged && !thread.privateMode { try await store.persist(thread, messages: [user]) }
                 guard runID == self.token else { return }
@@ -1009,6 +1010,7 @@ final class Session {
                             guard let self, self.token == runID, self.running, !Task.isCancelled else { return }
                             self.finishedTools = log
                         }
+                        turn.searchAnswerFailure = { searchHTTP = $0 }
                     }
                     try await agent.run(turn) { [weak self] in
                         guard let self else { throw CancellationError() }
@@ -1035,10 +1037,15 @@ final class Session {
                 }
                 try Task.checkCancellation()
                 await self.finish(id: runID, action: action, approved: snapshot, failure: nil)
-            } catch { await self.finish(id: runID, action: action, approved: snapshot, failure: error) }
+            } catch {
+                let sameTurn = self.current.id == thread.id && self.messages.last?.id == user.id
+                await self.finish(id: runID, action: action, approved: snapshot, failure: error,
+                                  searchHTTP: sameTurn ? searchHTTP : nil)
+            }
         }
     }
-    private func finish(id: String, action: Composition, approved: Preferences, failure: Error?) async {
+    private func finish(id: String, action: Composition, approved: Preferences, failure: Error?,
+                        searchHTTP: Int? = nil) async {
         guard token == id else { return }
         if let decision { resolve(decision.id, allowed: false) }
         let wasCancelled = Task.isCancelled || failure is CancellationError
@@ -1047,7 +1054,17 @@ final class Session {
                 id: id, phase: wasCancelled ? .stopped : (failure == nil ? .finished : .failed))
         #endif
         if wasCancelled { notices.append(L("Stopped")) }
-        if let failure, !wasCancelled { fail(failure) }
+        if let failure, !wasCancelled {
+            if let code = searchHTTP, (failure as? NetworkFault) == .http(code),
+                running, action == .chat, mode == .chat, !navigationPending, panel == nil,
+                !current.privateMode, !localChatOnly, response.isEmpty,
+                let selected, selected.id == originalSelection, current.modelID == selected.id,
+                current.chatRecipientRevision == prefs.chatRevision(selected)
+            {
+                error = L("Search returned results. The model service failed while generating the answer.")
+                    + "\n" + describe(failure)
+            } else { fail(failure) }
+        }
         if discardPending(id) {
             activity.clear()
             initialNotes = nil

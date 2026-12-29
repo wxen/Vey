@@ -725,8 +725,126 @@ async function checkTestReply(platform,lang) {
     api.serviceEditor(v);assert(!present("testReply"));
   }
 }
+// A model 5xx and a search 5xx can share a status. Use the actual terminal
+// envelope, including status, instead of the test harness's shorthand reply.
+async function afterSearch(platform,lang) {
+  const service={id:"local",provider:"deepseek",model:"deepseek-v4-flash",name:"Fixture",
+    baseURL:"https://api.deepseek.com/v1",apiKey:"offline-model"};
+  const lookup={id:"reader",name:"Lookup",provider:"exa",baseURL:"https://api.exa.ai",apiKey:"offline-search"};
+  const call=(id,query)=>({id,type:"function",function:{name:"web_search",arguments:JSON.stringify({query})}});
+  const first=call("one","library hours"),second=call("two","opening hours");
+  const packet=(...tool_calls)=>({to:"model",body:{choices:[{finish_reason:"tool_calls",
+    message:{role:"assistant",content:"",tool_calls}}]}});
+  const found={to:"search",body:{results:[{url:link,highlights:["PrivateMarker. The library opens at nine."]}]}};
+  const failure=(to,status=500)=>({to,status});
+  const cases={
+    batch:[packet(first,second),found,found,{...failure("model"),excerpts:2}],
+    single:[packet(first),found,{...failure("model",503),excerpts:1}],
+    later:[packet(first),found,packet(second),found,{...failure("model"),excerpts:2}],
+    stream:[{to:"model",stream:"data: "+JSON.stringify({choices:[{finish_reason:"tool_calls",delta:{
+      role:"assistant",content:"",tool_calls:[{...first,index:0},{...second,index:1}]}}]})+"\n\ndata: [DONE]\n\n"},
+        found,found,{...failure("model"),excerpts:2}],
+    initial:[failure("model")],
+    search:[packet(first,second),found,failure("search")],
+    laterTool:[packet(first),found,packet(second),failure("search",502)],
+    empty:[packet(first),{to:"search",body:{results:[]}},failure("model")],
+    mixedEmpty:[packet(first,second),found,{to:"search",body:{results:[]}},failure("model")],
+    invisible:[packet(first),{to:"search",body:{results:[{url:link,highlights:["\u200b"]}]}}],
+    denied:[packet(first,call("unrelated","unrelated private draft")),found,failure("model")],
+    rate:[packet(first),found,failure("model",429)],
+    timeout:[packet(first),found,{to:"model",error:"timeout"}],
+    read:[packet(first),found,tool("read","page_read",{url:link}),failure("read")],
+    readDone:[packet(first),found,tool("read","page_read",{url:link}),
+      {to:"read",body:{results:[{url:link,text:"Page text"}]}},failure("model")],
+    success:[packet(first),found,model("Done.")]
+  };
+  for(const mode of [...Object.keys(cases),"legacy","wrongType","stop","revoked","switched","fallback","pageIssue","replaced"]) {
+    const {api,ids,bridge,requests,t,store,button}=start(platform,lang);
+    const profile={revision:3,proxies:[],services:[{...service,stream:mode==="stream"},lookup]};
+    const visible={...profile,services:profile.services.map(({apiKey,...item})=>({...item,hasKey:true}))};
+    api.setConfig(visible);
+    let observed,last;
+    const send=(command,testWeb)=>{
+      const input=JSON.stringify({testProfile:profile,testWeb,command,testDeclineWeb:mode==="denied"})+"\n";
+      const proc=spawnSync(driver,[],{encoding:"utf8",input,timeout:10000});
+      if(proc.status!==0)throw Error(proc.stderr||proc.error?.message||mode);
+      return JSON.parse(proc.stdout);
+    };
+    bridge["context.preview"]=q=>api.receive({data:send(q,[]).reply});
+    bridge.chat=(q,done,emit)=>{
+      const packets=cases[mode]||cases.batch;
+      const row=send(q,packets);
+      observed=row;
+      for(const event of row.events)api.receive({data:event});
+      const reply={...row.reply};
+      if(mode==="legacy")delete reply.modelAfterSearch;
+      if(mode==="wrongType")reply.modelAfterSearch=1;
+      if(mode==="stop")void api.stopRunning();
+      if(mode==="revoked")api.scope().running.revoked=true;
+      if(mode==="switched")api.setConfig({...visible,revision:4});
+      if(mode==="fallback")emit("fallback","fixture");
+      if(mode==="pageIssue")emit("webStatus",{stage:"pageSkipped",reason:"reader_timeout"});
+      api.receive({data:reply});
+      last=reply;
+    };
+    await api.sendMessage();
+    assert(observed&&last,mode);
+    const marked=["batch","single","later","stream"].includes(mode)||!cases[mode];
+    assert.equal(observed.reply.modelAfterSearch,marked?true:undefined,mode);
+    assert.equal(observed.calls,(cases[mode]||cases.batch).filter(p=>p.to==="model").length);
+    assert.equal(requests.filter(q=>q.op==="chat").length,1);
+    assert.equal(ids.progress.textContent,"");
+    const state=api.scope().state,message=state.messages.at(-1);
+    const note=t("modelAfterSearch");
+    assert.notEqual(note,"modelAfterSearch");
+    const rendered=()=>api.turn(message,1).textContent;
+    const shown=marked&&(!!cases[mode]||mode==="replaced");
+    assert.equal(rendered().includes(note),shown,mode);
+    assert.equal(ids.messages.textContent.includes(note),shown,mode);
+    assert(!rendered().includes("PrivateMarker"));
+    assert(!JSON.stringify([state,store,requests]).includes("modelAfterSearch"));
+    assert(!JSON.stringify([state,store,requests]).includes(note));
+    assert(!api.markdown(state).includes(note));
+    assert(!JSON.stringify(observed.events).includes("modelAfterSearch"));
+    if(mode==="success") {assert.equal(message.text,"Done.");continue;}
+    if(mode==="stop")assert.equal(message.failure.error,"cancelled");
+    else if(mode==="revoked")assert.equal(message.failure.error,"memory_revoked");
+    else {
+      assert.equal(message.failure.error,observed.reply.error);
+      assert.equal(message.failure.status,observed.reply.status);
+      assert(rendered().includes(api.reason(message.failure)));
+    }
+    assert.equal(api.visibleTurns(state.messages).length,0);
+    if(mode==="denied")assert(observed.events.some(e=>e.event==="permission"));
+    if(mode==="replaced") {
+      message.failure={error:"http",status:500};
+      assert(!rendered().includes(note));
+    }
+    if(mode==="batch") {
+      assert(rendered().includes(t("errorHttp")+" 500"));
+      assert(!api.turn(JSON.parse(JSON.stringify(message)),1).textContent.includes(note));
+      bridge.chat=q=>{
+        api.receive({data:last});
+        assert.equal(q.messages.length,1);
+        api.receive({data:{id:q.id,ok:true,value:{text:"Retried",info:{}}}});
+      };
+      await button("retry",api.turn(message,1)).click();
+      assert.equal(requests.filter(q=>q.op==="chat").length,2);
+      assert.equal(api.scope().state.messages.at(-1).text,"Retried");
+      assert(!ids.messages.textContent.includes(note));
+      assert(!rendered().includes(note));
+      assert(!JSON.stringify(requests).includes(note));
+    }
+    if(mode==="single"){
+      await api.freshChat();
+      await api.openChat(state.id);
+      assert(ids.messages.textContent.includes(t("errorHttp")+" 503")&&!ids.messages.textContent.includes(note));
+    }
+  }
+}
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await afterSearch(platform,lang);
     await checkSavedRoute(platform,lang);
     await checkTestReply(platform,lang);
     await checkReplyWire(platform,lang);
@@ -742,5 +860,6 @@ async function checkTestReply(platform,lang) {
     await pendingFrame(platform,lang);
     await longOutput(platform,lang);
   }
+  console.log("Post-search model failures, original statuses, stale receipts and explicit retry passed on both profiles in three languages.");
   console.log("Saved model reply checks, reply timing, stale revisions, web progress, exact result matching, empty searches, timeouts, queued frames and cancellation passed on both profiles in three languages.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

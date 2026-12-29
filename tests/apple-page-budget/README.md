@@ -23,3 +23,7 @@ Run the same script without an external account. These checks verify event flow 
 The mock model claims it read the page even for HTTP 412 and unreadable documents. The display notice must follow the actual search and read results. Additional controls cover duplicates, skipped attempts, no usable search result, stale identifiers, an extra proposal, nonstandard bindings, late text and loss of accounting.
 
 [The next-turn check](../apple-research-modes/Receipts.swift) compares the prepared history, prior tool record and serialized Messages body at an exact cut and one byte beyond it. [Navigation](../apple-navigation/Checks.swift) verifies the local branch and human-readable exports. [Voice](../apple-voice/boundary/Checks.swift) checks the remote text limit. [Portable transfer](../apple-transfer/Checks.swift) and [Nearby](../apple-sync/SyncTests.swift) exclude this local flag from their payloads.
+
+## A model error after search
+
+Use the ordinary chat path with an in-memory search service and a model error on the following request. Both response modes must keep the original HTTP status. A single search and a pair of searches with usable excerpts can qualify for the local explanation. Empty responses, title-only results, a failed or denied operation, mixed tools, absent transport observations, retries, recording restrictions and cancellation cannot qualify. No explanation is added to the request, notices or completed tool receipts.

@@ -704,6 +704,7 @@ const lexicon = {
   privacyNote: ["Keys, chats and notes are protected by the operating system. Exported Markdown contains visible conversation text only.", "密钥、对话及笔记受系统保护。导出的 Markdown 仅包含可见对话。", "キー、チャット、メモは OS で保護されます。Markdown には表示された会話だけを書き出します。"],
   draftLost: ["Replace the current draft?", "替换当前草稿？", "下書きを置き換えますか？"],
   errorInvalid: ["Check the highlighted fields and try again.", "请检查填写内容后重试。", "入力内容を確認してください。"],
+  modelAfterSearch: ["Search returned results. The model service failed while generating the answer.", "搜索已返回结果，模型在生成回答时出错。", "検索結果を取得しましたが、モデルの回答生成中にエラーが発生しました。"],
   errorHttp: ["The service returned HTTP", "服务返回 HTTP", "サービスの HTTP 応答"],
   errorKey: ["Enter a new key after changing the API address or format.", "修改地址或接口格式后，请重新输入密钥。", "送信先や形式を変更した場合はキーを再入力してください。"],
   errorEndpoint: ["Use an HTTPS address without credentials, queries or fragments.", "请输入不含凭证、查询参数和片段的 HTTPS 地址。", "認証情報、クエリ、フラグメントを含まない HTTPS アドレスを入力してください。"],

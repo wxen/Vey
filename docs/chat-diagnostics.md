@@ -1,5 +1,11 @@
 # Check a connection, a tool call or a cache reading
 
+## When a search succeeded but the answer failed
+
+A search and the next model response can fail independently. During a regular chat Vey can show **Search returned results. The model service failed while generating the answer.** with the original HTTP status. This requires evidence of usable excerpts followed by a model service error in the 500–599 range. Ambiguous cases retain their usual error. The additional line is local to the current failure. It is excluded from the next model request. It does not retry, select another route, or claim that Vey read the pages.
+
+In Apple chats using short search references, a page request must match a usable reference from a previously delivered search in the same turn. Sending a URL in the reference field is not sufficient, even if the URL appeared in search results. An unmatched reference issues no page request. A timeout after a valid page request is a different failure.
+
 ## Test the configured model
 
 On Apple devices, open **Settings → Services**, select a remote chat model and choose **Check connection**. Reading a catalog shows which IDs the endpoint advertises. A service can still reject a request to generate a reply because the selected model, account or billing plan is unavailable.

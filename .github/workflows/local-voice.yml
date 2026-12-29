@@ -34,6 +34,7 @@ jobs:
       - run: python -B whisper/test_probe.py
       - run: python -IB tests/test_bridge.py
       - run: python -IB tests/test_cancel_io.py
+      - run: python -IB tests/test_local_recording.py
       - run: python -IB tests/test_script_display.py
       - run: python -IB tests/test_privacy.py
       - run: python -B measurements/summary.py | cmp - measurements/summary.txt

@@ -33,6 +33,7 @@ struct Failure {
     int status;
     // Positive evidence from a direct hosted call, never a provider error string.
     bool emptyLoss=false;
+    bool modelAfterSearch=false;
 };
 
 [[noreturn]] void fail(const char* code, int status = 0) {
@@ -1062,7 +1063,7 @@ struct Task {
         return true;
     }
     Response transfer(const Route& route, Request req, size_t limit, const Sink& receive,
-                      bool toolCall=false,const Route* answeredRead=nullptr) {
+                      bool toolCall=false,const Route* answeredRead=nullptr,bool searchFollowup=false) {
         live();
         const bool hostedCall=toolCall&&route.automaticWeb&&!req.publicPage&&!req.modelRequest&&
             !req.modelDiscovery&&req.method=="POST"&&route.proxy.empty();
@@ -1203,7 +1204,13 @@ struct Task {
                 fail("balance_rejected",reply.status);
             if(req.modelRequest&&reply.error.empty()&&!received&&(reply.status==400||reply.status==422)&&
                contextFailure(reply.modelError))fail("provider_context",reply.status);
-            if (reply.status) fail("http",reply.status);
+            if (reply.status) {
+                // Only a direct model response can attest to this failure.
+                // A tool request may follow the very same continuation.
+                const bool afterSearch=searchFollowup&&req.modelRequest&&reply.status>=500&&reply.status<=599&&
+                    !received&&reply.error.empty()&&!reply.proxyStatus&&!direct&&req.proxy.empty();
+                throw Failure{"http",reply.status,false,afterSearch};
+            }
             if (reply.error == "dns" || reply.error == "timeout")
                 throw Failure{reply.error,0,hostedCall&&!received&&!reply.proxyStatus&&reply.session.empty()&&
                     reply.modelError.empty()&&reply.pageMime.empty()&&req.proxy.empty()&&!direct};
@@ -1215,12 +1222,12 @@ struct Task {
     }
 
     Bytes buffer(const Route& route, Request req, size_t limit = 1024*1024, Response* metadata = nullptr,
-                 bool toolCall=false,const Route* answeredRead=nullptr) {
+                 bool toolCall=false,const Route* answeredRead=nullptr,bool searchFollowup=false) {
         Bytes bytes;
         auto reply = transfer(route,std::move(req),limit,[&](std::string_view chunk){
             bytes.append(chunk);
             return true;
-        },toolCall,answeredRead);
+        },toolCall,answeredRead,searchFollowup);
         if (metadata) *metadata = reply;
         return bytes;
     }
@@ -2982,10 +2989,10 @@ struct Task {
     // They cannot authorize a request or identify a site. A reply is the
     // only way they leave this turn, after a subsequent model response.
     struct WebDelivery {
-        size_t searches=0,pages=0;
+        size_t searches=0,pages=0,excerptSearches=0;
         bool seen=false,known=true;
 
-        static bool content(const Json& item,bool read) {
+        static bool content(const Json& item,bool read,bool textOnly=false) {
             const auto text=item.find("text");
             if(text!=item.end()&&text->is_string()) {
                 const std::string_view value=text->get_ref<const std::string&>();
@@ -2995,7 +3002,7 @@ struct Task {
                 if(visibleReply(value.substr(0,split))||
                    (split!=value.npos&&visibleReply(value.substr(split+marker.size()))))return true;
             }
-            if(read)return false;
+            if(read||textOnly)return false;
             // The hosted parser has already validated each result URL.
             // Unsupported legacy shapes never enter this counter.
             const auto title=item.find("title"),url=item.find("url");
@@ -3010,6 +3017,29 @@ struct Task {
             if(std::any_of(rows->begin(),rows->end(),[read](const Json& row) {
                 return row.is_object()&&content(row,read);
             }))++(read?pages:searches);
+            if(!read&&result.contains("failedCount")&&result.at("failedCount")==0&&
+               std::any_of(rows->begin(),rows->end(),[](const Json& row) {
+                   return row.is_object()&&content(row,false,true);
+               }))++excerptSearches;
+        }
+
+        // Require an unambiguous sequence of successful searches and match
+        // the whole trailing batch against the actual Chat Completions body.
+        bool followedByModel(const Json& messages,const Json& wire,size_t proposed,size_t started) const {
+            if(!known||pages||!excerptSearches||excerptSearches!=searches||
+               searches!=started||started!=proposed)return false;
+            const auto rows=wire.find("messages");
+            if(rows==wire.end()||!rows->is_array())return false;
+            size_t count=0;
+            for(auto i=messages.rbegin();i!=messages.rend()&&i->at("role")=="tool";++i) {
+                if(i->at("name")!="web_search"||count>=rows->size())return false;
+                const auto& row=rows->at(rows->size()-1-count);
+                if(!row.contains("role")||row.at("role")!="tool"||!row.contains("tool_call_id")||
+                   row.at("tool_call_id")!=i->at("tool_call_id")||!row.contains("content")||
+                   row.at("content")!=i->at("content"))return false;
+                ++count;
+            }
+            return count>0;
         }
     };
 
@@ -3745,6 +3775,13 @@ struct Task {
                 auto effort=effortMetadata(request,workerMode=="standard"?input.value("depth","auto"):requestedEffort);
                 if(!effort.empty())info["effort"]=std::move(effort);
             }
+            // This observation belongs only to the pending model request.
+            // It grants no permission and never becomes part of the body.
+            const bool searchFollowup=round>0&&reportActivity&&!loop&&!extended&&source==target&&
+                !searchId.empty()&&!unapprovedCalls&&hostedReadIssue.empty()&&route.proxy.empty()&&search.proxy.empty()&&
+                (!s.contains("fallback")||s.at("fallback")==false)&&
+                (!search.service.contains("fallback")||search.service.at("fallback")==false)&&
+                delivery.followedByModel(messages,wire,proposedCalls,startedCalls);
             progress("step", round == 0 ? "request" : "continue");
             Request req{"","POST",request.at("url"),request.at("headers"),request.at("body").dump(),{}};
             req.modelRequest=true;
@@ -3979,10 +4016,10 @@ struct Task {
                     }
                     push(data.data(),data.size(),0);
                     return true;
-                },false,answeredRead);
+                },false,answeredRead,searchFollowup);
                 push(partial.data(),partial.size(),1);
             } else {
-                auto bytes = buffer(route,std::move(req),8*1024*1024,nullptr,false,answeredRead);
+                auto bytes = buffer(route,std::move(req),8*1024*1024,nullptr,false,answeredRead,searchFollowup);
                 auto data=decode(bytes,"provider");
                 if(data.contains("error")&&contextFailure(bytes))fail("provider_context");
                 // Responses SSE reports only "incomplete" through the SDK.
@@ -4473,6 +4510,7 @@ std::string run(Host& host, std::string_view input) {
         reply["ok"] = true;
     } catch (const Failure& e) {
         reply = {{"ok",false},{"error",e.code},{"status",e.status}};
+        if(e.modelAfterSearch)reply["modelAfterSearch"]=true;
     } catch (const Json::exception&) {
         reply = {{"ok",false},{"error","invalid"}};
     } catch (const std::exception&) {

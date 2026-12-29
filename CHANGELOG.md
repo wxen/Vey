@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep selectable Mac reply tables stable while accessibility clients read the transition from streamed text. Preserve column names and link destinations.
+- Let a new Apple dictation reserve storage while an earlier recording list or cleanup is scanning. Restart a stale list if the library changes.
+- Explain a model service failure after confirmed search excerpts without mislabelling a failed search. Keep the HTTP status and avoid sending another request. Clarify unmatched search references on Apple platforms.
 - Handle up to 60 seconds of AAC in the same-machine Mac dictation launcher. Keep earlier recordings intact and require text from every window before returning a result. The standalone HTTPS and live services retain their existing limits.
 - Identify the system recognizer and the configured local service separately. Explain the Mac Whisper companion’s no-speech response in the composer and on retry.
 - Keep the draft and separate recording feedback from the input field. Add configurable blank tap and hold behavior. Signal actual audio, silence, interruption and transcription separately.

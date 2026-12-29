@@ -1340,7 +1340,8 @@ extension Integration {
         precondition(stale.isEmpty && dispatched.isEmpty)
         // A public reference cannot widen a scope. Both operands and extra
         // keys must fail locally even when a valid ref is already known.
-        var explicit = ToolBench(prefs:settings, store:store, memories:[], documents:[], events:{_ in},
+        var explicit = ToolBench(prefs:settings, store:store, memories:[], documents:[],
+                                 events:{ await WebLog.shared.activity($0) },
                                  allow:{ await WebLog.shared.decide($0,allow:true) }, exchangeID:uuid())
         explicit.chat = service
         try await explicit.setup(question.text,research:false)
@@ -1350,15 +1351,27 @@ extension Integration {
         precondition(hits.outcome == .matches(1))
         let earlyRequest = try await explicit.run(["id":uuid(),"name":"page_read","arguments":["ref":"p1"]])
         precondition(earlyRequest.outcome == .unavailable)
+        let mismatch = "page_read · " + L(
+            "The reference did not match a usable search result for this turn. No page was requested.")
+        precondition(earlyRequest.content.contains("Unknown page reference.") && !earlyRequest.enteredHandler)
         await explicit.readTrail.confirmDelivery()
         for args in [["url":target], ["ref":"p1","url":target], ["ref":"p1","extra":"a"], ["ref":"p2"], ["ref":"P1"]] {
             let denied = try await explicit.run(["id":uuid(),"name":"page_read","arguments":args])
-            precondition(denied.outcome == .unavailable)
+            precondition(denied.outcome == .unavailable && !denied.enteredHandler)
+            precondition(denied.content == earlyRequest.content && !denied.content.contains(mismatch))
         }
+        let diagnostics = await WebLog.shared.notices.filter { $0.hasPrefix("page_read · ") }
+        precondition(diagnostics == Array(repeating: mismatch, count: 6))
         let (rejected,accepted) = await WebLog.shared.data()
         precondition(rejected.isEmpty && accepted.count == 1)
         try await explicit.setup("Read " + target, research:false)
         precondition(!explicit.referenceOnly)
+        await WebLog.shared.clear()
+        let guessed = try await explicit.run(["id":uuid(), "name":"page_read", "arguments":["url":other]])
+        let (checked, opened) = await WebLog.shared.data()
+        let oldNotice = await WebLog.shared.notices
+        precondition(guessed.outcome == .unavailable && !guessed.enteredHandler && checked.isEmpty && opened.isEmpty)
+        precondition(oldNotice == ["page_read · " + L("This link was not in the message or the search results.")])
         let urlResult = try await explicit.run(["id":uuid(),"name":"page_read","arguments":["url":target]])
         precondition(urlResult.outcome == .completed)
         explicit.hasNotes = true

@@ -13,6 +13,8 @@ metadata fields, backup exclusion, permissions, date ordering, strict expiration
 They also check interrupted publication of AAC and PCM, repeated launches, temporary-session isolation,
 cleanup of unaccepted reservations, missing or replaced files, unsupported
 containers, size limits, malformed metadata, unrelated files, links and directory substitution.
+Additional checks cancel a list operation, overlap a refresh with a deletion, and run two cleanups
+together. An independent temporary take stays out of the list throughout.
 
 The iOS checks compile the file-protection code. Runtime protection while a physical device is
 locked is outside this offline suite.

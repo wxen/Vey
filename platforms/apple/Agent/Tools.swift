@@ -654,7 +654,7 @@ struct ToolBench {
                     guard args.count == 1, let service = referenceService,
                         let link = await readTrail.resolve(requested, from: service, alternate: alternateAccount)
                     else {
-                        await events(.notice(origin + " · " + L("This link was not in the message or the search results.")))
+                        await events(.notice(origin + " · " + L("The reference did not match a usable search result for this turn. No page was requested.")))
                         return result("Tool unavailable. Unknown page reference. Use an exact ref from a completed "
                             + "search in this turn. No page was requested.", .unavailable)
                     }

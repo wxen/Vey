@@ -5,7 +5,10 @@ import Foundation
 import PDFKit
 
 enum Vault {
-    static func read(_ key: String) throws -> String { fatalError("No account may be used") }
+    static func read(_ key: String) throws -> String {
+        guard key == "fixture-search" else { fatalError("No account may be used") }
+        return "fixture-only"
+    }
 }
 extension ChatTransport {
     typealias Connectors = Fixture
@@ -118,6 +121,7 @@ private actor Network {
         }
     }
     func status(for request: URLRequest) -> Int {
+        if branch == "answer-tool", request.url?.path == "/search", searches == 2 { return 500 }
         guard request.url?.absoluteString == Self.article else { return 200 }
         switch branch {
         case "direct-forbidden", "direct-pdf-forbidden": return 403
@@ -128,6 +132,15 @@ private actor Network {
     func web(_ request: URLRequest) throws -> Data {
         let address = request.url!
         precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
+        if branch.hasPrefix("answer-") {
+            precondition(address.host == "api.exa.ai" && address.path == "/search" && searches < 2)
+            searches += 1
+            let rows: [Object] = (1...5).map { i in
+                ["title": "Transit", "url": Self.url(i),
+                 "highlights": branch == "answer-titles" ? [] : ["EXCERPT_\(searches)_\(i)"]]
+            }
+            return try JSONSerialization.data(withJSONObject: ["results": branch == "answer-empty" ? [] : rows])
+        }
         if address.path == "/search" {
             let search = searches; searches += 1
             precondition(address.host == "api.tavily.com" && search < 2)
@@ -214,7 +227,20 @@ private actor Network {
         var calls = [Object]()
         var text = ""
         let phase = sequence - workers
-        if phase < 0 {
+        if branch.hasPrefix("answer-") {
+            if phase == 1 || branch == "answer-first" {
+                if branch == "answer-cancel" { throw CancellationError() }
+                throw NetworkFault.http(branch == "answer-rate" ? 429 : 500)
+            }
+            precondition(phase == 0)
+            calls.append(try tool("s1", "web_search", ["query": "Transit dates"]))
+            if branch == "answer-mixed" {
+                calls.append(try tool("math", "calculate", ["expression": "4+4"]))
+            } else if branch != "answer-one" {
+                calls.append(try tool("s2", "web_search", ["query": branch == "answer-denied"
+                    ? "Verification code 123456" : "Transit schedules"]))
+            }
+        } else if phase < 0 {
             text = "Independent observation " + String(sequence) + " " + String(repeating: "t", count: width)
         } else if branch.hasPrefix("direct-") {
             switch phase {
@@ -354,6 +380,17 @@ enum Fixture {
     }
     static func fetch(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> Data {
         try await route.beforeResume?()
+        let scenario = await Network.shared.branch
+        if scenario.hasPrefix("answer-") && scenario != "answer-no-attempt" {
+            var attempt = WireTiming()
+            attempt.resumed = attempt.entered
+            if scenario != "answer-no-header" { attempt.headers = attempt.entered }
+            route.onTiming?(attempt)
+            let first = await Network.shared.calls.isEmpty
+            if scenario == "answer-retried" || (scenario == "answer-earlier-retry" && first) {
+                route.onTiming?(attempt)
+            }
+        }
         return try await Network.shared.answer(request)
     }
 }
@@ -370,6 +407,7 @@ enum Fixture {
         try await directFailures(store)
         try await pdfReports(store)
         try await pageEvidence(store)
+        try await searchAnswerFailure(store)
         try await boundaries(store)
         try await searchProjection(store)
         try await webProjection(store)
@@ -380,6 +418,54 @@ enum Fixture {
             }
         }
         print("Tool receipts, immutable history, source retention, short budgets and final synthesis passed.")
+    }
+
+    @MainActor static func searchAnswerFailure(_ store: LocalStore) async throws {
+        for stream in [true, false] {
+            for kind in ["one", "pair", "tool", "empty", "titles", "denied", "mixed", "first", "rate", "cancel",
+                         "no-attempt", "no-header", "retried", "earlier-retry", "no-record"] {
+                var model = Service.preset(.chat, "deepseek")
+                model.stream = stream
+                var source = Service.preset(.search, "exa")
+                source.keyID = "fixture-search"
+                var prefs = Preferences()
+                prefs.services = [model, source]
+                prefs.selectedChat = model.id
+                prefs.choose(.binding(source), for: .search)
+                let chat = Conversation(title: "Failure", modelID: model.id, chatRecipientRevision: "fixture")
+                let question = Message(role: "user", text: "What changed in the city transit report?")
+                try await store.persist(chat, messages: [question])
+                var turn = UserTurn(conversation: chat, history: [question], research: false, image: nil, mime: nil)
+                var status: Int?
+                turn.toolContinuity = ToolContinuity(previous: nil, reportCounts: kind != "no-record") { _ in
+                    preconditionFailure("A failed answer cannot publish a completed tool log")
+                }
+                turn.searchAnswerFailure = { code in precondition(status == nil); status = code }
+                let recorder = Network.shared
+                await recorder.reset(0, 0, "answer-" + kind)
+                let client = Agent(prefs: prefs, store: store, events: { await recorder.notice($0) },
+                                   allow: { await recorder.grant($0) })
+                do {
+                    try await client.run(turn)
+                    preconditionFailure("Missing provider error")
+                } catch NetworkFault.http(let code) {
+                    precondition(kind != "cancel" && code == (kind == "rate" ? 429 : 500))
+                } catch is CancellationError { precondition(kind == "cancel") }
+                let (requests, _, notices, text, searches, pages, _) = await recorder.getStatus()
+                let expected = ["one", "pair"].contains(kind)
+                precondition(status == (expected ? 500 : nil))
+                precondition(requests.count == (kind == "first" ? 1 : 2) && pages == 0 && text.isEmpty)
+                let last = try Native.object(requests.last!).objects("messages").filter { $0.string("role") == "tool" }
+                if expected {
+                    precondition(searches == (kind == "one" ? 1 : 2) && last.count == searches)
+                    precondition(last.allSatisfy { $0.string("content").contains("EXCERPT_") })
+                }
+                let alert = L("Search returned results. The model service failed while generating the answer.")
+                precondition(!notices.contains(alert))
+                precondition(requests.allSatisfy { !String(decoding: $0, as: UTF8.self).contains(alert) })
+            }
+        }
+        print("Search excerpts and subsequent model HTTP failures remain distinct from tool failures.")
     }
 
     static func pageReserve(_ store: LocalStore) async throws {

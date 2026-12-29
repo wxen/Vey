@@ -91,6 +91,19 @@ import Foundation
         precondition(M.spoken(M.inline("**数量**"), under:nil) == "数量")
         precondition(M.spoken(M.inline("10~20"), under:M.inline("**数量**")) == "数量, 10~20")
         precondition(M.spoken(M.inline("2*3"), under:M.inline("")) == "2*3")
+        // A table header must never redirect a link in the cell. The
+        // selectable display and its spoken representation share a target.
+        let column = M.inline("[Where](https://example.invalid/header)")
+        let cell = M.inline("See [map](https://example.invalid/map)")
+        let speech = M.spokenValue(cell, under: column)
+        precondition(visible(speech) == "Where, See map")
+        precondition(speech.runs.compactMap { $0.link?.absoluteString } == ["https://example.invalid/map"])
+        precondition(speech.runs.first?.link == nil)
+        precondition(M.spokenValue(cell, under: nil) == cell)
+        precondition(M.spokenValue(cell, under: cell) == cell)
+        precondition(M.spokenValue(cell, under: AttributedString("")) == cell)
+        let numbers = M.spokenValue(M.inline("10~20"), under: M.inline("**数量**"))
+        precondition(visible(numbers) == "数量, 10~20")
         let clock = ContinuousClock()
         let start = clock.now
         var total = 0

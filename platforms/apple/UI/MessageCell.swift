@@ -414,11 +414,18 @@ enum ReplyMarkdown {
 
     /// A value-only override on static Text can hide the actual cell text
     /// in the accessibility tree. Keep the heading and the visible value.
-    static func spoken(_ value: AttributedString, under heading: AttributedString?) -> String {
+    /// Preserve the link ranges in a cell, but do not make its column
+    /// heading a second actionable link.
+    static func spokenValue(_ value: AttributedString, under heading: AttributedString?) -> AttributedString {
         let text = String(value.characters)
-        guard let heading else { return text }
+        guard let heading else { return value }
         let label = String(heading.characters)
-        return label.isEmpty || label == text ? text : label + ", " + text
+        guard !label.isEmpty && label != text else { return value }
+        return AttributedString(label + ", ") + value
+    }
+
+    static func spoken(_ value: AttributedString, under heading: AttributedString?) -> String {
+        String(spokenValue(value, under: heading).characters)
     }
 
     // The existing code view expects alternating prose and fenced bodies,
@@ -634,9 +641,21 @@ private struct ReplyBlocks: View, Equatable {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(minWidth: size * 2.5, maxWidth: size * 16, alignment: align)
                                     .padding(.horizontal, 10).padding(.vertical, 8)
-                                    .accessibilityAddTraits(i == 0 ? .isHeader : [])
-                                    .accessibilityLabel(Text(verbatim: ReplyMarkdown.spoken(
-                                        rows[i][j], under: i == 0 ? nil : rows[0][j])))
+                                    #if os(macOS)
+                                        // Give the accessibility tree an independent value.
+                                        // Resolving an override on a reused selectable cell
+                                        // can re-enter SwiftUI's label lookup on macOS.
+                                        .accessibilityRepresentation {
+                                            Text(ReplyMarkdown.spokenValue(
+                                                rows[i][j], under: i == 0 ? nil : rows[0][j]))
+                                                .textSelection(.disabled)
+                                                .accessibilityAddTraits(i == 0 ? .isHeader : [])
+                                        }
+                                    #else
+                                        .accessibilityAddTraits(i == 0 ? .isHeader : [])
+                                        .accessibilityLabel(Text(verbatim: ReplyMarkdown.spoken(
+                                            rows[i][j], under: i == 0 ? nil : rows[0][j])))
+                                    #endif
                             }
                         }
                         .background(Color.primary.opacity(i == 0 ? 0.065 : 0))

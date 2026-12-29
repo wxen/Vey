@@ -714,6 +714,7 @@ Response wait	发完请求至首个响应字节	送信完了から応答開始�
 Enter the setup key to add missing services. New entries start disabled. Existing settings stay unchanged.	输入解锁码可补入缺少的服务。新增服务默认停用，现有设置保持不变。	設定キーを入力すると不足しているサービスが追加されます。既存の設定を維持し、新しいサービスは無効にしておきます。
 This message has reached its DeepSeek web limit for this operation.	这条消息已达到此项 DeepSeek 联网操作的次数上限。	このメッセージでの該当する DeepSeek ウェブ操作が上限に達しました。
 Confirm the model that will receive this conversation.	请确认接收这段对话的模型。	この会話の送信先となるモデルを確認してください。
+The reference did not match a usable search result for this turn. No page was requested.	没能匹配本轮可用的搜索结果编号，未请求网页。	今回の検索結果の参照番号を確認できなかったため、ページの取得は要求していません。
 This link was not in the message or the search results.	这条链接未出现在本次消息或搜索结果中。	このリンクは今回のメッセージにも検索結果にも含まれていません。
 All analyses reached their output limit. The main model will answer without them.	各项分析均达到输出上限，主模型将根据已有资料直接回答。	すべての分析が出力上限に達しました。主モデルが分析結果を使わずに回答します。
 Model request	模型请求	モデルリクエスト
@@ -902,3 +903,4 @@ Partial text. Check it before using it.	这是临时识别的片段，使用前�
 Retry with the local service	交给本机服务重新转写	端末内のサービスで再試行
 The service at this local address receives the audio. Its settings determine any further processing.	录音会交给这个本机地址。后续处理取决于该服务的设置。	この端末内のアドレスに音声を渡します。その後の処理はサービスの設定によって異なります。
 After recording, the local service receives the audio and chooses the recognition language.	录音结束后交给本机服务。识别语言由该服务决定。	録音後に端末内のサービスに音声を渡します。認識言語はサービス側で決まります。
+Search returned results. The model service failed while generating the answer.	搜索已返回结果，模型在生成回答时出错。	検索結果を取得しましたが、モデルの回答生成中にエラーが発生しました。

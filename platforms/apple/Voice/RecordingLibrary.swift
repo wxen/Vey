@@ -97,6 +97,8 @@ actor RecordingLibrary {
 
     private let override: URL?
     private var folders: Folders?
+    private var historyRevision: UInt64 = 0
+    private var cleanupWaiters: [CheckedContinuation<Void, Never>]?
     private var reservations = [URL: Date]()
     private var ephemeral = [URL: Record]()
 
@@ -119,7 +121,8 @@ actor RecordingLibrary {
         return url
     }
 
-    func keep(_ url: URL, mode: String, language: String, partial: Bool) throws -> VoiceClip {
+    func keep(_ url: URL, mode: String, language: String, partial: Bool) async throws -> VoiceClip {
+        await waitForCleanup()
         let folders = try prepare()
         let temporary = try folders.isTemporary(url)
         guard let created = reservations[url] else {
@@ -183,13 +186,24 @@ actor RecordingLibrary {
         try remove(sidecar(url))
     }
 
-    func recordings() throws -> [VoiceClip] {
-        var clips = [VoiceClip]()
-        try visitHistory { clip in clips.append(clip) }
-        return clips.sorted { $0.created == $1.created ? $0.id > $1.id : $0.created > $1.created }
+    func recordings() async throws -> [VoiceClip] {
+        while true {
+            try Task.checkCancellation()
+            await waitForCleanup()
+            try Task.checkCancellation()
+            let revision = historyRevision
+            var clips = [VoiceClip]()
+            try await visitHistory(reading: revision) { clips.append($0) }
+            guard historyRevision == revision, cleanupWaiters == nil else { continue }
+            try Task.checkCancellation()
+            clips.sort { $0.created == $1.created ? $0.id > $1.id : $0.created > $1.created }
+            try Task.checkCancellation()
+            return clips
+        }
     }
 
-    func file(for clip: VoiceClip) throws -> URL {
+    func file(for clip: VoiceClip) async throws -> URL {
+        if !clip.temporary { await waitForCleanup() }
         let temporary = try prepare().isTemporary(clip.url)
         guard temporary == clip.temporary, try verified(clip.url, temporary: temporary) == clip else {
             throw Failure.invalid
@@ -199,16 +213,18 @@ actor RecordingLibrary {
 
     /// Clean abandoned reservations on first use even for the default
     /// unlimited policy. A long-lived session sleeps until the next expiry.
-    func maintain(minutes: Int, now: Date = Date()) throws -> TimeInterval? {
+    func maintain(minutes: Int, now: Date = Date()) async throws -> TimeInterval? {
+        await waitForCleanup()
         _ = try prepare()
         guard minutes > 0 else { return nil }
         try Task.checkCancellation()
+        cleanupWaiters = []
+        defer { finishCleanup() }
         let lifetime = Double(minutes) * 60
         var next = now.addingTimeInterval(lifetime)
         var changedHistory = false
         defer { if changedHistory { changed() } }
-        try visitHistory { clip in
-            try Task.checkCancellation()
+        try await visitHistory { clip in
             let deadline = clip.created.addingTimeInterval(lifetime)
             if deadline <= now {
                 try remove(clip.url)
@@ -223,10 +239,13 @@ actor RecordingLibrary {
         return max(1, min(next.timeIntervalSince(now), 86_400))
     }
 
-    func prune(olderThan date: Date) throws -> Int {
+    func prune(olderThan date: Date) async throws -> Int {
+        await waitForCleanup()
+        cleanupWaiters = []
+        defer { finishCleanup() }
         var removed = 0
         defer { if removed > 0 { changed() } }
-        try visitHistory { clip in
+        try await visitHistory { clip in
             guard clip.created < date else { return }
             try remove(clip.url)
             removed += 1
@@ -245,7 +264,22 @@ actor RecordingLibrary {
         if let failure { throw failure }
     }
 
+    // Do not let a read return an expired take between cleanup batches.
+    // Reserving a new take and ending temporary capture still proceed.
+    private func waitForCleanup() async {
+        while cleanupWaiters != nil {
+            await withCheckedContinuation { waiter in cleanupWaiters?.append(waiter) }
+        }
+    }
+
+    private func finishCleanup() {
+        let readers = cleanupWaiters
+        cleanupWaiters = nil
+        readers?.forEach { $0.resume() }
+    }
+
     private func changed() {
+        historyRevision &+= 1
         NotificationCenter.default.post(name: Notification.Name("vey.recordingsChanged"), object: nil)
     }
 
@@ -293,24 +327,49 @@ actor RecordingLibrary {
 
     // Only inspect sidecars and stat the corresponding audio. Playback and
     // retries independently re-open and probe the specific selected take.
-    private func visitHistory(_ visit: (VoiceClip) throws -> Void) throws {
+    private func visitHistory(reading revision: UInt64? = nil, _ visit: (VoiceClip) throws -> Void) async throws {
         let history = try prepare().history
-        try enumerate(history) { entry in
-            guard entry.pathExtension == "json" else { return }
-            // Enumeration can spell the system sandbox path differently
-            // from the reserved URL. Bind every read to our original folder.
-            let name = entry.deletingPathExtension().lastPathComponent
-            guard Folders.isTake(name) else { return }
+        guard let anchor = try info(history) else { throw Failure.unavailable }
+        var failure: Error?
+        guard let entries = FileManager.default.enumerator(
+            at: history, includingPropertiesForKeys: [],
+            options: [.skipsSubdirectoryDescendants, .skipsHiddenFiles],
+            errorHandler: { _, error in failure = error; return false }
+        ) else { throw Failure.unavailable }
+        // Iterate incrementally. A full array of names can block the first
+        // reservation and grows with every saved take.
+        var index = 0
+        while let entry = autoreleasepool(invoking: { (entries.nextObject() as? URL)?.lastPathComponent }) {
+            index += 1
+            if index.isMultiple(of: 32) {
+                await Task.yield()
+                try Task.checkCancellation()
+                if let revision {
+                    await waitForCleanup()
+                    // The caller discards this pass if the library changed.
+                    guard revision == historyRevision else { return }
+                }
+                try checkDirectory(history)
+                guard let current = try info(history), current.st_ino == anchor.st_ino,
+                    current.st_dev == anchor.st_dev
+                else { throw Failure.invalid }
+            }
+            try Task.checkCancellation()
+            guard entry.hasSuffix(".json") else { continue }
+            // Bind every name to the verified sandbox folder.
+            let name = String(entry.dropLast(5))
+            guard Folders.isTake(name) else { continue }
             let url = history.appendingPathComponent(name)
             let record: Record
             do {
                 record = try readRecord(url)
-                guard try stamp(url) == record.stamp else { return }
+                guard try stamp(url) == record.stamp else { continue }
             } catch Failure.invalid {
-                return
+                continue
             }
             try visit(record.clip(url, temporary: false))
         }
+        if let failure { throw failure }
     }
 
     private func probe(_ url: URL) throws -> Double {

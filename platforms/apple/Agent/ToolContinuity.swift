@@ -116,7 +116,7 @@ struct ToolContinuity: Sendable {
             }
         }
 
-        private static func search(_ text: String, count: Int, builtin: Bool) -> Bool? {
+        private static func search(_ text: String, count: Int, builtin: Bool, excerpt: inout Bool) -> Bool? {
             guard text.utf8.count <= 16_000 else { return nil }
             if builtin {
                 // The on-device HTML search emits its result URLs first.
@@ -139,16 +139,16 @@ struct ToolContinuity: Sendable {
                     default: return false
                     }
                 }) else { return nil }
-                if address(row.string("url")) || readable(row.string("title")) || readable(row.string("text")) {
-                    found = true
-                }
+                if !excerpt && readable(row.string("text")) { excerpt = true }
+                if excerpt || address(row.string("url")) || readable(row.string("title")) { found = true }
             }
             return found
         }
 
         /// Authentication, denial and dispatch state come from the handler.
         /// Only the post-budget content can establish a positive count.
-        fileprivate mutating func include(_ result: ToolDelivery, text: String, source: WebEndpoint) -> Bool {
+        fileprivate mutating func include(_ result: ToolDelivery, text: String, source: WebEndpoint,
+                                          excerpt: inout Bool) -> Bool {
             guard PublicReadTrail.standard(source), source.service?.pluginID == nil,
                 result.evidence.memories.isEmpty, result.evidence.documents.isEmpty,
                 !text.isEmpty else { return false }
@@ -160,7 +160,7 @@ struct ToolContinuity: Sendable {
             case ("web_search", .results(let count, _)):
                 let expected = source == .builtin ? ToolOutcome.completed : .found(count)
                 guard result.outcome == expected, result.localPageURL == nil,
-                    let useful = Self.search(text, count: count, builtin: source == .builtin)
+                    let useful = Self.search(text, count: count, builtin: source == .builtin, excerpt: &excerpt)
                 else { return false }
                 if useful { searches += 1 }
             case ("page_read", .page):
@@ -193,8 +193,17 @@ struct ToolContinuity: Sendable {
         // Only a verified handler outcome can qualify a completed answer.
         fileprivate var unreadPage = false
 
-        /// The host calls this once per fitted batch. This summary is used only
-        /// if a subsequent request on the same route finishes successfully.
+        // A result can be just a title or URL. Only post-budget source text
+        // from every proposed tool qualifies for an answer-failure notice.
+        private var excerptSearches = 0
+        var onlySearchExcerpts: Bool {
+            guard complete, !accountingLost, !webUncertain, let counts, excerptSearches > 0 else { return false }
+            return counts.proposed == excerptSearches && counts.started == excerptSearches
+                && counts.webDelivery == WebDelivery(searches: excerptSearches, pages: 0)
+        }
+
+        /// The host calls this once per fitted batch. Only completed answers
+        /// publish the summary. Failures can use the transient excerpt check.
         mutating func projectWeb(_ items: [(Int, ToolDelivery)], messages: [Object], calls: [Object],
                                  bench: ToolBench, fitted: FollowUpBatch) {
             guard !items.isEmpty, !webUncertain, !accountingLost, let counts else { return }
@@ -207,6 +216,7 @@ struct ToolContinuity: Sendable {
                     binding["source"] as? String == "", binding.string("name") == method,
                     bench.selected.contains(where: { $0.string("name") == method })
                 else { continue }
+                var excerpt = false
                 let index = offset + 1
                 let reduced = method == "page_read" ? fitted.shortenedPageIndices.contains(index)
                     : fitted.shortenedSearchIndices.contains(index) && !item.outcome.failed
@@ -218,13 +228,15 @@ struct ToolContinuity: Sendable {
                     messages[index].string("tool_call_id") == item.id,
                     let text = messages[index]["content"] as? String,
                     reduced || text.utf8.elementsEqual(item.content.utf8),
-                    next.include(item, text: text, source: method == "web_search" ? bench.searchSource : bench.pageSource),
+                    next.include(item, text: text, source: method == "web_search" ? bench.searchSource : bench.pageSource,
+                                 excerpt: &excerpt),
                     next.searches + next.pages <= counts.started
                 else {
                     webUncertain = true
                     self.counts?.webDelivery = nil
                     return
                 }
+                if excerpt && item.automaticPublicRead && !item.approvalMissing { excerptSearches += 1 }
                 if method == "page_read", item.enteredHandler, !item.approvalMissing,
                     item.outcome == .unavailable, item.web == .unread, item.localPageURL == nil {
                     unreadPage = true

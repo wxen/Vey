@@ -1837,7 +1837,7 @@ function attachReceipt(reply,result,request) {
 }
 // Only the live native result can supply these counts. Never reconstruct
 // them from saved info.calls, progress events or the assistant's text.
-let toolActivity=new WeakMap();
+let toolActivity=new WeakMap(),searchFailures=new WeakMap();
 const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout";
 function pageIssueText(issue) {
   if(!issue||!known(pageErrors,issue.reason))return "";
@@ -2475,6 +2475,7 @@ function switchThread(next,draft="") {
   draftClips.clear();
   stopSpeaking();
   toolActivity=new WeakMap();
+  searchFailures=new WeakMap();
   researchRuns.clear();clearResearch();
   state=next;
   closePanel();
@@ -2960,7 +2961,15 @@ function turn(message,position) {
   const excerpt=hasExcerptNotice(message);
   if(excerpt)content.append(dom("p",{class:"muted"},issue?pageIssueText(issue):t("searchExcerptsOnly")));
   if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
-  if(message.failure) content.append(dom("div",{class:"failure"},reason(message.failure)));
+  if(message.failure) {
+    const saved=searchFailures.get(message);
+    if(saved&&message.role==="assistant"&&!message.text&&!state.temporary&&!state.private&&!state.privateMode&&
+       !localChat()&&state.messages[position]===message&&saved.failure===message.failure&&
+       message.failure.error==="http"&&message.failure.status===saved.status&&
+       saved.model===service()?.id&&saved.revision===config.revision)
+      content.append(muted("modelAfterSearch"));
+    content.append(dom("div",{class:"failure"},reason(message.failure)));
+  }
   if(message.unsaved===true)content.append(muted("contextUnsaved"));
   if(message.info?.switched===true)content.append(muted("contextOnce"));
   if(Number.isSafeInteger(message.info?.omitted)&&message.info.omitted>0&&!preferences.metrics)
@@ -5047,7 +5056,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
-  let reply={role:"assistant",model:model.name,text:""};
+  let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false;
   $("partial").hidden=false;
   $("output").textContent="";
   $("progress").textContent=t("preparing");
@@ -5100,6 +5109,13 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       if(task.cancelled)throw {error:"cancelled"};
       if(task.review)task.review.final.status="researchComplete";
     } catch(e) {
+      // Trust only this chat RPC's terminal native receipt. A progress line
+      // can be delayed, interrupted or superseded by another tool.
+      modelAfterSearch=e?.modelAfterSearch===true&&e.ok===false&&e.error==="http"&&
+        Number.isInteger(e.status)&&e.status>=500&&e.status<=599&&!plan&&!task.cancelled&&!task.revoked&&
+        !task.direct&&!task.pageIssue&&!task.partialText&&running===task&&state===thread&&canKeepActivity(request)&&
+        service()===model&&permissionKey(model)===authorized&&request.sourceService===model.id&&
+        !request.approvedContext?.switched&&!!request.searchId&&request.approvedContext?.toolScope?.searchId===request.searchId;
       if(task.review)failStage(task.review.final,task.cancelled?{error:"cancelled"}:e);
       throw e;
     }
@@ -5124,6 +5140,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     const failure=known(errorMap,e?.error)?e.error:"internal";
     reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
+    if(modelAfterSearch)searchFailures.set(reply,{failure:reply.failure,status:reply.failure.status,
+      model:model.id,revision:config.revision});
     if(["output_limit","truncated","sustained_limit","sustained_usage"].includes(reply.failure.error))reply.incomplete=true;
   } finally {
     if(request.webTurn)void rpc("web.end",{webTurn:request.webTurn}).catch(report);
