@@ -15,7 +15,10 @@ def take(source, start, end):
 
 host = sync[:sync.index("@MainActor @Observable final class Session")]
 host = host.replace("invalidFile, disabled", "invalidFile, disabled, unavailable")
-host += take(session, "enum Panel:", "@Observable @MainActor")
+# Navigation uses the composer records through PendingPrompt. Keep the
+# separate stream renderer and its network adapter out of this host.
+host += take(session, "enum Panel:", "struct PendingPrompt {")
+host += take(session, "struct PendingPrompt {", "\n}") + "\n}\n"
 host += "import CryptoKit\n"
 host += take(review, "extension Preferences {", "struct DeliveryReview:")
 host += """
