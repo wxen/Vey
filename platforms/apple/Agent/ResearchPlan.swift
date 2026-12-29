@@ -311,6 +311,7 @@ struct ResearchReview: Sendable {
     let completed: [Bool]
     let materials: [ResearchExcerpt]
     let reduced: Bool
+    var searchBatchShortened = false
     var labelsInAnswer = Set<String>()
     var unmatchedLabels = [String]()
     var scanLimited = false

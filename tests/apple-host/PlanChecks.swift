@@ -101,6 +101,38 @@ extension Checks {
         precondition(set.reduced && set.text.utf8.count <= 4096 && set.labels.count == 4)
         precondition(set.materials[0].address == nil && set.materials[2].address?.absoluteString == web)
         precondition(set.text.contains("final A") && !set.text.contains("�") && set.text.contains("Fact D"))
+        // Local titles, including duplicates, must not inherit the warning
+        // belonging to a web result when source indices are reassigned.
+        let candidates = [("Local", "Keep"), ("  Local ", "Duplicate"), (web, "Public excerpt")]
+        let limits = Research.SearchLimits(batch: true, fields: [2: (title: true, excerpt: false)])
+        let marked = Research.evidence(candidates, maxBytes: 4096, web: [web], search: limits)
+        precondition(marked.labels == ["Local", web])
+        precondition(marked.materials.map(\.shortened) == [false, true])
+        precondition(marked.text.hasPrefix("provider_search_batch_shortened=true\nS2.search_title_shortened=true\n"))
+        precondition(!marked.text.contains("S1.search_") && !marked.text.contains("Duplicate"))
+        let hidden = marked.search.metadata(for: ["[S1]"])
+        precondition(hidden.isEmpty)
+        let parent = ResearchDraft(question: question, reports: [], sources: ["[S1]", "[S2]"],
+                                   materials: marked.materials, search: marked.search)
+        let rendered = try parent.render(maxBytes: 384)
+        precondition(rendered.text.contains("provider_search_batch_shortened=true\nS2.search_title_shortened=true\n"))
+        let noRoom = Research.evidence(candidates, maxBytes: 154, web: [web], search: limits)
+        precondition(noRoom.labels == ["Local"] && noRoom.search.fields.isEmpty)
+        precondition(!noRoom.text.contains("shortened=true"))
+        let input = Research.SearchLimits(batch: true, fields: [2: (title: false, excerpt: false)])
+        let original = Research.evidence(candidates, maxBytes: 4096, web: [web], search: input)
+        precondition(!original.reduced && !original.materials.contains(where: \.shortened))
+        let batch = original.search.metadata()
+        precondition(batch == "provider_search_batch_shortened=true\n")
+        let sourceReview = ResearchReview(topics: ["Context"], completed: [true], materials: original.materials,
+                                    reduced: false, searchBatchShortened: true).matching("See [S2]")
+        precondition(sourceReview.searchBatchShortened && !sourceReview.reduced && sourceReview.labelsInAnswer == ["S2"])
+        for budget in [0, 48, 100, 256, 384, 510, 1200] {
+            let fit = Research.evidence(candidates, maxBytes: budget, web: [web], search: limits)
+            precondition(fit.text.utf8.count <= budget)
+            precondition(fit.text.contains("S2.search_title_shortened=true") == fit.labels.contains(web))
+        }
+        print("Research search limits reached only the admitted worker and synthesis labels")
         let names = try Research.passages(
             [
                 Recall(title: "Ledger", text: "Lantern provides A"),

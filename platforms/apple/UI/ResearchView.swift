@@ -363,6 +363,12 @@ struct ResearchReviewPage: View {
                         Text(L("The analysis has no external source excerpts."))
                             .accessibilityIdentifier("research-without-sources")
                     }
+                    if report.searchBatchShortened {
+                        Text(L("Some search results were already shortened before analysis."))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("research-upstream-shortening")
+                    }
                     if report.reduced {
                         Text(L("Some materials were shortened or left out to fit the input limit."))
                             .foregroundStyle(.secondary)

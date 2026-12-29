@@ -82,6 +82,8 @@ The main Apple agent accounts for a terminal response before evaluating an empty
 
 The cache is controlled by the service. An identical prefix and unchanged tool ordering can help. They do not guarantee an immediate cache hit. A response can contain an explicit zero, a positive count or no reading. Do not derive a cache-hit rate from an incomplete group. A cache write and an input miss are different facts. In developer diagnostics each model response can carry its own hit and miss readings. A shorter prompt may cost less even with fewer hits.
 
+When a manual research plan uses search excerpts, Apple marks a shortened search response separately from local cuts. A title or excerpt limit applies only to its matching source. The host charges these annotations to the same input budget and drops the annotation if its source is left out. The review covers material actually sent to the workers. The final synthesis may receive a smaller selection.
+
 ## Closing a web exchange
 
 On Apple devices, a hosted search that the decoder marks as truncated keeps that warning when the model receives the result. A regular result stays an array. A flagged batch uses an object with the same rows in `results` and `truncated` set to true. That signal applies to the response as a whole. Row-level `shortened` still describes local clipping. Neither signal says which portions are missing. It can be useful to inspect an original page before relying on an apparent exception or a general rule.

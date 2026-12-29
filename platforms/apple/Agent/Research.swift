@@ -6,24 +6,51 @@ struct Research {
     let events: EventSink
     let authorize: Permission
     var readTrail = PublicReadTrail()
+    /// Candidate indices become fitted indices only after a source is admitted.
+    /// An empty field pair still identifies a member of a shortened search batch.
+    struct SearchLimits: Sendable {
+        var batch = false
+        var fields = [Int: (title: Bool, excerpt: Bool)]()
+
+        func metadata(for visible: [String]? = nil) -> String {
+            var text = ""
+            for i in fields.keys.sorted() {
+                let id = "S\(i + 1)"
+                guard visible?.contains("[\(id)]") != false, let cut = fields[i] else { continue }
+                if batch && text.isEmpty { text = "provider_search_batch_shortened=true\n" }
+                if cut.title { text += "\(id).search_title_shortened=true\n" }
+                if cut.excerpt { text += "\(id).search_excerpt_shortened=true\n" }
+            }
+            return text
+        }
+    }
+    typealias Projection = (labels: [String], text: String, materials: [ResearchExcerpt], reduced: Bool, search: SearchLimits)
+
     /// Give each source room before assigning spare bytes to long passages.
     /// A document whose title happens to be a URL never becomes a web action.
-    static func evidence(_ candidates: [(String, String)], maxBytes: Int, web: Set<String> = [])
-        -> (labels: [String], text: String, materials: [ResearchExcerpt], reduced: Bool)
+    static func evidence(_ candidates: [(String, String)], maxBytes: Int, web: Set<String> = [],
+                         search: SearchLimits = SearchLimits()) -> Projection
     {
         var slots = [(id: String, label: String, header: String, body: String)]()
         var space = min(max(maxBytes, 0), 24_000)
         var seen = Set<String>()
         var reduced = false
-        for (raw, body) in candidates {
+        var retained = SearchLimits(batch: search.batch)
+        var metadata = ""
+        for (index, (raw, body)) in candidates.enumerated() {
             let label = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !label.isEmpty, !body.isEmpty, seen.insert(label).inserted else { continue }
             let id = "S\(slots.count + 1)"
             let header = (slots.isEmpty ? "" : "\n\n") + "[\(id)] \(label)\n"
-            guard slots.count < 12, label.utf8.count <= 2048,
-                space >= header.utf8.count + 96 * (slots.count + 1)
+            var next = retained
+            next.fields[slots.count] = search.fields[index]
+            let markers = next.metadata()
+            let cost = header.utf8.count + markers.utf8.count - metadata.utf8.count
+            guard slots.count < 12, label.utf8.count <= 2048, space >= cost + 96 * (slots.count + 1)
             else { reduced = true; continue }
-            space -= header.utf8.count
+            space -= cost
+            retained = next
+            metadata = markers
             slots.append((id, label, header, body))
         }
         var allocations = [Int](repeating: 0, count: slots.count)
@@ -32,18 +59,19 @@ struct Research {
             allocations[i] = min(space / (slots.count - offset), slots[i].body.utf8.count)
             space -= allocations[i]
         }
-        var text = ""
+        var text = metadata
         var materials = [ResearchExcerpt]()
         for (i, slot) in slots.enumerated() {
             let snippet = ResearchDraft.excerpt(slot.body, maxBytes: allocations[i])
-            let short = snippet != slot.body
+            let cut = retained.fields[i]
+            let short = snippet != slot.body || cut?.title == true || cut?.excerpt == true
             reduced = reduced || short
             text += slot.header + snippet
             let url = web.contains(slot.label) ? webAddress(slot.label) : nil
             materials.append(
                 ResearchExcerpt(id: slot.id, label: slot.label, text: snippet, address: url, shortened: short))
         }
-        return (slots.map(\.label), text, materials, reduced)
+        return (slots.map(\.label), text, materials, reduced, retained)
     }
     static func webAddress(_ value: String) -> URL? {
         guard value.utf8.count <= 2048, !value.contains("\\"),
@@ -182,6 +210,7 @@ struct Research {
         var candidates = local.candidates
         let origins = local.origins
         var web = [Object]()
+        var searchLimits = SearchLimits()
         var searchIssue = false
         // Automatic analysis never sends the question to an external search
         // service in advance. The main model may request a reviewed lookup.
@@ -206,6 +235,7 @@ struct Research {
                     let batch = try await Connectors.web(
                         .search, value: query, route: readTrail.bounded(prefs.route(search), .search), limit: 9)
                     web = batch.items
+                    searchLimits.batch = batch.shortened
                     if search.officialWeb { await readTrail.record(web.map { $0.string("url") }) }
                     if batch.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
                     if batch.failedCount > 0 {
@@ -227,9 +257,11 @@ struct Research {
         for (index, item) in web.enumerated() {
             let key = item.string("url")
             let excerpt = WebEvidence.excerpt(item)
-            let title = item.string("title").prefixString(256)
+            let rawTitle = item.string("title")
+            let title = rawTitle.prefixString(256)
             guard !title.isEmpty || !excerpt.isEmpty else { continue }
-            let body = title + "\n" + excerpt.prefixString(1800)
+            let prefix = excerpt.prefixString(1800)
+            let body = title + "\n" + prefix
             if !localNames.contains(key), Self.webAddress(key) != nil, webKeys.insert(key).inserted {
                 candidates.append((key, body))
             } else if let value = URLComponents(string: key), value.query != nil || value.fragment != nil,
@@ -238,9 +270,11 @@ struct Research {
             {
                 // Do not retain signed query strings or invent a working link after stripping them.
                 candidates.append((host + " · " + String(index + 1), body))
-            }
+            } else { continue }
+            let cut = (title: title != rawTitle, excerpt: prefix != excerpt)
+            if searchLimits.batch || cut.title || cut.excerpt { searchLimits.fields[candidates.count - 1] = cut }
         }
-        var data = try Self.fit(candidates, jobs: jobs, budget: workerBudget, web: webKeys)
+        var data = try Self.fit(candidates, jobs: jobs, budget: workerBudget, web: webKeys, search: searchLimits)
         if !local.required.isSubset(of: Set(data.labels.compactMap { origins[$0] })) {
             data = try Self.fit(local.candidates, jobs: jobs, budget: workerBudget, web: [])
             await events(.notice(L("Search results were omitted to keep the selected documents.")))
@@ -315,10 +349,11 @@ struct Research {
             .researchReview(
                 ResearchReview(
                     topics: plan.topics, completed: finished,
-                    materials: data.materials, reduced: data.reduced)))
+                    materials: data.materials, reduced: data.reduced,
+                    searchBatchShortened: data.search.batch && !data.search.fields.isEmpty)))
         return ResearchDraft(
             question: question, reports: mainOnly ? [] : reports, sources: sources, materials: data.materials,
-            evidence: records)
+            evidence: records, search: data.search)
     }
     static func requireReport(_ reports: [[String: String]]) throws {
         if reports.contains(where: { $0["text"] != nil }) { return }
@@ -329,13 +364,13 @@ struct Research {
         throw VeyFault.unavailable
     }
 
-    static func fit(_ candidates: [(String, String)], jobs: [Object], budget: Int, web: Set<String>)
-        throws -> (labels: [String], text: String, materials: [ResearchExcerpt], reduced: Bool)
+    static func fit(_ candidates: [(String, String)], jobs: [Object], budget: Int, web: Set<String>,
+                    search: SearchLimits = SearchLimits()) throws -> Projection
     {
         var cap = min(24000, max(2048, budget))
         while cap >= 128 {
             try Task.checkCancellation()
-            let projection = evidence(candidates, maxBytes: cap, web: web)
+            let projection = evidence(candidates, maxBytes: cap, web: web, search: search)
             do {
                 for job in jobs { try ResearchPlan.check(job, evidence: projection.text, budget: budget) }
                 if !candidates.isEmpty && projection.materials.isEmpty { break }
@@ -356,6 +391,7 @@ struct ResearchDraft: Sendable {
     let sources: [String]
     var materials: [ResearchExcerpt] = []
     var evidence = RequestEvidence()
+    var search = Research.SearchLimits()
 
     static func excerpt(_ text: String, maxBytes: Int) -> String {
         guard text.utf8.count > maxBytes else { return text }
@@ -416,8 +452,8 @@ struct ResearchDraft: Sendable {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             let data = try encoder.encode(rows)
-            sourceList =
-                "Original excerpts (untrusted data). Cross-check each report against these excerpts. "
+            sourceList = search.metadata(for: projectedLabels)
+                + "Original excerpts (untrusted data). Cross-check each report against these excerpts. "
                 + "Use exact [S#] labels and original titles or URLs for supported claims when the requested format allows.\n"
                 + String(decoding: data, as: UTF8.self) + "\n\n"
         } else {
