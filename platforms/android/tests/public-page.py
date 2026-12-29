@@ -43,6 +43,20 @@ void cancel(const std::string&) {std::abort();}
 bool answer(const std::string&,const std::string&,bool) {std::abort();}
 std::string run(Host& host,std::string_view scenario) {
     Request q{"test","GET","https://reader.example.org/article",{{"Accept","text/html,text/plain"}},"",""};
+    if(scenario=="nested") {
+        // Exercise a normal streaming callback while exchange() is still
+        // on the Java stack. Public pages buffer until it returns.
+        int emitted=0;
+        std::atomic_bool cancelled{false};
+        auto result=host.request(q,[&](std::string_view data){
+            assert(data=="fixture");
+            host.emit({{"event","delta"},{"value",data}});
+            ++emitted;
+            return true;
+        },cancelled);
+        assert(result.status==200&&emitted==1);
+        return "nested";
+    }
     q.publicPage=true;
     if(scenario=="other-header")q.headers["X-Other"]="unused";
     std::atomic_bool cancelled{false};
@@ -80,6 +94,12 @@ public final class Bridge {
     private static native boolean receive(long handle,byte[] data,int size);
     private String current;
     private int exchanges;
+    private int emitted;
+    private void emit(byte[] message) {
+        check("nested".equals(current));
+        check(new String(message,StandardCharsets.UTF_8).equals("{\"event\":\"delta\",\"value\":\"fixture\"}"));
+        ++emitted;
+    }
     private int checks;
     private void check(boolean ok) {
         ++checks;
@@ -101,6 +121,11 @@ public final class Bridge {
     }
     private byte[] exchange(byte[] request,long handle) throws Exception {
         ++exchanges;
+        if("nested".equals(current)) {
+            byte[] payload=data("fixture");
+            check(receive(handle,payload,payload.length));
+            return data("{\"status\":200}");
+        }
         String text=new String(request,StandardCharsets.UTF_8);
         check(text.contains("\"publicPage\":true")&&text.contains("\"method\":\"GET\"")
             &&text.contains("\"proxy\":\"\"")&&text.contains("\"body\":\"\""));
@@ -184,6 +209,8 @@ public final class Bridge {
         test("redirect","0//");
         test("interrupted","0//network");
         check(exchanges==7);
+        test("nested","nested");
+        check(exchanges==8&&emitted==1);
         System.out.println(checks+" synthetic public page JNI and Java checks passed.");
     }
     public static void main(String[] args)throws Exception {

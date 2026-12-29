@@ -51,16 +51,19 @@ struct Frame {
 class AndroidHost final : public Host {
     JNIEnv* env;
     jobject bridge;
-    jclass type;
     jmethodID method(const char* name, const char* signature) {
+        // A synchronous receive() re-enters JNI below exchange(). CheckJNI
+        // on JDK 17 expects the class reference in this native invocation.
+        auto type = env->GetObjectClass(bridge);
+        check(env);
         auto result = env->GetMethodID(type,name,signature);
         check(env);
+        env->DeleteLocalRef(type);
         if (!result) throw std::runtime_error("method");
         return result;
     }
 public:
-    AndroidHost(JNIEnv* e, jobject o) : env(e),bridge(o),type(e->GetObjectClass(o)) {
-        check(env);
+    AndroidHost(JNIEnv* e, jobject o) : env(e),bridge(o) {
         restricted=[this](std::string_view text) {
             Frame frame(env);
             auto blocked=env->CallBooleanMethod(bridge,method("restricted","([B)Z"),makeBytes(env,text));
