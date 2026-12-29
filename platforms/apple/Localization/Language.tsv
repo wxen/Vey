@@ -910,3 +910,12 @@ Read calendar events?	允许读取日程吗？	予定を読み取りますか？
 Starts	开始	開始
 Ends	结束	終了
 The selected model can receive the titles and times of up to 100 events in this range.	所选模型可收到这段时间内最多 100 条日程的标题和起止时间。	選択したモデルには、この期間の予定のタイトルと開始・終了時刻が最大 100 件送られます。
+Automatic memory · Output limit reached	自动记忆 · 已达到输出上限	自動メモリ · 出力上限に到達
+Automatic memory · No text returned	自动记忆 · 未返回文本	自動メモリ · テキストが返されませんでした
+Automatic memory · Request declined	自动记忆 · 模型拒绝了请求	自動メモリ · モデルがリクエストを拒否
+Automatic memory · Extraction failed	自动记忆 · 提取失败	自動メモリ · 抽出に失敗
+Automatic memory · No note proposed	自动记忆 · 模型未建议保存记忆	自動メモリ · メモの提案なし
+Automatic memory · Failed local checks	自动记忆 · 未通过本地检查	自動メモリ · 端末上のチェックで除外
+Automatic memory · Note saved	自动记忆 · 记忆已保存	自動メモリ · メモを保存しました
+Automatic memory · Note already exists	自动记忆 · 已有相同记忆	自動メモリ · 同じメモがすでにあります
+Automatic memory · Note not saved	自动记忆 · 记忆未保存	自動メモリ · メモは保存されませんでした

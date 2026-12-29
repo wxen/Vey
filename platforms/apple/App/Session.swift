@@ -411,7 +411,7 @@ final class Session {
     @ObservationIgnored private var run: Task<Void, Never>?
     @ObservationIgnored private var writer: Task<Void, Never>?
     @ObservationIgnored private var resume: CheckedContinuation<Bool, Never>?
-    @ObservationIgnored private var token = uuid()
+    @ObservationIgnored private(set) var token = uuid()
     @ObservationIgnored private var loadingToken = uuid()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var safeToWrite = true

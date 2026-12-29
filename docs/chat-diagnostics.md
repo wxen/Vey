@@ -61,6 +61,12 @@ For example, the bundled Vey Local Text profile with its default settings, no at
 
 The separate Apple Model Lab tests isolated requests. With its instruction option on, it uses the comparison prompt and a fixed output budget. For a production chat, inspect the actual chat receipt and [the local adapter checks](../tests/apple-effort/README.md).
 
+## Automatic memory on Apple devices
+
+When both automatic memory and diagnostics are on, **Details** can show the result of a background extraction for the active conversation. A saved entry, an existing note, a model decision to propose no note, an unusable response and an explicitly reported output limit are different outcomes. An existing note is reported only when a local lookup confirms the same text. The inspector receives fixed, localized labels. It receives neither the message nor the note body through this diagnostic.
+
+These entries are kept in the local inspector, separate from the transcript. They can be included when you choose to share the inspector. Changing the active turn or destination, withdrawing permission, cancelling the task or disabling diagnostics can suppress a late diagnostic. A missing line does not establish whether the provider received a request or a note was saved. The app makes no additional model call to determine the outcome.
+
 ## Distinguish an absent report from a cache miss
 
 The details for an eligible ordinary reply can also explain a change in request layout. An official DeepSeek turn can finish with the tool results and no function list. This changes the input prefix. The note describes the final request, without assigning a cause to any individual cache reading. It lives only in the local details for the matching reply. On Apple devices this is limited to the latest eligible reply. Android and Windows also require the directly selected, versioned official route without a proxy or backup. A failed or declined operation by itself cannot produce the note. No decision depends on it, and it does not create a usage reading.

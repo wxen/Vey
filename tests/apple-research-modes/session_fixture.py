@@ -36,14 +36,9 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     func scheduleSave() {}
     func fail(_ error: Error) { self.error = describe(error) }
     func persist(_ entry: Conversation) async {}
-    var savedNotes=[Recall]()
-    func addRecall(_ note: Recall, document: Bool, automatic: Bool = false) async {
-        if automatic {
-            guard !document, (try? await store.insertAutomaticNote(note)) == true else { return }
-        }
-        savedNotes.append(note)
-    }
-'''+section('    func stop() {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
+    var inspector = [String]()
+    var notebookCounts = (memory: 0, documents: 0)
+'''+section('    func record(_ text: String) {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
         _ = (runID, thread, snapshot, verifyBackup)
         lastPlan = selectedPlan
     }
@@ -71,6 +66,6 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
 '''
 organization=Path("platforms/apple/App/Organization.swift").read_text()
 a=organization.index("    func maintain(")
-b=organization.index("    func addRecall(",a)
+b=organization.index("    // Only committed conversations",a)
 code+="\nextension Session {\n"+organization[a:b]+"}\n"
 Path(sys.argv[1]).write_text(code, encoding='utf-8')

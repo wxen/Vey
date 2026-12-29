@@ -19,6 +19,8 @@ extension Session {
         let user = snapshot[index]
         let previous = TurnContextPolicy.previous(in: snapshot[..<index])
         guard !TurnContextPolicy(user.text, previous: previous).noRecord else { return }
+        let inspectedTurn = approved.diagnostics && prefs.diagnostics && !current.privateMode ? token : nil
+        let lastMessage = snapshot.last?.id
         if prefs.singleTimeline || thread.id == prefs.longID {
             let topics = conversations.filter { $0.id != thread.id }.prefix(60).map {
                 ["id": $0.id, "text": $0.title]
@@ -40,30 +42,75 @@ extension Session {
         // Do not replay older turns such as a local calculation or a message
         // sent before the user enabled automatic extraction.
         guard user.complete, user.text.utf8.count <= 4096, PortablePacket.canShareText(user.text) else { return }
-        let combined = user.text
+        // This work can outlive the visible turn. Only the inspector follows the
+        // current screen. The original permission checks still govern storage.
+        func mayReport() -> Bool {
+            inspectedTurn == token && prefs.diagnostics && !Task.isCancelled && !running
+                && current.id == thread.id && !current.privateMode && !localChatOnly
+                && current.modelID == thread.modelID && prefs.selectedChat == approved.selectedChat
+                && (thread.chatRecipientRevision == nil || selected.map(prefs.chatRevision) == thread.chatRecipientRevision)
+                && messages.last?.id == lastMessage
+                && messages.suffix(16).last(where: { $0.role == "user" }) == user
+                && approved.approvedMemoryService(current: prefs) == service
+                && conversations.contains { $0.id == thread.id && !$0.privateMode }
+        }
+        func report(_ line: @autoclosure () -> String) {
+            if mayReport() { record(line()) }
+        }
         let prompt =
             "Keep only a durable preference or stable fact explicitly stated by the user. Prefer a later correction. Exclude guesses, one-off tasks, codes, secrets and temporary plans. Output one brief note in the user's language, or exactly NONE."
-        guard
-            let note = try? await ChatTransport.short(
-                service, prefs: approved, system: prompt, messages: [["role": "user", "content": combined]], limit: 280
-            ),
-            !note.isEmpty,
+        let note: String
+        do {
+            note = try await ChatTransport.short(
+                service, prefs: approved, system: prompt, messages: [["role": "user", "content": user.text]],
+                limit: 280, reportStopReason: inspectedTurn != nil)
+        } catch {
+            switch error {
+            case is CancellationError, URLError.cancelled: break
+            case VeyFault.native("model_output_limit"): report(L("Automatic memory · Output limit reached"))
+            case VeyFault.native("no_text"): report(L("Automatic memory · No text returned"))
+            case VeyFault.native("provider_refused"): report(L("Automatic memory · Request declined"))
+            default: report(L("Automatic memory · Extraction failed"))
+            }
+            return
+        }
+        guard !note.isEmpty,
             note.range(of: #"(?i)(?<![a-z])none(?![a-z])"#, options: .regularExpression) == nil,
-            note.count < 420, note.utf8.count <= 8192,
-            PortablePacket.canShareText(note),
+            note.count < 420, note.utf8.count <= 8192
+        else {
+            guard mayReport(), PortablePacket.canShareText(note) else { return }
+            if note.trimmingCharacters(in: .whitespacesAndNewlines) == "NONE" {
+                record(L("Automatic memory · No note proposed"))
+            } else {
+                record(L("Automatic memory · Failed local checks"))
+            }
+            return
+        }
+        guard PortablePacket.canShareText(note),
             approved.approvedMemoryService(current: prefs) == service, !Task.isCancelled,
             conversations.contains(where: { $0.id == thread.id })
         else { return }
-        await addRecall(Recall(text: note, source: thread.id), document: false, automatic: true)
-    }
-    func addRecall(_ value: Recall, document: Bool, automatic: Bool = false) async {
         do {
-            if automatic {
-                guard !document, try await store.insertAutomaticNote(value) else { return }
-            } else {
-                guard try await store.changeRecall(nil, document: document, to: value) else {
-                    throw VeyFault.database
+            if try await store.insertAutomaticNote(Recall(text: note, source: thread.id)) {
+                await refreshNotebook()
+                report(L("Automatic memory · Note saved"))
+            } else if mayReport() {
+                // A declined insert can also be an ID collision. Confirm the text locally.
+                if (try? await store.alreadySaved(note)) == true {
+                    report(L("Automatic memory · Note already exists"))
+                } else {
+                    report(L("Automatic memory · Note not saved"))
                 }
+            }
+        } catch {
+            fail(error)
+            if !(error is CancellationError) { report(L("Automatic memory · Note not saved")) }
+        }
+    }
+    func addRecall(_ value: Recall, document: Bool) async {
+        do {
+            guard try await store.changeRecall(nil, document: document, to: value) else {
+                throw VeyFault.database
             }
             await refreshNotebook()
         } catch { fail(error) }

@@ -51,3 +51,7 @@ The Responses fixture sends a structured credit failure inside a successful HTTP
 ## Calendar windows
 
 The native reader has its own review step. These checks decline every valid request before system access and verify that a malformed interval never prompts. A repeated call ID cannot create a second review. The tests cover the original 90-day limit, offset variants, device-local time, missing and repeated hours, a half-hour shift, a skipped day, leap dates, extreme years and the order of events across a clock change. No real calendar, appointment or permission grant is needed.
+
+## Automatic note receipts
+
+The fixture checks the production maintenance path with synthetic content and a local SQLite store. It verifies a single request with the current user message, default prompt and output limit. An output-limit stop, an empty result, declined extraction, explicit abstention, local rejection, a new note and a verified duplicate have distinct diagnostic outcomes. The tests also cover ordinary short calls, cancellation, changed routes and disabled or stale diagnostics. All displayed labels must remain separate from input text and stored messages.

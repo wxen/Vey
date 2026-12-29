@@ -20,7 +20,9 @@ actor Fixture {
     private var replies = [String]()
     private var calls = [Data]()
     private var usage = 0
-    func reset(_ replies: [String]) {
+    private var beforeReply: (@MainActor @Sendable () -> Void)?
+    func reset(_ replies: [String], beforeReply: (@MainActor @Sendable () -> Void)? = nil) {
+        self.beforeReply = beforeReply
         self.replies = replies
         calls = []
         usage = 0
@@ -51,7 +53,7 @@ actor Fixture {
         }
         return try await shared.reply(request, route: route)
     }
-    func reply(_ request: URLRequest, route: ServiceRoute) throws -> Data {
+    func reply(_ request: URLRequest, route: ServiceRoute) async throws -> Data {
         let bearer = request.value(forHTTPHeaderField: "Authorization")
         let synthetic = route.provider == "deepseek" && route.apiKey == "synthetic-online"
             && bearer == "Bearer synthetic-online" && request.url?.host == "api.deepseek.com"
@@ -59,6 +61,11 @@ actor Fixture {
             !replies.isEmpty else { fatalError("Unexpected retry or credential") }
         calls.append(data)
         let value = replies.removeFirst()
+        if let change = beforeReply {
+            beforeReply = nil
+            await change()
+        }
+        if value == "url-cancelled" { throw URLError(.cancelled) }
         if value == "context" { throw NetworkFault.contextLimit }
         if value == "rate" { throw NetworkFault.http(429) }
         if ["lookup","reviewed-lookup","read","read-ref"].contains(value) {
@@ -350,6 +357,7 @@ actor Fixture {
         try await pageReferenceChecks()
         try await terminalAnswerChecks()
         try await memoryControls()
+        try await automaticMemoryDiagnostics()
         try await pendingWebApproval()
         try await researchWebScope()
         try await libraryChecks()
@@ -808,6 +816,7 @@ extension Integration {
         precondition(normal.customPrompt==prefs.customPrompt && app.messages==[old,prev])
         var extraction = prefs
         extraction.singleTimeline = false
+        extraction.diagnostics = true
         extraction.services[0].stream = false
         let recording = Session()
         recording.prefs = extraction
@@ -815,7 +824,8 @@ extension Integration {
         recording.conversations = [recording.current]
         for (key, text) in (ephemeral + denied + isolated + neutral).enumerated() {
             recording.messages = [Message(role:"user",text:text)]
-            let previous = recording.savedNotes.count
+            let previous = recording.notebookRevision
+            recording.inspector.removeAll()
             // Exercise the production maintenance method even with a stale
             // previously approved snapshot that allowed automatic extraction.
             // Each permitted case must still insert a note. The automatic
@@ -824,13 +834,14 @@ extension Integration {
             await recording.maintain(recording.current,approved:extraction)
             let (attempts,_) = await Fixture.shared.result()
             let n = neutral.contains(text) ? 1 : 0
-            precondition(attempts.count == n && recording.savedNotes.count == previous+n)
+            precondition(attempts.count == n && recording.notebookRevision == previous+n)
+            precondition(recording.inspector.count == n)
             if n == 1 {
                 let projected = try Native.object(attempts[0])
                 precondition(projected.objects("messages").last?.string("content") == text)
             }
         }
-        let before = recording.savedNotes.count
+        let before = recording.notebookRevision
         recording.messages = [Message(role: "user", text: "I prefer small paper notebooks.")]
         for (i, reply) in ["NONE", "none.", " NONE ", "My favorite word is nonetheless.",
                            "My favorite word is nonetheless."].enumerated() {
@@ -838,7 +849,7 @@ extension Integration {
             await recording.maintain(recording.current, approved: extraction)
             let (sent, _) = await Fixture.shared.result()
             precondition(sent.count == 1)
-            precondition(recording.savedNotes.count == before + (i >= 3 ? 1 : 0))
+            precondition(recording.notebookRevision == before + (i >= 3 ? 1 : 0))
         }
         let local = recording.store
         let winners = try await withThrowingTaskGroup(of: Bool.self) { group in

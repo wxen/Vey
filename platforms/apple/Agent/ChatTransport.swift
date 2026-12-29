@@ -443,7 +443,7 @@ enum ChatTransport {
     static func short(
         _ service: Service, prefs: Preferences, system: String, messages: [Object],
         effort: String = "low", limit: Int = 768, researchWorker: Bool = false,
-        validate: (@Sendable () async throws -> Void)? = nil,
+        reportStopReason: Bool = false, validate: (@Sendable () async throws -> Void)? = nil,
         onUsage: @Sendable (ReportedUsage) async -> Void = { _ in }
     ) async throws -> String {
         let route = try prefs.route(service)
@@ -452,9 +452,13 @@ enum ChatTransport {
             tools: [], effort: effort, stream: false, budget: limit, researchWorker: researchWorker, validate: validate)
         let usage = ReportedUsage(reply.usage, provider: route.provider)
         await onUsage(usage)
-        if researchWorker {
+        // Keep a structured stop for clipped or refused text when requested.
+        // Ordinary short calls still use completeText's original failure.
+        if researchWorker || reportStopReason {
             if reply.refused { throw VeyFault.native("provider_refused") }
-            if reply.outputLimitReached { throw VeyFault.native("worker_length") }
+            if reply.outputLimitReached {
+                throw VeyFault.native(researchWorker ? "worker_length" : "model_output_limit")
+            }
         }
         return try completeText(reply)
     }
