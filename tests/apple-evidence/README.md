@@ -9,6 +9,8 @@ python3 -B tests/apple-evidence/run.py . "$out/observations.json" --cost
 
 The runner builds in a disposable directory, uses only synthetic SQLite databases and removes its build products. The JSON report contains counters, scenario outcomes and relative source digests. A stale value in a later serialized request causes a nonzero exit. Earlier source trees without the validator can be tested by omitting `--cost`.
 
+A lightweight check runs with `python3 -IB tests/apple-evidence/test_projection.py` on Linux or macOS. It exercises the allowed preflight boundaries before a full Swift build. The local DeepSeek receipt reads the prepared packet and the request URL. The fixture preserves that exact branch, including its scratch answer, and stops before timing or transmission. An unexpected change to the request tail still fails the check.
+
 ## What runs
 
 The tests compile the real Apple agent, store, research, local tools and C++ provider codecs. They preserve the route definitions and URL validation from the checkout. [Transport.swift](Transport.swift) and [Dispatch.swift](Dispatch.swift) replace the network with a pinned, in-memory JSON and SSE responder restricted to a reserved test origin. A rejecting stub replaces Keychain access. The runner checks the fixture and transport hashes before compiling. It never starts a listener, invokes a model or reads an app profile.

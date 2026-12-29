@@ -13,6 +13,7 @@ jobs:
       - run: python3 -IB scripts/check_versions.py
       - run: python3 -IB scripts/check_catalog.py
       - run: python3 -IB scripts/apple_notices.py --check
+      - run: python3 -IB tests/apple-evidence/test_projection.py
       - run: python3 -B tests/apple-recall/localized/verify.py
       - run: python3 -B tests/apple-recall/localized/followup/verify_followup.py
       - run: node tests/agent-study/summary.mjs >/dev/null

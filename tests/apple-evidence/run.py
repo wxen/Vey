@@ -52,14 +52,26 @@ def isolate(source, work):
     require(any(n>=0 for n in ends),"missing end of request builder")
     end=min(n for n in ends if n>=0)
     body=source_text[begin:end]
-    # Older snapshots returned an immutable request. The sustained path
-    # additionally sets its remaining timeout. Both must stop before I/O.
+    # Pin each allowed tail after construction. The receipt inspects the
+    # finished packet, with no changes to the URLRequest or the handoff.
     legacy="let request = try Native.request(packet, for: route)"
-    current=("var request = try Native.request(packet, for: route)\n"
-             "        if let seconds = sustainedSeconds { request.timeoutInterval = seconds }")
-    require(body.rstrip().endswith((legacy,current)) and body.count("Native.request(")==1 and
+    mutable="var request = try Native.request(packet, for: route)"
+    timeout="        if let seconds = sustainedSeconds { request.timeoutInterval = seconds }"
+    receipt="""        if finishOnly, params.flag("answerFromResults"), !tools.isEmpty,
+           !researchWorker, !comparison, directDeepSeekRequest(route.provider, url: request.url),
+           messages.last?.string("role") == "tool" {
+            let wire = packet.object("body")
+            answer.closedWithResults = wire["tools"] == nil && wire["tool_choice"] == nil
+                && wire.objects("messages").last?.string("role") == "user"
+        }"""
+    current="\n".join((mutable,timeout))
+    observed="\n".join((mutable,receipt,timeout))
+    require(body.rstrip().endswith((legacy,current,observed)) and body.count("Native.request(")==1 and
             not any(token in body for token in ("await ","Wire.","Vault.","Connectors.","URLSession")),
             "unexpected request builder")
+    if body.rstrip().endswith(observed):
+        # The production receiver creates this local before building params.
+        body="        var answer = Answer()\n"+body
     (work/"Offline.swift").write_text("""import Foundation
 extension ChatTransport {
     static func preflight(_ exchange: Exchange, route: ServiceRoute, service: Service,
