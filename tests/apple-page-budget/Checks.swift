@@ -144,6 +144,16 @@ private actor Network {
         if address.path == "/search" {
             let search = searches; searches += 1
             precondition(address.host == "api.tavily.com" && search < 2)
+            if branch.hasPrefix("source-signal-") {
+                var rows: [Object] = [
+                    ["title": "North", "url": Self.url(1), "content": "Earlier report"],
+                    ["title": "South", "url": Self.url(2), "content": "Later report"],
+                ]
+                if branch == "source-signal-row" { rows[1]["truncated"] = true }
+                var packet: Object = ["results": rows]
+                if branch == "source-signal-batch" { packet["truncated"] = true }
+                return try JSONSerialization.data(withJSONObject: packet)
+            }
             if branch.hasPrefix("direct-") {
                 return try JSONSerialization.data(withJSONObject: ["results": [[
                     "url": Self.article, "title": "Transit", "content": "SEARCH_EXCERPT"
@@ -240,6 +250,9 @@ private actor Network {
                 calls.append(try tool("s2", "web_search", ["query": branch == "answer-denied"
                     ? "Verification code 123456" : "Transit schedules"]))
             }
+        } else if branch.hasPrefix("source-signal-") {
+            if phase == 0 { calls.append(try tool("s1", "web_search", ["query": "Transit report"])) }
+            else { precondition(phase == 1); text = "Summary." }
         } else if phase < 0 {
             text = "Independent observation " + String(sequence) + " " + String(repeating: "t", count: width)
         } else if branch.hasPrefix("direct-") {
@@ -409,6 +422,7 @@ enum Fixture {
         try await pageEvidence(store)
         try await searchAnswerFailure(store)
         try await boundaries(store)
+        try await providerTruncation(store)
         try await searchProjection(store)
         try await webProjection(store)
         for provider in ["openai-responses", "deepseek"] {
@@ -1092,6 +1106,68 @@ enum Fixture {
         print("Web delivery counts honored projected text, empty results, hidden data and untrusted bindings.")
     }
 
+    @MainActor static func providerTruncation(_ store: LocalStore) async throws {
+        for payload in [#"{"results":[],"truncated":1}"#, #"{"results":[],"truncated":"true"}"#,
+                        #"{"results":[],"truncated":false}"#, #"{"results":[],"truncated":null}"#,
+                        #"{"results":[42],"truncated":true}"#, #"{"results":[],"truncated":true,"ref":"p1"}"#] {
+            precondition(WebEvidence.searchRows(payload) == nil)
+        }
+        for stream in [false, true] {
+            for terminal in [false, true] {
+                for kind in ["none", "row", "batch"] {
+                    var model = Service.preset(.chat, "deepseek")
+                    model.stream = stream
+                    var source = Service.preset(.search, "tavily")
+                    source.webTrial = true
+                    var prefs = Preferences()
+                    prefs.services = [model, source]
+                    prefs.selectedChat = model.id
+                    prefs.maxRounds = terminal ? 1 : 3
+                    prefs.choose(.binding(source), for: .search)
+                    let chat = Conversation(title: "Signals", modelID: model.id, chatRecipientRevision: "fixture")
+                    let user = Message(role: "user", text: "What changed in the transit report?")
+                    try await store.persist(chat, messages: [user])
+                    var turn = UserTurn(conversation: chat, history: [user], research: false, image: nil, mime: nil)
+                    var log: ToolContinuity.Log?
+                    turn.toolContinuity = ToolContinuity(previous: nil) { log = $0 }
+                    let network = Network.shared
+                    await network.reset(0, 0, "source-signal-" + kind)
+                    let agent = Agent(prefs: prefs, store: store, events: { await network.notice($0) },
+                                      allow: { await network.grant($0) })
+                    try await agent.run(turn)
+                    let (bodies, _, notices, text, searches, pages, prompts) = await network.getStatus()
+                    precondition(bodies.count == 2 && searches == 1 && pages == 0 && prompts == 0 && text == "Summary.")
+                    let last = try Native.object(bodies.last!)
+                    let tail = last.objects("messages").last!
+                    let result: String
+                    if terminal {
+                        precondition(last["tools"] == nil && tail.string("role") == "user")
+                        let encoded = tail.string("content").components(separatedBy: "\n")[1]
+                        let calls = try JSONSerialization.jsonObject(with: Data(encoded.utf8)) as! [Object]
+                        precondition(calls.count == 1 && calls[0].string("tool") == "web_search")
+                        result = calls[0].string("result")
+                    } else {
+                        precondition(last["tools"] != nil && tail.string("role") == "tool")
+                        result = tail.string("content")
+                    }
+                    let structured = WebEvidence.searchRows(result)!
+                    precondition(structured.truncated == (kind != "none"))
+                    precondition(result.hasPrefix("[") == (kind == "none"))
+                    precondition(notices.contains(L("Some search excerpts were shortened.")) == (kind != "none"))
+                    precondition(structured.rows.map { $0.string("url") } == [Network.url(1), Network.url(2)])
+                    precondition(structured.rows.map { $0.string("text") } == ["Earlier report", "Later report"])
+                    precondition(structured.rows.allSatisfy { $0["shortened"] == nil })
+                    let reply = Message(role: "assistant", text: text)
+                    let bound = ToolContinuity.Bound(log, thread: chat, user: user, reply: reply)
+                    let counts = bound?.activity(chat, user: user, reply: reply)
+                    precondition(counts?.webDelivery == ToolContinuity.WebDelivery(searches: 1, pages: 0))
+                    precondition(counts?.closedWithResults == terminal)
+                }
+            }
+        }
+        print("Provider-level search truncation survives ordinary and answer-only requests")
+    }
+
     static func searchProjection(_ store: LocalStore) async throws {
         var prefs = Preferences()
         let model = Service.preset(.chat, "openai-responses")
@@ -1176,6 +1252,19 @@ enum Fixture {
                         }
                     }
                 }
+            }
+        }
+        let flagged = WebEvidence.searchBody(source, truncated: true)
+        var flaggedBatch = try start(1940, ["one"], bench)
+        try flaggedBatch.append(delivery("one", flagged), at: 0)
+        let fitted = try flaggedBatch.finish(capacity: 1940)
+        let value = WebEvidence.searchRows(fitted.messages[1].string("content"))!
+        precondition(fitted.shortened && value.truncated && fitted.charge <= 1940)
+        precondition(value.rows.count == 5 && value.rows[0]["shortened"] == nil)
+        precondition(value.rows.contains { $0.flag("shortened") })
+        for (before, after) in zip(rows, value.rows) {
+            for key in ["url", "title", "ref", "publishedDate"] {
+                precondition(before.string(key) == after.string(key))
             }
         }
         var tail = try start(1940, ["one"], bench)

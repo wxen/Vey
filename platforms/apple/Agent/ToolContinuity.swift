@@ -130,7 +130,7 @@ struct ToolContinuity: Sendable {
                 return true
             }
             guard (0...5).contains(count),
-                let rows = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Object],
+                let rows = WebEvidence.searchRows(text)?.rows,
                 rows.count == count else { return nil }
             var found = false
             for row in rows {

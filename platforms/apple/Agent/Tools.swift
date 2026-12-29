@@ -1005,11 +1005,11 @@ struct ToolBench {
                 web = .results(result.count, shortened: result.shortened || pages.shortened)
                 if result.shortened || pages.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
                 if pages.failedCount > 0 { await events(.notice(L("Some web results were unavailable."))) }
+                var body = result.body
                 if referenceOnly, let service = referenceService {
-                    let body = try await readTrail.withReferences(result.body, from: service, alternate: alternateAccount)
-                    return (body, .found(result.count))
+                    body = try await readTrail.withReferences(body, from: service, alternate: alternateAccount)
                 }
-                return (result.body, .found(result.count))
+                return (WebEvidence.searchBody(body, truncated: pages.shortened), .found(result.count))
             }
             guard searchSource == .builtin else { throw VeyFault.noProvider }
             var link = URLComponents(string: "https://html.duckduckgo.com/html/")!
@@ -1134,6 +1134,22 @@ enum WebEvidence {
             !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         return values.isEmpty ? result.string("text") : values.joined(separator: "\n")
+    }
+
+    // The decoder knows only that some part of the response was truncated.
+    // Keep the ordinary array byte-for-byte, including any assigned references.
+    // Five encoded rows of at most 3,150 bytes leave room for all refs and this wrapper.
+    static func searchBody(_ encodedRows: String, truncated: Bool) -> String {
+        truncated ? #"{"results":\#(encodedRows),"truncated":true}"# : encodedRows
+    }
+
+    static func searchRows(_ text: String) -> (rows: [Object], truncated: Bool)? {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return nil }
+        if let rows = json as? [Object] { return (rows, false) }
+        guard let packet = json as? Object, packet.count == 2, let flag = packet["truncated"],
+            CFGetTypeID(flag as CFTypeRef) == CFBooleanGetTypeID(), packet.flag("truncated"),
+            let rows = packet["results"] as? [Object] else { return nil }
+        return (rows, true)
     }
 
     /// The tool envelope permits 16,000 characters. Reserve room for all five result objects,

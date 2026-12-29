@@ -356,9 +356,10 @@ struct FollowUpBatch {
 
         func projection(_ text: String, fitting room: Int, maximum: Int = 16_000) throws -> String? {
             guard room < whole, text.utf8.count <= 16_000,
-                let rows = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Object],
-                rows.count == count, (1...5).contains(count)
+                let packet = WebEvidence.searchRows(text),
+                packet.rows.count == count, (1...5).contains(count)
             else { return nil }
+            let rows = packet.rows
             let keys: Set<String> = ["url", "title", "text", "publishedDate", "shortened", "ref"]
             guard rows.allSatisfy({ row in
                 !row.isEmpty && row.keys.allSatisfy(keys.contains)
@@ -381,7 +382,7 @@ struct FollowUpBatch {
                         compact[i]["shortened"] = true
                     }
                 }
-                let value = try Native.json(compact)
+                let value = WebEvidence.searchBody(try Native.json(compact), truncated: packet.truncated)
                 if try FollowUpBatch.encoded(value) <= room {
                     best = value
                     lower = bound + 1

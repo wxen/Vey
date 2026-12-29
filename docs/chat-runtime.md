@@ -84,6 +84,8 @@ The cache is controlled by the service. An identical prefix and unchanged tool o
 
 ## Closing a web exchange
 
+On Apple devices, a hosted search that the decoder marks as truncated keeps that warning when the model receives the result. A regular result stays an array. A flagged batch uses an object with the same rows in `results` and `truncated` set to true. That signal applies to the response as a whole. Row-level `shortened` still describes local clipping. Neither signal says which portions are missing. It can be useful to inspect an original page before relying on an apparent exception or a general rule.
+
 The host charges the assistant proposal, result envelopes, current tool menu and earlier messages before continuing. When space is tight, a valid public page may be shortened at UTF-8 boundaries. Each shortened page retains both ends, its locator and a visible marker. Search snippets, refusals, short replies, other tools and earlier history remain intact. If the immutable data cannot fit, the turn stops. A locally fitted excerpt is not a claim that the entire page was read.
 
 A depleted web batch can still answer. A single unsuccessful proposal leaves room for a correction. Repeated unsuccessful built-in web rounds or a long read that fills the input can lead directly to synthesis on supported routes. This never adds a compulsory model call to an already completed answer. The [Apple fixtures](../tests/apple-page-budget/README.md) and [shared coordinator tests](../platforms/shared/tests/engine.cpp) exercise both JSON and streaming responses.

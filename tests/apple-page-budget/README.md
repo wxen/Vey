@@ -27,3 +27,7 @@ The mock model claims it read the page even for HTTP 412 and unreadable document
 ## A model error after search
 
 Use the ordinary chat path with an in-memory search service and a model error on the following request. Both response modes must keep the original HTTP status. A single search and a pair of searches with usable excerpts can qualify for the local explanation. Empty responses, title-only results, a failed or denied operation, mixed tools, absent transport observations, retries, recording restrictions and cancellation cannot qualify. No explanation is added to the request, notices or completed tool receipts.
+
+## Hosted search coverage
+
+Short, intact rows can belong to an incomplete batch. The fixture covers provider-level and single-row upstream truncation with buffered and split streaming responses, each followed by an ordinary request or a final answer-only request. It checks that the flag applies to the set, that no unchanged row gains an individual shortening claim, and that the same ordered URLs reach the model. Under a tighter follow-up budget, all five rows retain their references, dates and titles, and the envelope remains marked. The extra 29 UTF-8 bytes count against the existing limit. Invalid Boolean substitutes and unexpected wrapper fields are rejected.
