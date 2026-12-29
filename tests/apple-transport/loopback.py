@@ -57,6 +57,10 @@ class Handler(BaseHTTPRequestHandler):
         if text=='tool':
             stop='tool_calls'
             message={'tool_calls':[{'index':0,'id':'tool-1','type':'function','function':{'name':'test','arguments':'{}'}}]}
+        if text=='format-only':
+            message={'content':'\u200b\u200d\u2060\u2066\ufe0f\u2069\u034f\u3164\u115f\u180b\uffa0\U000e0100'}
+        if text=='format-prefix':
+            message={'content':'\u200b\u2066👩🏽‍💻\u2069 e\u0301 文字'}
         pieces=[]
         if text=='benchmark':
             pieces=[(0,b'ok')]

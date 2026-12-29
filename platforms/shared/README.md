@@ -26,6 +26,10 @@ Each saved conversation keeps a local service ID and non-secret route generation
 
 Temporary chats, attachments and sensitive context, saved notes in use, sensitive custom instructions, research budgets, unknown MCP operations, unselected destinations and longer-context switches still require review. Estimated inputs above 256,000 tokens and requests whose preview identifies omitted history also require confirmation. Cancelling leaves the draft and staged attachment in place. The provider handles submitted data under its own privacy and retention policy.
 
+### Waiting for streamed text
+
+The renderer may receive one local `responseData` event with the boolean value `true` for each eligible model request. The first successfully processed read has arrived but supplied no visible text or complete tool call. The renderer checks the active request and turn after 600 ms. A completed request, changed tool stage, new web progress, cancellation, revocation or hidden page prevents a stale update. No timer blocks the native decoder. Empty and format-only replies do not become successful ordinary messages.
+
 ## Keyboard and dictation
 
 Tap empty space in a chat to hide the keyboard and keep the draft. Turn this off in **Settings → Conversation**. Enable **Hold the composer to dictate** there to speak by holding the message field. The field stays in place by default. Enable **Hide the keyboard while holding to dictate** to lower it. A short tap still edits the draft.

@@ -289,14 +289,76 @@ actor Fixture {
         precondition(visible() == "初")
         reply.append("始")
         try await drain("初始")  // No further network event is needed.
+        // Keep the exact prefix while avoiding blank pulses before visible text.
+        for (pad, glyph) in [(String(repeating: " ", count: 24), "初"),
+                             (String(repeating: "　", count: 8), "👨‍👩‍👧‍👦"),
+                             (String(repeating: "\u{200B}", count: 8), "e\u{301}")] {
+            reply.reset()
+            var split = TextDeliveryBuffer(displayPaced: true)
+            for value in [pad, pad, glyph] {
+                if let text = split.take(value, end: false, now: 1) { reply.append(text) }
+            }
+            precondition(visible().utf8.elementsEqual((pad + pad + glyph).utf8))
+        }
+        let waiting = Session()
+        waiting.updateActivity(.route("fixture"))
+        for prefix in ["\u{200B}", "\u{2060}", "\u{FEFF}", "\u{200D}", "\u{FE0F}", "\u{2066}\u{2069}"] {
+            waiting.updateActivity(.delta(prefix))
+            precondition(waiting.phase == L("Working on your request"))
+            reply.reset(prefix)
+            precondition(visible().isEmpty && reply.text.utf8.elementsEqual(prefix.utf8))
+            reply.append("文")
+            precondition(visible().utf8.elementsEqual((prefix + "文").utf8))
+        }
+        waiting.updateActivity(.delta("👩🏽‍💻"))
+        precondition(waiting.phase.isEmpty)
         reply.reset()
-        let code = String(repeating: "let value = 42\n", count: 350)
+        // Preserve the per-pulse byte budget even for a very long blank
+        // prefix. No network event is needed to stop the fallback indicator.
+        for padding in [" ", "　", "\u{200B}"] {
+            let text = String(repeating: padding, count: 4096) + "初👩🏽‍💻"
+            reply.reset(text)
+            precondition(reply.showingOnlyPrefix && !ReplyVisibility.hasText(visible()))
+            try await drain(text)
+            precondition(!reply.showingOnlyPrefix && ReplyVisibility.hasText(visible()))
+            reply.reset(text)
+            precondition(reply.showingOnlyPrefix)
+            reply.cancelPreview()
+            precondition(!reply.showingOnlyPrefix)
+        }
+        reply.reset()
+        let long = String(repeating: " ", count: 640) + String(repeating: "x", count: 960)
+        reply.append(long)
+        precondition(visible().contains("x") && visible().utf8.count <= 1536)
+        try await drain(long)
+        let marks = "\u{200B}Q" + String(repeating: "\u{301}", count: 4096)
+        reply.reset(marks)
+        precondition(visible().utf8.count <= 1539 && marks.utf8.starts(with: visible().utf8))
+        try await drain(marks)
+        reply.reset()
+        let code = String(repeating: "let value = 42  // e\u{301} 👩🏽‍💻 漢字\n", count: 150)
         let sample = "```swift\n" + code + "```\n\nEnglish 中文 日本語 👩🏽‍💻 e\u{0301}"
         for scalar in sample.unicodeScalars { reply.append(String(scalar)) }
         try await drain(sample)
         guard let first = reply.blocks.first else { preconditionFailure("Expected a stable code block") }
         let prefix = String(first.value.dropFirst("```swift\n".count))
         precondition((prefix + reply.codeRemainder(after: 0)).utf8.elementsEqual(code.utf8))
+        // The copy action uses the original message. Check the bytes again
+        // after a real SQLite save and re-open without touching the clipboard.
+        let url = URL(fileURLWithPath: CommandLine.arguments[1] + ".stream-visible")
+        let thread = Conversation(title: "Render test")
+        let messages = [Message(role: "user", text: "Sample", time: 1),
+                        Message(role: "assistant", text: reply.text, time: 2)]
+        let key = messages[1].id
+        do {
+            let store = LocalStore(at: url, origin: "first")
+            try await store.persist(thread, messages: messages)
+        }
+        let reopened = LocalStore(at: url, origin: "second")
+        let page = try await reopened.messageWindow(thread: thread.id, endingAt: key, extended: false, bytes: 64_000)
+        let stored = page.records?.last?.data
+        precondition(stored?.id == key && stored?.text.utf8.elementsEqual(sample.utf8) == true)
+        print("Formatted text, code copy source and an independent SQLite read matched byte for byte.")
         reply.reset()
         let burst = String(repeating: "海", count: 32_768)
         reply.append(burst)

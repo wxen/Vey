@@ -45,11 +45,12 @@ private func check(_ ok: Bool, _ name: String) {
         let answer = try await ChatTransport.receive(
             Exchange(), route: route, service: Service(), system: "synthetic",
             messages: [["role":"user","content":"stages"]], tools: [], effort: "none", stream: true,
-            reuseConnection: true, onHeaders: { log.add("headers") }, onDelta: { log.add("delta"); result += $0 })
+            reuseConnection: true, onHeaders: { log.add("headers") },
+            onDataBeforeContent: { log.add("data") }, onDelta: { log.add("delta"); result += $0 })
         let t = answer.timing
         let first = t.attempts[0]
         check(answer.done && answer.text == "visible" && result == "visible", "only public text delivered")
-        check(log.snapshot == ["headers", "delta"], "phase order")
+        check(log.snapshot == ["headers", "data", "delta"], "phase order")
         check(first.transaction?.reused == false && !first.pooled, "fresh connection")
         check(first.headers != nil && first.firstBody != nil && first.headers! <= first.firstBody!, "headers before body")
         check(t.firstEventMS != nil && t.firstTextMS != nil && t.firstToolMS == nil, "observable milestones")
@@ -83,20 +84,38 @@ private func check(_ ok: Bool, _ name: String) {
             check(spaced.timing.firstTextMS != nil, "visible text time")
         }
         for stream in [true, false] {
-            var timing: ChatTiming?
-            var delta = ""
-            do {
-                _ = try await ChatTransport.receive(
-                    Exchange(), route: route, service: Service(), system: "synthetic",
-                    messages: [["role":"user","content":"whitespace"]], tools: [], effort: "none",
-                    stream: stream, onTiming: { timing = $0 }, onDelta: { delta += $0 })
-                preconditionFailure("Blank content is not a completed answer")
-            } catch VeyFault.native("no_text") {}
-            check(delta.isEmpty && timing != nil && timing?.firstTextMS == nil, "blank delta is not visible text")
+            for fixture in ["whitespace", "format-only"] {
+                var timing: ChatTiming?
+                var delta = ""
+                do {
+                    _ = try await ChatTransport.receive(
+                        Exchange(), route: route, service: Service(), system: "synthetic",
+                        messages: [["role":"user","content":fixture]], tools: [], effort: "none",
+                        stream: stream, onTiming: { timing = $0 }, onDelta: { delta += $0 })
+                    preconditionFailure("Blank content is not a completed answer")
+                } catch VeyFault.native("no_text") {}
+                check(delta.isEmpty && timing != nil && timing?.firstTextMS == nil, "blank delta is not visible text")
+            }
+            let text = "\u{200b}\u{2066}👩🏽‍💻\u{2069} e\u{301} 文字"
+            let actual = try await fetch(route, "format-prefix", stream: stream)
+            check(actual.text.utf8.elementsEqual(text.utf8) && actual.timing.firstTextMS != nil,
+                  "format marks in visible text stay intact")
         }
         // Deterministic event ordering also covers a paused producer. The loopback
         // clock above can include scheduling and TCP coalescing on a loaded runner.
         var output = TextDeliveryBuffer()
+        var early = TextDeliveryBuffer(displayPaced: true)
+        let marks = "\u{200b}\u{200d}\u{fe0f}\u{2060}\u{2066}\u{2069}"
+        check(early.take(marks,end:false,now:1.000) == nil, "wait through formatting")
+        let joined = early.take("初",end:false,now:1.001)
+        check(joined?.utf8.elementsEqual((marks + "初").utf8) == true, "retain formatting")
+        var empty = Answer()
+        empty.text = marks
+        empty.done = true
+        check(empty.emptyFailure == .native("no_text"), "invisible reply is empty")
+        check((try? ChatTransport.completeText(empty)) == nil, "invisible reply cannot become a note")
+        empty.calls = [["name":"calculate"]]
+        check(empty.emptyFailure == nil, "a proposal can arrive without visible text")
         check(output.take("  ",end:false,now:1.000) == nil, "hold indentation")
         check(output.take("　",end:false,now:1.011) == nil, "hold ideographic space")
         check(output.take("最初",end:false,now:1.012) == "  　最初", "emit first visible immediately")

@@ -66,8 +66,9 @@ bool visibleContent(std::string_view value) {
     }
     return false;
 }
-// A diagnostic never displays the answer. Ignore Unicode controls and
-// formatting marks as well as the whitespace filtered by ordinary chat.
+// Keep indentation and format marks intact but wait for a visible scalar
+// before showing a reply. Match whitespace, controls, format characters
+// and Unicode Default_Ignorable_Code_Point. No code point is stripped.
 bool visibleReply(std::string_view text) {
     // The SDK has already validated UTF-8 and decoded JSON escapes.
     while(!text.empty()) {
@@ -78,12 +79,13 @@ bool visibleReply(std::string_view text) {
         for(size_t i=1;i<n;++i)c=(c<<6)|(static_cast<unsigned char>(text[i])&0x3f);
         auto scalar=text.substr(0,n);
         text.remove_prefix(n);
-        if(c<0x20||(c>=0x7f&&c<=0x9f)||c==0xad||(c>=0x600&&c<=0x605)||c==0x61c||
-           c==0x6dd||c==0x70f||c==0x890||c==0x891||c==0x8e2||c==0x180e||
+        if(c<0x20||(c>=0x7f&&c<=0x9f)||c==0xad||c==0x34f||(c>=0x600&&c<=0x605)||c==0x61c||
+           c==0x6dd||c==0x70f||c==0x890||c==0x891||c==0x8e2||
+           (c>=0x115f&&c<=0x1160)||(c>=0x17b4&&c<=0x17b5)||(c>=0x180b&&c<=0x180f)||
            (c>=0x200b&&c<=0x200f)||(c>=0x202a&&c<=0x202e)||(c>=0x2060&&c<=0x206f)||
-           (c>=0xfe00&&c<=0xfe0f)||c==0xfeff||(c>=0xfff9&&c<=0xfffb)||
+           c==0x3164||(c>=0xfe00&&c<=0xfe0f)||c==0xfeff||c==0xffa0||(c>=0xfff0&&c<=0xfffb)||
            c==0x110bd||c==0x110cd||(c>=0x13430&&c<=0x1343f)||(c>=0x1bca0&&c<=0x1bca3)||
-           (c>=0x1d173&&c<=0x1d17a)||(c>=0xe0000&&c<=0xe01ef))continue;
+           (c>=0x1d173&&c<=0x1d17a)||(c>=0xe0000&&c<=0xe0fff))continue;
         if(visibleContent(scalar))return true;
     }
     return false;
@@ -3802,7 +3804,8 @@ struct Task {
             bool paused=false;
             std::string text=std::move(pausedText),pending;
             pausedText.clear();
-            bool visible=visibleContent(text);
+            const auto hasText=worker?visibleContent:visibleReply;
+            bool visible=hasText(text);
             if(resuming)++resumes;
             resuming=false;
             // Keep a short burst ready for the renderer's next paint. Bounded
@@ -3945,7 +3948,7 @@ struct Task {
                 outputLimit|=reason=="length"||reason=="max_tokens"||reason=="MAX_TOKENS";
                 incomplete|=fragment.value("truncated",false)||outputLimit||reason=="incomplete";
                 if(!done&&fragment.value("done",false)&&!refused)screen(text,"restricted_reply");
-                const bool first=!visible&&visibleContent(chunk);
+                const bool first=!visible&&hasText(chunk);
                 visible|=first;
                 if(!worker&&visible) {
                     if(first)pending=text;
@@ -3984,6 +3987,7 @@ struct Task {
                 // parse arbitrary later model output as a routing signal.
                 std::string initial;
                 bool firstFrame=round==0;
+                bool awaitingData=reportActivity&&!visible;
                 auto push = [&](const void* data, size_t size, int end) {
                     if(firstFrame&&size>modelErrorLimit-initial.size())firstFrame=false;
                     if(firstFrame&&size)initial.append(static_cast<const char*>(data),size);
@@ -4000,6 +4004,14 @@ struct Task {
                             if(contextFailure(frame))fail("provider_context");
                         }
                         throw;
+                    }
+                    // One local observation per ordinary round. An accepted
+                    // nonempty read may contain only a stream comment or metadata.
+                    // It is not evidence of a token, an answer or a tool result.
+                    if(awaitingData&&size&&!end) {
+                        awaitingData=false;
+                        if(!visible&&!done&&!refused&&!incomplete&&calls.empty())
+                            progress("responseData",true);
                     }
                     if(!text.empty()||!calls.empty()||initial.find("\n\n")!=std::string::npos)firstFrame=false;
                     if(!firstFrame)initial.clear();

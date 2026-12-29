@@ -337,6 +337,88 @@ async function replyTiming(platform,lang) {
   await run({stop:true});
   await run({error:"network"});
 }
+// Synthetic clock. Fire cancelled callbacks deliberately to test late delivery.
+async function replyDataWait(platform,lang) {
+  for(const mode of ["slow","fast","web","tool","permission","stop","reset","next","hidden","malformed","temporary"]) {
+    const {api,ctx,ids,t,bridge,requests,store,decide}=setup(platform,lang,
+      {prefs:{notes:false,tools:false,confirmEvery:false},thread:{temporary:mode==="temporary"}});
+    const queue=[],jobs=[];
+    ctx.setTimeout=(callback,ms)=>{
+      if(ms!==600)return 0;
+      queue.push({callback,removed:false});return queue.length;
+    };
+    ctx.clearTimeout=id=>{if(queue[id-1])queue[id-1].removed=true;};
+    bridge["context.preview"]=(q,done)=>done({id:"local",source:"local",switched:false,input_budget:16384,
+      estimated:40,toolScope:{tools:false,searchId:"",readId:"",mcpId:""}});
+    bridge.chat=(request,reply,emit)=>jobs.push({request,reply,emit});
+    const begin=async()=>{
+      ids.draft.value="Fixture";
+      const sending=api.sendMessage();
+      await new Promise(resolve=>setImmediate(resolve));
+      if(ids.confirm.open)await decide("send");
+      await new Promise(resolve=>setImmediate(resolve));
+      const job=jobs.at(-1);job.sending=sending;
+      job.emit("step","request");return job;
+    };
+    const job=await begin(),{emit,reply}=job;
+    const runLate=()=>{for(const entry of queue)entry.callback();};
+    assert.equal(ids.progress.textContent,t("requesting"));
+    assert.notEqual(t("waitingText"),"waitingText");
+    emit("responseData",1);emit("responseData","true");
+    assert.equal(queue.length,0);
+    if(mode!=="malformed")for(let i=0;i<40;i++)emit("responseData",true);
+    assert.equal(queue.length,mode==="temporary"||mode==="malformed"?0:1);
+    assert.equal(ids.progress.textContent,t("requesting"));
+    if(mode==="hidden")ctx.document.hidden=true;
+    if(mode==="fast")emit("delta","Answer");
+    if(mode==="tool")emit("tool","calculate");
+    if(mode==="permission"){
+      emit("tool","remote");
+      emit("permission",{challenge:"test",service:"Fixture",tool:"Call",arguments:{}});
+      await decide("deny");
+      assert.equal(requests.find(x=>x.op==="answer").allow,false);
+    }
+    if(mode==="reset"){emit("reset",null);emit("step","continue");}
+    if(mode==="web"){
+      emit("tool","web_search");emit("webStatus",{stage:"results",count:1});
+      emit("reset",null);emit("step","continue");emit("responseData",true);
+      assert.equal(queue.length,2);assert(queue[0].removed);
+      queue[0].callback();assert.equal(ids.progress.textContent,t("searchOne")+" · "+t("requesting"));
+    }
+    if(mode==="next"||mode==="stop")await api.stopRunning();
+    runLate();
+    if(mode==="slow")assert.equal(ids.progress.textContent,t("waitingText"));
+    if(mode==="web")assert.equal(ids.progress.textContent,t("searchOne")+" · "+t("waitingText"));
+    if(mode==="fast")assert.equal(ids.progress.textContent,"");
+    if(mode==="tool")assert.equal(ids.progress.textContent,t("calculator"));
+    if(mode==="reset")assert.equal(ids.progress.textContent,t("continuing"));
+    if(mode==="permission")assert.equal(ids.progress.textContent,t("tools"));
+    if(["temporary","hidden","malformed"].includes(mode))assert.equal(ids.progress.textContent,t("requesting"));
+    if(mode==="next"||mode==="stop"){
+      assert.equal(ids.progress.textContent,t("stopped"));
+      reply(null,"cancelled");
+    } else {
+      if(mode!=="fast")emit("delta","Answer");
+      assert.equal(ids.progress.textContent,"");
+      reply({text:"Answer",info:{rounds:1}});
+    }
+    await job.sending;
+    if(mode==="next"){
+      const current=await begin();
+      emit("responseData",true);emit("delta","STALE");runLate();
+      assert.equal(ids.progress.textContent,t("requesting"));
+      assert.equal(ids.output.textContent,"");
+      current.reply({text:"New",info:{rounds:1}});await current.sending;
+    }
+    runLate();
+    assert.equal(requests.filter(q=>q.op==="chat").length,mode==="next"?2:1);
+    assert.equal(ids.progress.textContent,"");assert(ids.partial.hidden);
+    const state=api.scope().state;
+    const persisted=JSON.stringify([state,store,requests,api.visibleTurns(state.messages)])+api.markdown(state);
+    assert(!persisted.includes(t("waitingText"))&&!/textWait|responseData|waitingText|STALE/.test(persisted));
+  }
+}
+
 async function missingApproval(platform,lang) {
   for(const [count,started,expected,offered=2] of [[1,0,true],[1,1,true],[2,0,true],[2,1,false],[3,0,false],
       [0,0,false],[-1,0,false],[1.5,0,false],["1",0,false],[true,0,false],[null,1,false],[2,0,false,0]]) {
@@ -937,6 +1019,7 @@ async function afterSearch(platform,lang) {
     await ambiguousReceipt(platform,lang);
     await excerptFrame(platform,lang);
     await pendingFrame(platform,lang);
+    await replyDataWait(platform,lang);
     await longOutput(platform,lang);
   }
   console.log("Post-search model failures, original statuses, stale receipts and explicit retry passed on both profiles in three languages.");

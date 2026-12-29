@@ -102,6 +102,7 @@ final class ReplyStream {
     private(set) var blocks = [Block]()
     private(set) var continuedCode = false
     private(set) var tail = ""
+    private(set) var showingOnlyPrefix = false
 
     func reset(_ value: String = "") {
         cancelPreview()
@@ -130,10 +131,16 @@ final class ReplyStream {
     func cancelPreview() {
         pulse?.cancel()
         pulse = nil
+        if showingOnlyPrefix { showingOnlyPrefix = false }
     }
 
     func append(_ value: String) {
         guard !value.isEmpty else { return }
+        // Save the exact prefix without waking the display for invisible packets.
+        if shown == 0, !ReplyVisibility.hasText(value) {
+            text.append(value)
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         // Learn packet spacing, not a fixed character speed. Release the
         // previous burst on the next pulse if a fresh batch arrives early.
@@ -159,6 +166,7 @@ final class ReplyStream {
         let pending = text.utf8.count - shown
         guard pending > 0 else { return }
         if now >= deadline {
+            let pulseLimit = 1536
             let sparse = drainBy > 0 && pending <= 384
             let period = sparse ? 1.0 / 20 : 1.0 / 60
             if sparse {
@@ -167,32 +175,57 @@ final class ReplyStream {
                 let steps = 1 + Int((max(0, drainBy - now) / period).rounded())
                 allowance = max(3, priorEnd - shown, (pending + steps - 1) / steps)
             } else {
-                allowance = min(1536, max(allowance, (pending + 2) / 3))
-                if now - deadline > 0.080 && shown > 0 && pending > 4096 { allowance = 1536 }
+                allowance = min(pulseLimit, max(allowance, (pending + 2) / 3))
+                if now - deadline > 0.080 && shown > 0 && pending > 4096 { allowance = pulseLimit }
             }
             let source = text.utf8
             let start = source.index(source.startIndex, offsetBy: shown)
             var end = source.index(start, offsetBy: min(allowance, pending))
+            // The first printable delta clears the progress label. Include its
+            // first character within the byte cap, even after split indentation.
+            if shown == 0, let lead = text.unicodeScalars.first, !ReplyVisibility.countsAsText(lead) {
+                let prefix = pending <= pulseLimit ? text : String(decoding: source.prefix(pulseLimit), as: UTF8.self)
+                if let first = prefix.firstIndex(where: { $0.unicodeScalars.contains(where: ReplyVisibility.countsAsText) }) {
+                    let bytes = prefix[..<prefix.index(after: first)].utf8.count
+                    if bytes <= pulseLimit { end = max(end, source.index(start, offsetBy: bytes)) }
+                }
+            }
             // Prefer whole extended graphemes. Unusual, unbounded combining
             // sequences still advance by a complete UTF-8 scalar.
+            func isBoundary(_ i: String.Index) -> Bool {
+                if i == source.endIndex || i == source.startIndex { return true }
+                guard source[i] & 0xc0 != 0x80 else { return false }
+                // Two adjacent extending scalars have no grapheme break (GB9).
+                // Avoid a full cluster lookup at each byte of a long mark run.
+                let scalars = text.unicodeScalars
+                if scalars[i].properties.isGraphemeExtend,
+                    scalars[scalars.index(before: i)].properties.isGraphemeExtend { return false }
+                return i.samePosition(in: text) != nil
+            }
             let intended = end
             for _ in 0..<32 {
-                if end == start || end.samePosition(in: text) != nil { break }
+                if end == start || isBoundary(end) { break }
                 source.formIndex(before: &end)
             }
             // A small pulse may be shorter than the first complete emoji.
             if end == start && allowance < 64 {
                 end = intended
                 for _ in 0..<32 {
-                    if end == source.endIndex || end.samePosition(in: text) != nil { break }
+                    if end == source.endIndex || isBoundary(end) { break }
                     source.formIndex(after: &end)
                 }
             }
-            if end == start || end.samePosition(in: text) == nil {
+            if end == start || !isBoundary(end) {
                 end = intended
                 while end < source.endIndex && source[end] & 0xc0 == 0x80 { source.formIndex(after: &end) }
             }
             let next = String(decoding: source[start..<end], as: UTF8.self)
+            // An indentation longer than the byte budget can span pulses.
+            // Keep the progress row until a preview can actually show text.
+            if shown == 0 || showingOnlyPrefix {
+                let blank = !ReplyVisibility.hasText(next)
+                if blank != showingOnlyPrefix { showingOnlyPrefix = blank }
+            }
             shown += next.utf8.count
             push(next)
             deadline = now + (shown == text.utf8.count ? 1.0 / 60 : period)
@@ -230,7 +263,8 @@ final class ReplyStream {
             if let gap, active[gap...].utf8.count <= 1024 {
                 split = active.index(after: gap)
             } else {
-                split = start.endIndex
+                // One trailing grapheme can itself exceed the tail budget.
+                split = active[start.endIndex...].utf8.count > 1024 ? active.endIndex : start.endIndex
             }
         }
         if var split {
@@ -384,7 +418,10 @@ final class Session {
     @ObservationIgnored private var pendingReview: ResearchReview?
     var attachment: Attachment?
     var error: String?
-    var phase = ""
+    private(set) var responseDataAt: ContinuousClock.Instant?
+    var phase = "" {
+        didSet { if responseDataAt != nil { responseDataAt = nil } }
+    }
     var notices = [String]()
     let streamed = ReplyStream()
     private var response: String {
@@ -648,12 +685,17 @@ final class Session {
             guard activity.accepts(id), prefs.theme.showToolActivity, prefs.description == "delegate" else { return }
             phase = value
         case .delta(let value):
-            if !phase.isEmpty && value.contains(where: { !$0.isWhitespace }) {
+            if !phase.isEmpty && ReplyVisibility.hasText(value) {
                 activity.clear()
                 phase = ""
             }
+        case .responseData:
+            guard running, !current.privateMode, mode == .chat, responseDataAt == nil,
+                  phase == L("Working on your request") else { return }
+            responseDataAt = .now
         case .route:
             activity.clear()
+            if responseDataAt != nil { responseDataAt = nil }
             let waiting = L("Working on your request")
             if phase != waiting { phase = waiting }
         default: break
@@ -785,7 +827,7 @@ final class Session {
         }
         if run?.isCancelled == true || Task.isCancelled {
             switch event {
-            case .phase, .web, .review, .caption, .route, .delta: return
+            case .phase, .web, .review, .caption, .route, .responseData, .delta: return
             default: break
             }
         }
@@ -794,7 +836,7 @@ final class Session {
                 switch event {
                 case .route: LiveStatus.shared.update(id: runID, phase: .preparing)
                 case .delta(let value):
-                    if !phase.isEmpty && value.contains(where: { !$0.isWhitespace }) {
+                    if !phase.isEmpty && ReplyVisibility.hasText(value) {
                         LiveStatus.shared.update(id: runID, phase: .responding)
                     }
                 case .review, .web:
@@ -813,7 +855,7 @@ final class Session {
         updateActivity(event)
         switch event {
         case .phase, .review: record(phase)
-        case .web, .caption: break
+        case .web, .caption, .responseData: break
         case .delta(let value): streamed.append(value)
         case .notice(let value): notices.append(value); record(value)
         case .route(let value):

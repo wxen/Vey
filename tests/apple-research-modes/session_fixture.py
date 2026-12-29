@@ -28,8 +28,7 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var decision: Decision?
     var pendingPrompt: PendingPrompt?
     var conversations = [Conversation]()
-    var phase = ""
-    let streamed = ReplyStream()
+'''+section('    private(set) var responseDataAt:', '    var notices =')+'''    let streamed = ReplyStream()
     var response = ""
     var run: Task<Void, Never>?
     private var resume: CheckedContinuation<Bool, Never>?

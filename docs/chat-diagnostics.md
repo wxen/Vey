@@ -30,6 +30,14 @@ When a test fails, use the reported category to decide what to check.
 
 For an ordinary iOS chat without pending evidence validation, a connection can wait briefly for wireless access. The wait belongs to the original task. **Stop** cancels it. Opening a tool, selecting another recipient and retrying a completed action are separate decisions.
 
+## A response can start before text appears
+
+In ordinary streamed chat, the development branch can show **Data received. Waiting for reply text.** A successful stream read can carry an initial role, a comment, metadata or part of a message. That does not tell Vey how the model is processing the request or how long it will take. Response headers alone do not trigger this status.
+
+A local delay of 600 ms avoids changing the label on short waits. Text delivery does not wait for that delay. A visible reply, a tool transition, a cancellation or a new turn retires the pending status. The status stays out of the model request, conversation history and exports. Android and Windows can also show this between tool rounds while keeping an existing web outcome. Apple retains the previous tool review during follow-up requests.
+
+A response containing only whitespace, invisible format marks or controls can finish without a visible answer. Vey treats it as an empty reply unless a distinct tool or stop outcome applies. For replies with visible text, the original formatting, joiners and variation selectors remain in the message. Apple can keep the progress row visible when the initial indentation spans more than one preview frame.
+
 ## Locate a delay in a completed reply
 
 On Android and Windows, open **Request details** in the current conversation. The development branch can show elapsed times for a completed ordinary reply. They start after the initial local send checks and any initial approval. They include work in the app and any later pauses for tools or review.

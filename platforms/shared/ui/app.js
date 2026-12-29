@@ -4389,6 +4389,7 @@ function setupInput() {
 async function stopRunning() {
   if(!running)return;
   running.cancelled=true;
+  retireTextWait(running);
   $("progress").textContent=t("stopped");
   for(const target of [...running.requests]) {
     inbox.get(target)?.prompt?.cancel?.();
@@ -4449,6 +4450,12 @@ function paintStreamText(task) {
   }
   task.unpainted="";
 }
+function retireTextWait(task) {
+  const wait=task.textWait;
+  if(!wait)return;
+  task.textWait=null;
+  if(wait.timer!==undefined)clearTimeout(wait.timer);
+}
 function streamEvent(task,worker=false,stage=null) {
   let webOutcome="",showing=true;
   const status=(text,notice=false)=>{
@@ -4463,6 +4470,8 @@ function streamEvent(task,worker=false,stage=null) {
   };
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
+    if(!worker&&(event==="step"||event==="tool"||event==="permission"||event==="webStatus"||event==="reset"))
+      retireTextWait(task);
     if(stage)researchEvent(task.review,stage,event,value);
     if(event==="prepared"&&!worker&&value?.memoryCount===0)task.usesNotes=false;
     if(event==="webPartial"&&value===true)task.webPartial=true;
@@ -4491,9 +4500,24 @@ function streamEvent(task,worker=false,stage=null) {
     if(worker)return;
     if(event==="step") {
       task.timing?.step(value);
-      status(value==="continue"&&webOutcome?webOutcome+" · "+t("requesting"):
+      const prefix=value==="continue"&&webOutcome?webOutcome+" · ":"";
+      status(prefix?prefix+t("requesting"):
         t(value==="request"?"requesting":value==="tools"?"loadingTools":value==="continue"?"continuing":"preparing"));
+      if(task.timing&&!task.partialText&&(value==="request"||value==="continue"))task.textWait={id,prefix};
       webOutcome="";
+    }
+    if(event==="responseData"&&value===true) {
+      const wait=task.textWait;
+      if(!wait||wait.id!==id||wait.timer!==undefined)return;
+      // Avoid a second announcement on fast streams. The timer records no
+      // duration, makes no request and cannot change an existing web outcome.
+      wait.timer=setTimeout(()=>{
+        if(task.textWait!==wait)return;
+        task.textWait=null;
+        if(task===running&&!task.cancelled&&!task.revoked&&task.requests.has(id)&&!document.hidden)
+          status(wait.prefix+t("waitingText"));
+      },600);
+      return;
     }
     if(event==="tool") {
       task.timing?.proposal(value);
@@ -4534,11 +4558,13 @@ function streamEvent(task,worker=false,stage=null) {
       clearStreamText(task);
     }
     if(event==="delta") {
+      if(typeof value!=="string"||!value)return;
       task.partialText+=value;
       task.unpainted+=value;
       // An earlier text frame can run after a tool starts or the user stops.
       // Clear the status in event order, never in that delayed frame.
       if(showing&&/\S/u.test(value)) {
+        retireTextWait(task);
         task.timing?.visible(value);
         // Keep the evidence limit above a streaming answer. Update the line
         // once on the first visible delta, never on each token or text frame.
@@ -4548,12 +4574,12 @@ function streamEvent(task,worker=false,stage=null) {
       if(task.frame)return;
       task.frame=requestAnimationFrame(()=>{
         task.frame=0;
-        if(task!==running||task.cancelled)return;
+        if(task!==running||task.cancelled||!task.unpainted)return;
         const area=$("stream");
         const follow=followTail(area);
         paintStreamText(task);
         if(follow)jumpLatest();
-        else updateLatest();
+        else if($("latest").hidden)updateLatest();
       });
     }
   };
@@ -5154,6 +5180,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(["output_limit","truncated","sustained_limit","sustained_usage"].includes(reply.failure.error))reply.incomplete=true;
   } finally {
     if(request.webTurn)void rpc("web.end",{webTurn:request.webTurn}).catch(report);
+    retireTextWait(task);
     if (task.frame)cancelAnimationFrame(task.frame);
     if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
     if(task.review)keepResearch(reply,task.review);

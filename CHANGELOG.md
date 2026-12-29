@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Distinguish an early stream read from visible text. Wait briefly before changing the label, retire it on cancellation and preserve tool progress. Ignore formatting alone when checking for an empty reply. Keep the original UTF-8 bytes of visible text and bound Apple preview work on long combining sequences.
 - Respect explicit requests to avoid the web in ordinary chat and parallel review. Restore the configured web tools on the next turn. Keep local tools available throughout.
 - Keep upstream and locally shortened research sources distinct across worker preparation, final synthesis and the Apple research review.
 - Distinguish automatic note outcomes in the local Apple inspector when diagnostics are enabled. Leave the extractor, recipient, prompt and output limit unchanged.

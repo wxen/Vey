@@ -3988,6 +3988,63 @@ void leadingSpace() {
     std::cout<<"Leading whitespace preserved, first printable text delivered before stop, blank replies rejected.\n";
 }
 
+// A successful read may provide a role, heartbeat or blank prefix well before
+// actual text. No provider fields, header timing or counts enter the new event.
+void replyDataBeforeText() {
+    for(const std::string mode:{"role","comment","blank","zero-width","now","temporary","private",
+                               "research","cancel","status","json-empty","json-text"}) {
+        Mock m;
+        auto service=demoService(),q=chat();
+        const bool streaming=mode.rfind("json-",0)!=0;
+        service["stream"]=streaming;
+        m.call({{"op","service.save"},{"value",service}});
+        m.events.clear();
+        const bool hidden=mode=="temporary"||mode=="private"||mode=="research";
+        if(hidden)q[mode]=true;
+        const auto count=[&](const char* name) {
+            return std::count_if(m.events.begin(),m.events.end(),[&](const Json& e){return e.at("event")==name;});
+        };
+        const auto piece=[](const std::string& s) {
+            return "data: {\"choices\":[{\"delta\":{\"content\":"+Json(s).dump()+"}}]}\n\n";
+        };
+        const std::string margin=" \t　\n\u200b\u200d\ufeff\u034f\u115f\u17b5\u180b\u3164\uffa0\U000e0100";
+        const std::string body="Hello 海 👩🏽‍💻 e\u0301";
+        m.transport=[&](const Request& req,const Sink& sink)->Response {
+            assert(req.modelRequest&&req.body.find("responseData")==std::string::npos);
+            assert(count("responseData")==0&&count("delta")==0);
+            if(mode=="status")return {503,0,{},{}};
+            if(!streaming)return plain(sink,mode=="json-empty"?margin:body);
+            assert(sink("")&&count("responseData")==0);
+            if(mode=="now")assert(sink(piece(body))&&count("responseData")==0);
+            else {
+                if(mode=="comment")assert(sink(": pulse\n\n"));
+                else if(mode=="blank"||mode=="zero-width")assert(sink(piece(margin)));
+                else {
+                    assert(sink("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}"));
+                    assert(count("responseData")==0);
+                    assert(sink("\n\n"));
+                }
+                for(int i=0;i<8;++i)assert(sink(": pulse\n\n"));
+                assert(count("responseData")==int(!hidden)&&count("delta")==0);
+                if(mode=="cancel"){cancel(req.id);return {0,0,"cancelled",{}};}
+                if(mode!="zero-width")assert(sink(piece(body))&&count("delta")==1);
+            }
+            assert(sink("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
+            return {200,0,{},{}};
+        };
+        const bool empty=mode=="zero-width"||mode=="json-empty";
+        const std::string error=empty?"empty":mode=="cancel"?"cancelled":mode=="status"?"http":"";
+        const auto reply=m.call(q,error);
+        assert(m.requests.size()==1&&!reply.contains("responseData"));
+        for(const auto& e:m.events)if(e.at("event")=="responseData")
+            assert(e.at("value").is_boolean()&&e.at("value")==true&&e.size()==3);
+        if(error.empty())assert(reply.at("text")==((mode=="blank"?margin:"")+body));
+        else assert(count("delta")==0);
+        if(!streaming||mode=="status")assert(count("responseData")==0);
+    }
+    std::cout<<"Silent first reads, control-only replies and ordinary stream scope passed.\n";
+}
+
 void visibleOutcomes() {
     for(bool research:{false,true}) {
         Mock m;
@@ -5206,6 +5263,7 @@ int main() {
     configuredUnavailableProposal();
     unavailableBoundaries();
     leadingSpace();
+    replyDataBeforeText();
     visibleOutcomes();
     continuationLimits();
     pageContinuations();

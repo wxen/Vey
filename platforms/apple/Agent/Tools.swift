@@ -43,6 +43,9 @@ enum LookupReview: Sendable {
 enum TurnEvent: Sendable {
     case phase(String), delta(String), notice(String), route(String), detail(String), usage(ReportedUsage)
     case media(String, String)
+    /// A streamed read succeeded before either text or a complete call.
+    /// This carries no payload and conveys no information about model internals.
+    case responseData
     case web(WebProgress)
     case review(ActivityReview), caption(String, String)
     case initialNotes([InitialNote]), incomplete, refused(String)

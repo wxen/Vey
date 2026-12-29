@@ -385,19 +385,42 @@ private struct ReplyFragment: View, Equatable {
     var body: some View { RichText(value: value, streaming: true, continuedCode: continuedCode, streamIndex: index) }
 }
 
+/// One view-local wake-up, independent of token delivery. A quick answer,
+/// tool activity or closing this view cancels it without changing history.
+private struct ReplyWaitText: View {
+    let phase: String
+    let arrival: ContinuousClock.Instant?
+    @Environment(\.scenePhase) private var scene
+    @State private var shown: ContinuousClock.Instant?
+
+    var body: some View {
+        if let arrival, scene == .active {
+            Text(shown == arrival ? L("Data received. Waiting for reply text.") : phase)
+                .task(id: arrival) {
+                    do { try await Task.sleep(until: arrival.advanced(by: .milliseconds(600)), clock: .continuous) }
+                    catch { return }
+                    if !Task.isCancelled { shown = arrival }
+                }
+        } else {
+            Text(phase)
+        }
+    }
+}
+
+/// Ignore subpixel changes and keep the previous state close to the edge.
+private enum BottomEdge: Equatable, Sendable {
+    case near, between, away
+    init(distance: CGFloat) {
+        self = distance <= 12 ? .near : distance >= 44 ? .away : .between
+    }
+}
+
 struct TranscriptView<Blank: View>: View {
     let viewportHeight: CGFloat
     let blankSpace: Blank
     @Environment(Session.self) var app
     @State private var following = true
     @State private var showDown = false
-    /// Ignore subpixel changes and keep the previous state close to the edge.
-    private enum BottomEdge: Equatable {
-        case near, between, away
-        init(distance: CGFloat) {
-            self = distance <= 12 ? .near : distance >= 44 ? .away : .between
-        }
-    }
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -417,11 +440,14 @@ struct TranscriptView<Blank: View>: View {
                     }
                     if app.running {
                         VStack(alignment: .leading, spacing: 9) {
-                            ReplyPreview(reply: app.streamed)
-                            if !app.phase.isEmpty {
+                            let pendingPrefix = app.streamed.showingOnlyPrefix
+                            if !pendingPrefix { ReplyPreview(reply: app.streamed) }
+                            if !app.phase.isEmpty || pendingPrefix {
                                 HStack(spacing: 9) {
                                     ProgressView().controlSize(.small)
-                                    Text(app.phase).font(.callout).foregroundStyle(.secondary).lineLimit(3)
+                                    ReplyWaitText(phase: app.phase.isEmpty ? L("Working on your request") : app.phase,
+                                                  arrival: app.responseDataAt)
+                                        .font(.callout).foregroundStyle(.secondary).lineLimit(3)
                                 }.accessibilityElement(children: .combine)
                             }
                             if app.prefs.theme.showToolActivity, let latest = app.notices.last {

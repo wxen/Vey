@@ -6,6 +6,8 @@ Run from a checkout with the vendored SDKs, Xcode command line tools and Python 
 python3 -B tests/apple-transport/run.py
 ```
 
+The local stream checks distinguish headers from data without text. They verify that the first useful content keeps its indentation and that a control-only body does not count as text in either the streamed or the JSON path. A real proposal without text remains eligible. See the Apple research mode checks for display pacing, code copying and SQLite readback.
+
 The usage checks distinguish the official OpenAI and DeepSeek roots, the bundled local text sample on its default address and custom endpoints. An arbitrary loopback URL, changed port or different local model must not inherit the sample's streaming options. An actual zero, an absent report and a trailing usage event have separate checks.
 
 Add `--require-cache-split` when the provider SDK exposes `cacheMissTokens` and prioritizes an explicit provider split over a compatibility alias. The basic checks run on the earlier decoder as well.

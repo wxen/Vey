@@ -518,6 +518,12 @@ struct Agent: Sendable {
                                     await events(.detail(L("Response headers")))
                                 }
                             },
+                            onDataBeforeContent: {
+                                // Later tool rounds already have their own progress.
+                                if isFirst && !turn.research && !turn.conversation.privateMode {
+                                    await events(.responseData)
+                                }
+                            },
                             displayPaced: true, onTiming: { pendingTiming = $0 },
                             onDelta: { value in
                                 reporter?.cancel()

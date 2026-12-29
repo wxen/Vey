@@ -201,7 +201,7 @@ struct Answer {
     // Set by the local adapter only. No response field can supply this fact.
     var closedWithResults = false
     var emptyFailure: VeyFault? {
-        guard calls.isEmpty, !text.contains(where: { !$0.isWhitespace }) else { return nil }
+        guard calls.isEmpty, !ReplyVisibility.hasText(text) else { return nil }
         if refused { return .native("provider_refused") }
         return .native(outputLimitReached ? "model_output_limit" : "no_text")
     }
@@ -224,6 +224,19 @@ struct Answer {
     }
 }
 
+/// Classify scalars without removing joiners, selectors or spacing from the reply.
+enum ReplyVisibility {
+    static func countsAsText(_ scalar: Unicode.Scalar) -> Bool {
+        let props = scalar.properties
+        return !props.isWhitespace && !props.isDefaultIgnorableCodePoint
+            && props.generalCategory != .control && props.generalCategory != .format
+    }
+
+    static func hasText(_ text: String) -> Bool {
+        text.unicodeScalars.contains(where: countsAsText)
+    }
+}
+
 /// Hold leading indentation for the first printable chunk. A throttle
 /// must never make that chunk wait for a later provider event.
 struct TextDeliveryBuffer {
@@ -239,7 +252,7 @@ struct TextDeliveryBuffer {
         guard !pending.isEmpty else { return nil }
         if let last {
             guard end || now - last >= 0.045 || pending.utf8.count >= 8192 else { return nil }
-        } else if !delta.contains(where: { !$0.isWhitespace }) {
+        } else if !ReplyVisibility.hasText(delta) {
             return nil
         }
         defer { pending = "" }
@@ -279,6 +292,7 @@ enum ChatTransport {
         validate: (@Sendable () async throws -> Void)? = nil,
         accountForEmpty: Bool = false, reuseConnection: Bool = false, messageCache: String? = nil,
         onHeaders: (@Sendable () async -> Void)? = nil,
+        onDataBeforeContent: (@Sendable () async -> Void)? = nil,
         displayPaced: Bool = false, onTiming: ((ChatTiming) -> Void)? = nil,
         onDelta: (String) async throws -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
@@ -368,6 +382,7 @@ enum ChatTransport {
             let callLimit = sustainedSeconds == nil ? 32 : 128
             var buffered = Data(), output = TextDeliveryBuffer(displayPaced: displayPaced)
             var firstEvent = FirstEvent()
+            var pendingDataHint = onDataBeforeContent
             func drain(_ batch: Object, force: Bool) async throws {
                 if timing.firstToolMS == nil && !batch.objects("calls").isEmpty { timing.firstToolMS = timing.now() }
                 answer.add(batch)
@@ -391,6 +406,16 @@ enum ChatTransport {
                     let batch = try decoder.push(buffered)
                     buffered.removeAll(keepingCapacity: true)
                     try await drain(batch, force: false)
+                    // A role, heartbeat or incomplete frame is evidence of
+                    // data transfer only. Never delay a printable first batch.
+                    if let notify = pendingDataHint {
+                        pendingDataHint = nil
+                        if timing.firstTextMS == nil, timing.firstToolMS == nil,
+                           !answer.done, !answer.incomplete, !answer.refused {
+                            try Task.checkCancellation()
+                            await notify()
+                        }
+                    }
                 }
             }
             do {
@@ -422,7 +447,7 @@ enum ChatTransport {
                 raw.object("incomplete_details").string("reason") == "max_output_tokens" {
                 answer.outputLimitReached = true
             }
-            if answer.text.contains(where: { !$0.isWhitespace }) {
+            if ReplyVisibility.hasText(answer.text) {
                 timing.firstTextMS = timing.now()
                 try await onDelta(answer.text)
             }
@@ -467,7 +492,7 @@ enum ChatTransport {
     /// or refusal as complete evidence, a durable note or a chat checkpoint.
     static func completeText(_ reply: Answer) throws -> String {
         guard reply.done, !reply.incomplete, !reply.refused,
-            !reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, reply.calls.isEmpty
+            ReplyVisibility.hasText(reply.text), reply.calls.isEmpty
         else { throw VeyFault.unavailable }
         return reply.text
     }
