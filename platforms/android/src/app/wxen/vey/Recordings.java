@@ -233,8 +233,10 @@ final class Recordings {
     private void publish(Dictation job,boolean lastAttempt) {
         RecordingAudio.Take take=job.take;
         int count=take.count;
+        RecordingLibrary.Publication saved;
         try {
-            job.clip=library.save(take.pcm,count,take.partial,System.currentTimeMillis());
+            saved=library.publish(take.pcm,count,take.partial,System.currentTimeMillis(),!job.stop);
+            job.clip=saved.clip;
         } catch (Exception failure) {
             // Keep the original PCM for an explicit foreground retry. A
             // detached operation only reports the final storage outcome.
@@ -245,22 +247,22 @@ final class Recordings {
             });
             return;
         }
-        releaseSamples(job);
-        RecordingLibrary.Clip clip=job.clip;
-        main.post(()->{
-            maintain();
-            if (job.discard) return;
-            try {
-                recent=clip;
-                event.post(job.id,"voiceStored",new JSONObject().put("clip",clip.key).put("partial",clip.partial));
-            } catch (Exception invalid) {complete(job,null,"recording_io");}
-        });
-        if (job.stop) return;
-        if (clip.partial) {done(job,null,"dictation_audio");return;}
-        // Read the verified publication through the exact same expiry,
-        // admission and cancellation path as an explicit history retry.
-        try {read(job,clip,job.language);}
-        catch (Exception failure) {done(job,null,"recording_io");}
+        try {
+            releaseSamples(job);
+            RecordingLibrary.Clip clip=job.clip;
+            main.post(()->{
+                maintain();
+                if (job.discard) return;
+                try {
+                    recent=clip;
+                    event.post(job.id,"voiceStored",new JSONObject().put("clip",clip.key).put("partial",clip.partial));
+                } catch (Exception invalid) {complete(job,null,"recording_io");}
+            });
+            if (job.stop) return;
+            if (clip.partial) {done(job,null,"dictation_audio");return;}
+            read(job,clip,job.language,saved);
+        } catch (Exception failure) {done(job,null,"recording_io");}
+        finally {saved.close();}
     }
 
     void submit(String id,JSONObject request,Predicate<String> permission) {
@@ -392,7 +394,7 @@ final class Recordings {
                     break;
                 case "play":
                 case "retry":
-                    read(job,new RecordingLibrary.Clip(request.optString("clip")),language);
+                    read(job,new RecordingLibrary.Clip(request.optString("clip")),language,null);
                     return;
                 case "list":
                 case "open":
@@ -428,7 +430,8 @@ final class Recordings {
                 .put("retry",canDecode(language));
     }
 
-    private void read(Operation job,RecordingLibrary.Clip clip,String language) throws Exception {
+    private void read(Operation job,RecordingLibrary.Clip clip,String language,
+            RecordingLibrary.Publication saved) throws Exception {
         boolean retry=job instanceof Dictation || "retry".equals(job.action);
         if (retry && !canDecode(language)) {
             done(job,null,"recording_unsupported");return;
@@ -436,7 +439,8 @@ final class Recordings {
         if (job.stop) {done(job,null,"cancelled");return;}
         long expires=clip.expires(library.period());
         BooleanSupplier stop=()->job.stop || System.currentTimeMillis()>=expires;
-        short[] pcm=library.read(clip,System.currentTimeMillis());
+        long now=System.currentTimeMillis();
+        short[] pcm=saved==null?library.read(clip,now):library.consume(clip,now,saved);
         boolean handedOff=false;
         try {
             if (stop.getAsBoolean()) {done(job,null,"cancelled");return;}

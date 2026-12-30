@@ -25,6 +25,25 @@ python3 -B platforms/android/build.py --staging --local-whisper "$WHISPER_INPUTS
 
 The staging build has a separate package name. Follow the ordinary development signing precautions. Without `--local-whisper` the build needs neither file and contains neither the model nor the decoder library. Play bundles and symbol-reference builds use the default configuration. The optional APK contains an uncompressed model, a CPU-only `libvey_whisper.so` for each selected ABI and the [MIT notices](../../../THIRD_PARTY.md). No weights, library binaries or extracted sources belong in the checkout.
 
+## Check the Arm64 CPU kernel offline
+
+On an Apple silicon Mac with native Python 3.12+ and Apple Clang, run the first command from the checkout root. The second adds AddressSanitizer and UndefinedBehaviorSanitizer. Only the pinned `source.tar.gz` above is required. Both commands use temporary build directories and need no model, Android toolchain, device or network access.
+
+```sh
+python3 -IB platforms/android/tests/arm64-pair.py "$WHISPER_INPUTS"
+python3 -IB platforms/android/tests/arm64-pair.py "$WHISPER_INPUTS" --sanitize
+```
+
+The check compiles ggml for baseline Armv8-A with the same Q5_1 dispatch as the optional Arm64 library. It compares 71,680 direct outputs and 175,592 results from 32 ggml graphs against the original single-output kernel, bit for bit. The graphs use one and two workers. A successful run ends with `mismatches=0`.
+
+When updating ggml, review the Q5_1 type entry, row and column strides, block layout and floating-point operation order before changing the `ggml-cpu.c` digest in `local_whisper.py`. The test also checks that a changed type entry stops the rewrite.
+
+## From capture to the first transcription
+
+In an ordinary chat, the app writes and authenticates a new take, compares every sample with the capture and publishes it with an atomic move. The first automatic transcription can consume those verified bytes once after the expiry check and a byte comparison with the published encrypted record. If the record is missing or changed, transcription stops. A failed save keeps the capture available for a foreground retry.
+
+The temporary data belongs to one serial operation. It is cleared on handoff, cancellation and failure. The history list holds metadata. A manual retry or playback opens and authenticates the stored take again, including after a process restart. No previous decoder state is reused.
+
 ## Runtime limits
 
 The app checks the [uncompressed asset](https://developer.android.com/reference/android/content/res/AssetManager#openFd(java.lang.String)) on a worker when the recording list first needs availability. It maps the signed APK asset at its recorded offset and verifies the SHA-256 of those exact bytes before native use. Unsupported locales, missing inputs, low-RAM devices and low available memory hide transcription. A 256 MiB margin above the [system low-memory threshold](https://developer.android.com/reference/android/app/ActivityManager.MemoryInfo#threshold) is a conservative eligibility check. It cannot guarantee allocation success.

@@ -31,11 +31,10 @@ def checked_copy(directory, destination, spec):
     return path
 
 
-def prepare(directory, work):
+def prepare_sources(directory, work):
     root = work / "whisper"
     root.mkdir()
     archive = checked_copy(directory, root, ARCHIVE)
-    weights = checked_copy(directory, root, MODEL)
     with tarfile.open(archive, "r:gz") as package:
         for item in package:
             if not item.isfile():
@@ -52,16 +51,43 @@ def prepare(directory, work):
                 shutil.copyfileobj(inp, out)
     (root / "ggml-version.h").write_text(
         '#pragma once\n#define GGML_VERSION "1.0.0"\n#define GGML_COMMIT "' + COMMIT + '"\n')
+    return root
+
+
+def prepare(directory, work):
+    root = prepare_sources(directory, work)
+    weights = checked_copy(directory, root, MODEL)
     (root / "exports.map").write_text("{ global: Java_app_wxen_vey_RecordingDecoder_decode; local: *; };\n")
     return root, weights
 
 
-def library(root, abi, triple, toolchain, jobs):
-    # CPU sources from this archive's CMake targets with the NDK's baseline ISA.
+def arm64_dispatch(cpu, output):
+    # Use ggml's existing two-row dispatch only in the optional Arm64 library.
+    # Keep the shared extraction and the source archive unchanged for other ABIs.
+    # A new upstream revision could keep both snippets but move the trait to a different type.
+    data = (cpu / "ggml-cpu.c").read_bytes()
+    if sha256(data).hexdigest() != "e6f33c7ecbe5eeb6cce487b6aad7ce4932800894d3e33269f0157feaaf74e769":
+        raise ValueError("Review the Arm64 Q5_1 dispatch in the changed ggml-cpu.c")
+    source = data.decode("utf-8")
+    header = '#include "quants.h"'
+    trait = """.vec_dot                  = ggml_vec_dot_q5_1_q8_1,
+        .vec_dot_type             = GGML_TYPE_Q8_1,
+        .nrows                    = 1,"""
+    if source.count(header) != 1 or source.count(trait) != 1:
+        raise ValueError("Review the pinned CPU dispatch before updating ggml")
+    source = source.replace(header, header + '\nextern __typeof__(ggml_vec_dot_q5_1_q8_1) vey_q5_pair;')
+    source = source.replace(trait, trait.replace("ggml_vec_dot_q5_1_q8_1", "vey_q5_pair").replace("= 1,", "= 2,"))
+    target = output / "ggml-cpu.c"
+    target.write_text(source, encoding="utf-8")
+    return target
+
+
+def compile_ggml(root, abi, clang, target_flags, jobs, sources):
+    # Share the CPU units, dispatch and optimization flags with the host graph test.
     arch = "x86" if abi == "x86_64" else "arm"
     ggml = root / "ggml/src"
     cpu = ggml / "ggml-cpu"
-    inputs = [HERE / "decoder.cpp", root / "src/whisper.cpp", root / "src/aneforge/whisper-aneforge.cpp"]
+    inputs = list(sources)
     inputs.extend(ggml / path for path in (
         "ggml.c", "ggml.cpp", "ggml-alloc.c", "ggml-backend.cpp", "ggml-backend-meta.cpp",
         "ggml-opt.cpp", "ggml-threading.cpp", "ggml-quants.c", "gguf.cpp",
@@ -72,13 +98,16 @@ def library(root, abi, triple, toolchain, jobs):
         "unary-ops.cpp", "vec.cpp", "ops.cpp", f"arch/{arch}/quants.c", f"arch/{arch}/repack.cpp"))
     output = root / abi
     output.mkdir()
-    clang = toolchain / ("clang++.exe" if os.name == "nt" else "clang++")
-    target = "--target=" + triple + "26"
+    if abi == "arm64-v8a":
+        inputs[inputs.index(cpu / "ggml-cpu.c")] = arm64_dispatch(cpu, output)
+        inputs.append(HERE / "arm64-pair.c")
     flags = ["-fPIC", "-O3", "-DNDEBUG", "-D_FORTIFY_SOURCE=2", "-fvisibility=hidden",
              "-fdata-sections", "-ffunction-sections", "-fstack-protector-strong",
              "-DGGML_SCHED_MAX_COPIES=4", "-DGGML_USE_CPU", "-DGGML_USE_CPU_REPACK",
              '-DWHISPER_VERSION="1.9.6"', f"-ffile-prefix-map={root}=whisper.cpp",
              f"-ffile-prefix-map={HERE}=vey"]
+    if any(flag.startswith("-fsanitize=") for flag in target_flags):
+        flags.remove("-D_FORTIFY_SOURCE=2")  # Apple Clang sets this to zero under ASan.
     for path in (root, root / "include", root / "src", root / "ggml", root / "ggml/include", ggml, cpu):
         flags.extend(["-I", path])
 
@@ -86,11 +115,18 @@ def library(root, abi, triple, toolchain, jobs):
         index, path = pair
         obj = output / f"{index}.o"
         lang = ["-x", "c", "-std=gnu11", "-D_GNU_SOURCE"] if path.suffix == ".c" else ["-std=gnu++17", "-fvisibility-inlines-hidden"]
-        subprocess.run([clang, target, *lang, *flags, "-c", path, "-o", obj], check=True)
+        subprocess.run([clang, *target_flags, *lang, *flags, "-c", path, "-o", obj], check=True)
         return obj
 
     with ThreadPoolExecutor(max_workers=max(1, min(jobs, 4))) as pool:
-        objects = list(pool.map(compile_unit, enumerate(inputs)))
+        return output, list(pool.map(compile_unit, enumerate(inputs)))
+
+
+def library(root, abi, triple, toolchain, jobs):
+    clang = toolchain / ("clang++.exe" if os.name == "nt" else "clang++")
+    target = "--target=" + triple + "26"
+    sources = [HERE / "decoder.cpp", root / "src/whisper.cpp", root / "src/aneforge/whisper-aneforge.cpp"]
+    output, objects = compile_ggml(root, abi, clang, [target], jobs, sources)
     library = output / "libvey_whisper.so"
     subprocess.run([clang, target, "-shared", "-static-libstdc++", "-s",
                     "-Wl,--gc-sections,--exclude-libs,ALL,--build-id=sha1,-soname,libvey_whisper.so",

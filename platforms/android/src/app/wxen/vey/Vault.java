@@ -93,17 +93,54 @@ final class Vault {
         return new AtomicFile(new File(directory, name));
     }
 
-    synchronized byte[] read(String name) throws Exception {
+    // Only a successful authenticated read can supply these bytes. Never
+    // attach them to metadata or reuse them for a subsequent request.
+    static final class Receipt {
+        private String name,alias;
+        private File source;
+        private byte[] ciphertext;
+        void clear() {
+            if (ciphertext!=null) Arrays.fill(ciphertext,(byte)0);
+            ciphertext=null;
+        }
+    }
+
+    private byte[] envelope(String name) throws IOException {
         AtomicFile file = record(name);
         if (!file.getBaseFile().exists() && !new File(file.getBaseFile().getPath()+".bak").exists())
             return new byte[0];
         if (file.getBaseFile().length() > 12 * 1024 * 1024) throw new IllegalStateException();
         byte[] bytes = file.readFully();
         if (bytes.length < 29 || bytes[0] != 1) throw new IllegalStateException();
+        return bytes;
+    }
+
+    synchronized void confirm(String name,Receipt receipt) throws IOException {
+        if (!name.equals(receipt.name) || !alias.equals(receipt.alias) ||
+                !new File(directory,"pending").equals(receipt.source) ||
+                receipt.ciphertext==null) throw new IOException();
+        byte[] bytes=envelope(name);
+        try {
+            if (!Arrays.equals(receipt.ciphertext,bytes)) throw new IOException();
+        } finally {Arrays.fill(bytes,(byte)0);}
+    }
+
+    synchronized byte[] read(String name) throws Exception {return read(name,null);}
+
+    synchronized byte[] read(String name,Receipt receipt) throws Exception {
+        byte[] bytes = envelope(name);
+        if (bytes.length==0) return bytes;
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128, bytes, 1, 12));
         cipher.updateAAD(name.getBytes(StandardCharsets.US_ASCII));
-        return cipher.doFinal(bytes, 13, bytes.length - 13);
+        byte[] plaintext = cipher.doFinal(bytes, 13, bytes.length - 13);
+        if (receipt!=null) {
+            receipt.name=name;
+            receipt.alias=alias;
+            receipt.source=directory;
+            receipt.ciphertext=bytes;
+        }
+        return plaintext;
     }
 
     synchronized void write(String name, byte[] bytes) throws Exception {

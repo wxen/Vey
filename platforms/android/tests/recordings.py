@@ -10,6 +10,7 @@ src=base.parent/"src/app/wxen/vey"
 stubs={
     "android/content/Context.java":"""package android.content;
 public final class Context {
+    public java.io.File getNoBackupFilesDir(){return new java.io.File(System.getProperty("java.io.tmpdir"));}
     public <T> T getSystemService(Class<T> type) {return type.cast(new android.media.AudioManager());}
     public static BroadcastReceiver noisy;
     public Intent registerReceiver(BroadcastReceiver receiver,IntentFilter filter) {
@@ -202,7 +203,21 @@ final class Vault {
         if(corrupt)records.get(key)[0]^=1;
         writes++;Arrays.fill(value,(byte)0);
     }
-    byte[] read(String key){reads++;return records.getOrDefault(key,new byte[0]).clone();}
+    static final class Receipt {
+        String key;
+        byte[] value;
+        void clear(){if(value!=null)Arrays.fill(value,(byte)0);value=null;}
+    }
+    byte[] read(String key){return read(key,null);}
+    byte[] read(String key,Receipt receipt){
+        reads++;
+        byte[] value=records.getOrDefault(key,new byte[0]).clone();
+        if(receipt!=null){receipt.key=key;receipt.value=value.clone();}
+        return value;
+    }
+    void confirm(String key,Receipt receipt)throws IOException{
+        if(!key.equals(receipt.key)||!Arrays.equals(records.get(key),receipt.value))throw new IOException();
+    }
     void removeChecked(String key)throws IOException{if(blocked)throw new IOException();records.remove(key);}
 }
 """
@@ -217,3 +232,37 @@ with TemporaryDirectory(prefix="vey-recordings-") as tmp:
     subprocess.run(["javac","--release","8","-encoding","UTF-8","-Xlint:all","-Werror","-d",root,
                     *files,base/"RecordingChecks.java",base/"ArchiveChecks.java",*sorted(root.rglob("*.java"))],check=True,timeout=90)
     subprocess.run(["java","-Xmx96m","-cp",root,"app.wxen.vey.RecordingChecks"],check=True,timeout=45)
+
+    # Second pass with production Vault and a process-local test provider.
+    # The old controller fixture above deliberately uses a map-backed fake.
+    # Observe array references and count attempts in a disposable source
+    # copy. The original JCE operations, key access and file I/O all run.
+    vault=(src/"Vault.java").read_text(encoding="utf-8")
+    for old,new in [
+        ("cipher.doFinal(bytes);","cipher.doFinal(HostProvider.encrypt(name,bytes));"),
+        ("cipher.doFinal(bytes, 13, bytes.length - 13)",
+         "HostProvider.opened(name,cipher.doFinal(HostProvider.decrypt(name,bytes), 13, bytes.length - 13))"),
+    ]:
+        if vault.count(old)!=1:
+            raise AssertionError("Review Vault observation points")
+        vault=vault.replace(old,new)
+    (root/"app/wxen/vey/Vault.java").write_text(vault,encoding="utf-8")
+    classes=root/"file-checks"
+    classes.mkdir()
+    subprocess.run(["javac","--release","8","-encoding","UTF-8","-Xlint:all","-Werror","-d",classes,
+                    *files,*sorted(root.rglob("*.java")),
+                    *sorted((base/"recording-vault").glob("*.java"))],check=True,timeout=90)
+    subprocess.run(["java","-Xmx96m","-Dobserve.vault=true",f"-Djava.io.tmpdir={root}","-cp",classes,
+                    "app.wxen.vey.HandoffChecks"],check=True,timeout=45)
+
+    # Compile again from untouched production sources. Use a fresh case
+    # directory so the second pass cannot see records from the first.
+    (root/"app/wxen/vey/Vault.java").unlink()
+    plain=root/"pristine"
+    plain.mkdir()
+    subprocess.run(["javac","--release","8","-encoding","UTF-8","-Xlint:all","-Werror","-d",plain,
+                    *files,src/"Vault.java",*sorted(root.rglob("*.java")),
+                    *sorted((base/"recording-vault").glob("*.java")),base/"PublicationChecks.java"],check=True,timeout=90)
+    for name in ("HandoffChecks","PublicationChecks"):
+        subprocess.run(["java","-Xmx96m",f"-Djava.io.tmpdir={plain}","-cp",plain,
+                        "app.wxen.vey."+name],check=True,timeout=45)

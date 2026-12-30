@@ -70,12 +70,30 @@ final class RecordingLibrary {
         if (period()!=minutes) throw new IOException();
     }
 
+    // Scoped to the serial worker's immediate automatic transcription.
+    // Only the Clip may outlive this scope. Never capture this in a task.
+    static final class Publication implements AutoCloseable {
+        final Clip clip;
+        private final Vault.Receipt receipt=new Vault.Receipt();
+        private byte[] verified;
+        private Publication(Clip clip) {this.clip=clip;}
+        @Override public void close() {
+            if (verified!=null) Arrays.fill(verified,(byte)0);
+            verified=null;
+            receipt.clear();
+        }
+    }
+
     // No hidden size limit on the number of takes. If storage fails, surface
     // the failure and preserve all prior recordings.
     Clip save(short[] pcm,int count,boolean partial,long now) throws Exception {
+        try (Publication saved=publish(pcm,count,partial,now,false)) {return saved.clip;}
+    }
+
+    Publication publish(short[] pcm,int count,boolean partial,long now,boolean automatic) throws Exception {
         if (count<=0 || count>SAMPLES || count>pcm.length) throw new IllegalArgumentException();
         String key="take_"+now+"_"+count+"_"+(partial?"1":"0")+"_"+UUID.randomUUID().toString().replace("-","");
-        Clip clip=new Clip(key);
+        Publication saved=new Publication(new Clip(key));
         byte[] encoded=new byte[2*count];
         ByteBuffer.wrap(encoded).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm,0,count);
         boolean published=false;
@@ -84,27 +102,45 @@ final class RecordingLibrary {
             pending.write(key,encoded);
             // Authenticate and compare every sample before exposing the immutable
             // take. The final name (the AAD) is identical on both sides of the move.
-            byte[] bytes=pending.read(key);
-            try {
-                if (bytes.length!=2*count) throw new IOException();
-                ByteBuffer check=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-                for (int i=0;i<count;i++) if (pcm[i]!=check.getShort()) throw new IOException();
-            } finally {Arrays.fill(bytes,(byte)0);}
+            boolean handoff=automatic && !partial;
+            saved.verified=pending.read(key,handoff?saved.receipt:null);
+            if (saved.verified.length!=2*count) throw new IOException();
+            ByteBuffer check=ByteBuffer.wrap(saved.verified).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i=0;i<count;i++) if (pcm[i]!=check.getShort()) throw new IOException();
+            if (!handoff) saved.close();
             store.publish(key);
             published=true;
-            return clip;
+            return saved;
         } finally {
             Arrays.fill(encoded,(byte)0);
-            if (!published) store.clearPending();
+            if (!published) {saved.close();store.clearPending();}
         }
     }
 
-    short[] read(Clip clip,long now) throws Exception {
+    private void requireLive(Clip clip,long now) throws Exception {
         if (clip.expires(period())<=now) {
             store.removeChecked(clip.key);
             throw new IOException();
         }
-        byte[] encoded=store.read(clip.key);
+    }
+
+    short[] read(Clip clip,long now) throws Exception {
+        requireLive(clip,now);
+        return samples(clip,store.read(clip.key));
+    }
+
+    short[] consume(Clip clip,long now,Publication saved) throws Exception {
+        try {
+            if (clip!=saved.clip || clip.partial || saved.verified==null) throw new IOException();
+            requireLive(clip,now);
+            store.confirm(clip.key,saved.receipt);
+            byte[] encoded=saved.verified;
+            saved.verified=null;
+            return samples(clip,encoded);
+        } finally {saved.close();}
+    }
+
+    private static short[] samples(Clip clip,byte[] encoded) throws IOException {
         try {
             if (encoded.length!=2*clip.samples) throw new IOException();
             short[] pcm=new short[clip.samples];
