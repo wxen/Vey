@@ -146,6 +146,95 @@ async function scenario(platform,lang,mode) {
     assert(!panel.textContent.includes(t("webDeliveryNote")));
   }
 }
+// The parser rejects an entire non-empty list before any tool continuation.
+// Replay the approved web turn and chat in a single, socket-free native process.
+async function unusableSearch(platform,lang) {
+  const service={id:"local",provider:"deepseek",model:"deepseek-v4-flash",name:"Fixture",
+    baseURL:"https://api.deepseek.com/v1",routeVersion:1,stream:false};
+  const profile={revision:3,proxies:[],services:[{...service,apiKey:"offline-model"}]};
+  const search=results=>({to:"search",body:{type:"text",results}});
+  const first=tool("one","web_search",{query:"library hours"});
+  const good={url:link,snippet:"PrivateMarker"},bad={url:"http://example.com/RejectedMarker",snippet:"RejectedMarker"};
+  const rejected=search([bad,{url:other,title:"RejectedMarker"}]);
+  const cases={
+    rejected:[first,rejected],
+    row:[first,search([{...good,error:"RejectedMarker"}])],
+    later:[first,search([good]),{...tool("two","web_search",{query:"library hours site:example.com"}),excerpts:1},rejected],
+    root:[first,{to:"search",body:{...rejected.body,error:"RejectedMarker",failedCount:2}}],
+    invalid:[first,{to:"search",stream:"{"}],
+    read:[first,search([good]),tool("read","page_read",{ref:"p1"}),{to:"read",body:{content:""}}],
+    mixed:[first,search([bad,good]),{...model("Done."),excerpts:1}],
+    empty:[first,search([]),{...model("Done."),excerpts:0}]
+  };
+  for(const mode of [...Object.keys(cases),"missing","malformed","stop"]) {
+    const {api,bridge,ids,t,store,requests,button}=setup(platform,lang,
+      {prefs:{modelVersion:1,tools:false,confirmEvery:false,notes:false}});
+    api.setConfig({...profile,services:[{...service,hasKey:true}]});
+    const packets=cases[mode]||cases.rejected,marked=["rejected","row","later"].includes(mode)||!cases[mode];
+    const note=t("searchUnusable");
+    assert(note===api.lexicon.searchUnusable[lang]&&note.includes("HTTPS")&&note!==t("webFailed"));
+    let begin,checked=false;
+    const native=(command,testWeb=[])=>{
+      const input=[...(begin?[{command:begin}]:[]),{command,testWeb}].map(row=>
+        JSON.stringify({testProfile:profile,testDeepSeekWeb:true,...row})).join("\n")+"\n";
+      const proc=spawnSync(driver,[],{encoding:"utf8",input,timeout:10000});
+      assert.equal(proc.status,0,proc.stderr||mode);
+      const rows=proc.stdout.trim().split("\n").map(row=>JSON.parse(row));
+      if(begin)assert.equal(rows[0].reply.value,command.webTurn);
+      return rows.at(-1);
+    };
+    bridge["context.preview"]=q=>api.receive({data:native(q).reply});
+    bridge["web.begin"]=q=>{const {reply}=native(q);begin=q;api.receive({data:reply});};
+    bridge["web.end"]=(_,done)=>{begin=null;done(true);};
+    bridge.chat=q=>{
+      const {reply,events,calls}=native(q,packets);
+      assert.equal(calls,packets.filter(p=>p.to==="model").length);
+      assert.doesNotMatch(JSON.stringify([reply,events]),/PrivateMarker|RejectedMarker|failedCount|https:|library hours/);
+      assert.equal(reply.searchUnusable,marked?true:undefined,mode);
+      if(marked)assert.deepEqual(reply,{id:q.id,ok:false,error:"web_failed",status:0,searchUnusable:true});
+      let last;
+      for(const event of events) {
+        api.receive({data:event});
+        if(event.event==="webStatus")last=event.value;
+      }
+      if(marked) {
+        assert.deepEqual(last,{stage:"searchUnusable"});
+        assert.equal(ids.progress.textContent,note);
+      } else if(mode==="mixed"||mode==="empty")assert.deepEqual(last,{stage:"results",count:mode==="mixed"?1:0});
+      else assert.deepEqual(last,mode==="read"?{stage:"reading",count:1}:{stage:"searching"});
+      if(mode==="missing")delete reply.searchUnusable;
+      if(mode==="malformed")reply.searchUnusable=1;
+      if(mode==="stop")void api.stopRunning();
+      checked=true;
+      api.receive({data:reply});
+    };
+    ids.draft.value="Find the library hours.";
+    await api.sendMessage();
+    assert(checked,mode);
+    assert.equal(requests.filter(q=>q.op==="chat").length,1,mode);
+    assert.equal(requests.filter(q=>q.op==="web.end").length,1);
+    const state=api.scope().state,message=state.messages.at(-1);
+    const saved=JSON.stringify([requests,store,state])+api.markdown(state);
+    assert(!saved.includes(note));
+    assert.doesNotMatch(saved,/PrivateMarker|RejectedMarker|searchUnusable|failedCount/);
+    assert.equal(ids.progress.textContent,"");
+    assert.equal(ids.messages.textContent.includes(note),marked&&!!cases[mode],mode);
+    if(mode==="mixed"||mode==="empty") {
+      assert.equal(message.text,"Done.");
+      assert.equal(!!message.webPartial,mode==="mixed");
+    } else {
+      assert.equal(message.failure.error,mode==="stop"?"cancelled":"web_failed",mode);
+      assert.equal(api.visibleTurns(state.messages).length,0);
+      if(mode==="later") {
+        bridge.chat=(q,done)=>{assert.equal(q.messages.length,1);done({text:"Retried",info:{}});};
+        await button("retry",api.turn(message,1)).click();
+        assert.equal(requests.filter(q=>q.op==="chat").length,2);
+        assert.equal(api.scope().state.messages.at(-1).text,"Retried");
+        assert(!ids.messages.textContent.includes(note));
+      }
+    }
+  }
+}
 async function finalToolResults(platform,lang) {
   const service={id:"local",provider:"deepseek",model:"deepseek-v4-flash",name:"Fixture",
     baseURL:"https://api.deepseek.com/v1",routeVersion:1,stream:false};
@@ -1004,6 +1093,7 @@ async function afterSearch(platform,lang) {
 }
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await unusableSearch(platform,lang);
     await finalToolResults(platform,lang);
     await afterSearch(platform,lang);
     await checkSavedRoute(platform,lang);

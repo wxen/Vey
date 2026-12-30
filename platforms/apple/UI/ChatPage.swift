@@ -323,12 +323,14 @@ struct DepthPicker: View {
         let service: Service?
         let effort: String
         let language: String
+        let ordinary: Bool
     }
     var body: some View {
         @Bindable var app = app
         let choice = Choice(
             service: app.mode.kind == .chat ? app.selected : nil,
-            effort: app.prefs.effort, language: Language.code)
+            effort: app.prefs.effort, language: Language.code,
+            ordinary: app.mode == .chat && (app.localChatOnly || app.prefs.longTokenLimit == 0))
         VStack(alignment: .leading, spacing: 9) {
             EffortScale(
                 selection: $app.prefs.depth, title: L("Thinking depth"),
@@ -345,7 +347,7 @@ struct DepthPicker: View {
             guard let service = choice.service else { return }
             do {
                 try Task.checkCancellation()
-                hint = try ModelLab.sliderHint(service, depth: choice.effort)
+                hint = try ModelLab.sliderHint(service, depth: choice.effort, ordinary: choice.ordinary)
             } catch is CancellationError {} catch { hint = describe(error) }
         }
     }

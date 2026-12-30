@@ -19,6 +19,7 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 - iPhone、iPad 和 Mac 的[听写录音](docs/voice.md#recover-a-dictation)默认保存在本机。没听清或转写出错时，可以回听、换语言重试，再把确认过的文字放回草稿。你可以手动删除或自定保留时间。支持的 Nova-3 服务可选边说边显示文字，开启后会实时发送音频。
 - 轻点空白处可以收起键盘，草稿保留。长按说话时可选择保持原高度或平滑收起。录音提示会避开按住输入框的手指。
+- 普通聊天可以[附上所引原始资料的链接](docs/web-routing.md#following-a-cited-record)。DeepSeek 搜索没有匹配结果、返回了条目但全部不可用，这两种情况会分别说明。
 - 如果 DeepSeek Flash 用完了输出额度却没有返回正文，Vey 可根据服务报告[说明原因和调整方法](docs/chat-diagnostics.md#no-text-after-reasoning)。是否重发由你决定。
 - 在 Apple 设备上，允许读取日历前可以先看[开始、结束时间和 UTC 偏移](docs/chat-runtime.md#calendar-time-ranges-on-apple-devices)。开启诊断后，可在[详细信息](docs/chat-diagnostics.md#automatic-memory-on-apple-devices)里区分自动记忆已保存、主动跳过、重复或没有完整返回。
 - Android [离线转写版](platforms/android/whisper/README.md)会在普通对话中先保存录音，再在本机转写。点「最近录音」可以回听和重试。系统听写只返回文字。[Windows](platforms/windows/README.md) 可保存录音，并用已安装的语音包重试。

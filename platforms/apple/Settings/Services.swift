@@ -971,6 +971,14 @@ extension Service {
         }
     }
 
+    /// Default before custom request fields, sustained-turn budgets and routing.
+    func ordinaryOutputLimit(at depth: String) -> Int {
+        if isLocalConnector { return 2048 }
+        let standard = ["high", "max"].contains(depth) ? 16384 : 8192
+        let window = totalWindow
+        return window > 0 ? min(standard, window / 4) : standard
+    }
+
     var totalWindow: Int {
         guard kind == .chat, !isLocalConnector else { return 0 }
         return max(0, min(4_000_000, contextWindow ?? contextHint ?? 0))

@@ -917,6 +917,10 @@ struct ToolBench {
             default: reason = describe(error)
             }
             await events(.notice(label + " · " + reason))
+            if origin == "web_search", source.isEmpty, (error as? VeyFault) == .native("web_results_filtered") {
+                return result("Search returned entries, but none provided a usable HTTPS link and excerpt. "
+                    + "No evidence was delivered. Do not infer that no records exist.", .unavailable)
+            }
             if (error as? VeyFault) == .native("web_turn_limit") {
                 return result("The per-turn limit for " + origin + " has been reached. Do not retry this operation. "
                     + "Use the evidence already received and state any remaining uncertainty.", .unavailable)

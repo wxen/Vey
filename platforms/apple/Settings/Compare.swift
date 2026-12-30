@@ -32,26 +32,36 @@ struct Comparison: Identifiable, Codable, Sendable {
 enum ModelLab {
     /// A slider preview uses a fixed local sample and no account state. Auto is
     /// decided by the actual turn, so it deliberately has no static wire value.
-    static func sliderHint(_ service: Service, depth: String) throws -> String {
+    static func sliderHint(_ service: Service, depth: String, ordinary: Bool = true) throws -> String {
         guard depth != "auto" else { return L("Vey chooses a level when you send.") }
         let service = try service.validated()
         let params: Object = service.extra.isEmpty ? [:] : try Native.object(Data(service.extra.utf8))
-        let standard = ["high", "max"].contains(depth) ? 16384 : 8192
-        let cap = service.totalWindow > 0 ? min(standard, service.totalWindow / 4) : standard
         let packet = try Native.provider([
             "op": "request", "provider": service.provider, "model": service.model,
             "messages": [["role": "user", "content": "Preview"]],
             "effort": depth, "allowLocalHTTP": true, "baseURL": service.chatRoot,
             "apiKey": "", "stream": service.stream, "params": params,
-            "maxTokens": service.isLocalConnector ? 2048 : cap,
+            "maxTokens": service.ordinaryOutputLimit(at: depth),
         ])
         if let issue = packet["compatibilityIssue"] as? String { throw VeyFault.native(issue) }
         let receipt = EffortReceipt(packet)
+        let hint: String
         if receipt.source == "unmapped", receipt.field == nil, receipt.thinkingType == nil {
-            return depth == "max" ? L("No native effort mapping. Max asks the model to check the strongest alternative explanation.")
+            hint = depth == "max" ? L("No native effort mapping. Max asks the model to check the strongest alternative explanation.")
                 : L("No native effort mapping. Low, Medium and High share the same chat instructions. Context and output limits can still differ.")
+        } else {
+            hint = receipt.apiLabel
         }
-        return receipt.apiLabel
+        // Display the serialized preview. Two aliases on a custom gateway can disagree.
+        guard ordinary, receipt.source != "limited", let count = receipt.outputLimit, count > 0
+        else { return hint }
+        let body = packet.object("body")
+        let limits = [body["max_tokens"], body["max_completion_tokens"], body["max_output_tokens"],
+                      body.object("generationConfig")["maxOutputTokens"]].compactMap { $0 }
+        guard limits.count == 1, limits[0] as? Int == count else { return hint }
+        let amount = L("Preview limit of {count} output tokens").replacingOccurrences(
+            of: "{count}", with: count.formatted())
+        return hint + "  ·  " + amount
     }
 
     static func prepared(_ prompt: String, depth: String, usePrompt: Bool) throws -> Object {

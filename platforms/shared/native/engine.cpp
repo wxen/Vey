@@ -35,6 +35,7 @@ struct Failure {
     bool emptyLoss=false;
     bool modelAfterSearch=false;
     int usedOutput=0,higherOutput=0;
+    bool searchUnusable=false;
 };
 
 [[noreturn]] void fail(const char* code, int status = 0) {
@@ -190,12 +191,22 @@ bool contextFailure(std::string_view raw) {
     } catch(const Failure&) {return false;}
 }
 
-Json sdk(char* response, void (*release)(char*), const char* fallback) {
+Json sdk(char* response, void (*release)(char*), const char* fallback, bool deepSeekSearch=false) {
     std::unique_ptr<char, void(*)(char*)> owned(response, release);
     check(response, fallback);
     auto value = decode(response, fallback);
     if (!value.value("ok", false)) {
         const auto error = value.contains("error") ? value.at("error") : Json();
+        // Only the strict search parser can attest to rejected rows. Keep the
+        // terminal failure and never pass the count or response to the UI.
+        if(deepSeekSearch&&error=="provider_error"&&value.contains("ok")&&value.at("ok")==false) {
+            const auto count=value.find("failedCount");
+            if(count!=value.end()&&count->is_number_integer()&&*count>0) {
+                Failure failure{fallback,0};
+                failure.searchUnusable=true;
+                throw failure;
+            }
+        }
         auto code = error.is_object() ? error.value("code", "") :
                     (error.is_string() ? error.get<std::string>() : "");
         if (code == "quota") fail("quota");
@@ -2373,6 +2384,7 @@ struct Task {
         }
         return {{"op","prepare"},{"messages",messages},{"depth",input.value("depth","auto")},
             {"stable_prefix",true},{"available_tools",std::move(names)},
+            {"link_sources",!input.value("research",false)},
             {"instruction_profile",attribute?"attribution":"decision"},
             {"description",input.value("description","native")},{"instructions",input.value("instructions","")},
             {"budget",inputBudget(input)},{"tools",tools},{"research",input.value("research",false)}};
@@ -2786,6 +2798,44 @@ struct Task {
         for(char& c:value)if(c>='A'&&c<='Z')c+='a'-'A';
         return value;
     }
+    // Split numeric locators can resemble years. Require a nearby, explicit
+    // label before treating two groups of digits as one private identifier.
+    static bool labeledNumber(std::string_view text) {
+        constexpr std::string_view digits="0123456789", separators=" -()";
+        for(auto i=text.find_first_of(digits);i!=text.npos;) {
+            const auto start=i;
+            size_t count=0;
+            for(;i<text.size();++i) {
+                if(digits.find(text[i])!=digits.npos)++count;
+                else if(separators.find(text[i])==separators.npos)break;
+            }
+            i=text.find_first_of(digits,i);
+            if(count<7)continue;
+            auto label=text.substr(0,start);
+            const auto end=label.find_last_not_of(" :-#(");
+            if(end==label.npos)continue;
+            label=label.substr(0,end+1);
+            const auto ends=[](std::string_view line,std::string_view suffix) {
+                return line.size()>=suffix.size()&&line.substr(line.size()-suffix.size())==suffix;
+            };
+            for(std::string_view suffix:{"：","は","为","是"})if(ends(label,suffix)) {
+                label.remove_suffix(suffix.size());
+                break;
+            }
+            for(std::string_view key:{"编号","電話番号","登録番号","注文番号","会員番号","識別番号",
+                                     "单号","卡号","票号","手机号","账号","电话","邮编"})
+                if(ends(label,key))return true;
+            for(std::string_view key:{"order number","order no.","order id","record number","record id",
+                  "item number","tracking number","registration number","member number","location code",
+                  "storage code","internal id","phone number","telephone number"}) {
+                if(!ends(label,key))continue;
+                const auto pos=label.size()-key.size();
+                if(!pos||std::string_view("abcdefghijklmnopqrstuvwxyz0123456789_").find(label[pos-1])==text.npos)
+                    return true;
+            }
+        }
+        return false;
+    }
     static bool publicText(const std::string& text) {
         if(text.empty()||text.size()>1024)return false;
         // Short authentication codes may be shorter than a public date or
@@ -2942,6 +2992,10 @@ struct Task {
     bool currentSearch(const std::string& raw,const Json& prefs) const {
         auto text=lowerASCII(raw);
         if(!publicText(text))return false;
+        // Removing the label alone does not make an identifier public. A
+        // separate lookup without any digits can still proceed normally.
+        if(text.find_first_of("0123456789")!=text.npos&&
+           (labeledNumber(text)||labeledNumber(publicQuestion)))return false;
         // A final question mark in the user's exact question is punctuation.
         // Compare only plain prose here, before removing any domain filter.
         // The outbound query, including its original punctuation, is unchanged.
@@ -3403,15 +3457,17 @@ struct Task {
         // Already resolved one-time references have the same byte-exact
         // result requirement as URL arguments. Never extend the public set.
         fromResult=read&&target.automaticWeb&&publicPages.count(value);
+        const bool officialSearch=!read&&target.web==DeepSeekWeb::search;
+        Response metadata;
         auto raw=buffer(target,{"",spec.at("method"),spec.at("url"),spec.at("headers"),
-            get?std::string{}:spec.at("body").dump(),{}},(legacy?4:2)*1024*1024,nullptr,true);
+            get?std::string{}:spec.at("body").dump(),{}},(legacy?4:2)*1024*1024,officialSearch?&metadata:nullptr,true);
         Json data;
         if(legacy)data=decode(raw,"provider");
         else {
             // Let the strict parser inspect the original bytes, including
             // duplicate keys and unexpected trailing content.
             parse["data"]=std::move(raw);
-            data=sdk(aip_call(parse.dump().c_str()),aip_free,"web_failed");
+            data=sdk(aip_call(parse.dump().c_str()),aip_free,"web_failed",officialSearch&&metadata.status==200);
             check(data.value("done",false),"provider");
         }
         check(data.contains("results")&&data.at("results").is_array(),"provider");
@@ -4043,6 +4099,10 @@ struct Task {
                         results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,
                                                automaticBatch,fromResult);
                     } catch(const Failure& error) {
+                        if(error.searchUnusable) {
+                            if(!worker)progress("webStatus",{{"stage","searchUnusable"}});
+                            throw;
+                        }
                         if(error.code=="web_limit") {
                             progress("webPartial",true);
                             results[key]={{"error","web_limit"},{"message",
@@ -4705,6 +4765,7 @@ std::string run(Host& host, std::string_view input) {
     } catch (const Failure& e) {
         reply = {{"ok",false},{"error",e.code},{"status",e.status}};
         if(e.modelAfterSearch)reply["modelAfterSearch"]=true;
+        if(e.searchUnusable)reply["searchUnusable"]=true;
         if(e.higherOutput>e.usedOutput&&e.usedOutput>0)
             reply["replyBudget"]={{"used",e.usedOutput},{"higher",e.higherOutput}};
     } catch (const Json::exception&) {

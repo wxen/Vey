@@ -33,12 +33,18 @@ enum Native {
             return o
         }
     }
-    static func unpack(_ p: Pointer?, _ free: (Pointer?) -> Void) throws -> Object {
+    static func unpack(_ p: Pointer?, _ free: (Pointer?) -> Void, deepSeekSearch: Bool = false) throws -> Object {
         guard let p else { throw VeyFault.malformed }
         defer { free(p) }
         let data = Data(bytesNoCopy: p, count: strlen(p), deallocator: .none)
         let obj = try object(data)
         if !obj.flag("ok") {
+            // Only the search decoder sets a positive failure count when no
+            // row survived. A top-level provider error has no such receipt.
+            if deepSeekSearch, obj.string("error") == "provider_error",
+               let count = obj["failedCount"] as? Int, (1...100).contains(count) {
+                throw VeyFault.native("web_results_filtered")
+            }
             let code = obj.object("error").string("code")
             throw VeyFault.native(code.isEmpty ? obj.string("error") : code)
         }
@@ -51,7 +57,9 @@ enum Native {
         try unpack(vey_agents(json(value)), vey_agents_free)
     }
     static func provider(_ value: Object) throws -> Object {
-        try unpack(aip_call(json(value)), aip_free)
+        let search = value.string("webAction") == "search" && value.string("provider") == "deepseek"
+            && value.string("op") == "parse"
+        return try unpack(aip_call(json(value)), aip_free, deepSeekSearch: search)
     }
     static func modelRoute(_ supplied: ServiceRoute) -> ServiceRoute {
         var route = supplied

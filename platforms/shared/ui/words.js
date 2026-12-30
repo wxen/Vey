@@ -692,6 +692,7 @@ const lexicon = {
   awaitingWebApproval: ["Waiting for your approval", "等待你确认", "承認待ち"],
   searchingWeb: ["Searching the web", "正在搜索网页", "ウェブを検索中"],
   searchEmpty: ["No search results", "未找到搜索结果", "検索結果はありませんでした"],
+  searchUnusable: ["The search service returned entries, but none provided a usable HTTPS link and excerpt.", "搜索服务返回了条目，但没有一条同时提供可用的 HTTPS 链接和摘要。", "検索結果はありましたが、利用できる HTTPS リンクと抜粋の両方が揃ったものはありませんでした。"],
   searchOne: ["Found 1 result", "找到 1 条搜索结果", "検索結果は 1 件です"],
   searchCount: ["Found {n} results", "找到 {n} 条搜索结果", "検索結果は {n} 件です"],
   readingPage: ["Reading a public page", "正在读取公开网页", "公開ページを読み込み中"],

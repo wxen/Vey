@@ -12,6 +12,8 @@ actor WebLog {
     var cancelled = false
     var responseCode = 200
     var shortened = false
+    var filtered = false
+    func rejectAllRows() { filtered = true }
     var starts = [WebProgress]()
     var milestones = [String]()
     var notices = [String]()
@@ -21,7 +23,7 @@ actor WebLog {
     func clip() { shortened = true }
     func clear() {
         approvals = []; requests = []; cancelled = false; responseCode = 200
-        shortened = false; starts = []; milestones = []; notices = []
+        shortened = false; filtered = false; starts = []; milestones = []; notices = []
         details = []; tokens = []
     }
     func activity(_ event: TurnEvent) {
@@ -63,7 +65,11 @@ enum WebResponder {
             if path == "/v1/tools/search" {
                 precondition(input.string("type") == "text" && input["need_content"] as? Bool == false)
                 precondition(!input.string("query").isEmpty && input.integer("count") <= 9)
-                result = ["type":"text","results":[source.merging(["snippet":"Library opening hours"]) { $1 }]]
+                if await WebLog.shared.filtered {
+                    result = ["type":"text","results":[["url":"http://example.org/blocked","snippet":"NEVER_FORWARD"]]]
+                } else {
+                    result = ["type":"text","results":[source.merging(["snippet":"Library opening hours"]) { $1 }]]
+                }
             } else {
                 precondition(path == "/v1/tools/fetch" && input.string("url") == target)
                 result = ["title":"One", "content":"Library hours on weekdays"]
@@ -1066,6 +1072,35 @@ extension Integration {
         precondition(custom.endpoint(.search, privateMode:false) == .configured(explicit))
         precondition(custom.endpoint(.read, privateMode:false) == .builtin)
 
+        // A typed collection with rejected rows differs from no matches, a
+        // bad envelope and a failed page. Never expose a rejected row or URL.
+        let filterMessage = "The search service returned entries, but none provided a usable HTTPS link and excerpt."
+        let special = VeyFault.native("web_results_filtered")
+        precondition(Language.table[filterMessage]?.count == 3 && describe(special) == L(filterMessage))
+        let scoped = try prefs.route(model)
+        let request = try WebRequest(operation: .search, value: "Library hours", route: scoped)
+        let empty = try request.decode(Data(#"{"type":"text","results":[]}"#.utf8))
+        precondition(empty.items.isEmpty && empty.failedCount == 0)
+        let mixed = try request.decode(Data(#"{"type":"text","results":[{"url":"http://example.org","snippet":"bad"},{"url":"https://example.org","snippet":"Valid"}]}"#.utf8))
+        precondition(mixed.items.count == 1 && mixed.failedCount == 1 && mixed.items[0].string("text") == "Valid")
+        for payload in [
+            #"{"type":"text","results":[{"url":"http://example.org","snippet":"bad"}]}"#,
+            #"{"type":"text","results":[{"url":"https://example.org","snippet":""}]}"#
+        ] {
+            do { _ = try request.decode(Data(payload.utf8)); preconditionFailure("No row was usable") }
+            catch let fault as VeyFault { precondition(fault == special) }
+        }
+        for payload in [
+            #"{"type":"text","results":[],"error":"busy","failedCount":2}"#,
+            #"{"type":"error","results":[],"failedCount":5}"#,
+            #"{"type":"text","results":[],"results":[]}"#, "{"
+        ] {
+            do { _ = try request.decode(Data(payload.utf8)); preconditionFailure("Invalid search packet") }
+            catch let fault as VeyFault { precondition(fault != special) }
+        }
+        let page = try WebRequest(operation:.read,value:WebResponder.target,route:scoped)
+        do { _ = try page.decode(Data(#"{"content":""}"#.utf8)); preconditionFailure("Missing page") }
+        catch let fault as VeyFault { precondition(fault != special) }
         let storage = URL(fileURLWithPath:CommandLine.arguments[1]+".official")
         let store = LocalStore(at:storage,origin:"fixture")
         for (policy, attempts) in [("standard",0),("strict",2),("temporary",2),("style",0),("old-file",2)] {
@@ -1103,7 +1138,10 @@ extension Integration {
             let request = String(decoding:packets.last!,as:UTF8.self)
             precondition(request.contains("Library hours on weekdays") && !request.contains("synthetic-online"))
             if policy == "old-file" { precondition(request.contains("Old text is still in context")) }
-            let menu = try Native.object(packets.first!).objects("tools").map { $0.object("function") }
+            let firstPacket = try Native.object(packets.first!)
+            let instructions = firstPacket.objects("messages").first { $0.string("role") == "system" }
+            precondition(instructions?.string("content").contains("Link each cited record with its exact returned URL.") == true)
+            let menu = firstPacket.objects("tools").map { $0.object("function") }
             let params = menu.first { $0.string("name") == "page_read" }!.object("parameters")
             precondition(params["required"] as? [String] == [expectsRef ? "ref" : "url"])
             let feedback = try Native.object(packets[1]).objects("messages").last!.string("content")
@@ -1128,6 +1166,20 @@ extension Integration {
         precondition(changed.availableTools.allSatisfy { !["web_search","page_read"].contains($0) })
         precondition(!changed.referenceOnly)
         let search = "web_search", read = "page_read"
+        await WebLog.shared.clear()
+        await WebLog.shared.rejectAllRows()
+        var filteredBench = ToolBench(prefs:prefs,store:store,memories:[],documents:[],
+            events:{ await WebLog.shared.activity($0) }, allow:{ _ in preconditionFailure("Unexpected prompt") },exchangeID:uuid())
+        filteredBench.chat = model
+        try await filteredBench.setup("Library hours",research:false)
+        let unavailable = try await filteredBench.run(["id":uuid(),"name":search,"arguments":["query":"Library hours"]])
+        let (_,filteredCalls) = await WebLog.shared.data()
+        let filteredNotice = await WebLog.shared.notices.joined(separator:" ")
+        precondition(unavailable.outcome == .unavailable && filteredCalls.count == 1)
+        precondition(unavailable.content.contains("Do not infer") && filteredNotice.contains(L(filterMessage)))
+        for rejected in ["NEVER_FORWARD","http://example.org/blocked"] {
+            precondition(!unavailable.content.contains(rejected) && !filteredNotice.contains(rejected))
+        }
         await WebLog.shared.clear()
         await WebLog.shared.setResponse(429)
         for n in 0..<6 {

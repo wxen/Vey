@@ -1342,6 +1342,7 @@ void researchContext() {
     disabled["approvedResearchSearch"]="";
     m.transport=[](const Request& req,const Sink& sink) {
         assert(req.body.find("web_search")==std::string::npos);
+        assert(req.body.find("Link each cited record")==std::string::npos);
         return plain(sink,"OK");
     };
     m.call(disabled);
@@ -2103,6 +2104,9 @@ void deepSeekWeb() {
             m.transport=[&](const Request& req,const Sink& sink) {
                 const auto body=Json::parse(req.body);
                 assert(allow?readerSchema(body)==refSchema:isURLReader(body));
+                const auto& first=body.at("messages").front();
+                assert(first.at("role")=="system" &&
+                       first.at("content").get<std::string>().find("Link each cited record with its exact returned URL.")!=std::string::npos);
                 assert(req.body.find("QUARTZ_RED")==std::string::npos);
                 return plain(sink,"Done.");
             };
@@ -3026,6 +3030,24 @@ void selectedReads() {
                       const std::string& mode="ordinary") {
         scenario(mode,prompts,2,"https://example.com/docs/visits",original,query);
     };
+    // Explicitly labeled order and record numbers remain subject to review
+    // even when the proposed search omits the label. Year pairs alone do not.
+    question("Which shelf contains item number 1542-7819?","item number 1542-7819",2);
+    question("Where is order number 2012 2019?","2012 2019",2);
+    question("Shipping record ID 3921-6732","record ID 3921-6732",2);
+    question("Order no. 2018-2026","2018-2026",2);
+    question("库位编号 2154-3356 在哪？","库位编号 2154-3356",2);
+    question("订单号：2071 2464 是哪件？","2071 2464",2);
+    question("登録番号 2000 2021 の記録","登録番号 2000 2021",2);
+    question("注文番号は 1993-2016 です","1993-2016",2);
+    question("Compare museum visits 2012 2019","museum visits 2012 2019",0);
+    question("Gallery dates 2010-2019","Gallery dates 2010-2019",0);
+    question("订单统计 2011 2019","订单统计 2011 2019",0);
+    question("展覧会 2012 2021","展覧会 2012 2021",0);
+    question("Order number 2026","Order number 2026",0);
+    question("Order number 1973 2026. Check library hours.","library hours",0);
+    scenario("denied",2,0,"https://example.com/faq","What is the order number 1973 2026?","order number 1973 2026");
+    question("Chronological order 2014 2019","Chronological order 2014 2019",0);
     question("When does the gallery open?","When does the gallery open?",0);
     question("When does the gallery open?","When does the gallery open？",0);
     question("这场展览明天开放吗？","这场展览明天开放吗?",0);

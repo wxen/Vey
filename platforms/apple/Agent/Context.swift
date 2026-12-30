@@ -124,10 +124,8 @@ struct ModelCapacity: Sendable {
 
     init(_ service: Service, depth: String, schemas: [Object] = [], preferences: Preferences? = nil) throws {
         self.service = service
-        let standard = ["high", "max"].contains(depth) ? 16384 : 8192
         let window = service.totalWindow
-        let automatic = window > 0 ? min(standard, window / 4) : standard
-        let normal = service.isLocalConnector ? 2048 : automatic
+        let normal = service.ordinaryOutputLimit(at: depth)
         let extend = !service.isLocalChat && (preferences?.longTokenLimit ?? 0) > 0
         guard window > 0 || extend else {
             maximumOutput = normal
@@ -226,7 +224,7 @@ struct ContextPlan: Sendable {
                     "op": "context_route", "budget": budget, "messages": messages,
                     "depth": depth, "instructions": instructions, "research": turn.runsAnalyses,
                     "available_tools": availableTools, "stable_prefix": true,
-                    "instruction_profile": first.instructionProfile,
+                    "instruction_profile": first.instructionProfile, "link_sources": !turn.research,
                     "description": preferences.description, "tools": !schemas.isEmpty,
                     "overhead": overhead, "route_longer": true, "routes": options.map(\.settings),
                 ]

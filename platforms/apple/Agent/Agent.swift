@@ -253,13 +253,13 @@ struct Agent: Sendable {
             "description": prefs.description, "budget": prefs.contextBudget, "research": turn.runsAnalyses,
             "checkpoint": context.truncated ? "" : checkpoint, "tools": first.useTools && !bench.selected.isEmpty,
             "available_tools": first.useTools ? bench.availableTools : [], "stable_prefix": true,
-            "instruction_profile": first.instructionProfile,
+            "instruction_profile": first.instructionProfile, "link_sources": !turn.research,
             "memories": localContext + sharedNotes,
         ]
         // Rebuild only the trusted text if a different authorized route
         // cannot receive every original function. Do not copy the transcript.
         bench.instructionOptions = input.filter { key, _ in
-            ["stable_prefix", "instruction_profile", "instructions", "description", "research", "depth"].contains(key)
+            ["stable_prefix", "instruction_profile", "link_sources", "instructions", "description", "research", "depth"].contains(key)
         }
         if turn.runsAnalyses { input["retrieval_query"] = turn.query }
         if turn.conversation.privateMode { input["memory_enabled"] = false }

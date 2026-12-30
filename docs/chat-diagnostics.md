@@ -69,6 +69,8 @@ For example, the bundled Vey Local Text profile with its default settings, no at
 
 The separate Apple Model Lab tests isolated requests. With its instruction option on, it uses the comparison prompt and a fixed output budget. For a production chat, inspect the actual chat receipt and [the local adapter checks](../tests/apple-effort/README.md).
 
+For explicit levels in ordinary chat on Apple devices, a local preview can also show the output limit. The first request may differ after a change of route, an explicit override or a separate task budget. The preview omits the figure for Auto, sustained turns and ambiguous or unavailable limits. A service can expose the same reasoning parameter at two different output limits.
+
 ### No text after reasoning
 
 In an ordinary chat with the official DeepSeek Flash profile, a reply can exhaust the output allowance before any text appears. When the service confirms that every output token went to reasoning, Vey checks whether **High** would leave enough room for the input. If it would, the local explanation gives the two limits.

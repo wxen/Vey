@@ -36,6 +36,20 @@ These calls use the standalone [Search](https://api-docs.deepseek.com/guides/sea
 
 A public search result can carry a short reference on the automatic DeepSeek path. The client resolves it only against results already supplied to this model for this message. It still sends the full checked HTTPS address to Fetch. Typed URLs, distinct providers and separately confirmed sources keep their exact-address flow. A link on a results list is distinct from a successfully read page. See [source checks](chat-runtime.md#from-a-search-result-to-a-source).
 
+## Following a cited record
+
+On the development branch, the stable decision instructions for ordinary chat ask the model to copy the exact URL returned with a cited record. This sentence is present when the attached menu includes a trusted search tool or page reader. Turning off both removes it from the next request. It does not initiate a lookup. Research synthesis keeps its own labels.
+
+A model can still give an incomplete or incorrect address or cite a source beyond its scope. Check whether the page supports the specific claim. Search excerpts can establish less than the full document. The app never reads a site just because the model has displayed its address.
+
+A proposed search with a long number marked as an order, registration or similar personal identifier can require review, including numbers split into groups. A separate lookup without the digits still follows the ordinary policy. Vey passes the approved query unchanged.
+
+### When all entries are unusable
+
+A normal empty list means the search returned no matches. The official DeepSeek adapter can also receive entries but accept none, for example when each entry lacks a usable HTTPS address or excerpt. The app distinguishes these cases when its decoder can confirm the latter. An unusable result does not establish that the underlying record is absent. Vey keeps the address checks and does not automatically change HTTP links to HTTPS.
+
+This diagnostic leaves the current call and spending limits in place. On Apple devices the existing tool response tells the model that no evidence was delivered. On Android and Windows, the live error explains why the search failed. Reopening the conversation shows the original stored failure. A failure to read a page after a successful search has its own [completion option](#answer-from-search-results-if-reading-fails).
+
 ## Apple devices
 
 1. Open **Settings → Services → Add service → Web search**. Pick the API format, enter a dedicated key or explicitly enable the Tavily trial and save. Keep a proxy on this service if you use one. A connection test is a live query that can consume quota.

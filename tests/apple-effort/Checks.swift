@@ -97,6 +97,32 @@ private struct Checks {
     static let sharedNote = "No native effort mapping. Low, Medium and High share the same chat instructions. Context and output limits can still differ."
     static let maxNote = "No native effort mapping. Max asks the model to check the strongest alternative explanation."
 
+    static func limitHint(_ n: Int) -> String {
+        "  ·  " + L("Preview limit of {count} output tokens")
+            .replacingOccurrences(of: "{count}", with: n.formatted())
+    }
+
+    static func sliderLimits() throws {
+        try check(Language.table["Preview limit of {count} output tokens"]?.count == 3, "limit translations")
+        var model = Service.preset(.chat, "deepseek")
+        model.contextWindow = 1_000_000
+        let high = "reasoning_effort = high"
+        try check(try ModelLab.sliderHint(model, depth: "medium") == high + limitHint(8192), "ordinary medium")
+        try check(try ModelLab.sliderHint(model, depth: "high") == high + limitHint(16384), "ordinary high")
+        try check(try ModelLab.sliderHint(model, depth: "high", ordinary: false) == high, "dynamic budget")
+        try check(try ModelLab.sliderHint(model, depth: "auto") == L("Vey chooses a level when you send."), "auto")
+        model.contextWindow = 49152
+        try check(try ModelLab.sliderHint(model, depth: "high") == high + limitHint(12288), "bounded high")
+        model.extra = #"{"max_tokens":3100}"#
+        try check(try ModelLab.sliderHint(model, depth: "high") == high + limitHint(3100), "custom cap")
+        var gateway = Service.preset(.chat, "openai")
+        gateway.baseURL = "https://gateway.example.org"
+        gateway.model = "custom"
+        gateway.extra = #"{"max_completion_tokens":1200,"max_tokens":700}"#
+        let visible = try ModelLab.sliderHint(gateway, depth: "high")
+        try check(visible == L(sharedNote), "ambiguous gateway aliases")
+    }
+
     static func deliveryLabels() throws {
         let inactive: Object = ["effortSource": "unmapped", "appliedEffort": "auto", "outputLimit": 2048]
         try check(EffortReceipt([:]).apiLabel == L("Unavailable"), "missing receipt")
@@ -118,7 +144,7 @@ private struct Checks {
         for level in ["low", "medium", "high", "max"] {
             let text = level == "max" ? maxNote : sharedNote
             try check(Language.table[text]?.count == 3, "all localizations")
-            try check(try ModelLab.sliderHint(model, depth: level) == L(text), "local slider")
+            try check(try ModelLab.sliderHint(model, depth: level) == L(text) + limitHint(2048), "local slider")
         }
     }
 
@@ -135,12 +161,13 @@ private struct Checks {
         let actual = lookup(preview.object("body"), profile.path)
         let label = profile.label + "/" + requested
         let hint = try ModelLab.sliderHint(service, depth: requested)
+        let suffix = limitHint(["high", "max"].contains(requested) ? 16384 : 8192)
         if requested == "auto" {
             try check(hint == L("Vey chooses a level when you send."), label)
         } else if value == "-" {
-            try check(hint == L(requested == "max" ? maxNote : sharedNote), label)
+            try check(hint == L(requested == "max" ? maxNote : sharedNote) + suffix, label)
         } else {
-            try check(hint == profile.path + " = " + value, label)
+            try check(hint == profile.path + " = " + value + suffix, label)
         }
         try check(actual == value, label)
         try check(preview.string("requestedEffort") == requested, label)
@@ -289,6 +316,7 @@ private struct Checks {
 
     static func suite() async throws {
         try deliveryLabels()
+        try sliderLimits()
         print("Provider/model/endpoint\tPath\tAuto\tLow\tMedium\tHigh\tMax\tAuto with instructions")
         let verbose = ProcessInfo.processInfo.environment["VEY_EFFORT_PROGRESS"] == "1"
         func progress(_ step: String) {

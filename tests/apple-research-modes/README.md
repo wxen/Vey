@@ -59,3 +59,5 @@ The fixture checks the production maintenance path with synthetic content and a 
 ## Output limit evidence
 
 The ordinary Flash checks distinguish a verified reasoning-only length stop from a partial call or partial text. They exercise the smaller of the configured input budget and the remaining window, including an exact fit and a one-token overrun. A reported total that conflicts with input and output suppresses the suggestion. The original error, usage and request count remain unchanged. All cases use the local fixture.
+
+The search checks use the strict native parser. They distinguish an ordinary empty list, partial success, rejected results, structural errors, a root provider error and a failed page. Rejected URLs and text cannot appear in the diagnostic or the tool result. The menus also exercise the ordinary URL instruction with web tools present, absent or removed for a turn.

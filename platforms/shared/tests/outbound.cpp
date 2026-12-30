@@ -14,8 +14,9 @@ public:
     Json webPackets;
     size_t nextPacket=0;
     std::string url;
-    bool proxied=false,declineWeb=false;
+    bool proxied=false,declineWeb=false,deepSeekWeb=false;
     Bytes read(const std::string& name) override {
+        if(name=="data-prefs"&&deepSeekWeb)return R"({"model":"local","modelVersion":1})";
         if(name=="data-prefs"&&webPackets.is_array())
             return R"({"model":"local","readId":"reader","searchId":"reader"})";
         if(name=="data-prefs")return {};
@@ -42,6 +43,7 @@ public:
         if(webPackets.is_array()) {
             const auto& packet=webPackets.at(nextPacket++);
             assert(req.method=="POST"&&req.proxy.empty());
+            if(deepSeekWeb)assert(req.body.find("RejectedMarker")==std::string::npos);
             if(req.modelRequest) {
                 assert(packet.at("to")=="model"&&(req.url=="https://demo.invalid/v1/chat/completions"||
                     req.url=="https://api.deepseek.com/v1/chat/completions"));
@@ -58,7 +60,8 @@ public:
             } else {
                 const bool search=packet.at("to")=="search";
                 assert(search||packet.at("to")=="read");
-                assert(req.url==(search?"https://api.tavily.com/search":"https://api.tavily.com/extract")||
+                if(deepSeekWeb)assert(req.url==(search?"https://api.deepseek.com/v1/tools/search":"https://api.deepseek.com/v1/tools/fetch"));
+                else assert(req.url==(search?"https://api.tavily.com/search":"https://api.tavily.com/extract")||
                     req.url==(search?"https://api.exa.ai/search":"https://api.exa.ai/contents"));
                 const auto& last=events.back();
                 assert(last.at("event")=="webStatus"&&last.at("value").at("stage")==(search?"searching":"reading"));
@@ -103,6 +106,7 @@ int main(){
             fixture.response=line.value("testResponse","");
             if(line.contains("testWeb"))fixture.webPackets=line.at("testWeb");
             fixture.declineWeb=line.value("testDeclineWeb",false);
+            fixture.deepSeekWeb=line.value("testDeepSeekWeb",false);
             payload=line.at("command").dump();
         }
         auto reply=Json::parse(run(fixture,payload));

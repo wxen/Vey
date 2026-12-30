@@ -1010,6 +1010,9 @@ extension Integration {
             precondition(names == bench.availableTools && Set(names) == Set(bench.bindings.keys))
             precondition(names.allSatisfy { bench.bindings.object($0).string("source").isEmpty })
             precondition(names.allSatisfy { packet.string("system").contains($0) })
+            let web = !Set(names).isDisjoint(with: ["web_search", "page_read"])
+            let citations = packet.string("system").components(separatedBy: "Link each cited record with its exact returned URL.")
+            precondition(citations.count == (web && settings.services[0].instructionProfile == "decision" ? 2 : 1))
             if !settings.allowsChatTool("memory_search") && settings.enabledTools {
                 precondition(!bench.prefs.useMemory && !bench.prefs.autoRemember && !bench.prefs.retrieveEarlier)
                 precondition(!base.last!.string("content").contains("SCOPED-MEMORY"))

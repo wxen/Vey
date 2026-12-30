@@ -1839,6 +1839,7 @@ function attachReceipt(reply,result,request) {
 // Only the live native result can supply these counts. Never reconstruct
 // them from saved info.calls, progress events or the assistant's text.
 let toolActivity=new WeakMap(),searchFailures=new WeakMap(),replyBudgets=new WeakMap();
+const unusableSearch=e=>e?.ok===false&&e.error==="web_failed"&&e.status===0&&e.searchUnusable===true;
 const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout";
 function pageIssueText(issue) {
   if(!issue||!known(pageErrors,issue.reason))return "";
@@ -2976,7 +2977,9 @@ function turn(message,position) {
        message.failure.error==="http"&&message.failure.status===saved.status&&
        saved.model===service()?.id&&saved.revision===config.revision)
       content.append(muted("modelAfterSearch"));
-    content.append(dom("div",{class:"failure"},reason(message.failure)));
+    const unusable=saved?.unusable===true&&saved.failure===message.failure&&state.messages[position]===message&&
+      message.failure.error==="web_failed"&&message.failure.status===0;
+    content.append(dom("div",{class:"failure"},unusable?t("searchUnusable"):reason(message.failure)));
     const budget=replyBudgets.get(message);
     if(budget&&budget.failure===message.failure&&message.failure.error==="output_limit"&&!message.text&&
        state.messages[position]===message&&position===state.messages.length-1&&
@@ -3567,6 +3570,7 @@ function researchEvent(run,stage,event,value) {
 function failStage(stage,error) {
   stage.status=error?.error==="cancelled"?"stopped":"researchFailed";
   if(stage.status==="researchFailed")stage.error=known(errorMap,error?.error)?error.error:"internal";
+  if(unusableSearch(error))stage.searchUnusable=true;
 }
 // The native worker returns only links/excerpts carried by a completed model
 // round. Preserve exact labels. Never promote text from an answer into a source.
@@ -3644,7 +3648,7 @@ function showResearch(message) {
     return dom("section",{class:"card research-stage"},
       dom("h3",{},label+" · "+t(stage.status)),
       run.topics[index]?dom("p",{dir:"auto"},topicLabel(run.topics[index],index)):null,
-      stage.error?dom("p",{class:"error"},reason({error:stage.error})):null,
+      stage.error?dom("p",{class:"error"},stage.searchUnusable?t("searchUnusable"):reason({error:stage.error})):null,
       stage.shortened?muted("workerShortened"):null,
       metrics.length?dom("div",{class:"research-stats"},...metrics):null,
       sources.length?heading("researchSources"):null,...sources);
@@ -4550,7 +4554,8 @@ function streamEvent(task,worker=false,stage=null) {
         else if(valid&&count>0)text=t(count===1?"readingResult":"readingOneResult").replace("{n}",count);
       }
       if(operation==="results"&&valid)text=t(count===0?"searchEmpty":count===1?"searchOne":"searchCount").replace("{n}",count);
-      if(operation==="pageReceived"||operation==="pageSkipped"||operation==="searchSkipped")text=t(operation);
+      if(operation==="pageReceived"||operation==="pageSkipped"||operation==="searchSkipped"||
+         operation==="searchUnusable")text=t(operation);
       if(operation==="pageReceived")task.pageIssue=null;
       if(operation==="pageSkipped") {
         task.pageIssue=null;
@@ -5097,7 +5102,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();
-  let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false,budgetAdvice=null;
+  let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false,searchUnusable=false,budgetAdvice=null;
   $("partial").hidden=false;
   $("output").textContent="";
   $("progress").textContent=t("preparing");
@@ -5152,6 +5157,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     } catch(e) {
       // Trust only this chat RPC's terminal native receipt. A progress line
       // can be delayed, interrupted or superseded by another tool.
+      searchUnusable=unusableSearch(e)&&officialDeepSeek(model)&&request.searchId===model.id&&
+        running===task&&state===thread&&service()===model&&permissionKey(model)===authorized;
       modelAfterSearch=e?.modelAfterSearch===true&&e.ok===false&&e.error==="http"&&
         Number.isInteger(e.status)&&e.status>=500&&e.status<=599&&!plan&&!task.cancelled&&!task.revoked&&
         !task.direct&&!task.pageIssue&&!task.partialText&&running===task&&state===thread&&canKeepActivity(request)&&
@@ -5200,6 +5207,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
     if(budgetAdvice&&reply.failure.error==="output_limit"&&!reply.text)
       replyBudgets.set(reply,{...budgetAdvice,failure:reply.failure});
+    if(searchUnusable&&reply.failure.error==="web_failed")
+      searchFailures.set(reply,{failure:reply.failure,unusable:true});
     if(modelAfterSearch)searchFailures.set(reply,{failure:reply.failure,status:reply.failure.status,
       model:model.id,revision:config.revision});
     if(["output_limit","truncated","sustained_limit","sustained_usage"].includes(reply.failure.error))reply.incomplete=true;

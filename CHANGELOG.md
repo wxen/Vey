@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- In ordinary chat, ask for the exact returned URL of a cited web record when a supported web tool is available. Preserve the original menu, review rules and research source labels.
+- Distinguish a DeepSeek search with no admissible entries from a successful empty list. Keep the explanation local to the failed operation.
+- Show the projected output limit beside an explicit thinking level on Apple devices when the request has one clear ordinary limit.
+- On Android, avoid decrypting a verified recording twice during automatic transcription. Keep fresh authentication for manual retry and playback. Use a tested two-row CPU kernel in the optional Arm64 offline decoder.
+
 - Let a short pending burst reach the renderer during a network pause on Android and Windows. Preserve its position behind already queued text, and discard a stale preview on cancellation or a route change.
 - Explain a verified DeepSeek Flash output limit in ordinary chat. Keep the original question available for editing. Changing the limit and sending a new request both require user action.
 
