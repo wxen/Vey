@@ -2,7 +2,7 @@
 
 A search sends words to a search engine. Reading a page sends a full link to a reading service or opens that site from the device. Select each one independently. A keyless lookup still leaves the device. A saved notebook can be searched offline.
 
-These controls apply to Vey 1.6.1. Older builds can use different defaults. [API contracts](https://github.com/wxen/ai-providers-sdk/blob/main/docs/web.md) and the [provider comparison](web-capabilities.md) cover available operations and possible future work.
+These controls apply to Vey 1.7.0. Older builds can use different defaults. [API contracts](https://github.com/wxen/ai-providers-sdk/blob/main/docs/web.md) and the [provider comparison](web-capabilities.md) cover available operations and possible future work.
 
 ## Supported operations
 
@@ -15,7 +15,7 @@ These controls apply to Vey 1.6.1. Older builds can use different defaults. [API
 | Tavily keyless trial | Basic Search subject to limits | Basic Extract subject to limits | Yes, subject to the current review policy |
 | Brave Search | Temporary chats only | No | No |
 | Built-in Apple tools | DuckDuckGo HTML when enabled | Device contacts the website | A tool in synthesis when eligible |
-| Built-in Android and Windows reader, development branch | No | Public HTTPS HTML and plain text | No |
+| Built-in Android and Windows reader | No | Public HTTPS HTML and plain text | No |
 | Same-device model conversation | No | No | No |
 
 The clients register at most one canonical `web_search` and one `page_read`. Both names are reserved even when an operation is disabled. A custom MCP tool with a different name is a separate capability and can still require its own permission. Source availability does not force a model to call a tool.
@@ -24,7 +24,7 @@ The clients register at most one canonical `web_search` and one `page_read`. Bot
 
 A new profile sends ordinary text and relevant chat context to the selected model without a separate route confirmation. This also works in a new chat. A short public search can run without another prompt. A related public link can be read when it was supplied by the user or returned by a search in this turn. Sensitive input, attachments, saved material used in the request, temporary sessions, unknown recipients and untrusted operations keep separate checks. Previously saved strict settings remain effective. To review ordinary sends, enable the per-message confirmation preference.
 
-Android and Windows development builds recognize a short question repeated verbatim as a search query even if its final question mark switches between “?” and “？”. Only the local comparison ignores that mark. The search service still receives the exact proposed query. This exception is limited to matching plain questions and does not cover a domain filter, a URL, embedded parameters or a numeric code. The normal checks for sensitive text, context and recipients still apply.
+Android and Windows recognize a short question repeated verbatim as a search query even if its final question mark switches between “?” and “？”. Only the local comparison ignores that mark. The search service still receives the exact proposed query. This exception is limited to matching plain questions and does not cover a domain filter, a URL, embedded parameters or a numeric code. The normal checks for sensitive text, context and recipients still apply.
 
 For a link to qualify, its original address must still be present in the current question or the current turn’s usable search results. A public article can have a long numeric record number. Vey recognizes complete PMC article paths on the official archive and a limited set of dated institutional publication paths. The article classifier never changes the address sent to the reader. A recognized article number in a URL does not make a bare number in a search query public. Private pages, action links and opaque identifiers may need a separate review or be unavailable to the selected reader.
 
@@ -38,7 +38,7 @@ A public search result can carry a short reference on the automatic DeepSeek pat
 
 ## Following a cited record
 
-On the development branch, the stable decision instructions for ordinary chat ask the model to copy the exact URL returned with a cited record. This sentence is present when the attached menu includes a trusted search tool or page reader. Turning off both removes it from the next request. It does not initiate a lookup. Research synthesis keeps its own labels.
+In ordinary chat, Vey asks the model to copy the exact URL returned with a cited record. This sentence is present when the attached menu includes a trusted search tool or page reader. Turning off both removes it from the next request. It does not initiate a lookup. Research synthesis keeps its own labels.
 
 A model can still give an incomplete or incorrect address or cite a source beyond its scope. Check whether the page supports the specific claim. Search excerpts can establish less than the full document. The app never reads a site just because the model has displayed its address.
 
@@ -61,7 +61,7 @@ Automatic mode retains Exa priority for existing profiles. If the DeepSeek and E
 
 The [iPhone test screen](screenshots/iphone-en-web-tools.png) shows a keyless reader after relaunch, with search and research still on automatic. The screenshot predates the separate context switch.
 
-### Direct reading of a public PDF on the development branch
+### Direct reading of a public PDF
 
 The built-in Apple reader can use the text layer of a public PDF returned by the same approved HTTPS request. It uses [PDFKit](https://developer.apple.com/documentation/pdfkit/pdfdocument) and checks [copy permission](https://developer.apple.com/documentation/pdfkit/pdfdocument/allowscopying). It does not follow embedded links, run OCR, unlock protected files or send the document to another reader. A successful excerpt can enter the reply context of the chosen chat model just like web page text.
 
@@ -71,17 +71,17 @@ The connector selected for hosted reading retains its own file format limits. Di
 
 ### A successful response can omit the article
 
-On the development branch, the Apple built-in reader handles a duplicate quote in an icon attribute, comparison operators in a script and nested navigation without losing later article text. Unfinished markup can leave the earlier text available as a partial result. Neither a successful status code nor the absence of a truncation marker guarantees that a requested fact was present. The [local MCP Tools operation](https://github.com/wxen/mcp-tools-sdk/blob/main/docs/integration.md#local-execution) consumes supplied text and never opens another address.
+The built-in reader on Apple devices handles a duplicate quote in an icon attribute, comparison operators in a script and nested navigation without losing later article text. Unfinished markup can leave the earlier text available as a partial result. Neither a successful status code nor the absence of a truncation marker guarantees that a requested fact was present. The [local MCP Tools operation](https://github.com/wxen/mcp-tools-sdk/blob/main/docs/integration.md#local-execution) consumes supplied text and never opens another address.
 
 ## Windows and Android
 
 Use **Settings → Tools** to choose a connector or turn off each operation. Eligible DeepSeek accounts offer automatic lookup without saving a second key. A plan can opt out of reviewer searches. See the [shared client instructions](../platforms/shared/README.md) for per-operation limits and what a user can inspect before allowing a request.
 
-If you add a key to an existing official DeepSeek profile in the Android or Windows development build, choose **Save and use**. Plain **Save** preserves the earlier selection. You can reselect the edited model to activate its eligible tools later. A review for one send never selects the changed route permanently.
+If you add a key to an existing official DeepSeek profile on Android or Windows, choose **Save and use**. Plain **Save** preserves the earlier selection. You can reselect the edited model to activate its eligible tools later. A review for one send never selects the changed route permanently.
 
 ### Try search without a key
 
-In the Android and Windows development builds, open **Settings → Tools → Enable Tavily keyless search**. It appears for a selected, directly connected remote model in ordinary chat when no web service is saved, automatic DeepSeek lookup is unavailable and you have not explicitly turned off search. If you already use a search service or a proxy, set up a connector in Services and select it in Tools.
+On Android and Windows, open **Settings → Tools → Enable Tavily keyless search**. It appears for a selected, directly connected remote model in ordinary chat when no web service is saved, automatic DeepSeek lookup is unavailable and you have not explicitly turned off search. If you already use a search service or a proxy, set up a connector in Services and select it in Tools.
 
 Setup saves and selects a limited [Tavily keyless trial](https://docs.tavily.com/documentation/keyless) on this device. It sends no query. When the model searches, Tavily receives the search terms and the model can receive excerpts. No paid key is attached or substituted if the trial reaches its limit. The selection also applies to future conversations. To stop search, set **Web search** to **Off**.
 
@@ -91,7 +91,7 @@ The reader has a separate control. A working automatic device reader becomes **R
 
 Apple can label a [completed reply with no page text](chat-diagnostics.md#a-local-notice-for-an-unread-page) using the existing response. The additional model request and its switch below apply to Android and Windows.
 
-On Android and Windows development builds, open **Settings → Tools → Answer from search results if reading fails**. It starts on. Switch it off to keep ordinary search and page reading while ending a failed hosted read without an extra answer request. A later opt-in applies to new sends. A change made after an answer request has left the device cannot recall it.
+On Android and Windows, open **Settings → Tools → Answer from search results if reading fails**. It starts on. Switch it off to keep ordinary search and page reading while ending a failed hosted read without an extra answer request. A later opt-in applies to new sends. A change made after an answer request has left the device cannot recall it.
 
 For example, the model searches for opening hours and receives links and excerpts. It tries to read a result, but the reader service address cannot be resolved. Vey can ask the original model once to finish using the available evidence and identify what it could not verify. It supplies a missing-page notice and no new tools, without retrying the website or selecting a backup service. The reply and its details identify the service failure. A successful search and a failed read show **1** search with results and **0** reads with page text.
 
@@ -107,7 +107,7 @@ Use native progress, standard conversation length, an unchanged model and route,
 
 ### Read on this device
 
-In Android and Windows builds after 1.6.1, paste a public HTTPS article link into an ordinary conversation. The model can ask to read that precise link. On a fresh setup with an eligible directly connected model and no saved web service, **Auto** offers the built-in reader. Official DeepSeek Search and Fetch take precedence. Creating a new conversation never resets a previous preference. Existing profiles can choose **Settings → Tools → Read a web page → Read on this device**. Choosing **Off** removes the tool.
+On Android and Windows, paste a public HTTPS article link into an ordinary conversation. The model can ask to read that precise link. On a fresh setup with an eligible directly connected model and no saved web service, **Auto** offers the built-in reader. Official DeepSeek Search and Fetch take precedence. Creating a new conversation never resets a previous preference. Existing profiles can choose **Settings → Tools → Read a web page → Read on this device**. Choosing **Off** removes the tool.
 
 This choice is independent of search. To combine a configured search service with local reading, keep the search selection and explicitly select the device reader. If using official DeepSeek search, only the search uses its tool API. Excerpts sent back to the model may count as input. Direct reading needs internet access. It does not provide a search index or use a browser login. The site receives a GET request from the device without a model key or cookies.
 

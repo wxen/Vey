@@ -1,6 +1,6 @@
 # Exclude a saved note from one conversation
 
-This guide describes the development branch after 1.6.1.
+This guide describes Vey 1.7.0.
 
 Suppose you have a note about a client’s old delivery date. You still need it for an audit, but a new planning conversation keeps picking it up. Open the note list attached to a reply and choose **Don’t use in this chat** on that entry. Keep asking questions in the same chat. No extra mode or new instruction is needed.
 

@@ -12,7 +12,7 @@ On Apple devices, open **Settings → Services**, select a remote chat model and
 
 **Test reply** sends the fixed sample “Reply with OK.” using the selected API format, model, credential, proxy and streaming setting. It requests an output limit of 128 tokens. The service may charge for the test. Vey omits the transcript, attachments, tools, custom sampling fields and cache markers. It checks for a complete visible answer, discards the text and shows the outcome. It never switches to a backup key, replays an interrupted request or retries a proxy refusal over a direct connection. Some reasoning models can use up this small allowance without producing visible text.
 
-On the Android and Windows development branch, open an existing remote model in **Services**. Save the connection, model ID and stream preference first. **Check service** still requests the model list. **Test reply** makes a separate, explicit 128-token check using the saved configuration. The fixed prompt is the same as on Apple devices. A successful result confirms that the service returned a complete visible reply. It does not check the exact wording of that reply.
+On Android and Windows, open an existing remote model in **Services**. Save the connection, model ID and stream preference first. **Check service** still requests the model list. **Test reply** makes a separate, explicit 128-token check using the saved configuration. The fixed prompt is the same as on Apple devices. A successful result confirms that the service returned a complete visible reply. It does not check the exact wording of that reply.
 
 The test does not call a tool, record a chat, display returned model text or follow a proxy rejection with a direct retry. An existing proxy can still count the request and bytes in its local aggregate totals. Editing the form or closing the panel cancels the check locally. A provider may already have received the request and charged for it.
 
@@ -32,7 +32,7 @@ For an ordinary iOS chat without pending evidence validation, a connection can w
 
 ## A response can start before text appears
 
-In ordinary streamed chat, the development branch can show **Data received. Waiting for reply text.** A successful stream read can carry an initial role, a comment, metadata or part of a message. That does not tell Vey how the model is processing the request or how long it will take. Response headers alone do not trigger this status.
+In ordinary streamed chat, Vey can show **Data received. Waiting for reply text.** A successful stream read can carry an initial role, a comment, metadata or part of a message. That does not tell Vey how the model is processing the request or how long it will take. Response headers alone do not trigger this status.
 
 A local delay of 600 ms avoids changing the label on short waits. Text delivery does not wait for that delay. A visible reply, a tool transition, a cancellation or a new turn retires the pending status. The status stays out of the model request, conversation history and exports. Android and Windows can also show this between tool rounds while keeping an existing web outcome. Apple retains the previous tool review during follow-up requests.
 
@@ -40,7 +40,7 @@ A response containing only whitespace, invisible format marks or controls can fi
 
 ## Locate a delay in a completed reply
 
-On Android and Windows, open **Request details** in the current conversation. The development branch can show elapsed times for a completed ordinary reply. They start after the initial local send checks and any initial approval. They include work in the app and any later pauses for tools or review.
+On Android and Windows, open **Request details** in the current conversation. Vey can show elapsed times for a completed ordinary reply. They start after the initial local send checks and any initial approval. They include work in the app and any later pauses for tools or review.
 
 - **Preparing the first model request** records the first preparation event received by the renderer. This can happen before opening a connection.
 - **First tool request received** requires a complete set of proposal events matching the native receipt. A request can still be declined.
@@ -53,7 +53,7 @@ On Apple platforms, enable diagnostics to inspect request timing, including any 
 
 ## The same route keeps asking for review
 
-In Android and Windows development builds, open the saved chat model in **Services**. Changing a key, model or proxy can invalidate the earlier selection. Choose **Save and use** to select the updated route. If you already saved the changes, select that model again at the top of the chat or follow the prompt in **Settings → Tools**. With eligible official DeepSeek settings, this can restore automatic search and page reading. Tools you turned off stay off.
+On Android and Windows, open the saved chat model in **Services**. Changing a key, model or proxy can invalidate the earlier selection. Choose **Save and use** to select the updated route. If you already saved the changes, select that model again at the top of the chat or follow the prompt in **Settings → Tools**. With eligible official DeepSeek settings, this can restore automatic search and page reading. Tools you turned off stay off.
 
 **Save** keeps the existing selection. Confirming one send covers only that send. An older conversation still needs a review before its history goes to a different recipient. A current-message-only send leaves that history restriction in place. Strict confirmations and other sensitive operations retain their own checks.
 
@@ -95,7 +95,7 @@ The details for an eligible ordinary reply can also explain a change in request 
 
 A streaming service can send the text and report usage in a final event with an empty list of choices. A stopped stream may have delivered the text before those counters arrived. The client does not guess a read ratio or start another request to fill in missing data.
 
-Development builds request this event for ordinary Chat Completions on the [official OpenAI endpoint](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) and the bundled **Vey Local Text** sample with its original name, address and port. Other compatible relays and arbitrary loopback endpoints can reject the option, so they retain their existing settings. The local sample disables prompt reuse. A reported zero is expected there.
+Vey 1.7.0 requests this event for ordinary Chat Completions on the [official OpenAI endpoint](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) and the bundled **Vey Local Text** sample with its original name, address and port. Other compatible relays and arbitrary loopback endpoints can reject the option, so they retain their existing settings. The local sample disables prompt reuse. A reported zero is expected there.
 
 If a chat containing notebook references repeatedly asks to send, check [the Android and Windows model-specific note permission](note-scope.md#allow-relevant-notes-on-one-model).
 
@@ -118,7 +118,7 @@ Open the reply’s **Message actions → Details** on Apple devices. The input c
 
 Open **Tools** beside the composer to inspect the configured menu. Compatible models can combine calculations, searches and public page reads in ordinary chat. Keep the services enabled and check the individual tool switches. A request to exclude a capability for one message can narrow the menu.
 
-For an eligible, completed chat, open **Message actions → Details** on Apple devices or the reply diagnostics on Android and Windows. The development branch shows three numbers from the client.
+For an eligible, completed chat, open **Message actions → Details** on Apple devices or the reply diagnostics on Android and Windows. Vey shows three numbers from the client.
 
 | Reading | Meaning |
 | --- | --- |
@@ -126,7 +126,7 @@ For an eligible, completed chat, open **Message actions → Details** on Apple d
 | Tool calls proposed | Requests decoded from the model during the reply. A proposal can name an unavailable tool. |
 | Tool calls started | Calls that entered the local handler or began an approved request. A started call can still fail or return no useful information. |
 
-When no tool starts, the development branch distinguishes three cases in the reply details. A first request with no tools points you to the model and tool settings. If tools were offered and no call came back, the model answered without a structured request. A name or a JSON example in the reply is just text. If a call was proposed but no tool started, availability, argument validation and permission are worth checking. Missing counts produce no diagnosis.
+When no tool starts, Vey distinguishes three cases in the reply details. A first request with no tools points you to the model and tool settings. If tools were offered and no call came back, the model answered without a structured request. A name or a JSON example in the reply is just text. If a call was proposed but no tool started, availability, argument validation and permission are worth checking. Missing counts produce no diagnosis.
 
 **Calls skipped without approval** appears only when a request reached a local review and did not get approval. One reply can contain both a started tool and a skipped request. This count does not include an unknown tool name, an invalid argument rejected before review or a service outage. On Android and Windows, an expired approval also counts. The number stays local and disappears with the live details.
 
@@ -134,7 +134,7 @@ A reply showing 2, 1 and 1 might be a calculator call with two tools available. 
 
 The numbers stay in memory. On Apple devices the latest eligible exchange must still match the conversation, message content and model recipient. Additional context, including attached material or selected notes, can make that receipt unavailable. On Android and Windows leaving the conversation clears the live counts. Temporary chats, separate research runs, interrupted responses and restored history have no such summary. Missing data is not evidence of zero calls. Opening details never dispatches a tool.
 
-On Android and Windows development builds, a failed **Read on this device** can say whether the site name failed to resolve, a connection timed out, a secure connection failed, the site returned an HTTP status or no readable text was available. An eligible complete reply retains the last failed read category until the user leaves the conversation or a new read in the same reply succeeds. That local label and HTTP status omit the URL and page text. They are not part of the saved conversation or its export. A shortened source can still have valid tool counts when the model finished its reply.
+On Android and Windows, a failed **Read on this device** can say whether the site name failed to resolve, a connection timed out, a secure connection failed, the site returned an HTTP status or no readable text was available. An eligible complete reply retains the last failed read category until the user leaves the conversation or a new read in the same reply succeeds. That local label and HTTP status omit the URL and page text. They are not part of the saved conversation or its export. A shortened source can still have valid tool counts when the model finished its reply.
 
 When a hosted reader fails and [the model finishes from search excerpts](web-routing.md#answer-from-search-results-if-reading-fails), Android and Windows keep a short notice above the reply. If you leave and reopen the chat, the notice still says that the model lacked the page text. The error category and live counts disappear. A search excerpt cannot establish what the full article says.
 
@@ -154,7 +154,7 @@ A previous version may have saved a choice to review public requests. On Apple d
 
 The lookup sheet can explain which setting is active, whether a private chat or extra context is involved, or whether the service, address or query needs a closer check. Read the exact destination and arguments before deciding. Allowing one transfer does not change later permissions.
 
-A direct page request may return HTTP 200 without a readable article. In the Apple development branch the local activity view distinguishes invalid UTF-8, empty extracted text and a recognized browser check. It also preserves an HTTP failure status when available. A failed read tells the model to keep any search excerpts separate and cannot create a page receipt. A short page with usable text can still count as a successful read.
+A direct page request may return HTTP 200 without a readable article. On Apple devices, the local activity view distinguishes invalid UTF-8, empty extracted text and a recognized browser check. It also preserves an HTTP failure status when available. A failed read tells the model to keep any search excerpts separate and cannot create a page receipt. A short page with usable text can still count as a successful read.
 
 An HTTP response can contain a browser verification screen instead of the requested document. The built-in Apple reader recognizes one specific English verification notice when its title, entire message and host agree. Vey reports no article text in that case. It does not attempt to solve the challenge, retry it or switch readers. Other access pages may still need manual inspection.
 
@@ -187,7 +187,7 @@ On eligible Android and Windows routes, the reply can still arrive from the same
 
 ### Search results and page text
 
-In the development builds, a completed reply with a recognized web operation can show two extra counts. **Searches with results** counts search calls whose returned list contains a usable result. Five links in a single search count once. **Reads with page text** counts page calls that supplied text after Vey applied the model’s input budget. Two reads of the same page count separately. A shorter excerpt can count.
+A completed reply with a recognized web operation can show two extra counts. **Searches with results** counts search calls whose returned list contains a usable result. Five links in a single search count once. **Reads with page text** counts page calls that supplied text after Vey applied the model’s input budget. Two reads of the same page count separately. A shorter excerpt can count.
 
 If the first count is one and the second is zero, the model may have received a link or a snippet. The app has no page text from a Vey read for that reply. A denied call, an empty search or a known failure contributes no successful calls. If Vey cannot account for the operation, it leaves these counts out. Temporary chats, research runs and legacy web result formats do not get this readout.
 
@@ -195,7 +195,7 @@ The counts describe what the client passed forward in a request. They cannot tel
 
 ### A local notice for an unread page
 
-An Apple development build can show a short notice above a completed answer, even with **Activity** collapsed. Vey received a usable search result and the page reader returned no usable text. This can happen when a server sends a verification page, or when a PDF has no readable text layer. A result may be just a title or a link. Check the source before relying on a claim about the full document.
+On Apple devices, Vey can show a short notice above a completed answer, even with **Activity** collapsed. Vey received a usable search result and the page reader returned no usable text. This can happen when a server sends a verification page, or when a PDF has no readable text layer. A result may be just a title or a link. Check the source before relying on a claim about the full document.
 
 The notice requires two proposals and two starts on a supported chat route. The client checks the search result and the failed reader outcome after fitting them to the model input. A search alone, an empty list, a skipped call, an unapproved proposal, an incomplete reply or words in the answer cannot produce this notice. Seeing no notice gives no guarantee that a page was read. This Apple display change makes no extra service request.
 

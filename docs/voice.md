@@ -2,7 +2,7 @@
 
 ## Recover a dictation
 
-These controls describe the development branch after 1.6.1. On Apple devices, use **Settings → Voice and input**. Choose whether tapping an empty area dismisses the keyboard. In **Hold input field** mode, keep the keyboard at its prior height or let it slide down. Neither action discards existing draft text.
+These controls describe Vey 1.7.0. On Apple devices, use **Settings → Voice and input**. Choose whether tapping an empty area dismisses the keyboard. In **Hold input field** mode, keep the keyboard at its prior height or let it slide down. Neither action discards existing draft text.
 
 The indicator stays above the field or finger. The elapsed duration and bars come from accepted audio. Starting, quiet input, no frames arriving, a stalled source and transcription are separate states. A compatible device can provide feedback on the first actual audio, a slide into discard and the end of capture. Slide back before release to keep the take. File transmission cannot start while you hold at the 55-second limit.
 

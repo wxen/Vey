@@ -13,26 +13,39 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 左は Mac、右は iPad（第10世代）の実機画面です。Android の実機例では、[計算を使った会話](docs/screenshots/android-ja-chat.png)と[利用可能なツール](docs/screenshots/android-ja-tools.png)を確認できます。会話例には模擬モデルを使っています。
 
-## 開発ブランチの変更点
+## Vey 1.7.0 プレビュー版
 
-以下の機能は、配布中の 1.6.1 には含まれていません。
+音声入力で聞き取りにくい箇所があれば、録音を聞き直して再試行できます。回答の表示が途中で止まっても、続きは順番どおりに届きます。通常のチャットでも、モデルが引用した資料をリンクから開けます。
+
+[ダウンロードと SHA-256 の確認](docs/release-1.7.0.md) · [録音と再試行](docs/voice.md) · [検索とウェブページの読み取り](docs/web-routing.md)
+
+Android の両 APK には開発用署名が付いています。標準版ではシステムの音声入力を使います。Whisper 版は端末で文字起こしをやり直せます。Play 版とは署名が異なるため、上書きできません。元のデータは残しておいてください。Windows のポータブル ZIP は未署名で、WebView2 が必要です。Apple 版はご自身の署名チームでソースからビルドできます。
 
 - iPhone、iPad、Mac の[音声入力の録音](docs/voice.md#recover-a-dictation)は端末に保存されます。聞き直し、言語を変えて再試行し、確認したテキストを下書きに戻せます。削除するまで残すか、保存期間を指定できます。対応する Nova-3 でリアルタイム表示をオンにすると、話している間に音声を送ります。
 - 余白をタップしても下書きは消えません。長押し中にキーボードの高さを維持するか、なめらかに閉じるかを選べます。録音状態は指の上に表示されます。
+- Android の[オフライン版](platforms/android/whisper/README.md)では、通常のチャットで音声入力すると録音を端末に保存してから文字に起こします。「直前の録音」で再生や再試行ができます。システムの音声入力で取得するのはテキストのみです。[Windows](platforms/windows/README.md) では保存した録音とインストール済みの音声パックで再試行できます。
 - 通常のチャットで[引用元のページへのリンク](docs/web-routing.md#following-a-cited-record)を示せます。DeepSeek の検索で該当する結果がない場合と、結果がすべて利用できない場合を区別します。
 - DeepSeek Flash が出力枠をすべて推論に使った場合、Vey は[上限と変更方法](docs/chat-diagnostics.md#no-text-after-reasoning)を案内できます。再送するかどうかは自分で決められます。
+- 回答に含まれたメモの一覧から「このチャットでは使わない」を選べます。元に戻すには、同じ一覧かノートブックで「このチャットで許可」を選びます。[適用範囲](docs/note-scope.md)
+
+<details>
+<summary>各プラットフォームの変更点</summary>
+
 - Apple デバイスでは、カレンダーの読み取りを許可する前に[開始・終了時刻と UTC オフセット](docs/chat-runtime.md#calendar-time-ranges-on-apple-devices)を確認できます。診断をオンにすると、[詳細](docs/chat-diagnostics.md#automatic-memory-on-apple-devices)で自動メモリの保存、見送り、重複、応答の中断を区別できます。
-- Android の[オフライン版](platforms/android/whisper/README.md)では、通常のチャットで音声入力すると録音を端末に保存してから文字に起こします。「直前の録音」で再生や再試行ができます。システムの音声入力で取得するのはテキストのみです。[Windows](platforms/windows/README.md) では保存した録音とインストール済みの音声パックで再試行できます。
 - 同じ話題について複数のメモがある場合は、[タイトルを本文に追加](docs/note-scope.md#include-a-title-in-the-body)して出典を明示できます。保存前に取り消すことができ、後からタイトルを変えても本文は変わりません。
 - Android と Windows でも[端末で直接ウェブページを読み取れます](docs/web-routing.md#read-on-this-device)。新規設定で対象のモデルに直接接続する場合、チャットに公開 HTTPS リンクを貼り付けるだけで利用できます。既存の設定では「ツール → ウェブページの読み取り → この端末で直接読み取る」を選びます。
 - Android と Windows で対象のモデルに直接接続し、検索サービスが未設定の場合は「ツール」から [Tavily のキーなし検索を有効にする](docs/web-routing.md#try-search-without-a-key) を選べます。試用には上限があり、検索時に検索語が Tavily に送られます。検索だけをオフにして端末での読み取りを続けられます。
 - Android と Windows では「ツール → [ページ取得に失敗したら検索結果から回答](docs/web-routing.md#answer-from-search-results-if-reading-fails)」が初期設定でオンです。対象のチャットの最初の質問で読み取りサービスのタイムアウトや名前解決に失敗した場合、同じモデルが抜粋を使って回答できます。モデルへのリクエストが 1 回追加で課金される場合があります。検索結果の抜粋だけを取得したことが回答の先頭に表示されます。同じ端末でチャットを開き直しても、この表示は残ります。
 - Android と Windows でモデル、キー、プロキシを変更したら、「保存して使う」で新しい接続先を選択できます。既存の履歴を変更後の送信先に初めて渡す際には確認が必要です。
-- 回答に含まれたメモの一覧から「このチャットでは使わない」を選べます。元に戻すには、同じ一覧かノートブックで「このチャットで許可」を選びます。[適用範囲](docs/note-scope.md)
 - Android と Windows では「メモリ」で「このモデルでメモの自動利用を許可」をオンにすると、同じモデルと経路での確認を減らせます。初期設定はオフで、他のサービスへの許可にはなりません。
 - [回答の詳細](docs/chat-diagnostics.md)で、提示されたツール数、モデルが提案した呼び出し回数、実際に開始した回数を確認できます。ウェブツールを使った場合は、検索で結果が得られた回数とページの本文を取得した回数も別々に表示します。Android と Windows でも定型文で「応答をテスト」できます。料金がかかる場合があります。
 - Android と Windows の[リクエスト詳細](docs/chat-diagnostics.md#locate-a-delay-in-a-completed-reply)で、最初のリクエストの準備、ツール呼び出しの提案、最終回答の冒頭の受信までの時間を確認できます。送信前の確認が終わった時点から計測し、開いているチャットにのみ表示します。
 - Apple 版の内蔵リーダーは[公開 PDF からテキストを抽出](docs/web-routing.md)し、一部しか読めなかった場合はその旨を表示します。メモを編集する際は、先に別の変更が保存されていないか確認します。
+
+</details>
+
+<details>
+<summary>以前のバージョン</summary>
 
 ## 1.6.1 の更新内容
 
@@ -48,7 +61,7 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 - **利用量を確認。** サービスから報告されたキャッシュの読み取り、書き込み、通常の入力を分けて表示します。料金とキャッシュの扱いはサービスによって異なります。[モデルごとの上限と切り替え](docs/context-windows.md)は、アプリの入力上限とは別に設定できます。
 - **途中から再開。** Apple 版はアプリを閉じるまで、通常の会話ごとにテキストの下書きを保持します。Windows と Android では過去のメッセージを読み込んでも閲覧位置が保たれます。Android で表示処理が停止した場合は、リクエストを再送せずに画面を開き直せます。
 
-Android APK は開発用署名付きです。Windows のポータブル ZIP は未署名で、WebView2 が必要です。Apple 版はご自身の署名チームでソースからビルドできます。[リリース情報と検証用ハッシュ](docs/release-1.6.1.md)もご確認ください。
+</details>
 
 [音声とライブ機能](docs/voice.md) · [リサーチの計画](docs/research-plans.md) · [文書の参照](tests/document-references/README.md) · [キャンバス](tests/apple-canvas/README.md) · [Sub2API](docs/provider-sign-in.md)
 

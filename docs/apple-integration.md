@@ -2,7 +2,7 @@
 
 Verified on 2026-12-24 using Xcode 27.2, an arm64 Mac and synthetic data. The deployment targets are macOS 14 and iOS 17. These checks cover native parsing, authenticated local sessions and storage. They do not establish App Store approval or performance on a specific phone.
 
-## Editing and receiving notes on the development branch
+## Editing and receiving notes in Vey 1.7.0
 
 The notebook and referenced-note editors compare the entry that was opened with the current SQLite record while holding the writer lock. An edit or deletion from another window can invalidate a draft. A received replacement can do the same. The editor keeps a conflicting draft visible and lets you copy the text. Reopen the current entry to decide what to change. A deleted ID remains reserved. Automatic saving checks for identical note text in the same transaction as the insertion. You can still create a copy manually. A local correction advances the stored sync revision even if the sending device’s clock was slightly ahead.
 

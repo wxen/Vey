@@ -13,26 +13,39 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 左侧为 Mac 真机，右侧为第十代 iPad 真机。Android 实机示例展示[本地计算对话](docs/screenshots/android-zh-chat.png)和[当前可用工具](docs/screenshots/android-zh-tools.png)。示例对话使用模拟模型。
 
-## 开发分支进展
+## Vey 1.7.0 预览版
 
-以下功能尚未包含在 1.6.1 下载包中。
+听写漏了一个词，可以回听原音再试。回复中途停顿，后续文字也能按顺序接上。普通对话里，模型可以把引用直接连到原始来源。
+
+[选择安装包并核对 SHA-256](docs/release-1.7.0.md) · [录音和重试](docs/voice.md) · [搜索和网页读取](docs/web-routing.md)
+
+两份 Android APK 都使用开发签名。标准版使用系统听写，Whisper 版支持本机转写和重试。Play 版签名不同，无法直接覆盖安装，请保留原有数据。Windows 便携 ZIP 未签名，运行需要 WebView2。Apple 端可用自己的签名团队从源码构建。
 
 - iPhone、iPad 和 Mac 的[听写录音](docs/voice.md#recover-a-dictation)默认保存在本机。没听清或转写出错时，可以回听、换语言重试，再把确认过的文字放回草稿。你可以手动删除或自定保留时间。支持的 Nova-3 服务可选边说边显示文字，开启后会实时发送音频。
 - 轻点空白处可以收起键盘，草稿保留。长按说话时可选择保持原高度或平滑收起。录音提示会避开按住输入框的手指。
+- Android [离线转写版](platforms/android/whisper/README.md)会在普通对话中先保存录音，再在本机转写。点「最近录音」可以回听和重试。系统听写只返回文字。[Windows](platforms/windows/README.md) 可保存录音，并用已安装的语音包重试。
 - 普通聊天可以[附上所引原始资料的链接](docs/web-routing.md#following-a-cited-record)。DeepSeek 搜索没有匹配结果、返回了条目但全部不可用，这两种情况会分别说明。
 - 如果 DeepSeek Flash 用完了输出额度却没有返回正文，Vey 可根据服务报告[说明原因和调整方法](docs/chat-diagnostics.md#no-text-after-reasoning)。是否重发由你决定。
+- 打开回复附带的笔记，点「此对话不使用」。想恢复时，在原处或笔记本点「允许在此对话使用」。[了解生效范围](docs/note-scope.md)
+
+<details>
+<summary>各平台的更多改动</summary>
+
 - 在 Apple 设备上，允许读取日历前可以先看[开始、结束时间和 UTC 偏移](docs/chat-runtime.md#calendar-time-ranges-on-apple-devices)。开启诊断后，可在[详细信息](docs/chat-diagnostics.md#automatic-memory-on-apple-devices)里区分自动记忆已保存、主动跳过、重复或没有完整返回。
-- Android [离线转写版](platforms/android/whisper/README.md)会在普通对话中先保存录音，再在本机转写。点「最近录音」可以回听和重试。系统听写只返回文字。[Windows](platforms/windows/README.md) 可保存录音，并用已安装的语音包重试。
 - 同一件事有不同版本时，可以[把标题复制到笔记正文](docs/note-scope.md#include-a-title-in-the-body)，让模型看到来源。保存前可以检查或撤销，之后改名不会改写正文。
 - Android 和 Windows 也能[本机直接读页](docs/web-routing.md#read-on-this-device)。新配置使用符合条件的直连模型时，在普通对话里粘贴公开 HTTPS 文章链接即可，无需专用读页密钥。已有安装可在「工具 → 读取网页 → 本机直接读页」启用。
 - Android 和 Windows 上使用符合条件的直连模型、尚未配置搜索服务时，可在「工具」里[启用 Tavily 免密搜索](docs/web-routing.md#try-search-without-a-key)。试用有额度限制，查询词会在搜索时发给 Tavily。关闭搜索后仍可保留本机读页。
 - Android 和 Windows 默认开启「工具 → [读页失败时根据搜索结果作答](docs/web-routing.md#answer-from-search-results-if-reading-fails)」。符合条件的新对话首问中，若托管读页服务超时或域名解析失败，原模型可以根据已有摘要收尾，可能额外计费一次。回复开头会标明只取得了搜索摘要。在本机重新打开这条对话时，提示仍然可见。
 - 在 Android 或 Windows 修改模型、密钥或代理后，可点「保存并使用」选定新线路，恢复可用工具。旧对话首次发给变更后的接收方时，仍会请你核对历史记录。
-- 打开回复附带的笔记，点「此对话不使用」。想恢复时，在原处或笔记本点「允许在此对话使用」。[了解生效范围](docs/note-scope.md)
 - Android 和 Windows 可在「记忆」中开启「允许此模型自动使用笔记」，减少同一模型和线路的重复确认。这项选择默认关闭，不会同时授权其他服务。
 - [回复详情](docs/chat-diagnostics.md)分别显示模型可用的工具数、提出的调用次数和实际启动次数。联网后还可以分开看有多少次搜索返回了结果、有多少次读页取得了正文。Android 和 Windows 也能用一句固定样例「测试回复」，服务商可能计费。
 - Android 和 Windows 的[请求详情](docs/chat-diagnostics.md#locate-a-delay-in-a-completed-reply)可以对照首次模型请求、工具提议和最终回复首段文字到达的时间。计时从发送前检查完成后开始，只在当前打开的对话中显示。
 - Apple 内置读页工具可以[提取公开 PDF 的文字](docs/web-routing.md)，并标明是否只读到部分内容。编辑笔记时会先核对有没有更新的版本。
+
+</details>
+
+<details>
+<summary>以前的版本</summary>
 
 ## 1.6.1 更新
 
@@ -48,7 +61,7 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 - **核对用量。** 消息详情分开展示服务商报告的缓存读取、新写入和普通输入。价格和缓存策略由服务商决定。[模型窗口和长上下文路由](docs/context-windows.md)与应用的输入预算可以分别设置。
 - **回来接着看。** Apple 端会在应用关闭前为普通对话分别保留纯文字草稿。Windows 和 Android 加载更早的消息时会保持阅读位置。Android 渲染进程中断后可以重新打开对话，不会自动重发请求。
 
-供下载的 Android APK 使用开发签名。Windows 便携 ZIP 未签名，需要 WebView2。Apple 端可用自己的签名团队从源码构建。安装前请查看[版本说明和校验值](docs/release-1.6.1.md)。
+</details>
 
 [语音和实时交流](docs/voice.md) · [研究计划](docs/research-plans.md) · [文档引用](tests/document-references/README.md) · [画布](tests/apple-canvas/README.md) · [Sub2API](docs/provider-sign-in.md)
 

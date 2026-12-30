@@ -13,26 +13,39 @@ Vey is a local-first AI chat app for iPhone, iPad, Mac, Windows and Android. Con
 
 Mac and iPad (10th generation), captured on real devices in English. Android examples show a [local calculator conversation](docs/screenshots/android-en-chat.png) and the [tools available in that chat](docs/screenshots/android-en-tools.png). The example model is simulated.
 
-## On the development branch
+## Vey 1.7.0 Preview
 
-The 1.6.1 downloads predate these changes.
+If dictation misses a word, replay the recording and try again. If a streamed reply pauses, the next words keep their place. In ordinary chat, a model can now link directly to the sources it used.
+
+[Choose a download and check its SHA-256](docs/release-1.7.0.md) · [How recordings work](docs/voice.md) · [Search and reading](docs/web-routing.md)
+
+Both Android APKs use a development signature. Choose the standard APK for system dictation or the Whisper APK for local transcription and retry. A Play installation uses a different signature. Keep your existing data when choosing an update. Both portable Windows ZIPs are unsigned and require WebView2. Build the Apple targets with your own signing team.
 
 - On Apple devices, [dictation recordings](docs/voice.md#recover-a-dictation) stay on this device until you delete them or choose a retention period. Replay an unclear take, choose the spoken language and review the new transcript before putting it in the draft. With the supported Nova-3 service, opt in to live text if you want the service to receive audio while you speak.
 - Tap empty space to hide the keyboard without clearing the draft. For hold-to-speak, keep the original height or let the keyboard slide down. The recording indicator stays above your finger.
+- On Android, the [offline APK](platforms/android/whisper/README.md) saves regular dictation before recognizing speech and lets you retry from **Recent recording**. System dictation returns text only. [Windows](platforms/windows/README.md) can save audio for a local retry with an installed speech pack.
 - Ordinary chat can [link the web records it cites](docs/web-routing.md#following-a-cited-record). The app distinguishes an empty DeepSeek search from a response in which no entry was usable.
 - If DeepSeek Flash spends the whole output allowance on reasoning, Vey can [show the limit and how to change it](docs/chat-diagnostics.md#no-text-after-reasoning). You decide whether to send again.
+- Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
+
+<details>
+<summary>More changes by platform</summary>
+
 - On Apple devices, check the [calendar start and end times](docs/chat-runtime.md#calendar-time-ranges-on-apple-devices) and their UTC offsets before approving a read. The [diagnostics view](docs/chat-diagnostics.md#automatic-memory-on-apple-devices) can distinguish a saved note from a skipped, duplicate or incomplete attempt.
-- On Android, the [offline APK](platforms/android/whisper/README.md) saves regular dictation before recognizing speech and lets you retry from **Recent recording**. System dictation returns text only. [Windows](platforms/windows/README.md) can save audio for a local retry with an installed speech pack.
 - If two notes have the same subject, [copy the title into the draft](docs/note-scope.md#include-a-title-in-the-body) to make the source visible to a model. Check the copied line before saving. A later rename leaves that line unchanged.
 - Android and Windows can [read public pages directly](docs/web-routing.md#read-on-this-device). Paste a public HTTPS article into ordinary chat. A new eligible direct profile needs no reader key. For an existing installation, choose **Tools → Read a web page → Read on this device**.
 - On an eligible direct connection without a search service, choose **Tools → [Enable Tavily keyless search](docs/web-routing.md#try-search-without-a-key)**. The limited trial sends search terms to Tavily when you search. You can switch search off and keep reading pages on your device.
 - In Android and Windows, **Tools → [Answer from search results if reading fails](docs/web-routing.md#answer-from-search-results-if-reading-fails)** starts on. For eligible first questions the same model can finish from snippets if a hosted read times out or fails DNS lookup. This can cost one extra model request. Vey marks the reply when only search excerpts were available. The notice stays visible after reopening the chat on this device.
 - After changing a model, key or proxy on Android or Windows, choose **Save and use** to select that route. A conversation with history still asks once before sending it to a changed recipient.
-- Open the notes attached to a reply and choose **Don’t use in this chat**. To bring a note back, choose **Allow in this chat** there or in the notebook. [How the choice works](docs/note-scope.md)
 - On Android and Windows, **Memory → Allow notes for this model** can prevent repeated prompts for the same model and route. This option starts off. It does not grant access to other services.
 - [Reply details](docs/chat-diagnostics.md) distinguish tools offered, calls proposed and calls started. With web tools, you can also see how many searches returned a result and how many reads supplied page text. Android and Windows can now test a saved model with a short sample. The provider may charge for the request.
 - In Android and Windows [request details](docs/chat-diagnostics.md#locate-a-delay-in-a-completed-reply), compare the first request, any tool proposal and the first retained reply text. These are app timings. The card stays in the open chat.
 - On Apple devices the built-in reader can [extract text from a public PDF](docs/web-routing.md) and flag incomplete pages. Editing a saved note checks for newer changes first.
+
+</details>
+
+<details>
+<summary>Earlier releases</summary>
 
 ## What changed in 1.6.1
 
@@ -48,7 +61,7 @@ The 1.6.1 downloads predate these changes.
 - **See what the service charged for.** Usage details distinguish reported cache reads, new writes and ordinary input. The actual price and cache policy depend on the service. [Model windows and routing](docs/context-windows.md) are independent of the app’s input ceiling.
 - **Return to your work.** On Apple platforms, an ordinary text draft can be restored in its own chat until the app closes. On Windows and Android, loading older messages preserves your reading position. On Android, reopening a lost renderer does not resend a request.
 
-The downloadable Android APK is development-signed. The portable Windows ZIPs are unsigned and require WebView2. The Apple targets build from source with your own signing team. See [release notes and checksums](docs/release-1.6.1.md) before installing.
+</details>
 
 [Voice and live sessions](docs/voice.md) · [Research plans](docs/research-plans.md) · [Document references](tests/document-references/README.md) · [Canvas](tests/apple-canvas/README.md) · [Sub2API](docs/provider-sign-in.md)
 

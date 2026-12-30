@@ -40,7 +40,7 @@ A successful built-in read can return up to 100 event titles and times to the se
 
 ## Correct a match without changing the whole notebook
 
-The development branch supports [excluding a single saved note](note-scope.md) in the current chat. The choice applies before recall ranking and to later memory searches. Previous turns and summaries can still include excerpts. The default tool menu remains available when other eligible notes exist.
+Vey 1.7.0 supports [excluding a single saved note](note-scope.md) in the current chat. The choice applies before recall ranking and to later memory searches. Previous turns and summaries can still include excerpts. The default tool menu remains available when other eligible notes exist.
 
 ## A web request
 

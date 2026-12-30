@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.7.0 Preview · 30 December 2026
 
 - In ordinary chat, ask for the exact returned URL of a cited web record when a supported web tool is available. Preserve the original menu, review rules and research source labels.
 - Distinguish a DeepSeek search with no admissible entries from a successful empty list. Keep the explanation local to the failed operation.
@@ -49,6 +49,8 @@
 - In reply details, distinguish tools offered to the model from proposals and actual starts. Keep these counts in memory and skip the readout when the client lacks evidence.
 - Guard Apple notebook and document edits against newer local edits and received changes. Keep an unsaved draft open if another writer changed or deleted its entry. Prevent simultaneous automatic saves from duplicating the same note across database connections.
 - Treat new Nearby messages as imported history, so prior text from a different device cannot silently control memory on a local follow-up. Preserve the origin of existing local messages when synchronizing a star.
+
+- See [downloads and checksums](docs/release-1.7.0.md).
 
 ## 1.6.1
 
