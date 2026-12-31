@@ -65,6 +65,10 @@ struct MessageSelection: Identifiable, Sendable {
     @ObservationIgnored private weak var editor: Editor?
     @ObservationIgnored private var source = false
     private let tracking: Bool
+    // A delayed passage suggestion must not supersede a manual adjustment,
+    // including moving the selection away and then back to the original.
+    @ObservationIgnored private(set) var selectionRevision: UInt64 = 0
+    @ObservationIgnored private var trackedRange: NSRange?
     private(set) var hasSelection = false
 
     init(tracking: Bool = false) {
@@ -73,6 +77,7 @@ struct MessageSelection: Identifiable, Sendable {
     }
 
     func bind(_ view: Editor, source: Bool) {
+        if tracking && editor !== view { selectionRevision &+= 1 }
         editor = view
         self.source = source
         if tracking {
@@ -83,7 +88,12 @@ struct MessageSelection: Identifiable, Sendable {
 
     fileprivate func changed(_ view: Editor) {
         guard tracking, view === editor else { return }
-        let present = current(view).map { $0.length > 0 } ?? false
+        let selected = current(view)
+        if selected != trackedRange {
+            trackedRange = selected
+            selectionRevision &+= 1
+        }
+        let present = selected.map { $0.length > 0 } ?? false
         if hasSelection != present { hasSelection = present }
     }
 

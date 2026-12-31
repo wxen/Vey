@@ -19,6 +19,31 @@ struct Conversation {
     var messages: [Message] = []
     var composerEpoch = "epoch-one"
     var changingChat = false
+
+    struct Boundary { var revision: UInt64 = 0; var dictating = false }
+    struct TextReview {
+        let id = UUID()
+        var name = "Fixture"
+        let text: String
+        let attached: String
+        var selection: NSRange?
+        var isExcerpt: Bool { selection != nil }
+    }
+    enum Composition { case chat }
+    struct Attachment { var characterLabel = "" }
+    var draft = "" { didSet { editorRevision &+= 1 } }
+    var editorRevision: UInt64 = 0
+    var voiceBoundary = Boundary()
+    var attachment: Attachment?
+    var mode = Composition.chat
+    var enabledTools = false
+    func canUpdateAttachment(_ review: TextReview) -> Bool { !changingChat && !voiceBoundary.dictating }
+    func keepAttachmentSelection(_ range: NSRange, in review: TextReview) -> Bool {
+        preconditionFailure("Search cannot change the attachment")
+    }
+    func restoreAttachment(_ review: TextReview) -> Bool {
+        preconditionFailure("Search cannot restore the original")
+    }
 }
 func L(_ key: String) -> String { key }
 enum Platform {

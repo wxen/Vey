@@ -991,3 +991,11 @@ One of the notes changed or is no longer available. Unlinking keeps the original
 Ignoring a note affects future lookups here and in new branches. Earlier messages may still quote it.	忽略记忆后，本对话和后来创建的分支不再检索它。先前的消息里可能仍有引用。	メモを除外すると、このチャットと今後の分岐での検索対象から外れます。以前のメッセージには引用が残ることがあります。
 Editing or disabling this shared note affects all chats that use it.	编辑或停用这条共享记忆，会影响所有使用它的对话。	この共有メモを編集または無効にすると、使用中のすべてのチャットに反映されます。
 Only this chat can use this note.	只有此对话可以使用这条记忆。	このメモを使用できるのは、このチャットだけです。
+Find from question	用问题定位	質問から探す
+Previous suggestion	上一处建议位置	前の候補
+Next suggestion	下一处建议位置	次の候補
+Question exceeds 1,024 UTF-8 bytes. Shorten it or use Find in attachment.	问题超过 1,024 个 UTF-8 字节。请精简问题，或改用“在附件中查找”。	質問が UTF-8 で 1,024 バイトを超えています。短くするか「添付内を検索」を使ってください。
+No suggested passage. Try Find in attachment.	没有找到建议段落。可试试“在附件中查找”。	候補が見つかりません。「添付内を検索」をお試しください。
+Suggestions are unavailable. Try Find in attachment.	暂时无法定位。可改用“在附件中查找”。	候補を表示できません。「添付内を検索」をお試しください。
+Suggestions can include older information. Check and adjust the selection before using it.	建议位置可能包含旧信息。请核对并按需调整选区，再附上选中内容。	候補には古い情報が含まれる場合があります。確認して必要に応じて選択範囲を調整してから添付してください。
+Find from question searches only the attached excerpt on this device.	“用问题定位”只在本机查找当前附上的片段。	「質問から探す」は、この端末で現在添付している抜粋だけを検索します。

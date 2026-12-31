@@ -5,7 +5,8 @@ import SwiftUI
 #endif
 
 @main @MainActor struct SelectionChecks {
-    static func main() async {
+    static func main() async throws {
+        try await QuestionChecks.run()
         let sample = """
         ### Schedule
         Keep **two** records.
@@ -65,6 +66,7 @@ import SwiftUI
             if CommandLine.arguments.contains("--native") {
                 let process = NSApplication.shared
                 _ = process.setActivationPolicy(.prohibited)
+                try await QuestionChecks.native()
                 let piece = "two records.\n\n• 価格は 20 円\n• 请核对说明 👩🏽‍💻\n\nA\tB\n2**3"
                 let view = NativeMessageText.make(expected, source: false, size: 17)
                 guard let text = view.documentView as? NSTextView else { fatalError() }
@@ -113,4 +115,159 @@ import SwiftUI
             }
         #endif
     }
+}
+
+/// Comparisons run in-process against generated documents. Only counts and
+/// timing leave the fixture. The production button never requests snippets.
+@MainActor enum QuestionChecks {
+    static func run() async throws {
+        let body = "X\r\nABe\u{301}Y"
+        let clipped = try AttachmentPassages.checked([["start": 2, "end": 6]], in: body)
+        precondition(clipped == [NSRange(location: 3, length: 2)])
+        let emoji = "👩🏽‍💻ABC🇳🇿"
+        let whole = try AttachmentPassages.checked([["start": 2, "end": emoji.utf16.count - 2]], in: emoji)
+        precondition(whole == [(emoji as NSString).range(of: "ABC")])
+        let whitespace = try AttachmentPassages.checked([["start": 0, "end": 2]], in: "  ")
+        precondition(whitespace.isEmpty)
+        let invalid: [([Object], String)] = [
+            ([["start": 1, "end": 2]], "👩"),
+            ([["start": false, "end": 1]], "x"),
+            ([["start": 0, "end": 1.5]], "xy"),
+            ([["start": -1, "end": 2]], "xy"),
+            ([["start": 0, "end": Int.max]], "xy"),
+            ([["start": 2, "end": 1]], "xy"),
+            ([["start": 0, "end": 2], ["start": 1, "end": 3]], "xyz"),
+            (Array(repeating: ["start": 0, "end": 1], count: 4), "x"),
+            ([["start": 0, "end": 1001]], String(repeating: "字", count: 1001))
+        ]
+        for (rows, source) in invalid {
+            do {
+                _ = try AttachmentPassages.checked(rows, in: source)
+                preconditionFailure("Unexpected passage range")
+            } catch VeyFault.malformed {}
+        }
+        let question = "Are the library rooms open on Friday?"
+        let padding = String(repeating: "Shelf. ", count: 400)
+        let faq = question + " — Old FAQ.\r\n" + padding + "\r\nFinal: closed on Friday."
+        let found = try await AttachmentPassages.locate(faq, question: question)
+        precondition(!found.isEmpty)
+        let earlier = (faq as NSString).substring(with: found[0])
+        precondition(earlier.contains("Old FAQ") && !earlier.contains("Final:"))
+        let missing = try await AttachmentPassages.locate("No match in this sample.", question: "KELP-647")
+        precondition(missing.isEmpty)
+        let exact = String(repeating: "語", count: 341) + "A"
+        precondition(exact.utf8.count == 1024)
+        _ = try await AttachmentPassages.locate(exact, question: exact)
+        for value in [" \t\n", exact + "B"] {
+            do {
+                _ = try await AttachmentPassages.locate("Sample", question: value)
+                preconditionFailure("Invalid question accepted")
+            } catch VeyFault.malformed {}
+        }
+
+        var comparisons = 0
+        for filler in ["x ", "列。", "e\u{301} ", "文\r\n", "👩🏽‍💻 ", "🇳🇿 "] {
+            for offset in 0..<9 {
+                let gap = String(repeating: filler, count: 1550 / filler.utf8.count)
+                let source = String(repeating: " ", count: offset) + gap + " KELP-647 launch " + gap
+                    + " KELP-647 change " + gap + " KELP-647 final " + gap
+                let args: Object = ["query": "KELP-647", "text": source, "limit": 3]
+                var request: Object = [
+                    "op": "local", "name": "document_find", "arguments": args,
+                    "anchor_matches": true, "max_bytes": 3000,
+                ]
+                let baseline = try Native.tools(request)
+                request["ranges_only"] = true
+                let now = try Native.tools(request)
+                precondition(now["text"] == nil && now["passages"] == nil && now["ranges"] != nil)
+                let ranges = now.objects("ranges")
+                let prior = baseline.objects("passages")
+                precondition(ranges.count == 3 && prior.count == ranges.count)
+                var sum = 2 * (ranges.count - 1)
+                for (range, snippet) in zip(ranges, prior) {
+                    let start = range.integer("start"), end = range.integer("end")
+                    let prefix = String(decoding: source.utf8.prefix(snippet.integer("offset")), as: UTF8.self)
+                    precondition(prefix.utf16.count == start)
+                    let actual = (source as NSString).substring(with: NSRange(location: start, length: end - start))
+                    precondition(actual.utf8.elementsEqual(snippet.string("text").utf8))
+                    sum += actual.utf8.count
+                    comparisons += 1
+                }
+                let spans = try await AttachmentPassages.locate(source, question: "KELP-647")
+                precondition(sum <= 3000 && spans.count == 3)
+                for (selected, range) in zip(spans, ranges) {
+                    precondition(selected.location >= range.integer("start") && NSMaxRange(selected) <= range.integer("end"))
+                    let slice = source[Range(selected, in: source)!]
+                    precondition(slice.contains("KELP-647"))
+                }
+            }
+        }
+        print("PASS \(comparisons) UTF-8 to UTF-16 comparisons, exact limits, composed edges, an older FAQ and no-match handling")
+    }
+
+    #if os(macOS)
+    static func native() async throws {
+        let session = Session()
+        let gap = String(repeating: " 会場👩🏽‍💻 ", count: 105)
+        let body = gap + " NW-100 former " + gap + " NW-100 middle " + gap + " NW-100 final " + gap
+        let prefix = "HiddenTerm\r\n" + body + "\r\n重复内容 👩🏽‍💻 "
+        let full = prefix + body + "\r\nHiddenTerm"
+        let selected = NSRange(location: prefix.utf16.count, length: body.utf16.count)
+        let review = Session.TextReview(text: full, attached: body, selection: selected)
+        let pane = NativeMessageText.make(full, source: false, size: 17)
+        let reader = MessageSelectionReader(tracking: true)
+        let editor = pane.documentView as! NSTextView
+        reader.bind(editor, source: false)
+        let finder = AttachmentSuggestions()
+        func wait() async throws {
+            for _ in 0..<500 where finder.state == .searching { try await Task.sleep(for: .milliseconds(1)) }
+            precondition(finder.state != .searching)
+        }
+        session.draft = "HiddenTerm"
+        finder.start(review, in: session, reader: reader)
+        try await wait()
+        precondition(finder.state == .empty && finder.ranges.isEmpty && !reader.hasSelection)
+        precondition(reader.find("HiddenTerm", in: full, backwards: false))
+        reader.clearMatch()
+        session.draft = "NW-100"
+        finder.start(review, in: session, reader: reader)
+        try await wait()
+        precondition(!session.enabledTools && finder.state == .ready && finder.ranges.count == 3)
+        for i in [0, 1, 2, 0] {
+            finder.select(i, in: review, app: session, reader: reader)
+            let current = editor.selectedRange()
+            precondition(current == finder.ranges[i] && NSIntersectionRange(current, selected) == current)
+            precondition(reader.value(for: full, source: false)?.contains("NW-100") == true)
+        }
+        let adjusted = (full as NSString).range(of: "middle", options: [], range: selected)
+        editor.setSelectedRange(adjusted)
+        finder.reset(clear: reader)
+        precondition(editor.selectedRange() == adjusted)
+        for action in 0..<6 {
+            editor.setSelectedRange(adjusted)
+            finder.start(review, in: session, reader: reader)
+            switch action {
+            case 0: session.draft = "Updated"; session.draft = "NW-100"
+            case 1: session.voiceBoundary.revision &+= 1
+            case 2: session.voiceBoundary.dictating = true
+            case 3: session.changingChat = true
+            case 4: editor.setSelectedRange(selected); editor.setSelectedRange(adjusted)
+            default: finder.reset()
+            }
+            try await wait()
+            precondition(finder.state == .idle && finder.ranges.isEmpty && editor.selectedRange() == adjusted)
+            session.changingChat = false
+            session.voiceBoundary.dictating = false
+        }
+        finder.start(review, in: session, reader: reader)
+        try await wait()
+        session.draft = "Updated"
+        finder.select(1, in: review, app: session, reader: reader)
+        precondition(finder.state == .idle && !reader.hasSelection)
+        session.draft = String(repeating: "字", count: 342)
+        finder.start(review, in: session, reader: reader)
+        precondition(finder.state == .long && !reader.hasSelection)
+        print("PASS local excerpt boundaries, duplicate text, manual editing, cancellation, voice and stale request checks")
+    }
+    #endif
 }
