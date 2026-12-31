@@ -1983,6 +1983,7 @@ function publicInfo(raw,ms,direct) {
     info.usageByRound=raw.usageByRound.map(publicUsage);
   if(raw?.image===true)info.image=true;
   if(raw?.switched===true)info.switched=true;
+  if(info.omitted&&raw?.attachmentOmitted===true)info.attachmentOmitted=true;
   return info;
 }
 function attachReceipt(reply,result,request) {
@@ -3561,6 +3562,7 @@ function details(message,inline=false) {
   if(info.window)values.push(windowLabel({contextWindow:info.window}),t("inputBudget")+" "+tokenCount(info.inputBudget||0),
     t("contextReserve")+" "+tokenCount(info.reserve||0));
   if(info.switched)values.push(t("contextOnce"));
+  if(info.attachmentOmitted)values.push(t("attachmentOmitted"));
   if(!state.temporary)values.push(refs?t("notesSupplied")+" · "+refs.length:t("noNoteRecord"));
   if(info.recovered&&!state.temporary)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
   return dom("div",{class:"stats"},...values.map(x=>dom("span",{},x)));
@@ -3608,7 +3610,8 @@ function turn(message,position,point=null) {
   if(message.unsaved===true)content.append(muted("contextUnsaved"));
   if(message.info?.switched===true)content.append(muted("contextOnce"));
   if(Number.isSafeInteger(message.info?.omitted)&&message.info.omitted>0&&!preferences.metrics)
-    content.append(dom("p",{class:"muted"},tokenCount(message.info.omitted)+" "+t("omitted")));
+    content.append(dom("p",{class:"muted"},tokenCount(message.info.omitted)+" "+t("omitted")+
+      (message.info.attachmentOmitted===true?" · "+t("attachmentOmitted"):"")));
   if(known(compatibilityErrors,message.failure?.error))
     content.append(action(t("services"),()=>services(null),"secondary","sliders"));
   if(["provider_context","context"].includes(message.failure?.error))
@@ -3893,6 +3896,15 @@ function sameHistoryDestination(model) {
   return version>=0 && state.historyRoute?.id===model.id && state.historyRoute?.version===version;
 }
 const noteHistory=m=>!!(m.info?.memoryCount||m.initialContext?.notes?.length||m.info?.memories?.length);
+// Legacy records may have a localized file separator but no trustworthy
+// split point. Only restrict automatic excerpts. Never reconstruct a file.
+function attachmentTurn(message) {
+  if(message.hasAttachment||message.attachmentExcerpt||message.attachment||message.filename||
+     message.file||message.attachments?.length)return true;
+  if(message.role!=="user"||!message.text.includes("\n"))return false;
+  const text=message.text.includes("\r\n")?message.text.replace(/\r\n/g,"\n"):message.text;
+  return lexicon.attachment.some(label=>text.startsWith(label+"\n\n")||text.includes("\n\n"+label+"\n\n"));
+}
 function ordinaryText(model,context,replay,allowNotes=false) {
   if(preferences.confirmEvery!==false||!currentDestination("model",model)||!context.toolScope||
     state.temporary||state.private||state.privateMode||state.localOnly||state.offlineDemo||
@@ -3909,10 +3921,8 @@ function ordinaryText(model,context,replay,allowNotes=false) {
   }
   // A note permission covers valid note receipts only. Recovered excerpts,
   // malformed receipts, file text and sensitive content keep their own review.
-  return !replay.some(m=>m.hasAttachment||m.attachmentExcerpt||m.info?.recovered||
-    (noteHistory(m)&&(!allowNotes||!initialNotes(m)?.length))||
-    (m.role==="user"&&lexicon.attachment.some(label=>m.text.startsWith(label+"\n\n")||
-      m.text.includes("\n\n"+label+"\n\n")))||sensitiveText(m.text));
+  return !replay.some(m=>attachmentTurn(m)||m.info?.recovered||
+    (noteHistory(m)&&(!allowNotes||!initialNotes(m)?.length))||sensitiveText(m.text));
 }
 function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
@@ -5843,7 +5853,7 @@ async function runResearch(task,request,plan) {
         searchId,approvedResearchSearch:searchId,
         workerMode:plan.worker.mode,approvedWorker:plan.worker,
         reviewPosition:i+1,reviewCount:jobs.length,instructions:job.system,messages:job.messages,
-        historyOffset:0,historyEvidence:[],recoverHistory:false,retrievalQuery:""};
+        historyOffset:0,attachmentTurns:undefined,historyEvidence:[],recoverHistory:false,retrievalQuery:""};
       try {
         const result=await rpc("chat",worker,streamEvent(task,true,stage),task.requests);
         if(task.cancelled)throw {error:"cancelled"};
@@ -5961,7 +5971,7 @@ async function sendMessage() {
   const current=()=>state===thread&&research===mode&&service()?.id===primary.id&&permissionKey(primary)===scope&&
     $("draft").value===content&&fileRevision===version&&selectedImage===image;
   const title=state.title||readableTitle(question||t("attachment"));
-  let model=primary,plan=null,request,skipNotes=false,bindHistory=true;
+  let model=primary,plan=null,request,skipNotes=false,bindHistory=true,firstAttachment=-1;
   confirming=true;
   autoSize();
   try {
@@ -5972,6 +5982,14 @@ async function sendMessage() {
     // Keep the full globally eligible suffix for routing. Excerpts use
     // the selected route's smaller input allowance after local preflight.
     const history=boundedHistory(items,question||text,preferences.budget,false,replay);
+    // Replay contains eligible user/assistant pairs followed by this draft.
+    // Bind only old file turns in the exact suffix sent to the native planner.
+    // Keep the first original position locally to count even a clipped prefix.
+    const attachmentTurns=[];
+    for(let i=0;i<replay.length-1;i+=2)if(attachmentTurn(replay[i])) {
+      if(firstAttachment<0)firstAttachment=i;
+      if(i>=history.historyOffset)attachmentTurns.push(i-history.historyOffset);
+    }
     // Persist an explicit in-flight marker until the final pair is stored.
     // If a crash or a full record interrupts that second write, this question
     // remains visible but cannot become input to a later model request.
@@ -5985,8 +6003,7 @@ async function sendMessage() {
     const priorPlain=!!(history.messages.length>=3&&prior?.role==="user"&&
       replay[replay.length-3]===prior&&replay[replay.length-2]===items[items.length-2]&&
       !prior.importedHistory&&!items[items.length-2]?.importedHistory&&
-      !prior.hasAttachment&&!prior.attachmentExcerpt&&!prior.photo&&prior.text.length<=4096&&
-      !lexicon.attachment.some(label=>prior.text.startsWith(label+"\n\n")||prior.text.includes("\n\n"+label+"\n\n")));
+      !prior.photo&&prior.text.length<=4096&&!attachmentTurn(prior));
     const watchRead=!mode&&finishStamp>=0&&!!options.search&&options.search===options.reader;
     const preview={serviceId:primary.id,revision,depth:preferences.depth,description:preferences.description,toolQuery,priorPlain,
       ...(watchRead?{checkSearchFinish:true}:{}),
@@ -5996,7 +6013,8 @@ async function sendMessage() {
       ...sustainedOptions(primary),
       searchId:options.search?.id||"",readId:options.reader?.id||"",
       temporary:!!state.temporary,research:parallel,researchPlan:!!plan,routeLonger:!mode&&preferences.routeLonger===true,
-      messages:history.messages,historyOffset:history.historyOffset};
+      messages:history.messages,historyOffset:history.historyOffset,
+      attachmentTurns:attachmentTurns.length?attachmentTurns:undefined};
     // The local planner checks the same ranked notes and budget as dispatch. No
     // note content or IDs are returned in the disclosure or stored in approvals.
     const mainOnly=automaticMainOnly(plan);
@@ -6037,6 +6055,8 @@ async function sendMessage() {
          parallel||context.switched||context.offset)throw {error:"consent"};
       history.messages=history.messages.slice(-1);
       history.historyOffset=0;
+      delete preview.attachmentTurns;
+      firstAttachment=-1;
       preview.instructions="";
       preview.routeLonger=false;
     }
@@ -6097,9 +6117,10 @@ async function sendMessage() {
       incremental:preferences.incremental,memories:automaticNotes&&usesNotes?candidates:[]};
   }
   finally {confirming=false;autoSize();}
-  return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory,finishStamp});
+  return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory,finishStamp,firstAttachment});
 }
-async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,demo=false,finishStamp=-1}) {
+async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,
+                        demo=false,finishStamp=-1,firstAttachment=-1}) {
   const thread=state;
   if(!!thread.offlineDemo!==demo)throw {error:"consent"};
   const authorized=demo?null:permissionKey(model);
@@ -6223,6 +6244,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.webPartial)reply.webPartial=true;
     const elapsed=performance.now()-started;
     reply.info=publicInfo(result.info,elapsed,task.direct);
+    if(firstAttachment>=0&&reply.info.omitted>firstAttachment)reply.info.attachmentOmitted=true;
     attachReceipt(reply,result,request);
     if(readReady&&!plan&&state===thread&&running===task) {
       const completed=!task.revoked&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false;

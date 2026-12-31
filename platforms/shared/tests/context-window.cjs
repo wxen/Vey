@@ -325,8 +325,78 @@ async function partialRestart(stream) {
   await nextTurn(reopened,["CUT_QUESTION",part],[]);
 }
 
+// A document can supersede its own first page. Check the actual provider
+// body, including automatic opening and related excerpts under compaction.
+async function attachmentHistory(host) {
+  const text="LANTERN73 gate OLD_GATE\n"+"North quay. ".repeat(1160)+"\nLANTERN73 gate NEW_GATE";
+  const typed="Review the gate.",prefix=typed+"\n\nAttached text\n\n";
+  const file={role:"user",text:prefix+text,hasAttachment:true,typedEnd:typed.length,fileAt:prefix.length};
+  const answer={role:"assistant",text:"Previous answer."},question="Which LANTERN73 gate applies?";
+  const send=async(messages,{recover=false,route=false,temporary=false,metrics=false,only=false}={})=>{
+    const app=fixture(host,1,{messages,temporary,prefs:{budget:24576,olderEvidence:recover,routeLonger:route,notes:false,metrics}});
+    const query=only?"Use only this message. "+question:question;
+    app.ids.draft.value=query;
+    const pending=app.api.sendMessage();await app.decide();await pending;
+    const packet=app.requests.find(q=>q.op==="chat"),wire=app.transport[0];
+    assert.equal(packet.toolQuery,query);
+    assert.deepEqual(packet.attachmentTurns,packet.approvedContext.attachmentTurns);
+    assert.equal(wire.calls,1);assert.equal(wire.discovery,0);
+    assert(!JSON.stringify(wire.sent).includes("attachmentTurns"));
+    const info=app.api.scope().state.messages.at(-1).info;
+    const notice=app.ids.messages.textContent.includes(app.t("attachmentOmitted"));
+    assert.equal(notice,!!info.attachmentOmitted,"the same omission is visible with or without metrics");
+    return {app,packet,wire,info,body:JSON.stringify(wire.sent.messages)};
+  };
+  const omitted=async(messages,indices,options)=>{
+    const row=await send(messages,options);
+    assert.deepEqual(row.packet.attachmentTurns,indices);
+    assert(row.info.omitted>0&&row.info.attachmentOmitted);
+    assert(!row.body.includes("OLD_GATE")&&!row.body.includes("NEW_GATE"));
+    return row;
+  };
+  const first=await omitted([file,answer],[0]);
+  assert.equal(first.info.omitted,2);
+  assert.equal(first.app.store["thread-current"].messages[0].text,file.text);
+  assert(first.app.store["thread-current"].messages.at(-1).info.attachmentOmitted);
+  const other=await omitted([...pair("Opening question","Earlier reply"),file,answer],[2],{metrics:true});
+  assert(other.body.includes("Opening question"),"an unrelated ordinary opening still supplies its excerpt");
+  await omitted([file,answer],[0],{temporary:true,recover:true});
+  for(const legacy of [
+    {text,hasAttachment:true},{text,attachmentExcerpt:true},{text,filename:"old.txt"},
+    {text:"Earlier\n\n已附加文本\n\n"+text},{text:"添付テキスト\r\n\r\n"+text},
+    {text:"Question\r\n\r\nAttached text\r\n\r\n"+text}
+  ])await omitted([{role:"user",...legacy},answer],[0]);
+  const typedOnly=await send(pair("I typed Attached text in a sentence. "+text,answer.text));
+  assert(!typedOnly.packet.attachmentTurns&&!typedOnly.info.attachmentOmitted&&typedOnly.body.includes("OLD_GATE"));
+  const narrow=await send([file,answer],{only:true});
+  assert(!narrow.packet.attachmentTurns&&!narrow.info.omitted&&!narrow.info.attachmentOmitted);
+  assert(!narrow.body.includes("OLD_GATE")&&!narrow.body.includes("NEW_GATE"));
+  const full=await send([file,answer],{route:true});
+  assert.equal(full.wire.sent.model,"wide");
+  assert.equal(full.wire.sent.messages[1].content,file.text);
+  assert(!full.info.omitted&&!full.info.attachmentOmitted);
+  const trimmed=await omitted([{...file,text:prefix+"x".repeat(155000)},answer],undefined);
+  assert.equal(trimmed.packet.historyOffset,2);
+  const small={...file,text:prefix+"Retained short attachment."};
+  const recovered=await send([file,answer,small,answer],{recover:true});
+  assert.deepEqual(recovered.packet.attachmentTurns,[0,2]);
+  assert.equal(recovered.info.recovered,1);assert.equal(recovered.info.omitted,2);
+  assert(recovered.info.attachmentOmitted&&recovered.body.includes("NEW_GATE")&&!recovered.body.includes("OLD_GATE"));
+  assert.equal(recovered.wire.sent.messages[1].content,small.text);
+  // Invalid positions fail before dispatch. A valid but different policy
+  // also needs a fresh approval for the same route.
+  const preview=first.app.requests.find(q=>q.op==="context.preview");
+  for(const attachmentTurns of [[0,0],[1],[2],[-1],[0.5],["0"],[3],true])
+    await assert.rejects(first.app.api.rpc("context.preview",{...preview,attachmentTurns}),e=>e.error==="invalid");
+  const stale={...first.packet,attachmentTurns:undefined};
+  await assert.rejects(first.app.api.rpc("chat",stale),e=>e.error==="consent");
+  assert.equal(first.app.transport.at(-1).calls,0);
+}
+
 async function main() {
   await completedEvidence();
+  for(const host of ["android","windows"])await attachmentHistory(host);
+  console.log("Whole attachment history, legacy markers, review binding and explicit evidence passed.");
   for(const host of ["windows","android"])await legacyRestart(host);
   for(const error of ["network","model_refused","cancelled"])await failedWrite("windows",error);
   await unicodeRestart();

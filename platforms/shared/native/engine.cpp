@@ -1816,7 +1816,19 @@ struct Task {
         // Rebuilding on this suffix avoids a stale auto-excerpt competing
         // with a recent correction already visible in the conversation.
         auto& messages=requested.at("messages");
-        if(dropped>0)messages.erase(messages.begin(),messages.begin()+dropped);
+        if(dropped>0) {
+            messages.erase(messages.begin(),messages.begin()+dropped);
+            // The SDK addresses the exact array passed to each prepare call.
+            if(requested.contains("whole_turn_indices")) {
+                auto& positions=requested.at("whole_turn_indices");
+                Json remaining=Json::array();
+                for(const auto& index:positions) {
+                    const auto i=index.get<size_t>();
+                    if(i>=dropped)remaining.push_back(i-dropped);
+                }
+                positions=std::move(remaining);
+            }
+        }
         requested["budget"]=budget-charge;
         Json revised;
         try {revised=agent(requested);}
@@ -2189,6 +2201,16 @@ struct Task {
             messages.push_back({{"role",role},{"content",m.at("content")}});
         }
         check(messages.front().at("role")=="user"&&messages.back().at("role")=="user");
+        if(input.contains("attachmentTurns")) {
+            const auto& turns=input.at("attachmentTurns");
+            check(turns.is_array()&&turns.size()<messages.size()&&!input.value("researchWorker",false));
+            std::set<size_t> seen;
+            for(const auto& value:turns) {
+                check(value.is_number_unsigned()&&value.get<uint64_t>()<messages.size()-1);
+                const auto i=value.get<size_t>();
+                check(messages.at(i).at("role")=="user"&&seen.insert(i).second);
+            }
+        }
         // Both local preflight and direct chat must pass before discovery.
         screenValues(messages.back().at("content"));
         if(input.contains("instructions"))screenValues(input.at("instructions"));
@@ -2345,6 +2367,7 @@ struct Task {
             check(!input.value("research",false)&&!input.value("researchWorker",false),"consent");
             messages.erase(messages.begin(),messages.end()-1);
             input["historyOffset"]=0;
+            input.erase("attachmentTurns");
             input["routeLonger"]=false;
             input.erase("instructions");
         }
@@ -2525,6 +2548,8 @@ struct Task {
         result["window"]=chosen.at("window");
         result["reserve"]=chosen.at("reserve");
         result["offset"]=input.value("historyOffset",size_t(0));
+        // Bind the same compaction policy to preview and dispatch.
+        if(input.contains("attachmentTurns"))result["attachmentTurns"]=input.at("attachmentTurns");
         if(!selected.value("proxyId","").empty()) {
             auto proxy=get(cfg.at("proxies"),selected.at("proxyId"));
             const auto url=credential(proxy.value("url",""));
@@ -3906,6 +3931,7 @@ struct Task {
         const bool isolated=temporary||worker;
         Versions versions;
         auto requested=plannerInput(input,messages,!schemas.empty(),schemas,s);
+        if(input.contains("attachmentTurns"))requested["whole_turn_indices"]=input.at("attachmentTurns");
         if(extended)requested["depth"]=decision.at("depth");
         const int totalWindow=contextWindow(s);
         const int schemaCharge=singleReply?withheld:std::max(schemaCost(schemas),schemaCost(otherMenu));

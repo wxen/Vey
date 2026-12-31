@@ -521,6 +521,7 @@ const lexicon = {
   olderRecovered: ["earlier exchanges included","段早期问答已补充","件の過去のやり取りを追加"],
   remembered: ["notes used", "条记忆", "件のメモを参照"],
   omitted: ["older messages omitted", "条旧消息未载入", "件の過去のメッセージを省略"],
+  attachmentOmitted: ["Some earlier attachments were not included in full.", "部分早先的附件未完整纳入本轮。", "以前の添付ファイルの一部は全文を含められませんでした。"],
   tokens: ["estimated input tokens", "预计输入词元", "推定入力トークン"],
   toolsInFirstRequest: ["Tools in the first request", "首次请求提供的工具数", "初回リクエストのツール数"],
   toolCallsProposed: ["Tool calls proposed", "模型提议的工具调用次数", "モデルが提案したツール呼び出し数"],
