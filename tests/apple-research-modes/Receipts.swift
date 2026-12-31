@@ -73,7 +73,9 @@ extension Integration {
         let result = try Native.json(draft)
         precondition(original == result)
         precondition(ToolContinuity.attach(text,to:&draft,room:cost) == cost)
-        precondition(draft.last?.string("content") == text + query.text && history.last?.text == query.text)
+        precondition(text.hasPrefix("\n\n[End of user input]\n"))
+        precondition(draft.last?.string("content").utf8.elementsEqual((query.text + text).utf8) == true)
+        precondition(history.last?.text == query.text)
         let earlier = try Native.json(Array(draft.dropLast()))
         let expected = try Native.json(Array(projection.dropLast()))
         precondition(earlier == expected)
@@ -120,7 +122,7 @@ extension Integration {
         let thread = Conversation(title: "Window", modelID: service.id, chatRecipientRevision: prefs.chatRevision(service))
         let question = Message(role: "user", text: "When does the library open?", time: 1)
         var reply = Message(role: "assistant", text: "Hours 未确认.", time: 2, notes: [""])
-        let query = Message(role: "user", text: "Summarize that.", time: 3)
+        let query = Message(role: "user", text: "Summarize that.  \r\n书 e\u{301} 🧑🏽‍💻  ", time: 3)
         let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
 
         // Bind the same fitted search and failed read to both copies.
@@ -178,7 +180,25 @@ extension Integration {
             precondition(sent.count == 1)
             let messages = try Native.object(sent[0]).objects("messages")
             precondition(messages.count == expected.count)
-            precondition(messages.last?.objects("content").first?.string("text") == header + query.text)
+            let current = messages.last?.objects("content").first?.string("text") ?? ""
+            precondition(current.utf8.elementsEqual((query.text + header).utf8))
+            if extra == 0 && !marked {
+                // The temporary receipt is never stored. When the next request replays
+                // this user message the two inputs must still share every typed byte.
+                let second = Message(role: "assistant", text: "18", time: 4)
+                let next = Message(role: "user", text: "Explain.", time: 5)
+                try await store.persist(thread, messages: [query, second])
+                var later = UserTurn(conversation: thread, history: turn.history + [second, next],
+                                     research: false, image: nil, mime: nil, staged: true)
+                later.toolContinuity = ToolContinuity(previous: nil, receive: { _ in })
+                await Fixture.shared.reset(["cached-reply"])
+                try await agent.run(later, commit: {})
+                let (again, _) = await Fixture.shared.result()
+                precondition(again.count == 1)
+                let rows = try Native.object(again[0]).objects("messages")
+                let replay = rows.dropLast(2).last?.objects("content").first?.string("text") ?? ""
+                precondition(replay.utf8.elementsEqual(query.text.utf8) && current.utf8.starts(with: replay.utf8))
+            }
             return [Data(try Native.json(base).utf8), Data(header.utf8), sent[0]]
         }
         // One extra stored byte gives the fixed agent window one byte less room.

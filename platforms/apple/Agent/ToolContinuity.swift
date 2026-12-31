@@ -493,9 +493,9 @@ struct ToolContinuity: Sendable {
         else { return "" }
         let retained = previous.flatMap { $0.matches(turn.conversation, user, reply) ? $0.log : nil }
         let value = retained?.value ?? #""unknown""#
-        let prefix = "Vey context for the preceding reply only. Unknown differs from none. "
+        let prefix = "\n\n[End of user input]\nVey metadata on the previous reply. Unknown differs from none. "
             + "Do not repeat a call just to report past use.\n" + #"{"client_tools":\#(value)"#
-        let suffix = "}\n\nCurrent input\n"
+        let suffix = "}"
         if siteRoom > 0, let pages = retained?.pages, !pages.isEmpty {
             let items = pages.map { page in
                 let state = page.shortened ? "excerpt" : "page_text"
@@ -515,14 +515,14 @@ struct ToolContinuity: Sendable {
         return prefix + suffix
     }
 
-    /// Only the outgoing copy of this user's turn may change. The system,
-    /// schemas and earlier messages retain their original cacheable bytes.
-    static func attach(_ header: String, to messages: inout [Object], room: Int) -> Int {
-        guard !header.isEmpty, let last = messages.last, last.string("role") == "user",
+    /// The transient receipt disappears when this message returns from storage.
+    /// Append it so the original user text stays in the common prefix of the next request.
+    static func attach(_ receipt: String, to messages: inout [Object], room: Int) -> Int {
+        guard !receipt.isEmpty, let last = messages.last, last.string("role") == "user",
             let text = last["content"] as? String,
-            let cost = try? ContextPlan.toolAllowance([["role": "user", "content": header]]),
+            let cost = try? ContextPlan.toolAllowance([["role": "user", "content": receipt]]),
             cost <= room else { return 0 }
-        messages[messages.count - 1]["content"] = header + text
+        messages[messages.count - 1]["content"] = text + receipt
         return cost
     }
 }
