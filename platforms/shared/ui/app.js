@@ -2759,7 +2759,7 @@ function renderControls() {
   if(recentRecording&&(recentRecording.thread!==state.id||!archiveAudio()))recentRecording=null;
   if((listening||dictationReview)&&(localChat()||listening?.archive&&(!archiveAudio()||listening.thread!==state)))
     clearDictation();
-  if(speaking&&(localChat()||platform.speech===false||speaking.thread!==state.id))return stopSpeaking();
+  if(speaking&&(localChat()||platform.speech===false||speaking.thread!==state.id))stopSpeaking();
   const blank=!state.messages.length;
   const demo=!!state.offlineDemo;
   const active=demo?null:running?.destination||service();
@@ -2778,7 +2778,10 @@ function renderControls() {
   else right.append(ico("more",t("more"),()=>chatMenu(selected)));
   if(!blank || media.matches)right.append(ico("new",t("newChat"),()=>freshChat()));
   if(!media.matches && $("app").classList.contains("collapsed"))right.append(ico("settings",t("settings"),settings));
-  replace($("bar"),menu,barTitle,spacer(),right);
+  const stopReading=dom("button",{type:"button",class:"stop-reading",hidden:!speaking,
+    title:t("stopSpeaking"),"aria-label":t("stopSpeaking"),onclick:stopSpeaking},
+    dom("span",{},icon("talk",16),dom("span",{class:"full"},t("stopSpeaking")),dom("span",{class:"short"},t("stop"))));
+  replace($("bar"),menu,barTitle,spacer(),stopReading,right);
   const welcome=$("welcome");
   if(blank&&demo)replace(welcome,dom("h1",{},t("offlineDemo")),muted("demoIntro"),
     state.temporary?muted("privateNote"):null,
@@ -2820,7 +2823,6 @@ function renderControls() {
       if(recentRecording===current){recentRecording=pendingRecording=null;renderControls();}
     }));
   }
-  if(speaking)modes.push(chip(t("stopSpeaking"),"talk",stopSpeaking));
   replace($("modes"),...modes);
   $("attachment").hidden=!selectedFile&&!selectedImage&&!picking;
   replace($("attachment"),selectedFile?chip(t("attachment")+" · "+(demo?[...selectedFile].length:selectedFile.length)+" "+t("characters"),"attach",
@@ -2883,67 +2885,142 @@ function render() {
   renderMessages();
 }
 async function copy(text) {await rpc("copy",{text});notify(t("copied"));}
+// Protect code and link destinations before looking for paired emphasis.
+// A pending delimiter is plain text until a same-line closer proves otherwise.
+const inlineTokens=/\\[\\*~|\x60\[\]]|\x60\x60[^\n]{1,1024}?\x60\x60|\x60[^\x60\n]{1,1024}\x60|\[[^\]\n]{1,250}\]\(https:\/\/[^\s)\n]{1,2048}\)|\*{2,}|[|\x60\n]/g;
+// Numeric powers may follow a number, identifier or parenthesized expression.
+// Do not treat surrounding CJK prose as a variable before an emphasized year.
+const power=(text,index)=>/^[\w\p{Nd})\]]$/u.test(text[index-1])&&
+  /^[+-]?\.?\p{Nd}/u.test(text.slice(index+2,index+5));
 function linked(text) {
-  const target=dom("span");
-  const parts=text.split(/(\x60[^\x60\n]{1,1024}\x60|\*\*(?:[^*\n]|\*(?!\*)){1,4096}\*\*|\[[^\]\n]{1,250}\]\(https:\/\/[^\s)\n]{1,2048}\))/g);
-  for(const [i,part] of parts.entries()) {
-    if(i%2===0)target.append(part);
-    else if(part.startsWith("*"))target.append(dom("strong",{},part.slice(2,-2)));
-    else if(part.startsWith("[")) {
-      const pos=part.indexOf("](");
-      const address=part.slice(pos+2,-1);
-      target.append(dom("button",{class:"link",type:"button",title:t("copyLink")+" · "+address,
+  const parts=[];
+  let start=0,open=null;
+  for(const {0:part,index} of text.matchAll(inlineTokens)) {
+    if(part==="|"||part==="\x60")continue;
+    if(parts.length>4096)return dom("span",{},text);
+    if(index>start)parts.push(text.slice(start,index));
+    start=index+part.length;
+    if(part[0]==="\\")parts.push(part[1]);
+    else if(part[0]==="[") {
+      const pos=part.indexOf("]("),address=part.slice(pos+2,-1);
+      parts.push(dom("button",{class:"link",type:"button",title:t("copyLink")+" · "+address,
         onclick:safe(()=>copy(address))},part.slice(1,pos)));
-    } else target.append(dom("code",{},part.slice(1,-1)));
+    } else if(part[0]==="\x60") {
+      const edge=part[1]==="\x60"?2:1;
+      parts.push(dom("code",{},part.slice(edge,-edge)));
+    } else if(part==="**"&&!power(text,index)) {
+      if(open&&index-open.start<=4096&&!/\s/.test(text[index-1])) {
+        const content=parts.splice(open.position);
+        parts.push(dom("strong",{},content.slice(1)));
+        open=null;
+      } else {
+        open=start<text.length&&!/\s/.test(text[start])?{position:parts.length,start}:null;
+        parts.push(part);
+      }
+    } else {
+      if(part==="\n")open=null;
+      parts.push(part);
+    }
   }
-  return target;
+  if(start<text.length)parts.push(text.slice(start));
+  return dom("span",{},parts);
+}
+// Only bare separators count. A literal pipe in a code sample or an escaped
+// label must not split a cell or make the next column appear bold.
+function tableFields(line) {
+  if(!line||line.length>8192||!line.includes("|"))return null;
+  const row=[],text=line.trim();
+  let start=0;
+  for(const {0:part,index} of text.matchAll(inlineTokens)) {
+    if(part==="\x60")return null;
+    if(part!=="|")continue;
+    if(index)row.push(text.slice(start,index).trim());
+    if(row.length>16)return null;
+    start=index+1;
+  }
+  if(start<text.length)row.push(text.slice(start).trim());
+  if(row.length===1)return text.startsWith("|")&&start===text.length?row:null;
+  return row.length>=2&&row.length<=16?row:null;
 }
 function markdownView(text) {
+  const plain=()=>dom("div",{class:"prose"},dom("p",{},text));
+  if(text.length>180000)return plain();
+  const lines=text.split(/\r\n?|\n/);
+  if(lines.length>8192)return plain();
   const root=dom("div",{class:"prose"});
-  if(text.length>180000) {root.append(dom("p",{},text));return root;}
-  const lines=text.split("\n");
-  const marker=String.fromCharCode(96).repeat(3);
-  const cells=line=>line.trim().replace(/^\||\|$/g,"").split("|").map(t=>t.trim());
+  const numbered=/^\s*\d+\.\s+/,unordered=/^\s*[-*+]\s+/;
+  // A bare amount or arithmetic continuation needs its sign, including
+  // immediately after a real list. Items with a description remain bullets.
+  const amount=/^\s*[-*+]\s+(?:\p{Sc}\s*)?[.,]?\p{Nd}[\p{Nd}\p{Sc}.,%+\-*/×÷=()\s]*$/u;
+  const isBullet=line=>unordered.test(line)&&!amount.test(line);
+  let paragraph=[],remainingCells=256;
+  const flush=()=>{
+    if(paragraph.length)root.append(dom("p",{},linked(paragraph.join("\n"))));
+    paragraph=[];
+  };
   for(let i=0; i<lines.length;) {
     const line=lines[i++];
-    if(!line.trim())continue;
-    if(line.startsWith(marker)||line.startsWith("~~~")) {
-      const fence=line.slice(0,3);
-      const type=line.slice(3).trim();
+    if(!line.trim()) {flush();continue;}
+    const fence=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+    if(fence&&!(fence[1][0]==="\x60"&&fence[2].includes("\x60"))) {
+      flush();
       const code=[];
-      while(i<lines.length&&!lines[i].startsWith(fence)) code.push(lines[i++]);
-      i++;
+      while(i<lines.length) {
+        const next=lines[i++],end=/^ {0,3}(\x60+|~+)\s*$/.exec(next);
+        if(end&&end[1].startsWith(fence[1]))break;
+        code.push(next);
+      }
       const snippet=code.join("\n");
       root.append(dom("div",{class:"code"},
-        dom("header",{},label(type),ico("copy",t("copy"),()=>copy(snippet))),
+        dom("header",{},label(fence[2].trim()),ico("copy",t("copy"),()=>copy(snippet))),
         dom("pre",{},dom("code",{},snippet))));
       continue;
     }
-    if(line.includes("|") && i<lines.length && /^\s*\|?[\s:\-|]+\|[\s:\-|]*$/.test(lines[i]) && lines[i].includes("---")) {
-      i++;
-      const table=dom("table");
-      table.append(dom("thead",{},dom("tr",{},...cells(line).map(v=>dom("th",{},linked(v))))));
-      const body=dom("tbody");
-      while(i<lines.length && lines[i].includes("|"))body.append(dom("tr",{},...cells(lines[i++]).map(v=>dom("td",{},linked(v)))));
-      table.append(body);
-      root.append(dom("div",{class:"table"},table));
+    if(line.includes("|")&&lines[i]?.includes("---")) {
+      const head=tableFields(line),rules=tableFields(lines[i]);
+      if(head?.some(Boolean)&&rules?.length===head.length&&rules.every(v=>/^:?-{3,}:?$/.test(v))) {
+        const rows=[];
+        while(i+1+rows.length<lines.length) {
+          const row=tableFields(lines[i+1+rows.length]);
+          if(row?.length!==head.length)break;
+          if((rows.length+2)*head.length>remainingCells)return plain();
+          rows.push(row);
+        }
+        if(rows.length) {
+          flush();
+          remainingCells-=(rows.length+1)*head.length;
+          i+=rows.length+1;
+          const tr=(row,tag)=>dom("tr",{},row.map((value,j)=>dom(tag,{
+            class:rules[j].endsWith(":")?(rules[j][0]===":"?"center":"end"):""
+          },linked(value))));
+          root.append(dom("div",{class:"table"},dom("table",{},
+            dom("thead",{},tr(head,"th")),dom("tbody",{},rows.map(row=>tr(row,"td"))))));
+          continue;
+        }
+      }
+    }
+    const heading=/^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line);
+    if(heading) {
+      flush();
+      root.append(dom(heading[1].length>=3?"h3":"h2",{},linked(heading[2])));
       continue;
     }
-    if(/^#{1,6}\s/.test(line)) {root.append(dom(line.startsWith("###")?"h3":"h2",{},linked(line.replace(/^#+\s+/,""))));continue;}
-    if(/^>\s?/.test(line)) {root.append(dom("blockquote",{},linked(line.replace(/^>\s?/,""))));continue;}
-    const bullet=/^\s*(?:[-*+]|\d+\.)\s+/;
-    if(bullet.test(line)) {
-      const list=dom(/^\s*\d/.test(line)?"ol":"ul");
+    if(/^>/.test(line)) {flush();root.append(dom("blockquote",{},linked(line.replace(/^>\s?/,""))));continue;}
+    const ordered=numbered.test(line);
+    if(ordered||isBullet(line)) {
+      flush();
+      const bullet=ordered?numbered:unordered,list=dom(ordered?"ol":"ul");
       list.append(dom("li",{},linked(line.replace(bullet,""))));
-      while(i<lines.length&&bullet.test(lines[i]))list.append(dom("li",{},linked(lines[i++].replace(bullet,""))));
+      while(i<lines.length&&(ordered?numbered.test(lines[i]):isBullet(lines[i])))
+        list.append(dom("li",{},linked(lines[i++].replace(bullet,""))));
       root.append(list);continue;
     }
-    const paragraph=[line];
-    while(i<lines.length&&lines[i].trim()&&!/^(?:#|>|~{3}|\x60{3})/.test(lines[i])&&!bullet.test(lines[i]))paragraph.push(lines[i++]);
-    root.append(dom("p",{},linked(paragraph.join("\n"))));
+    paragraph.push(line);
   }
+  flush();
   return root;
 }
+
 function details(message,inline=false) {
   const info=publicInfo(message.info,Number.isFinite(message.info?.ms)?message.info.ms:0,false);
   const refs=initialNotes(message);
@@ -4233,9 +4310,9 @@ function readAloudButton(message) {
   return button;
 }
 function refreshReadingControls() {
-  const mark=captureReading();
-  renderControls();
-  restoreReading(mark);
+  // A wrapped composer chip would move the tapped speaker and the transcript.
+  // Keep the header height fixed and leave the draft and its controls attached.
+  $("bar").querySelector(".stop-reading").hidden=!speaking;
 }
 function mayReadAutomatically() {
   return !savingReading&&preferences.readAloud===true&&platform.speech===true&&

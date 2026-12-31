@@ -19,6 +19,7 @@ async function test(platform,lang,temporary=false) {
   };
   bridge.stopSpeaking=(q,reply)=>{stops.push(q.target);reply(true);};
   const button=()=>ids.messages.children.at(-1).querySelector(".read-aloud");
+  const headerStop=()=>ids.bar.querySelector(".stop-reading");
   const active=b=>b.classList.contains("current")&&b.attrs["aria-label"]===t("stopSpeaking");
   const checkOff=b=>{assert(!b.classList.contains("current"));assert.equal(b.attrs["aria-label"],t("speak"));};
   const option=()=>{
@@ -50,11 +51,16 @@ async function test(platform,lang,temporary=false) {
   }
   const first=await send();
   checkOff(first);
+  assert(headerStop().hidden);
   assert.equal(jobs.length,0,"off by default or temporary");
   await first.click();
   const a=jobs.at(-1);
   assert(!a.q.automatic&&active(first));
-  await first.click();
+  assert(!headerStop().hidden&&headerStop().attrs["aria-label"]===t("stopSpeaking"));
+  api.renderControls();
+  assert(!headerStop().hidden,"the current read can still be stopped after rebuilding the header");
+  await headerStop().click();
+  assert(headerStop().hidden);
   assert.equal(stops.at(-1),a.q.id);
   checkOff(first);
   await first.click();
@@ -144,6 +150,7 @@ async function test(platform,lang,temporary=false) {
   assert.equal(stops.at(-1),f.q.id);
   f.reply(true);
   await tick();
+  assert(headerStop().hidden);
   assert(!ids.modes.textContent.includes(t("stopSpeaking")));
   assert(!requests.some(q=>q.op==="listen"),"no microphone activation");
   const local=setup(platform,lang,{thread:{localOnly:true},prefs:{readAloud:true}});

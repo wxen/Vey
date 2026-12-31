@@ -45,7 +45,7 @@ The [shared gesture and event checks](tests/dictation.cjs) and [Android callback
 
 ## Read replies aloud
 
-Tap the speaker under an assistant reply. The same button stops playback while the voice is starting or speaking. Starting another reply replaces the first. The stop action near the composer also works when the reading message is off screen. A background transition, a new chat, dictation, revocation or a new send cancels playback.
+Tap the speaker under an assistant reply. The same button stops playback while the voice is starting or speaking. Starting another reply replaces the first. Use **Stop reading** in the chat header when the reply has scrolled off screen. On narrow screens, look for the speaker next to **Stop**. A background transition, a new chat, dictation, revocation or a new send cancels playback.
 
 **Settings → Read new replies aloud** starts off. It applies only to new completed replies in a visible ordinary chat. It skips failed or interrupted turns, temporary conversations, local-only conversations and the offline demo. Temporary chats allow a manual tap with a recognized offline voice. Playback never opens the microphone. The choice stays on the device and is outside the portable appearance settings.
 

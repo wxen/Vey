@@ -171,7 +171,8 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
     await shot("configured");
     await page.locator("#draft").fill("6 × 7");
     await page.locator("#actions .chat-tools").click();
-    assert.equal(await panel.locator("[data-tool]").count(),2);
+    assert.deepEqual(await panel.locator("[data-tool]").evaluateAll(rows=>rows.map(row=>row.dataset.tool)),
+      ["calculate","local_time","page_read"],"a new direct model also offers the on-device page reader");
     await layout();
     await shot("tools");
     await close();

@@ -129,6 +129,10 @@ main { flex:1; position:relative; }
 #bar .expand { display:none; }
 #app.collapsed #bar .expand { display:flex; }
 .header-actions { display:flex; gap:4px; align-items:center; }
+#bar .stop-reading { height:44px; margin-block:-3px; border-radius:22px; flex:none; }
+#bar .stop-reading > span { display:inline-flex; align-items:center; gap:6px; padding:0 12px; height:34px;
+  background:var(--accent); color:var(--accent-ink); border-radius:18px; font-weight:550; font-size:13px; }
+#bar .stop-reading .short { display:none; }
 #stream { flex:1; overflow:auto; overscroll-behavior:contain; min-height:0; padding:15px var(--gutter) 32px; scroll-padding-bottom:18px; }
 #stream > *, footer > * { width:100%; max-width:var(--limit); margin:0 auto; }
 main.blank #stream { display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:0; }
@@ -141,7 +145,6 @@ main.blank #stream { display:flex; flex-direction:column; justify-content:flex-e
 .calculator-log .prose { line-height:1.45; font-variant-numeric:tabular-nums; }
 .calculator-log .assistant .prose { font-size:max(23px,var(--text-size)); font-weight:550; }
 .calculator-log .turn-label { margin-bottom:3px; }
-.calculator-log .turn-actions .ico { width:44px; height:44px; }
 .calculator .button-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) minmax(90px,1.8fr); gap:6px; }
 .calculator .button-row button { min-height:44px; min-width:0; padding:6px 3px; }
 .calculator .button-row .secondary { font-size:19px; }
@@ -165,30 +168,41 @@ main.blank #stream { display:flex; flex-direction:column; justify-content:flex-e
 .turn-label { display:flex; color:var(--dim); align-items:center; gap:8px; font-size:12px; margin-bottom:11px; }
 .turn-label .brand { width:23px; height:23px; border-radius:29%; flex:none; }
 .turn-label span { font-weight:570; color:var(--sub); }
-.prose { max-width:100%; font-size:var(--text-size); line-height:1.75; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
-.prose > *:not(:last-child) { margin-bottom:.9em; }
-.prose h2 { font-size:1.34em; line-height:1.45; margin-top:1.25em; font-weight:650; }
-.prose h3 { font-size:1.12em; margin-top:1em; }
-.prose > :first-child { margin-top:0; }
+.prose { max-width:100%; font-size:var(--text-size); line-height:1.65; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
+.prose > *:not(:last-child) { margin-bottom:.72em; }
+.prose :is(h2,h3) { line-height:1.45; margin-top:1em; font-weight:600; }
+.prose h2 { font-size:1.18em; }
+.prose h3 { font-size:1.08em; }
+.prose > :is(h2,h3):not(:last-child) { margin-bottom:.4em; }
+.prose > :first-child,.prose :is(h2,h3) + :is(h2,h3) { margin-top:0; }
+.prose strong,.prose th { font-weight:600; }
 .prose p { white-space:pre-wrap; }
-.prose li { margin:.25em 0; }
-.prose ul,.prose ol { padding-left:1.7em; }
+.prose li { text-wrap:pretty; }
+.prose li + li { margin-top:.3em; }
+.prose li::marker { color:var(--dim); font-size:.92em; }
+.prose ul,.prose ol { padding-inline-start:1.5em; }
 .prose blockquote { border-left:3px solid var(--accent); padding:4px 0 4px 16px; color:var(--sub); }
 .prose code { font: .9em/1.6 Consolas,"Roboto Mono",monospace; padding:3px 5px; background:var(--tint); border-radius:6px; }
 .code { border-radius:16px; border:1px solid var(--line); overflow:hidden; background:var(--tint); }
 .code header { display:flex; justify-content:space-between; align-items:center; padding:3px 7px 3px 16px; border-bottom:1px solid var(--line); color:var(--sub); font-size:12px; }
 .code pre { overflow-x:auto; white-space:pre; padding:14px 16px 15px; }
 .code code { padding:0; background:none; }
-.table { max-width:100%; overflow-x:auto; }
+.table { max-width:100%; overflow-x:auto; line-height:1.5; font-variant-numeric:tabular-nums; }
+.turn .table :is(th,td) { min-width:5.5em; vertical-align:top; }
+.table .center { text-align:center; }
+.table .end { text-align:end; }
 table { border-collapse:collapse; text-align:left; min-width: min(100%,400px); }
 th,td { border:1px solid var(--line); padding:.4em .75em; }
 th { background:var(--tint); }
 .link { display:inline; text-decoration:underline; text-underline-offset:3px; color:var(--accent); overflow-wrap:anywhere; text-align:left; }
 .turn-actions { display:flex; align-items:center; margin:6px -5px -6px; gap:1px; }
-.turn-actions .ico { color:var(--dim); width:33px; height:33px; }
-.turn-actions.with-report { flex-wrap:wrap; max-width:calc(100% + 10px); }
-.turn-actions .ico svg {width:16px;height:16px;}
-.turn-actions .read-aloud.current { color:var(--accent); background:var(--accent-wash); }
+.turn-actions .ico { color:var(--dim); width:44px; height:44px; }
+.turn-actions .ico svg { width:18px; height:18px; }
+#messages .turn-actions { margin-inline:-13px; max-width:calc(100% + 26px); }
+.turn-actions.with-report .ico:not(.read-aloud) { flex-shrink:1; }
+.turn-actions .read-aloud { color:var(--sub); }
+#messages .read-aloud.current { color:var(--accent-ink); background:var(--accent); }
+.turn-actions .read-aloud.current svg { width:22px; height:22px; }
 .read-aloud-setting { margin-inline:12px; }
 .read-aloud-setting > div { min-width:0; }
 .read-aloud-setting span { color:var(--ink); font-weight:500; }
@@ -406,7 +420,6 @@ dialog header .ico+h2 { padding-left:0; }
   #confirm {max-width:100%;}
   .panel-body {padding:16px 19px max(23px,env(safe-area-inset-bottom));}
   .field input:not([type="range"]), .field textarea, .field select, .text-field {font-size:16px;}
-  .turn-actions .ico {width:36px;height:36px;}
   .turn.user .prose {max-width:91%;}
   .turn-actions {margin-top:3px;}
 }
@@ -427,11 +440,15 @@ dialog header .ico+h2 { padding-left:0; }
   #actions :is(.ico,.control) { min-height:44px; min-width:min(44px,12.5vw); }
   #modes .source-summary { min-height:40px; }
   #latest { width:44px; height:44px; }
-  .turn-actions .read-aloud { width:44px; height:44px; }
 }
 @media(max-width:380px) {
   .turn-actions {gap:0;}
   #bar {gap:2px;}
+  #bar .stop-reading .full { display:none; }
+  #bar .stop-reading .short { display:inline; }
+}
+@media(max-width:319px) {
+  .turn-actions.with-report { flex-wrap:wrap; }
 }
 @media(max-width:320px) {
   #actions .ico, #actions .control.depth, #actions .control.chat-tools { width:12.5vw; }

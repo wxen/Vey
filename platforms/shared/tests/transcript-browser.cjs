@@ -8,6 +8,9 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     model:"deepseek-flash",hasKey:true,routeVersion:7};
   const history=Array.from({length:144},(_,i)=>({role:i%2?"assistant":"user",
     text:"Turn "+i+" · A reader can return to this paragraph. あいう 海辺 👩‍🚀",model:"Fixture"}));
+  history.at(-1).text=["### Operators","- **乘方：**2**3 和 3**2","Plain text follows.",
+    "| Formula | Text | 日 | 月 | 火 | 水 |","| --- | ---: | --- | --- | --- | --- |",
+    "| `x|y` | `**literal**` | 3 | 5 | 8 | 13 |"].join("\r\n");
   const records={prefs:{model:"model",modelVersion:7},
     index:{items:[{id:"book",title:"Book",updated:1}],last:"book"},
     "thread-book":{id:"book",title:"Book",historyRoute:{id:"model",version:7},messages:history}};
@@ -87,6 +90,24 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert(await summary.locator(".ellipsis").evaluate(e=>e.scrollWidth<=e.clientWidth+1),
       "available search and page labels fit at this width");
     assert.equal(await page.locator("#messages .turn").count(),60);
+    const markup=await page.locator("#messages .turn:last-child .prose").evaluate(node=>{
+      const style=selector=>getComputedStyle(node.querySelector(selector));
+      const stream=document.getElementById("stream"),table=node.querySelector(".table");
+      return {heading:node.querySelector("h3").textContent,strong:[...node.querySelectorAll("strong")].map(n=>n.textContent),
+        values:[...node.querySelectorAll("td")].map(n=>n.textContent),
+        headerWeight:Number(style("h3").fontWeight),bodyWeight:Number(style("li").fontWeight),
+        paragraphWeight:Number(style("p").fontWeight),headingSize:parseFloat(style("h3").fontSize),
+        bodySize:parseFloat(style("li").fontSize),tableScroll:table.scrollWidth-table.clientWidth,
+        overflow:stream.scrollWidth-stream.clientWidth};
+    });
+    assert.equal(markup.heading,"Operators");
+    assert.deepEqual(markup.strong,["乘方："]);
+    assert.deepEqual(markup.values,["x|y","**literal**","3","5","8","13"]);
+    assert(markup.headerWeight>markup.bodyWeight&&markup.headerWeight<=600);
+    assert.equal(markup.bodyWeight,markup.paragraphWeight);
+    assert(markup.headingSize>markup.bodySize&&markup.headingSize<markup.bodySize*1.25);
+    assert.equal(markup.overflow,0,"a wide table stays inside the transcript");
+    if(page.viewportSize().width<=360)assert(markup.tableScroll>0,"wide cells scroll within the table");
     assert((await offset()).tail<=2);
     assert.equal(await latest.isVisible(),false);
     await page.locator("#draft").fill("Keep this draft");
@@ -165,14 +186,29 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert.equal(reads.length,0,"no implicit playback by default");
     const readerButton=page.locator("#messages .assistant .read-aloud").last();
     const inactive=await readerButton.getAttribute("aria-label");
-    await readerButton.click();
+    const stop=page.locator("#bar .stop-reading"),pressed=await readerButton.boundingBox();
+    assert(pressed.width>=44&&pressed.height>=44);
+    assert(!await stop.isVisible());
+    // A real second tap uses the original coordinates. A locator click would
+    // follow a displaced button and miss a jump caused by the composer.
+    const repeat=()=>{
+      const x=pressed.x+pressed.width/2,y=pressed.y+pressed.height/2;
+      return mode==="android"?page.touchscreen.tap(x,y):page.mouse.click(x,y);
+    };
+    await repeat();
     await afterPaint();
     assert.equal(reads.length,1);
     assert(!reads[0].automatic);
     assert.notEqual(await readerButton.getAttribute("aria-label"),inactive);
-    await readerButton.click();
+    assert.deepEqual(await readerButton.boundingBox(),pressed,"the speaker stays under the finger");
+    assert.equal(await stop.getAttribute("aria-label"),await readerButton.getAttribute("aria-label"));
+    const target=await stop.boundingBox();
+    assert(target.width>=44&&target.height>=44);
+    await layout();
+    await repeat();
     await afterPaint();
     assert.deepEqual(stops,[reads[0].id]);
+    assert(!await stop.isVisible());
     assert.equal(await readerButton.getAttribute("aria-label"),inactive);
     await showSettings();
     const automatic=panel.locator(".read-aloud-setting input");
@@ -187,6 +223,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     for(let i=0;i<20&&reads.length<2;i++)await afterPaint();
     assert.equal(reads.length,2);
     assert(reads[1].automatic);
+    assert(await stop.isVisible());
     await emit(JSON.stringify({id:reads[0].id,ok:false,error:"speech_failed"}));
     await afterPaint();
     assert.notEqual(await readerButton.getAttribute("aria-label"),inactive);
@@ -195,10 +232,25 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await emit(JSON.stringify({id:reads[1].id,ok:true,value:true}));
     await afterPaint();
     assert.equal(await readerButton.getAttribute("aria-label"),inactive);
+    assert(!await stop.isVisible());
     await showSettings();
     await automatic.uncheck();
     await afterPaint();
     await close();
+    await page.locator("#draft").fill("Keep this draft");
+    await readerButton.click();
+    await afterPaint();
+    assert.equal(reads.length,3);
+    await page.locator("#stream").evaluate(area=>area.scrollTop=0);
+    await afterPaint();
+    assert((await readerButton.boundingBox()).y>page.viewportSize().height);
+    const reading=await offset();
+    await stop.click();
+    await afterPaint();
+    assert.deepEqual(stops,[reads[0].id,reads[2].id]);
+    assert.deepEqual(await offset(),reading,"stopping an off-screen reply keeps the reading position");
+    assert.equal(await page.locator("#draft").inputValue(),"Keep this draft");
+    assert(!await stop.isVisible());
     await summary.click();
     await panel.locator(".manage-tools").click();
     await reader.selectOption("");
@@ -209,7 +261,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert.equal(await panel.locator("[data-tool=web_search]").count(),1);
     assert.equal(records.prefs.readVersion,0);
     assert.equal(calls.filter(x=>x==="chat").length,6);
-    assert.equal(reads.length,2,"reopening never replays a reply");
+    assert.equal(reads.length,3,"reopening never replays a reply");
   }
   return {check,receive};
 };
