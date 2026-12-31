@@ -21,6 +21,11 @@ add_library(client_engine STATIC
     "${VENDOR}/agents-sdk/src/agents.cpp"
     "${VENDOR}/ai-providers-sdk/src/ai_providers.cpp"
     "${VENDOR}/mcp-tools-sdk/src/tools.cpp")
+# The legacy MSVC lambda processor can lose enclosing variables in the
+# tool dispatcher after parsing a nested JSON initializer. Keep C++17.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION GREATER_EQUAL 1928)
+    target_compile_options(client_engine PRIVATE /Zc:lambda)
+endif()
 target_include_directories(client_engine PUBLIC
     ../native "${VENDOR}" "${VENDOR}/agents-sdk/include"
     "${VENDOR}/ai-providers-sdk/include" "${VENDOR}/mcp-tools-sdk/include")
