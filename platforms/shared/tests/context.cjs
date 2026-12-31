@@ -480,22 +480,24 @@ async function navigationRace(platform) {
   }
   {
     const {api,ids,reads,decide,confirm,store}=fixture();
+    ids.draft.value="Previous draft";
+    const fresh=api.freshChat();
+    await decide("yes",()=>{ids.draft.value="Changed during discard";});await fresh;
+    check(api.scope().state.id==="current"&&ids.draft.value==="Changed during discard","discard is scoped to one draft");
     ids.draft.value="Discard once";
     const first=api.openChat("B"),second=api.openChat("B");
     await decide("yes");await next();
     check(!confirm.open&&reads.length===1,"double click needs only one discard confirmation");
     reads[0]();await Promise.all([first,second]);
     check(api.scope().state.id==="B"&&store.index.last==="B"&&!ids.draft.value,"unchanged navigation succeeds");
-    ids.draft.value="Previous draft";
-    const fresh=api.freshChat();
-    await decide("yes",()=>{ids.draft.value="Changed during discard";});await fresh;
-    check(api.scope().state.id==="B"&&ids.draft.value==="Changed during discard","discard is scoped to one draft");
+    ids.draft.value="Saved chat draft";
     const pending=api.openChat("C");
-    await decide("yes");await next();
+    await next();
+    check(!confirm.open&&reads.length===2,"saved chat draft does not require discard");
     const sending=api.sendMessage();await next();
     reads[1]();await pending;
     await decide("cancel");await sending;
-    check(api.scope().state.id==="B"&&ids.draft.value==="Changed during discard"&&store.index.last==="B",
+    check(api.scope().state.id==="B"&&ids.draft.value==="Saved chat draft"&&store.index.last==="B",
       "a pending send confirmation protects even an unchanged draft");
   }
   for(const action of ["fresh","current","typing","dictation","discard"]) {
@@ -1265,6 +1267,7 @@ async function main() {
     await runFlow(noteTitleLimits,host);
   }
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
+    await runFlow(require("./drafts.cjs"),host,lang,check);
     await runFlow(outgoingTextRace,host,lang);
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);

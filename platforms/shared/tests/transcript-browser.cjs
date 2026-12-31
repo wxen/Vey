@@ -18,6 +18,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
   const calls=[],reads=[],stops=[];
   let current=null;
   async function receive(q) {
+    assert(!JSON.stringify(q).includes("Unsent-"),"draft text must stay in the renderer");
     calls.push(q.op);
     const answer=value=>emit(JSON.stringify({id:q.id,ok:true,value}));
     switch(q.op) {
@@ -138,10 +139,38 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await reset();
     assert.equal(await live.textContent(),"");
   }
+  async function switchDrafts() {
+    const draft=page.locator("#draft"),history=page.locator("#history");
+    const open=async title=>{
+      if(!await history.isVisible())await page.locator("#bar .expand").click();
+      const row=history.locator(".side-row > button:first-child").filter({hasText:title});
+      await (mode==="android"?row.tap():row.click());
+      await page.locator("#bar .heading").filter({hasText:title}).waitFor();
+      assert(!await page.locator("#confirm").isVisible());
+    };
+    const first="Unsent-A 👩‍🚀\n海辺の話  ",other="Unsent-B 试写";
+    await draft.fill(first);await open("Journal");
+    assert.equal(await draft.inputValue(),"");
+    const marker={"en-US":"Draft","zh-CN":"草稿","ja-JP":"下書き"}[locale];
+    assert((await history.textContent()).includes(marker+" · Book"));
+    assert(!(await history.textContent()).includes("Unsent-"));
+    await draft.fill(other);await open("Book");
+    assert.equal(await draft.inputValue(),first);
+    await open("Journal");assert.equal(await draft.inputValue(),other);
+    await open("Book");await afterPaint();await layout();
+    await page.reload();await page.locator("#bar .heading").filter({hasText:"Book"}).waitFor();
+    assert.equal(await draft.inputValue(),"");
+    assert(!(await history.textContent()).includes(marker+" · "));
+    await open("Journal");assert.equal(await draft.inputValue(),"");
+    await open("Book");await afterPaint();
+  }
   async function check() {
     const panel=page.locator("#panel"),summary=page.locator("#modes .source-summary");
+    records.index.items.push({id:"journal",title:"Journal",updated:1});
+    records["thread-journal"]={id:"journal",title:"Journal",messages:history.slice(0,2)};
     await page.reload();
     await summary.waitFor();
+    await switchDrafts();
     assert(await summary.locator(".ellipsis").evaluate(e=>e.scrollWidth<=e.clientWidth+1),
       "available search and page labels fit at this width");
     assert.equal(await page.locator("#messages .turn").count(),60);

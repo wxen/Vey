@@ -2495,9 +2495,11 @@ function renderHistory() {
     if(!entries.length) continue;
     rows.push(dom("div",{class:"group"},t(key)));
     for(const entry of entries) rows.push(dom("div",{class:"side-row"+(entry.id===state.id?" selected":"")},
-      action((entry.offlineDemo?t("offlineDemo")+" · ":"")+entry.title,()=>openChat(entry.id),""),
+      action((parkedDrafts.has(entry.id)?t("draftBadge")+" · ":entry.offlineDemo?t("offlineDemo")+" · ":"")+
+        entry.title,()=>openChat(entry.id),""),
       ico("more",t("more"),()=>chatMenu(entry))));
   }
+  if(!query&&parkedDrafts.size)rows.push(dom("p",{class:"draft-note"},t("draftSession")));
   replace(list,...rows,rows.length?null:dom("p",{class:"empty"},t(query?"none":"empty")));
 }
 // Slice at most two UTF-16 units per scalar first, then crop by scalar.
@@ -2525,24 +2527,53 @@ async function persist(thread=state) {
   }
   renderHistory();
 }
+// Keep unsent text out of thread records, indexes, exports and model requests.
+// Count a return trip as a swap. Never evict another chat to make room.
+const parkedDrafts=new Map();
+let restoredRoute=null;
+function savedChat(thread) {
+  return thread.messages?.length&&!thread.temporary&&!thread.private&&!thread.privateMode&&
+    !thread.localOnly&&!thread.offlineDemo&&!thread.calculator&&
+    index.items.some(row=>row.id===thread.id&&!row.offlineDemo&&!row.calculator);
+}
+function draftBytes(text,destination) {
+  if(text.length>200000)return 0;
+  const bytes=new TextEncoder().encode(text).length;
+  let count=1,total=bytes;
+  for(const [id,draft] of parkedDrafts)if(id!==destination){count++;total+=draft.bytes;}
+  return count<=12&&bytes<=200000&&total<=512*1024?bytes:0;
+}
 // A discard decision covers only the composer the user saw. A newer
 // selection or send supersedes a pending read, even if it finishes first.
 let navigationRevision=0;
-const navigationBusy=()=>running||listening||confirming||picking||transfers?.writing||savingChatNotes;
+const navigationBusy=()=>running||listening||composingDraft||confirming||picking||transfers?.writing||savingChatNotes;
 function beginNavigation() {
   const revision=++navigationRevision,thread=state,panelAtStart=panelRevision;
   const draft=$("draft").value,file=selectedFile,image=selectedImage;
   return ()=>revision===navigationRevision&&state===thread&&panelAtStart===panelRevision&&
     !navigationBusy()&&$("draft").value===draft&&selectedFile===file&&selectedImage===image;
 }
-async function canLeave(current) {
-  if(navigationBusy()) {notify(t("errorBusy"));return false;}
-  const discard=state.temporary&&state.messages.length>0;
-  if(discard||$("draft").value.trim()||selectedFile||selectedImage)
-    return ask(t(discard?"discard":"draftLost"),[muted("discardNote")],t("yes"),t("cancel"),discard,{live:current});
-  return true;
+async function planDeparture(current,destination) {
+  if(navigationBusy()){notify(t("errorBusy"));return;}
+  const discard=state.temporary&&state.messages.length>0,text=$("draft").value;
+  if(!discard&&!text&&!selectedFile&&!selectedImage&&!dictationReview)return {};
+  const plain=text&&!selectedFile&&!selectedImage&&!research&&!draftClips.size&&!dictationReview&&
+    !pendingRecording&&savedChat(state)&&!localChat()&&!transferText(text);
+  if(plain) {
+    const bytes=draftBytes(text,destination),model=service();
+    if(bytes)return {text,bytes,route:restoredRoute||{id:model?.id,version:routeVersion(model)}};
+  }
+  const note=discard?"discardNote":plain?"draftFull":"discardDraft";
+  if(await ask(t(discard?"discard":"draftLost"),[muted(note)],t("yes"),t("cancel"),discard,{live:current}))return {};
 }
-function switchThread(next,draft="") {
+function finishDeparture(next,leaving) {
+  const incoming=parkedDrafts.get(next.id);
+  if(incoming&&!savedChat(next))throw {error:"vault"};
+  parkedDrafts.delete(next.id);
+  if(leaving.text)parkedDrafts.set(state.id,leaving);
+  switchThread(next,incoming?.text,incoming?.route);
+}
+function switchThread(next,draft="",route=null) {
   clearDictation();
   if(state.id!==next.id)recentRecording=null;
   pendingRecording=null;
@@ -2558,13 +2589,14 @@ function switchThread(next,draft="") {
   selectedFile="";
   if(selectedImage)discardImage();
   historyOffset=60;
+  restoredRoute=route;
   $("draft").value=draft;
   render();
 }
 async function freshChat(transient=false,demo=!!state.offlineDemo) {
-  const current=beginNavigation();
-  if(!await canLeave(current)||!current())return;
-  switchThread(newState(transient,demo));
+  const current=beginNavigation(),leaving=await planDeparture(current);
+  if(!leaving||!current())return;
+  finishDeparture(newState(transient,demo),leaving);
   if(!narrow.matches)$("draft").focus();
 }
 async function startDemo() {
@@ -2578,7 +2610,7 @@ async function startDemo() {
 async function endDemo() {
   if(!state.offlineDemo)return;
   const current=beginNavigation();
-  if(!await canLeave(current)||!current())return;
+  if(!await planDeparture(current)||!current())return;
   const reset=index.items.some(x=>x.id===index.last&&x.offlineDemo);
   if(reset)index.last="";
   switchThread(newState());
@@ -2588,11 +2620,12 @@ async function openChat(id) {
   if(platform.platform==="android"&&index.items.some(item=>item.id===id&&item.calculator))return calculator(id);
   const current=beginNavigation();
   if(state.id===id){sidebarIfNarrow();closePanel();return;}
-  if(!await canLeave(current)||!current())return;
+  const leaving=await planDeparture(current,id);
+  if(!leaving||!current())return;
   const next=await readThread(id);
   if(!current())return;
-  if(!next) throw {error:"vault"};
-  switchThread(next);
+  if(!Array.isArray(next?.messages)||!index.items.some(row=>row.id===id))throw {error:"vault"};
+  finishDeparture(next,leaving);
   index.last=id;
   await saveIndex();
 }
@@ -2648,6 +2681,21 @@ function markdown(thread) {
   return "# "+thread.title+"\n\n"+thread.messages.map(m=>"## "+(m.role==="user"?t("you"):m.model||"Vey")+
     "\n\n"+qualifiedText(m)+(m.failure?"\n\n["+reason(m.failure)+"]":"")).join("\n\n");
 }
+// A failed index write leaves the chat (and any in-memory draft) reachable.
+// Concurrent saves of other chats keep their own order and selection.
+async function removeChatIndex(id) {
+  const slot=index.items.findIndex(row=>row.id===id),previous=index.items[slot],last=index.last===id;
+  if(previous)index.items.splice(slot,1);
+  if(last)index.last="";
+  try {await saveIndex();}
+  catch(error) {
+    if(previous&&!index.items.some(row=>row.id===id))index.items.splice(slot,0,previous);
+    if(last&&!index.last)index.last=id;
+    renderHistory();
+    throw error;
+  }
+  parkedDrafts.delete(id);
+}
 function chatMenu(entry) {
   const owner=state,scope=owner.temporary,{id,title}=entry,current=id===owner.id;
   const temporary=!!entry.temporary;
@@ -2691,16 +2739,21 @@ function chatMenu(entry) {
   if(platform.platform==="android") options.push(item("share",t("share"),()=>withText("share")));
   options.push(item("download",t("export"),()=>withText("export")));
   if (!temporary) options.push(item("trash",t("delete"),async()=>{
-    choice++;
-    if((running||savingChatNotes)&&current)throw {error:"busy"};
-    if(!await ask(entry.title,[muted("deleteNote")],t("delete"),t("cancel"),true))return;
-    index.items=index.items.filter(x=>x.id!==entry.id);
-    if(index.last===entry.id)index.last="";
+    if(current&&navigationBusy())throw {error:"busy"};
+    const ticket=++choice,unchanged=beginNavigation();
+    const live=()=>panel.open&&panelRevision===revision&&ticket===choice&&state===owner&&
+      (current?unchanged():index.items.includes(entry));
+    const text=$("draft").value;
+    const draft=current?text||selectedFile||selectedImage||dictationReview:parkedDrafts.has(id);
+    if(!await ask(title,[muted(draft?"deleteDraft":"deleteNote")],t("delete"),t("cancel"),true,{live})||!live())return;
     invalidateApprovals();
-    await saveIndex();
+    await removeChatIndex(id);
+    if(current&&state===owner) {
+      const next=newState(false,!!owner.offlineDemo),retain=text!==$("draft").value;
+      if(retain&&owner.localOnly)next.localOnly=true;
+      switchThread(next,retain?$("draft").value:"",retain?restoredRoute:null);
+    } else {if(panelRevision===revision)closePanel();renderHistory();}
     await rpc("erase",{record:"thread-"+entry.id});
-    if(current)switchThread(newState(false,!!state.offlineDemo));
-    else {closePanel();renderHistory();}
   },"",false,"danger"));
   page(title,[group(...options)]);
   const revision=panelRevision;
@@ -3477,14 +3530,14 @@ function privacy(up=null) {
     },"secondary stretch","shield")
   ],up);
 }
-async function approveSend(model,plan,context,ordinary,reviewHistory) {
+async function approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft) {
   if(ordinary&&((!research&&!plan)||(context.toolScope.researchPlan===true&&automaticMainOnly(plan))))return true;
   const key=permissionKey(model);
   // Only this freshly reviewed plan may use its main call after all workers hit length.
   const single=plan?.countOnly&&context.toolScope?.researchPlan===true&&!context.toolScope.sustained;
   const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context,ordinary),
     single?muted("researchCountLimit"):null,
-    reviewHistory?muted("historyRouteReview"):null,
+    reviewHistory?muted("historyRouteReview"):reviewDraft?muted("draftRouteReview"):null,
     !currentDestination("model",model)?muted("routeReview"):null],t("send"));
   if(!decision)return false;
   if(service()?.id!==context.source||permissionKey(model)!==key)throw {error:"consent"};
@@ -4296,6 +4349,7 @@ async function startListening(held=false,anchorY=0,textOnly=false) {
   if(navigationBusy()||document.hidden||composingDraft||panel.open||confirmation.open)return;
   if(localChat()){notify(t("localBoundary"));return;}
   if(textOnly?!platform.dictation:!canDictate()) {notify(t("errorDictation"));return;}
+  navigationRevision++;
   clearDictation();
   stopSpeaking();
   const box=$("dictation"),session={held,fromHold:held,thread:state,locale:locales[locale],requests:new Set(),
@@ -4524,6 +4578,8 @@ function setupInput() {
   window.addEventListener("resize",updateLatest);
   const draft=$("draft");
   draft.addEventListener("input",()=>{
+    navigationRevision++;
+    if(!draft.value)restoredRoute=null;
     clearDictation();
     pendingRecording=null;
     draftClips.clear();
@@ -4563,7 +4619,7 @@ function setupInput() {
     const discard=!!(e&&!cancel&&item.start-e.screenY>56);
     void stopListening(cancel||discard,discard).catch(report);
   }
-  draft.addEventListener("compositionstart",()=>{composingDraft=true;release(null,true);clearDictation();});
+  draft.addEventListener("compositionstart",()=>{navigationRevision++;composingDraft=true;release(null,true);clearDictation();});
   draft.addEventListener("compositionend",()=>composingDraft=false);
   draft.addEventListener("beforeinput",()=>{release(null,true);clearDictation();});
   draft.addEventListener("pointerdown",e=>{
@@ -5320,9 +5376,10 @@ async function sendMessage() {
     const covered=noteAccess&&noteTurn&&!noMemory&&!reviewHistory&&model===primary&&
       Number.isSafeInteger(access?.capabilityRevision)&&!history.historyEvidence.length&&
       (!candidates?.length||(typeof usesNotes==="boolean"&&reviewNotes===false));
-    const ordinary=!reviewHistory&&ordinaryText(model,context,visible,covered)&&
+    const reviewDraft=restoredRoute&&(restoredRoute.id!==model.id||restoredRoute.version!==routeVersion(model));
+    const ordinary=!reviewHistory&&!reviewDraft&&ordinaryText(model,context,visible,covered)&&
       (covered||noMemory||((!candidates?.length||usesNotes===false)&&!(mode&&!mainOnly&&preferences.notes&&eligibleNotes().length)));
-    if(!await approveSend(model,plan,context,ordinary,reviewHistory))return;
+    if(!await approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft))return;
     if(!current()||!currentResearchPlan(plan)||(checkNotes&&memoryRevision!==revisionAtPreview))throw {error:"consent"};
     const automaticNotes=ordinary&&covered;
     // Keep a negative preflight empty. Reuse the inspected shortlist on a
@@ -5373,6 +5430,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   thread.title=title;
   clearDictation();
   draftClips.clear();
+  restoredRoute=null;
   $("draft").value="";
   selectedFile="";
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];
