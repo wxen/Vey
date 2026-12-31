@@ -67,7 +67,7 @@ function setup(platform,lang,seed={}) {
     "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,stopListening,setupInput,savedPreferences,behavior,attachImage,",
     "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
     "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
-    "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,openChat,visibleTurns,",
+    "eligibleNotes,saveNotes,noteEditor,persist,markdown,shareVisible,branch,freshChat,openChat,visibleTurns,tableIndex,",
     "importTransfer:value=>importTransfer(JSON.parse(JSON.stringify(value))),",
     "reopen:()=>initialize(channel),",
     "syncNotes:async()=>{notes=await readRecord('memory')||[];},",
@@ -1268,6 +1268,7 @@ async function main() {
   }
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
     await runFlow(require("./drafts.cjs"),host,lang,check);
+    await runFlow(require("./reply-table.cjs"),host,lang,check);
     await runFlow(outgoingTextRace,host,lang);
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);

@@ -139,6 +139,60 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await reset();
     assert.equal(await live.textContent(),"");
   }
+  async function inspectTable() {
+    const tap=control=>mode==="android"?control.tap():control.click();
+    const panel=page.locator("#panel"),open=page.locator("#messages .table-open");
+    const original=page.locator("#messages .table table");
+    await afterPaint();
+    const prior=calls.length,markup=await original.innerHTML();
+    const box=await open.boundingBox();
+    assert(box.width>=44&&box.height>=(mode==="android"&&page.viewportSize().width<=600?44:32));
+    await tap(open);await panel.waitFor();
+    const selects=panel.locator("select"),filter=panel.locator("input");
+    const viewport=panel.locator(".table-scroll"),body=viewport.locator("tbody");
+    const ids=()=>body.locator("tr td:first-child").allTextContents();
+    assert.equal((await ids()).length,31);
+    assert(!(await panel.innerHTML()).includes("example.invalid"));
+    await selects.first().selectOption("1");
+    assert.equal((await ids())[0],"Plan 31");
+    await afterPaint();await layout();await shot("table");
+    const date=await body.locator("td[data-kind=date]").first().boundingBox();
+    assert(date.height<55,"dates fit on one line");
+    const pinned=await viewport.evaluate(view=>{
+      const corner=view.querySelector("th"),label=view.querySelector("tbody td");
+      const before=corner.getBoundingClientRect(),left=label.getBoundingClientRect().left;
+      view.scrollLeft=view.scrollWidth;
+      view.scrollTop=220;
+      const after=corner.getBoundingClientRect();
+      return {x:view.scrollLeft,y:view.scrollTop,dy:after.top-before.top,
+        dx:label.getBoundingClientRect().left-left,header:after.left-before.left};
+    });
+    assert(pinned.y>0&&Math.abs(pinned.dy)<=1);
+    if(page.viewportSize().width<=600)assert(pinned.x>0&&Math.abs(pinned.dx)<=1&&Math.abs(pinned.header)<=1);
+    await viewport.evaluate(view=>view.scrollLeft=0);
+    await selects.first().selectOption("7");
+    const right=await viewport.locator("th").last().boundingBox(),frame=await viewport.boundingBox();
+    assert(right.x+right.width<=frame.x+frame.width+1,"a selected far column becomes visible");
+    await selects.first().selectOption("1");
+    assert(await viewport.evaluate(view=>view.scrollLeft<=1),"returning to the second column clears the sticky edge");
+    await selects.last().selectOption("down");
+    assert.equal((await ids())[0],"Plan 1");
+    await filter.fill("pLaN 3");
+    assert.deepEqual(await ids(),["Plan 3","Plan 30","Plan 31"]);
+    await selects.first().selectOption("2");
+    assert.deepEqual(await ids(),["Plan 31","Plan 30","Plan 3"]);
+    await tap(panel.locator(".table-reset"));
+    assert.deepEqual(await ids(),["Plan 3","Plan 30","Plan 31"]);
+    await filter.fill("private");
+    assert.deepEqual(await ids(),[]);
+    await close();
+    assert.equal(await original.innerHTML(),markup);
+    await tap(open);assert.equal(await filter.inputValue(),"");
+    assert.equal((await ids())[0],"Plan 1");
+    await page.keyboard.press("Escape");await panel.waitFor({state:"hidden"});
+    assert.equal(await panel.locator("table,input").count(),0);
+    assert.equal(calls.length,prior,"inspection stays entirely in the local renderer");
+  }
   async function switchDrafts() {
     const draft=page.locator("#draft"),history=page.locator("#history");
     const open=async title=>{
@@ -154,7 +208,9 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     const marker={"en-US":"Draft","zh-CN":"草稿","ja-JP":"下書き"}[locale];
     assert((await history.textContent()).includes(marker+" · Book"));
     assert(!(await history.textContent()).includes("Unsent-"));
-    await draft.fill(other);await open("Book");
+    await draft.fill(other);await inspectTable();
+    assert.equal(await draft.inputValue(),other);
+    await open("Book");
     assert.equal(await draft.inputValue(),first);
     await open("Journal");assert.equal(await draft.inputValue(),other);
     await open("Book");await afterPaint();await layout();
@@ -167,7 +223,10 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
   async function check() {
     const panel=page.locator("#panel"),summary=page.locator("#modes .source-summary");
     records.index.items.push({id:"journal",title:"Journal",updated:1});
-    records["thread-journal"]={id:"journal",title:"Journal",messages:history.slice(0,2)};
+    const rows=Array.from({length:31},(_,i)=>"| Plan "+(i+1)+" | "+(31-i)+" | 2026-01-"+
+      String(31-i).padStart(2,"0")+" | A | B | C | D | [Details](https://example.invalid/private) |");
+    records["thread-journal"]={id:"journal",title:"Journal",messages:[history[0],{role:"assistant",model:"Fixture",
+      text:["| Plan | Cost | Date | East | West | North | South | More |","| "+"--- | ".repeat(8),...rows].join("\n")}]};
     await page.reload();
     await summary.waitFor();
     await switchDrafts();

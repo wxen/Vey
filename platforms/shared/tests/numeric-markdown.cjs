@@ -17,6 +17,13 @@ async function verify(host,locale) {
     inspect(text,text);
   for(const text of ["10~20","2*3","10~20 / 2*3","2 * 3","A*B","4.5*10","普通の範囲 8~12"])
     inspect("**"+text+"**",text,[text]);
+  for(const text of [">",">2",">= 7","> 0.02","> -15","> ¥300","> 10 kg","> 2024 年","> > nested","    > literal"]) {
+    inspect(text,text);
+    assert(!render(text).querySelector("blockquote"));
+  }
+  const quoting=render("> Read **the report**.\n> 2027 年の予定です。");
+  assert.deepEqual(quoting.walk().filter(n=>n.kind==="blockquote").map(n=>n.textContent),
+    ["Read the report.","2027 年の予定です。"]);
   inspect("**2*3** and **4*5**","2*3 and 4*5",["2*3","4*5"]);
   inspect("`**2*3**`","**2*3**");
   inspect("**literal <script>2*3</script>**","literal <script>2*3</script>",["literal <script>2*3</script>"]);

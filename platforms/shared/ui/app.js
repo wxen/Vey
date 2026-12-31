@@ -1789,7 +1789,7 @@ function openNoteContext(message) {
 function hideSensitiveContext() {
   if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")))back();
   if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")&&
-                   !panel.classList.contains("reply-link-context")))return;
+                   !panel.classList.contains("reply-link-context")&&!panel.classList.contains("reply-table-view")))return;
   if(confirmation.open)back();
   closePanel();
 }
@@ -3100,7 +3100,103 @@ function tableFields(line) {
   if(row.length===1)return text.startsWith("|")&&start===text.length?row:null;
   return row.length>=2&&row.length<=16?row:null;
 }
-function markdownView(text) {
+// A column keeps its type when filtered. Parse dates without local time,
+// and keep decimal digits intact even beyond the exact range of Number.
+function tableDate(text) {
+  if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text))return false;
+  const [year,month,day]=text.split("-").map(Number);
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  return year>0&&day>0&&day<=[0,31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month];
+}
+function tableDecimal(text) {
+  const [whole,fraction=""]=text.replace(/^-/,"").split(".");
+  let end=fraction.length;
+  while(end&&fraction[end-1]==="0")end--;
+  return {negative:text[0]==="-"&&(whole!=="0"||end>0),length:whole.length,digits:whole+fraction.slice(0,end)};
+}
+function scalarOrder(a,b) {
+  for(let i=0;i<a.length&&i<b.length;) {
+    const left=a.codePointAt(i),right=b.codePointAt(i);
+    if(left!==right)return left-right;
+    i+=left>65535?2:1;
+  }
+  return a.length-b.length;
+}
+function decimalOrder(a,b) {
+  if(a.negative!==b.negative)return a.negative?-1:1;
+  return (a.negative?-1:1)*(a.length-b.length||scalarOrder(a.digits,b.digits));
+}
+function tableIndex(rows) {
+  const kinds=rows[0].map((_,column)=>{
+    const values=rows.map(row=>row[column]).filter(Boolean);
+    if(!values.length)return "text";
+    if(values.every(v=>/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)))return "number";
+    return values.every(tableDate)?"date":"text";
+  });
+  const data=rows.map((row,index)=>({index,terms:row.map(v=>v.toLowerCase()),
+    keys:row.map((v,i)=>!v?null:kinds[i]==="number"?tableDecimal(v):v)}));
+  function order(column,descending,query) {
+    const needle=query.trim().toLowerCase();
+    const visible=data.filter(row=>!needle||row.terms.some(v=>v.includes(needle)));
+    const compare=kinds[column]==="number"?decimalOrder:scalarOrder;
+    if(kinds[column])visible.sort((left,right)=>{
+      const a=left.keys[column],b=right.keys[column];
+      const delta=a===null||b===null?(a===null)-(b===null):(descending?-1:1)*compare(a,b);
+      return delta||left.index-right.index;
+    });
+    return visible.map(row=>row.index);
+  }
+  return {kinds,order};
+}
+// Read only the already rendered labels on demand. The original table,
+// including its links and reading order, stays attached to the reply.
+function showReplyTable(table) {
+  const [head,...rows]=Array.from(table.children).flatMap(section=>
+    Array.from(section.children,row=>Array.from(row.children,cell=>cell.textContent)));
+  const {kinds,order}=tableIndex(rows);
+  const filter=input("",t("tableFilter"),{type:"search",class:"text-field","aria-label":t("tableFilter")});
+  const labels=head.map((v,i)=>v||t("tableColumn").replace("{n}",i+1));
+  const column=select([["-1",t("tableOriginal")],...labels.map((v,i)=>[String(i),(i+1)+" · "+textPrefix(v,80)])],
+    "-1",chooseColumn);
+  const direction=select([["up",t("tableAscending")],["down",t("tableDescending")]],"up",draw);
+  column.setAttribute("aria-label",t("tableSortBy"));
+  direction.setAttribute("aria-label",t("tableDirection"));
+  const reset=action(t("tableReset"),()=>chooseColumn("-1"),"table-reset");
+  const status=dom("span",{role:"status"}),empty=muted("none");
+  const headers=labels.map((v,i)=>dom("th",{scope:"col","data-kind":kinds[i]},dom("span",{dir:"auto"},v)));
+  const body=dom("tbody"),lines=rows.map(row=>dom("tr",{},row.map((v,i)=>dom("td",{dir:"auto","data-kind":kinds[i]},v))));
+  const viewport=dom("div",{class:"table-scroll",tabIndex:0,role:"region","aria-label":t("viewTable")},
+    dom("table",{},dom("thead",{},dom("tr",{},headers)),body),empty);
+  function chooseColumn(value) {
+    column.value=value;
+    direction.value="up";
+    draw();
+    // Reveal a distant column without scrolling the underlying conversation.
+    if(Number(value)<=0)viewport.scrollLeft=0;
+    else if(viewport.clientWidth) {
+      const left=headers[0].getBoundingClientRect().right,target=headers[value].getBoundingClientRect();
+      if(target.left<left||target.right>viewport.getBoundingClientRect().right)
+        viewport.scrollLeft+=target.left-left;
+    }
+  }
+  function draw() {
+    const key=Number(column.value),down=direction.value==="down";
+    const visible=order(key,down,filter.value);
+    direction.disabled=reset.hidden=key<0;
+    headers.forEach((th,i)=>th.setAttribute("aria-sort",i!==key?"none":down?"descending":"ascending"));
+    const label={number:"tableNumbers",date:"tableDates",text:"tableText"}[kinds[key]];
+    status.textContent=t("tableRows").replace("{rows}",visible.length+" / "+rows.length)+(label?" · "+t(label):"");
+    empty.hidden=!!visible.length;
+    replace(body,...visible.map(i=>lines[i]));
+    viewport.scrollTop=0;
+    if(!visible.length)viewport.scrollLeft=0;
+  }
+  filter.addEventListener("input",draw);
+  draw();
+  page(t("viewTable"),[dom("div",{class:"table-tools"},filter,column,direction),
+    dom("div",{class:"table-summary"},status,reset),viewport],null,"reply-table-view");
+}
+function markdownView(text,live=null) {
   const plain=()=>dom("div",{class:"prose"},dom("p",{},text));
   if(text.length>180000)return plain();
   const lines=text.split(/\r\n?|\n/);
@@ -3179,8 +3275,12 @@ function markdownView(text) {
           const tr=(row,tag)=>dom("tr",{},row.map((value,j)=>dom(tag,{
             class:rules[j].endsWith(":")?(rules[j][0]===":"?"center":"end"):""
           },linked(value))));
-          root.append(dom("div",{class:"table"},dom("table",{},
-            dom("thead",{},tr(head,"th")),dom("tbody",{},rows.map(row=>tr(row,"td"))))));
+          const table=dom("table",{},dom("thead",{},tr(head,"th")),dom("tbody",{},rows.map(row=>tr(row,"td"))));
+          const view=live&&rows.length>1?dom("button",{type:"button",class:"context-button table-open",
+            "aria-haspopup":"dialog",onclick:safe(()=>{
+              if(live()&&!listening&&!document.hidden&&!panel.open&&!confirmation.open)showReplyTable(table);
+            })},icon("sliders",15),t("viewTable")):null;
+          root.append(dom("div",{class:"table"},table,view));
           continue;
         }
       }
@@ -3193,7 +3293,15 @@ function markdownView(text) {
       root.append(dom(title?(heading[1].length>=3?"h3":"h2"):"p",{},linked(title||line)));
       continue;
     }
-    if(/^>/.test(line)) {flush();root.append(dom("blockquote",{},linked(line.replace(/^>\s?/,""))));continue;}
+    // A greater-than sign can express a comparison. Keep numeric
+    // thresholds, currency, nested markers and unspaced operators literal.
+    const quote=/^ {0,3}>[ \t]+(\S.*)$/.exec(line)?.[1];
+    if(quote&&!/^[>=+\-−.,#\p{Sc}]/u.test(quote)&&
+       (!/^\p{N}/u.test(quote)||/^\d{4} *年.*[。！？]/.test(quote))) {
+      flush();
+      root.append(dom("blockquote",{},linked(quote)));
+      continue;
+    }
     const first=listMarker(line);
     if(first&&first[1].length<=3) {
       flush();
@@ -3231,6 +3339,9 @@ function details(message,inline=false) {
 }
 function turn(message,position) {
   const user=message.role==="user";
+  const owner=state,source=message.text,{temporary,localOnly,offlineDemo}=owner;
+  const live=()=>state===owner&&owner.messages[position]===message&&message.text===source&&
+    owner.temporary===temporary&&owner.localOnly===localOnly&&owner.offlineDemo===offlineDemo;
   const content=dom("article",{class:"turn "+(user?"user":"assistant"),"data-position":position});
   if(!user) content.append(dom("div",{class:"turn-label"},brand(),label(message.model||"Vey"),
     contextButton(message),researchButton(message)));
@@ -3239,7 +3350,8 @@ function turn(message,position) {
   const issue=toolActivity.get(message)?.pageIssue;
   const excerpt=hasExcerptNotice(message);
   if(excerpt)content.append(dom("p",{class:"muted"},issue?pageIssueText(issue):t("searchExcerptsOnly")));
-  if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
+  const complete=message.role==="assistant"&&!message.failure&&!message.partial&&!message.incomplete&&!message.pending;
+  if(source)content.append(user?dom("div",{class:"prose"},source):markdownView(source,complete?live:null));
   if(!user&&message.text) {
     const links=replyLinksButton(message);
     if(links)content.append(links);
@@ -3274,9 +3386,6 @@ function turn(message,position) {
   if(message.webPartial===true)content.append(muted("webPartial"));
   if(issue&&!excerpt)content.append(dom("p",{class:"muted"},pageIssueText(issue)));
   const controls=dom("div",{class:"turn-actions"});
-  const owner=state,source=message.text,{temporary,localOnly,offlineDemo}=owner;
-  const live=()=>state===owner&&owner.messages[position]===message&&message.text===source&&
-    owner.temporary===temporary&&owner.localOnly===localOnly&&owner.offlineDemo===offlineDemo;
   if(source)controls.append(ico("copy",t("copy"),()=>
     deliverText("copy",()=>source,live,offlineDemo)));
   if(user)controls.append(ico("new",t("edit"),()=>branch(position,true)));
