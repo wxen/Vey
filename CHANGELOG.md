@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Review extracted text and attach a selection on all five clients. Keep the unsent original available for local restoration. Group identical Apple destinations without changing route approval.
+- Use exact match locations and non-overlapping windows for Apple document tools and local research excerpts. Preserve document and permission scope.
+- Extend the opt-out answer-from-search control on Android and Windows to eligible 404 responses from the official DeepSeek Fetch service. Reuse the approved model once and mark answers based on search excerpts.
+
 - Compare exact public links in a completed answer with the [web results passed to the model](docs/reply-sources.md). Keep uncited results separate and omit the link list from saved chats and exports.
 - Add [local table filtering and sorting](docs/reply-appearance.md#work-with-a-reply-table). Keep decimal precision, stable ties, clear date labels and the original reading order. Separate quotations from mathematical comparisons.
 - Restore ordinary text drafts in saved Android and Windows chats during the same session. Preserve newer edits while a history read is pending. Clear stale copy feedback on a chat switch.

@@ -1,5 +1,7 @@
 # Documents and interactive outputs on the device
 
+For current behavior, see [attachment preview and selection](attachments.md) and [local reply tables](reply-appearance.md#work-with-a-reply-table). The study below describes the earlier design and remaining opportunities.
+
 **Feasibility study for Vey 1.3.1 · 24 December 2026**
 
 Start with one complete task. Open a local workbook, select the visible rows, check a total, correct a label, then save a new workbook and a one-page PDF. Each step should work in airplane mode with no model configured. The same selection could drive a chart, an interactive filter or a short animation. This path would deliver useful results even on phones that cannot run a coding environment.

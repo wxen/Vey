@@ -15,6 +15,8 @@ Mac and iPad (10th generation), captured on real devices in English. Android exa
 
 ## Changes since the 1.7.0 preview
 
+Select [part of a text attachment](docs/attachments.md) before sending. Find a decision deep in a document, include its conditions and check the excerpt before it leaves your device.
+
 Open [Web sources](docs/reply-sources.md) under the latest eligible reply to see which links appeared in search results and which returned page text. Other public sources sent to the model are listed separately.
 
 Use [View table](docs/reply-appearance.md#work-with-a-reply-table) to filter rows, compare prices or sort dates on your device. Copy and speech keep the original order.

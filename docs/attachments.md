@@ -1,0 +1,35 @@
+# Review a text attachment before sending
+
+Attach a file with the plus button. Select the attachment label for a read-only preview on this device. The separate remove button drops the attachment. Previewing a file makes no model request. Sending the whole attachment as before requires no extra step.
+
+## Share only the necessary passage
+
+1. Enter a word, name or identifier in **Find in attachment**. Use the arrows to move to the next or previous occurrence. You can also select text directly.
+2. Adjust the native selection to include the decision, its date and any qualifications. Choose **Use selection**. The composer shows **Attachment excerpt** and the size of the selected text.
+3. Open the attachment again to check the selected passage in context. A change to the selection takes effect only after choosing **Use selection**. Choose **Restore full text** to attach all of the available text again.
+4. Review the destination and send. Cancelling the review keeps both the typed question and the attachment. On Apple, a single connection used for chat, search and page reading can appear once with all three purposes. Different models, service records or proxy routes remain separate.
+
+The file stays unchanged. Selecting a passage changes what is attached to this message. The unsent original is available in the current composer only. The message, subsequent file lookup, branch and export have no reference to the omitted parts of this copy. Previously sent messages, saved documents, clipboard contents and copies imported independently retain their own scope.
+
+## What the preview contains
+
+| Device | Available text | Initial request |
+| --- | --- | --- |
+| iPhone, iPad, Mac | Local extraction of supported documents. The usual reader keeps up to 48 KiB of UTF-8, including any omission marker. | Ordinary chat can include the first 12,000 characters of the attached text. When permitted, local document search can use more of that attachment. |
+| Android, Windows | A selected UTF-8 text file up to 256 KiB. The native picker checks size and the transfer marker. | The current attached text is part of the message. A smaller excerpt can fit where the full document would exceed the available context. |
+
+A preview can omit original document content, layout, formulas or graphics. **Restore full text** restores the extracted text available to Vey. Use the original file to check missing pages. For an ordinary text file with line endings, selection uses the original character boundaries. Invalid ranges cannot fall back to sharing the whole file.
+
+With automatic reading enabled, a parsed reply may be read aloud after completion. The attachment viewer itself starts no speech or microphone capture. Encrypted transfers use their separate import path in Settings.
+
+## How local document search chooses a passage
+
+The Apple document tool and local research lookup use the optional [match-based excerpt selection](https://github.com/wxen/mcp-tools-sdk/blob/65a42174c63591a86eecd9f33ae83bbceccb3a43/docs/integration.md#anchoring-document-excerpts). The model's tool definition is unchanged. The host finds literal matches in the source and then fits their surroundings into the existing budget. It can also find terms in a different order. Exact excerpts refer to positions in the original UTF-8 bytes. Repeated text at different positions may still matter.
+
+The ordinary tool can return up to three passages per document within 3,000 bytes. The separate research lookup uses 3,200 bytes and may have to shorten material further to fit other inputs. An explicitly attached document can also contribute its beginning and ending without a search term. A match is evidence from the selected material. Vey cannot infer that no later amendment exists.
+
+## Reproduce the checks
+
+- [Apple navigation](../tests/apple-navigation/Checks.swift) covers invalid ranges, repeated text, changing recipients, restoration, the stored message and loss of attachment scope.
+- [Apple request preparation](../tests/apple-research-modes/Review.swift) examines the serialized requests of the chat model, a follow-up after a document call and two research workers.
+- [Shared-host tests](../platforms/shared/tests/attachment-review.cjs) cover large files, mixed line endings, Unicode text, delayed file pickers, declined sends, branches, retries and local export.
