@@ -627,7 +627,7 @@ private struct ReplyBlocks: View, Equatable {
                                     #endif
                             }
                         }
-                        .background(Color.primary.opacity(i == 0 ? 0.065 : 0))
+                        .background { Rectangle().fill(.primary.opacity(i == 0 ? 0.055 : 0)) }
                         if i + 1 < rows.count { Divider().gridCellUnsizedAxes(.horizontal) }
                     }
                 }
@@ -643,7 +643,8 @@ private struct ReplyBlocks: View, Equatable {
                 Button(L("Copy table"), systemImage: "doc.on.doc") { Platform.copy(data.source) }
                     .accessibilityIdentifier("copy-reply-table")
             }
-            .font(.caption).buttonStyle(.borderless).foregroundStyle(.secondary)
+            .font(.callout).buttonStyle(.borderless).foregroundStyle(.primary.opacity(0.72))
+            .controlSize(.regular)
         }
     }
 }

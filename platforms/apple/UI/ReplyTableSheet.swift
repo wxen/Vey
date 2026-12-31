@@ -24,6 +24,11 @@ struct ReplyTableButton: View {
     }
 }
 
+private struct TableBodyHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 private struct ReplyTableSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -31,6 +36,7 @@ private struct ReplyTableSheet: View {
     @State private var query = ""
     @State private var column = -1
     @State private var descending = false
+    @State private var bodyHeight: CGFloat = 0
     let table: ReplyTableIndex
 
     private func name(_ i: Int) -> String {
@@ -47,7 +53,30 @@ private struct ReplyTableSheet: View {
         }
     }
 
+    // Compute once per change to the view, independent of filtering.
+    // Reserve enough room for ordinary dates and exact long integers.
+    private var widths: [CGFloat] {
+        let sizes = table.header.indices.map { col -> CGFloat in
+            let longest = table.rows.reduce(0) { max($0, $1[col].prefix(24).count) }
+            let label = min(12, name(col).prefix(12).count)
+            let units: CGFloat
+            switch table.kinds[col] {
+            case .date: units = 7.8
+            case .number: units = max(5.6, 1.5 + CGFloat(longest) * 0.65)
+            case .text: units = max(5.6, 1.55 + CGFloat(longest))
+            }
+            return ceil(min(unit * max(units, CGFloat(label) + 2.3), col == 0 ? 146 : 238))
+        }
+        #if os(macOS)
+        let spare = max(0, 504 - sizes.reduce(0, +)) / CGFloat(sizes.count)
+        return sizes.map { $0 + floor(spare) }
+        #else
+        return sizes
+        #endif
+    }
+
     var body: some View {
+        let sizes = widths
         let visible = table.indices(matching: query, sortedBy: column, descending: descending)
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
@@ -79,9 +108,10 @@ private struct ReplyTableSheet: View {
                 .font(.subheadline)
                 if visible.isEmpty {
                     ContentUnavailableView(L("No matching rows"), systemImage: "line.3.horizontal.decrease.circle")
-                } else { grid(visible) }
+                } else { grid(visible, sizes) }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .privacySensitive()
             .navigationTitle(L("View table"))
             #if os(iOS)
@@ -93,8 +123,10 @@ private struct ReplyTableSheet: View {
                 }
             }
         }
+        .font(.body).foregroundStyle(.primary)
         #if os(macOS)
-        .frame(minWidth: 460, idealWidth: 680, minHeight: 370, idealHeight: 535)
+        .frame(width: min(840, max(536, sizes.reduce(0, +) + 32)),
+               height: min(620, max(395, 254 + CGFloat(table.rows.count) * 35)))
         #endif
         .onChange(of: phase) { _, value in if value == .background { dismiss() } }
     }
@@ -108,10 +140,17 @@ private struct ReplyTableSheet: View {
                         Text(verbatim: "\(col + 1) · " + String(name(col).prefix(80))).tag(col)
                     }
                 }
+                .pickerStyle(.inline)
             } label: {
-                Label(column < 0 ? L("Original order") : "\(column + 1) · " + String(name(column).prefix(80)),
-                      systemImage: "arrow.up.arrow.down")
-                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.arrow.down").imageScale(.small)
+                    Text(verbatim: column < 0 ? L("Original order") : "\(column + 1) · " + String(name(column).prefix(80)))
+                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.16)))
             }
             .accessibilityLabel(L("Sort by column"))
             .accessibilityValue(column < 0 ? L("Original order") : name(column))
@@ -122,40 +161,59 @@ private struct ReplyTableSheet: View {
             } label: {
                 Label(descending ? L("Descending") : L("Ascending"), systemImage: descending ? "arrow.down" : "arrow.up")
                     .lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.16)))
             }
             .disabled(column < 0).accessibilityIdentifier("reply-table-direction")
         }
-        .buttonStyle(.bordered).controlSize(.large)
+        #if os(macOS)
+        .menuStyle(.button)
+        #endif
+        .buttonStyle(.plain)
+        .font(.callout)
     }
 
-    private func grid(_ visible: [Int]) -> some View {
+    private func grid(_ visible: [Int], _ sizes: [CGFloat]) -> some View {
         ScrollViewReader { horizontal in
             ScrollView(.horizontal) {
-                ScrollViewReader { vertical in
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            Section {
-                                ForEach(visible, id: \.self) { row in line(row).id(row) }
-                            } header: { line(nil).zIndex(2) }
+                VStack(alignment: .leading, spacing: 0) {
+                    // A sibling of the vertical scroll view keeps the header
+                    // visible and lets horizontal navigation target its cells.
+                    line(nil, sizes)
+                    ScrollViewReader { vertical in
+                        ScrollView(.vertical) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(visible, id: \.self) { row in line(row, sizes).id(row) }
+                            }
+                            .background {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(key: TableBodyHeight.self, value: geometry.size.height)
+                                }
+                            }
+                        }
+                        .frame(maxHeight: bodyHeight > 0 ? bodyHeight : .infinity)
+                        .onPreferenceChange(TableBodyHeight.self) { value in bodyHeight = ceil(value) }
+                        .onChange(of: visible) { _, next in
+                            if let first = next.first { vertical.scrollTo(first, anchor: .top) }
                         }
                     }
-                    .onChange(of: visible) { _, next in
-                        if let first = next.first { vertical.scrollTo(first, anchor: .top) }
-                    }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(false))
             }
             .coordinateSpace(name: "reply-table")
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(false))
-            .onChange(of: column, initial: true) { _, selected in
-                // Scroll only the table. The reading position in chat is untouched.
-                horizontal.scrollTo("column-\(max(0, selected))", anchor: selected <= 0 ? .leading : .trailing)
+            .task(id: column) {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                // Wait for a restored grid to lay out before revealing a distant column.
+                horizontal.scrollTo("column-\(max(0, column))", anchor: column <= 0 ? .leading : .trailing)
             }
         }
     }
 
-    private func line(_ row: Int?) -> some View {
+    private func line(_ row: Int?, _ sizes: [CGFloat]) -> some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(table.header.indices, id: \.self) { col in
                 let label = name(col)
@@ -163,8 +221,7 @@ private struct ReplyTableSheet: View {
                 let sorted = column == col
                 let mark = row == nil && sorted ? (descending ? " ↓" : " ↑") : ""
                 let numeric = table.kinds[col] == .number
-                let units: CGFloat = table.kinds[col] == .date ? 7.8 : col == 0 ? 6.6 : numeric ? 6 : 10.5
-                let width = min(unit * units, col == 0 ? 142 : 248)
+                let width = sizes[col]
                 let content = Text(verbatim: value + mark)
                     .font(row == nil ? .subheadline.weight(.semibold) : .body)
                     .monospacedDigit().lineLimit(row == nil ? 3 : nil)
