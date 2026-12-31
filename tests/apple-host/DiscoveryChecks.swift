@@ -78,6 +78,7 @@ private actor CatalogFixture {
 
 extension Checks {
     static func discoveryChecks() async throws {
+        try await argumentChecks()
         var service = Service(
             id: "mcp-ex", name: "Local fixture", kind: .mcp, provider: "mcp",
             baseURL: "https://tools.example/mcp")

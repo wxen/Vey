@@ -33,11 +33,13 @@ enum Native {
             return o
         }
     }
-    static func unpack(_ p: Pointer?, _ free: (Pointer?) -> Void, deepSeekSearch: Bool = false) throws -> Object {
+    private static func packet(_ p: Pointer?, _ free: (Pointer?) -> Void) throws -> Object {
         guard let p else { throw VeyFault.malformed }
         defer { free(p) }
-        let data = Data(bytesNoCopy: p, count: strlen(p), deallocator: .none)
-        let obj = try object(data)
+        return try object(Data(bytesNoCopy: p, count: strlen(p), deallocator: .none))
+    }
+    static func unpack(_ p: Pointer?, _ free: (Pointer?) -> Void, deepSeekSearch: Bool = false) throws -> Object {
+        let obj = try packet(p, free)
         if !obj.flag("ok") {
             // Only the search decoder sets a positive failure count when no
             // row survived. A top-level provider error has no such receipt.
@@ -52,6 +54,21 @@ enum Native {
     }
     static func tools(_ value: Object) throws -> Object {
         try unpack(vey_tools(json(value)), vey_tools_free)
+    }
+    struct InvalidArguments: Error { let reason: String }
+    static func validateTool(_ name: String, args: Object, schema: Object, remote: Bool) throws -> Object {
+        var request: Object = ["op": "validate", "name": name, "arguments": args, "tools": [schema]]
+        guard remote else { return try tools(request) }
+        request["validate_alternatives"] = true
+        let result = try packet(vey_tools(json(request)), vey_tools_free)
+        guard result.flag("ok") else {
+            // Only this local validator emits fixed argument hints. A server
+            // response, malformed schema or validation limit cannot supply one.
+            let issue = result.object("error")
+            guard issue.string("code") == "arguments" else { throw VeyFault.native(issue.string("code")) }
+            throw InvalidArguments(reason: issue.string("message"))
+        }
+        return result
     }
     static func agent(_ value: Object) throws -> Object {
         try unpack(vey_agents(json(value)), vey_agents_free)

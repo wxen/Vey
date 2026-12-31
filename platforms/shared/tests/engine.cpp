@@ -2,6 +2,7 @@
 #include "../native/engine.h"
 #include "../native/photo.h"
 #include "../native/reply-links.h"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <chrono>
@@ -909,6 +910,114 @@ void externalLoop(bool allow) {
     assert(reply.at("info").at("calls")==1);
     activity(reply,3,1,allow?1:0,allow?0:1);
     assert(turns==2 && dispatched==(allow ? 1 : 0));
+}
+void remoteArgumentChecks() {
+    const Json choices=Json::parse(R"([{"required":["id"]},{"required":["query"]}])");
+    const Json unknown=Json::parse(R"([{"required":["id"]},{"patternProperties":{"^query$":false}}])");
+    const Json id={{"id","example-id"}},query={{"query","example-query"}};
+    const Json both={{"id","example-id"},{"query","example-query"}};
+    enum class Flow { single, retry, mixed, peerRejection, badSchema };
+    auto check=[&](std::string key,const Json& alternatives,Json args,bool allow=true,
+                   std::string invalid="",Flow flow=Flow::single) {
+        const bool correct=flow==Flow::retry, mixed=flow==Flow::mixed, rejected=flow==Flow::peerRejection;
+        auto schema=Json::parse(R"({"type":"object","properties":{"id":{"type":"string"},"query":{"type":"string"}},"additionalProperties":false})");
+        schema[key]=alternatives;
+        Mock m;
+        m.grant=allow;
+        auto s=demoService();
+        s["stream"]=false;
+        m.call({{"op","service.save"},{"value",s}});
+        m.call({{"op","service.save"},{"value",{{"id","extra"},{"name","External"},{"provider","mcp"},
+            {"baseURL","https://mcp.example/endpoint"}}}});
+        int turns=0;
+        std::vector<Json> reviews,requests;
+        m.pendingApproval=[&](const Json& event){
+            const auto& value=event.at("value");
+            assert(value.at("tool")=="find");
+            reviews.push_back(value.at("arguments"));
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            auto body=Json::parse(req.body);
+            if(req.url=="https://mcp.example/endpoint") {
+                Json result=Json::object();
+                if(body.at("method")=="tools/list") {
+                    result["tools"]=Json::array({{{"name","find"},{"inputSchema",schema}}});
+                } else if(body.at("method")=="tools/call") {
+                    const auto& params=body.at("params");
+                    assert(params.at("name")=="find");
+                    requests.push_back(params.at("arguments"));
+                    result={{"isError",rejected},{"content",Json::array({
+                        {{"type","text"},{"text",rejected?"rejected":"found"}}})}};
+                }
+                sink(Json{{"jsonrpc","2.0"},{"id",body.at("id")},{"result",result}}.dump());
+                return Response{200,0,{},{}};
+            }
+            if(++turns==1) {
+                const auto& tools=body.at("tools");
+                auto offered=std::find_if(tools.begin(),tools.end(),[](const auto& t){
+                    return t.at("function").at("name")=="remote__find";
+                });
+                assert(offered!=tools.end()&&offered->at("function").at("parameters")==schema);
+                if(!mixed)return callTool(sink,"remote__find",args,"first");
+                auto propose=[](const char* token,const Json& values){
+                    return Json{{"id",token},{"type","function"},
+                        {"function",{{"name","remote__find"},{"arguments",values.dump()}}}};
+                };
+                Json calls=Json::array({propose("first",args),propose("second",id)});
+                Json message={{"role","assistant"},{"content",""},{"tool_calls",calls}};
+                sink(Json{{"choices",Json::array({{{"message",message},{"finish_reason","tool_calls"}}})}}.dump());
+                return Response{200,0,{},{}};
+            }
+            const auto& rows=body.at("messages");
+            auto result=[&](size_t offset,const char* token){
+                const auto& row=rows.at(rows.size()-offset);
+                assert(row.at("role")=="tool"&&row.at("tool_call_id")==token);
+                return Json::parse(row.at("content").get<std::string>());
+            };
+            if(turns==2&&!invalid.empty()) {
+                const auto failure=result(mixed?2:1,"first");
+                assert(failure.at("error")=="invalid_arguments");
+                assert(failure.at("message").get<std::string>().find(invalid)!=std::string::npos);
+                assert(failure.dump().find("example-")==std::string::npos);
+                if(!mixed)assert(reviews.empty()&&requests.empty());
+                if(correct)return callTool(sink,"remote__find",id,"retry");
+            }
+            if(invalid.empty()||mixed||turns==3) {
+                const auto tool=result(1,mixed?"second":turns==3?"retry":"first");
+                if(allow)assert(tool.at("isError")==rejected&&tool.at("text")==(rejected?"rejected":"found"));
+                else assert(tool.at("error")=="user_declined");
+            }
+            return plain(sink,"done");
+        };
+        auto payload=chat();
+        payload["mcpId"]="extra";
+        if(flow==Flow::badSchema) {
+            m.call(payload,"tool");
+            assert(turns==1&&reviews.empty()&&requests.empty());
+            return;
+        }
+        const auto reply=m.call(payload);
+        const bool reviewed=correct||mixed||invalid.empty();
+        const std::vector<Json> expected={correct||mixed?id:args};
+        assert(turns==(correct?3:2));
+        assert(reviewed?reviews==expected:reviews.empty());
+        assert(reviewed&&allow?requests==expected:requests.empty());
+        activity(reply,3,correct||mixed?2:1,requests.size(),reviewed&&!allow?1:0);
+        assert(reply.at("info").at("calls")==((correct||mixed)?2:1));
+    };
+    check("oneOf",choices,id);
+    check("oneOf",choices,query,false);
+    check("oneOf",choices,Json::object(),true,"No oneOf");
+    check("oneOf",choices,both,true,"Multiple oneOf");
+    check("anyOf",choices,both);
+    check("anyOf",choices,Json::object(),true,"anyOf");
+    check("anyOf",choices,{{"id",5}},true,"type");
+    check("oneOf",unknown,id,true,"",Flow::peerRejection);
+    check("oneOf",unknown,both);
+    check("oneOf",unknown,query,false);
+    check("oneOf",choices,both,true,"oneOf",Flow::retry);
+    check("oneOf",choices,both,true,"oneOf",Flow::mixed);
+    check("oneOf",Json::array(),id,true,"",Flow::badSchema);
 }
 // Synthetic marker stream, only for testing the post-encoder boundary.
 Bytes markerFixture() {
@@ -5424,5 +5533,6 @@ int main() {
     localLoop();
     externalLoop(false);
     externalLoop(true);
+    remoteArgumentChecks();
     std::cout << "Cross-platform engine checks passed.\n";
 }

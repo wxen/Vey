@@ -449,17 +449,33 @@ bool matches_type(const J &value, const S &type) {
     reject("schema", "Unknown parameter type");
 }
 
-void require(bool valid) {
-    if (!valid) reject("arguments", "Arguments violate the input schema");
-}
+enum class Match { no, partial, yes };
 
-void check(const J &value, const J &schema, bool &partial, size_t &visits) {
+// Only fixed text can reach an argument error. Never echo service-supplied
+// keys, schema descriptions, enum members or values from the proposal.
+constexpr auto argument_error = "Arguments violate the input schema";
+struct Validation {
+    Match match;
+    const char *reason = nullptr;
+};
+
+Validation check(const J &value, const J &schema, bool alternatives, size_t &visits) {
     if (++visits > 65536) reject("complexity", "Argument validation limit reached");
-    if (schema.is_boolean()) {
-        require(schema.get<bool>());
-        return;
-    }
+    if (schema.is_boolean()) return {schema.get<bool>() ? Match::yes : Match::no};
     if (!schema.is_object()) reject("schema", "Expected a parameter schema");
+    bool partial = false;
+    const char *failure = nullptr;
+    auto require = [&](bool pass, const char *reason = argument_error) {
+        if (pass) return;
+        // A failed alternative is ordinary data. Legacy callers still fail immediately.
+        if (!alternatives) reject("arguments", argument_error);
+        if (!failure) failure = reason;
+    };
+    auto child = [&](const J &item, const J &rule, const char *reason = argument_error) {
+        const auto result = check(item, rule, alternatives, visits);
+        require(result.match != Match::no, result.reason ? result.reason : reason);
+        partial |= result.match == Match::partial;
+    };
     static const Terms supported = {"type",
                                     "properties",
                                     "additionalProperties",
@@ -488,21 +504,26 @@ void check(const J &value, const J &schema, bool &partial, size_t &visits) {
                                     "readOnly",
                                     "writeOnly"};
     for (auto it = schema.begin(); it != schema.end(); ++it)
-        if (!supported.count(it.key())) partial = true;
+        if (!supported.count(it.key()) &&
+            !(alternatives && (it.key() == "oneOf" || it.key() == "anyOf")))
+            partial = true;
     if (schema.contains("type")) {
         const auto &type = schema.at("type");
+        constexpr auto wrong_type = "An argument has the wrong type";
         if (type.is_array()) {
             bool matched = false;
             for (const auto &name : type)
                 if (matches_type(value, name.get<S>())) matched = true;
-            require(matched);
+            require(matched, wrong_type);
         } else
-            require(matches_type(value, type.get<S>()));
+            require(matches_type(value, type.get<S>()), wrong_type);
     }
-    if (schema.contains("const")) require(value == schema.at("const"));
+    if (schema.contains("const"))
+        require(value == schema.at("const"), "An argument differs from its required constant");
     if (schema.contains("enum")) {
         const auto &entries = list(schema, "enum", 4096);
-        require(std::find(entries.begin(), entries.end(), value) != entries.end());
+        require(std::find(entries.begin(), entries.end(), value) != entries.end(),
+                "An argument is outside the allowed enum");
     }
     auto length_check = [&](size_t n, const char *min_key, const char *max_key) {
         if (schema.contains(min_key) &&
@@ -511,27 +532,31 @@ void check(const J &value, const J &schema, bool &partial, size_t &visits) {
         if (schema.contains(max_key) &&
             (!schema.at(max_key).is_number_integer() || schema.at(max_key) < 0))
             reject("schema", "Invalid size bound");
-        if (schema.contains(min_key)) require(schema.at(min_key) <= n);
-        if (schema.contains(max_key)) require(schema.at(max_key) >= n);
+        if (schema.contains(min_key)) require(schema.at(min_key) <= n, "Below a minimum size");
+        if (schema.contains(max_key)) require(schema.at(max_key) >= n, "Above a maximum size");
     };
     if (value.is_object()) {
         length_check(value.size(), "minProperties", "maxProperties");
         for (const auto &key : list(schema, "required", 4096))
-            require(value.contains(key.get<S>()));
+            require(value.contains(key.get<S>()), "A required argument is missing");
         const auto props = schema.find("properties");
         if (props != schema.end() && !props->is_object()) reject("schema", "Invalid property schema");
         for (auto it = value.begin(); it != value.end(); ++it) {
-            if (props != schema.end() && props->contains(it.key()))
-                check(*it, props->at(it.key()), partial, visits);
-            else if (schema.contains("additionalProperties"))
-                check(*it, schema.at("additionalProperties"), partial, visits);
+            if (props != schema.end() && props->contains(it.key())) child(*it, props->at(it.key()));
+            // A pattern may own this key. Its applicability remains unknown.
+            else if (schema.contains("additionalProperties") &&
+                     !(alternatives && schema.contains("patternProperties")))
+                child(*it, schema.at("additionalProperties"), "An extra argument is not allowed");
         }
     }
     if (value.is_array()) {
         length_check(value.size(), "minItems", "maxItems");
-        if (schema.contains("items"))
-            for (auto &item : value)
-                check(item, schema.at("items"), partial, visits);
+        if (schema.contains("items")) {
+            // Leave the prefix partial. Only its tail is governed by items.
+            const size_t first = alternatives ? list(schema, "prefixItems", 4096).size() : 0;
+            for (size_t i = first; i < value.size(); ++i)
+                child(value[i], schema.at("items"));
+        }
     }
     if (value.is_string()) {
         size_t n = 0;
@@ -543,11 +568,38 @@ void check(const J &value, const J &schema, bool &partial, size_t &visits) {
         for (auto name : {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"})
             if (schema.contains(name) && !schema.at(name).is_number())
                 reject("schema", "Invalid numeric bound");
-        if (schema.contains("minimum")) require(value >= schema.at("minimum"));
-        if (schema.contains("maximum")) require(value <= schema.at("maximum"));
-        if (schema.contains("exclusiveMinimum")) require(value > schema.at("exclusiveMinimum"));
-        if (schema.contains("exclusiveMaximum")) require(value < schema.at("exclusiveMaximum"));
+        constexpr auto out_of_range = "A number is outside its allowed range";
+        if (schema.contains("minimum")) require(value >= schema.at("minimum"), out_of_range);
+        if (schema.contains("maximum")) require(value <= schema.at("maximum"), out_of_range);
+        if (schema.contains("exclusiveMinimum"))
+            require(value > schema.at("exclusiveMinimum"), out_of_range);
+        if (schema.contains("exclusiveMaximum"))
+            require(value < schema.at("exclusiveMaximum"), out_of_range);
     }
+    if (alternatives) {
+        for (bool exclusive : {false, true}) {
+            const auto key = exclusive ? "oneOf" : "anyOf";
+            if (!schema.contains(key)) continue;
+            const auto &choices = list(schema, key, 4096);
+            if (choices.empty()) reject("schema", "Expected nonempty alternatives");
+            size_t definite = 0;
+            bool possible = false;
+            // All choices share the visit budget. A later schema error must still surface.
+            for (const auto &choice : choices) {
+                const auto result = check(value, choice, true, visits);
+                definite += result.match == Match::yes;
+                possible |= result.match == Match::partial;
+            }
+            require(definite || possible,
+                    exclusive ? "No oneOf alternative matched. Match exactly one"
+                              : "No anyOf alternative matched. Match at least one");
+            if (exclusive)
+                require(definite <= 1, "Multiple oneOf alternatives matched. Match exactly one");
+            partial |= possible && (exclusive || !definite);
+        }
+    }
+    if (failure) return {Match::no, failure};
+    return {partial ? Match::partial : Match::yes};
 }
 
 J arguments(const J &raw) {
@@ -573,11 +625,11 @@ J validate(const J &j) {
         reject("schema", "Missing or unsupported input schema");
     const auto &schema = match->at("inputSchema");
     auto args = arguments(j.at("arguments"));
-    bool partial = false;
     size_t visits = 0;
-    check(args, schema, partial, visits);
+    const auto result = check(args, schema, j.value("validate_alternatives", false), visits);
+    if (result.match == Match::no) reject("arguments", result.reason ? result.reason : argument_error);
     (void)headers_for(schema, &args);
-    return {{"name", name}, {"arguments", std::move(args)}, {"partial", partial}};
+    return {{"name", name}, {"arguments", std::move(args)}, {"partial", result.match == Match::partial}};
 }
 
 S safe_name(const S &s) {

@@ -787,7 +787,13 @@ struct ToolBench {
             }
             // Validate exactly the interface the model saw. Only the resolved
             // address is used by the permission, request and progress paths.
-            let valid = try Native.tools(["op": "validate", "name": name, "arguments": raw, "tools": [format]])
+            let valid: Object
+            do {
+                valid = try Native.validateTool(name, args: raw, schema: format, remote: !source.isEmpty)
+            } catch let issue as Native.InvalidArguments {
+                return result("This call did not run. " + issue.reason
+                    + ". Use a new call ID if correcting the arguments.", .unavailable)
+            }
             if !privateMode {
                 guard try await store.claim(exchangeID + "/" + id) else {
                     return result("Already dispatched. Do not repeat.", .duplicate)

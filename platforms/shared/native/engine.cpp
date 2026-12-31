@@ -192,10 +192,13 @@ bool contextFailure(std::string_view raw) {
     } catch(const Failure&) {return false;}
 }
 
-Json sdk(char* response, void (*release)(char*), const char* fallback, bool deepSeekSearch=false) {
+Json sdkPacket(char* response, void (*release)(char*), const char* fallback) {
     std::unique_ptr<char, void(*)(char*)> owned(response, release);
     check(response, fallback);
-    auto value = decode(response, fallback);
+    return decode(response, fallback);
+}
+Json sdk(char* response, void (*release)(char*), const char* fallback, bool deepSeekSearch=false) {
+    auto value = sdkPacket(response,release,fallback);
     if (!value.value("ok", false)) {
         const auto error = value.contains("error") ? value.at("error") : Json();
         // Only the strict search parser can attest to rejected rows. Keep the
@@ -223,6 +226,17 @@ Json agent(const Json& input) {
 }
 Json tool(const Json& input) {
     return sdk(vey_tools(input.dump().c_str()), vey_tools_free, "tool");
+}
+Json validateTool(const Json& schemas, const Json& call, bool remote) {
+    Json input{{"op","validate"},{"tools",schemas},{"name",call.at("name")},
+               {"arguments",call.at("arguments")}};
+    if (!remote) return tool(input);
+    input["validate_alternatives"]=true;
+    auto result=sdkPacket(vey_tools(input.dump().c_str()),vey_tools_free,"tool");
+    // Only fixed hints from this local check can reach the model. Keep
+    // malformed schemas and validation limits terminal.
+    if (!result.value("ok",false)) check(result.at("error").value("code","")=="arguments","tool");
+    return result;
 }
 Json provider(const Json& input) {
     return sdk(aip_call(input.dump().c_str()), aip_free, "provider");
@@ -4112,14 +4126,22 @@ struct Task {
                         }
                     }
                 }
-                auto valid = tool({{"op","validate"},{"tools",schemas},
-                                   {"name",call.at("name")},{"arguments",call.at("arguments")}});
-                auto binding = selected.at("bindings").at(call.at("name").get<std::string>());
-                auto name = binding.at("name").get<std::string>();
-                const auto& args = valid.at("arguments");
-                auto remote = binding.value("source","") == "remote";
-                if (early && (remote || name=="web_search" || name=="page_read")) return;
+                const auto& bindings = selected.at("bindings");
+                const auto binding = bindings.find(call.at("name").get_ref<const std::string&>());
+                check(binding != bindings.end(),"tool");
+                const auto name = binding->at("name").get<std::string>();
+                const bool remote = binding->value("source","") == "remote";
+                if (early && remote) return;
+                const auto valid=validateTool(schemas,call,remote);
+                if (early && (name=="web_search" || name=="page_read")) return;
                 check(issued.insert(key).second && ++callsMade <= maxCalls, "loop");
+                if (!valid.value("ok",false)) {
+                    results[key]={{"error","invalid_arguments"},{"message","This call did not run. "+
+                        valid.at("error").at("message").get<std::string>()+
+                        ". Use a new call ID if correcting the arguments."}};
+                    return;
+                }
+                const auto& args = valid.at("arguments");
                 progress("tool",remote?"remote":name);
                 live();
                 if(extended)check(Clock::now()+1s<=deadline,"sustained_limit");
@@ -4127,7 +4149,7 @@ struct Task {
                     if (!permit(peer.route.service.at("name"),name,args)) {
                         results[key] = {{"error","user_declined"}};
                     } else {
-                        auto schema = catalog.at(binding.at("index").get<size_t>()).at("inputSchema");
+                        auto schema = catalog.at(binding->at("index").get<size_t>()).at("inputSchema");
                         auto out = rpc(peer,"tools/call",{{"name",name},{"arguments",args}},schema);
                         auto value = out.value("text","");
                         check(value.size() <= 64*1024,"large");
