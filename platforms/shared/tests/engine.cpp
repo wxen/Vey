@@ -2454,11 +2454,19 @@ void deepSeekWeb() {
         assert(m.requests.size()==1&&prompts(m)==0);
         end(m,q);
     }
-    for(const std::string mode:{"correct","repeat","unknown","mixed","revoked"}) {
+    for(const std::string mode:{"correct","repeat","unknown","mixed","revoked","withdrawn"}) {
         Mock m;
         save(m,root);
         auto q=make(m);
         int models=0,searches=0,reads=0;
+        auto withdraw=[&] {
+            auto prefs=Json::parse(m.data.at("data-prefs"));
+            prefs["confirmEvery"]=true;
+            m.data["data-prefs"]=prefs.dump();
+        };
+        if(mode=="withdrawn")m.onWebStatus=[&](const Json& status) {
+            if(status.at("stage")=="pageSkipped")withdraw();
+        };
         m.transport=[&](const Request& req,const Sink& sink) {
             if(!req.modelRequest) {
                 if(req.url==root+"/v1/tools/search")++searches;
@@ -2477,12 +2485,12 @@ void deepSeekWeb() {
             if(models==3) {
                 const auto receipt=Json::parse(last.at("content").get<std::string>());
                 assert(receipt.at("error")=="web_reference_required"&&reads==0);
+                const auto& hint=receipt.at("message").get_ref<const std::string&>();
+                assert(last.at("tool_call_id")=="bad"&&hint.find("https:")==hint.npos);
+                if(mode=="withdrawn")assert(hint.find("p1")==hint.npos&&hint.find("rank")!=hint.npos);
+                else assert(hint.find(R"({"ref":"p1"})")!=hint.npos);
                 if(mode=="repeat")return callTool(sink,"page_read",{{"url",page}},"repeat");
-                if(mode=="revoked") {
-                    auto prefs=Json::parse(m.data.at("data-prefs"));
-                    prefs["confirmEvery"]=true;
-                    m.data["data-prefs"]=prefs.dump();
-                }
+                if(mode=="revoked")withdraw();
                 return callTool(sink,"page_read",{{"ref","p1"}},"correct");
             }
             assert(models==4);
@@ -2492,11 +2500,12 @@ void deepSeekWeb() {
             return plain(sink,"Done.");
         };
         const bool bad=mode=="unknown"||mode=="mixed";
-        const auto reply=m.call(q,bad?"tool":mode=="revoked"?"consent":"");
+        const bool withdrawn=mode=="revoked"||mode=="withdrawn";
+        const auto reply=m.call(q,bad?"tool":withdrawn?"consent":"");
         assert(searches==1&&reads==(mode=="correct")&&prompts(m)==0);
-        assert(models==(bad?2:mode=="revoked"?3:4));
-        if(!bad&&mode!="revoked")assert(reply.at("text")=="Done.");
-        if(!bad&&mode!="revoked")activity(reply,4,3,1+reads);
+        assert(models==(bad?2:withdrawn?3:4));
+        if(!bad&&!withdrawn)assert(reply.at("text")=="Done.");
+        if(!bad&&!withdrawn)activity(reply,4,3,1+reads);
         end(m,q);
     }
     // URL-only branches never publish labels. Test the wire after a public

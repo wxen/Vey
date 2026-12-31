@@ -159,6 +159,15 @@ actor PublicReadTrail {
         let value = pageKeys[n - 1]
         return permits("page_read", value: value) ? value : nil
     }
+    // A hint can repeat only a key already delivered to this account. Compare
+    // the exact bytes and recheck the same authority as a normal ref read.
+    func deliveredReference(for address: String, from service: Service, alternate: Bool) -> String? {
+        guard available(.read), let index = pageKeys.prefix(deliveredKeys).firstIndex(where: {
+            $0.utf8.elementsEqual(address.utf8)
+        }) else { return nil }
+        let key = "p" + String(index + 1)
+        return resolve(key, from: service, alternate: alternate) == nil ? nil : key
+    }
     func isGuessedPublicLink(_ value: String) -> Bool {
         !privateSource && !addresses.contains(value) && Self.publicLink(value)
     }
@@ -777,8 +786,13 @@ struct ToolBench {
                         let link = await readTrail.resolve(requested, from: service, alternate: alternateAccount)
                     else {
                         await events(.notice(origin + " · " + L("The reference did not match a usable search result for this turn. No page was requested.")))
-                        return result("Tool unavailable. Unknown page reference. Use an exact ref from a completed "
-                            + "search in this turn. No page was requested.", .unavailable)
+                        if args.count == 1, let address = args["url"] as? String, let service = referenceService,
+                            let key = await readTrail.deliveredReference(for: address, from: service, alternate: alternateAccount) {
+                            return result("No page was requested. For this result, use page_read with only "
+                                + #"{"ref":"\#(key)"} and a new call ID."#, .unavailable)
+                        }
+                        return result("Unknown page reference. No page was requested. Use only the ref shown "
+                            + "on this turn's search result. Never infer it from rank.", .unavailable)
                     }
                     args = ["url": link]
                     resolvedLink = link

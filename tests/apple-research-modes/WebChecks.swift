@@ -2004,6 +2004,24 @@ extension Integration {
         try await engine.run(nextTurn,commit:{})
         let (stale,dispatched)=await WebLog.shared.data()
         precondition(stale.isEmpty && dispatched.isEmpty)
+        // The first row of the second search is p2. Only a fresh ref call
+        // can read it. Inspect the actual tool result in the next request.
+        await WebLog.shared.clear()
+        await WebLog.shared.comparison()
+        await Fixture.shared.reset(["compare:archive","compare:library","read","compare:p2","stop"])
+        try await engine.run(turn)
+        let (packets,_) = await Fixture.shared.result()
+        let (prompts,sends) = await WebLog.shared.data()
+        precondition(packets.count == 5 && prompts.isEmpty)
+        precondition(sends.map { $0.url?.lastPathComponent } == ["search","search","fetch"])
+        let delivered = try Native.object(packets[2]).objects("messages").last!
+        let results = WebEvidence.searchRows(delivered.string("content"))!.rows
+        precondition(results.map { $0.string("ref") } == ["p2","p1"] && results.first?.string("url") == target)
+        let receipt = try Native.object(packets[3]).objects("messages").last!
+        precondition(receipt.string("role") == "tool" && receipt.string("tool_call_id") == "read3")
+        precondition(receipt.string("content").contains(#"{"ref":"p2"}"#) && !receipt.string("content").contains("https:"))
+        let fetched = try Native.object(sends[2].httpBody!)
+        precondition(fetched.string("url") == target)
         // A public reference cannot widen a scope. Both operands and extra
         // keys must fail locally even when a valid ref is already known.
         var explicit = ToolBench(prefs:settings, store:store, memories:[], documents:[],
@@ -2020,14 +2038,39 @@ extension Integration {
         let mismatch = "page_read · " + L(
             "The reference did not match a usable search result for this turn. No page was requested.")
         precondition(earlyRequest.content.contains("Unknown page reference.") && !earlyRequest.enteredHandler)
-        await explicit.readTrail.confirmDelivery()
-        for args in [["url":target], ["ref":"p1","url":target], ["ref":"p1","extra":"a"], ["ref":"p2"], ["ref":"P1"]] {
+        precondition(earlyRequest.content.contains("Never infer it from rank.") && !earlyRequest.content.contains("p1"))
+        func rejection(_ args: Object) async throws -> String {
             let denied = try await explicit.run(["id":uuid(),"name":"page_read","arguments":args])
-            precondition(denied.outcome == .unavailable && !denied.enteredHandler)
-            precondition(denied.content == earlyRequest.content && !denied.content.contains(mismatch))
+            precondition(denied.outcome == .unavailable && !denied.enteredHandler && denied.web == nil)
+            precondition(denied.localPageURL == nil && denied.deliveredWebKey == nil && !denied.automaticPublicRead)
+            precondition(!denied.content.contains(mismatch) && !denied.content.contains("https:"))
+            return denied.content
         }
+        let pending = try await rejection(["url":target])
+        precondition(pending == earlyRequest.content)
+        await explicit.readTrail.confirmDelivery()
+        let exact = try await rejection(["url":target])
+        precondition(exact.contains(#"{"ref":"p1"}"#) && exact.contains("No page was requested."))
+        let invalid: [Object] = [["ref":"p1","url":target], ["ref":"p1","extra":"a"], ["ref":"p2"], ["ref":"P1"],
+            ["url":target,"extra":"a"], ["url":target + " "], ["url":other], ["ref":target], ["url":[target]],
+            ["url":"https://example.com/sign-out"], ["url":"https://EXAMPLE.COM/a"], ["url":"https://example.com/A"]]
+        for args in invalid {
+            let denied = try await rejection(args)
+            precondition(denied == earlyRequest.content)
+        }
+        explicit.alternateAccount = true
+        let otherIssuer = try await rejection(["url":target])
+        explicit.alternateAccount = false
+        explicit.privateMode = true
+        let privateTurn = try await rejection(["url":target])
+        explicit.privateMode = false
+        await explicit.readTrail.restrict()
+        let restricted = try await rejection(["url":target])
+        try await explicit.setup(question.text, research:false)
+        let staleURL = try await rejection(["url":target])
+        precondition([otherIssuer,privateTurn,restricted,staleURL].allSatisfy { $0 == earlyRequest.content })
         let diagnostics = await WebLog.shared.notices.filter { $0.hasPrefix("page_read · ") }
-        precondition(diagnostics == Array(repeating: mismatch, count: 6))
+        precondition(diagnostics == Array(repeating: mismatch, count: invalid.count + 7))
         let (rejected,accepted) = await WebLog.shared.data()
         precondition(rejected.isEmpty && accepted.count == 1)
         try await explicit.setup("Read " + target, research:false)

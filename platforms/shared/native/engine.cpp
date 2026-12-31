@@ -3719,6 +3719,17 @@ struct Task {
         return {{"results",std::move(hits)},{"truncated",shortened},{"failedCount",failed}};
     }
 
+    // A declined URL cannot spend a read. Withhold the hint if the turn
+    // expired, approval changed or the remaining reads were used elsewhere.
+    bool canSuggestReference(Route reader) {
+        reader.pageReference=true;
+        try {
+            Lock guard(storageMutex);
+            return checkTurn(reader,readConfig(host));
+        } catch(const Failure&) {return false;}
+          catch(const Json::exception&) {return false;}
+    }
+
     void webOutcome(const std::string& name,const Json& result,bool canRead) {
         if(BatchLookups::reused(result))return;
         if(result.contains("error")) {
@@ -4243,13 +4254,20 @@ struct Task {
                     if(args.size()==1&&link!=args.end()&&link->is_string()) {
                         const auto& url=link->get_ref<const std::string&>();
                         const auto end=pageRefs.begin()+publishedRefs;
-                        if(publicPages.count(url)&&std::find(pageRefs.begin(),end,url)!=end) {
+                        const auto found=std::find(pageRefs.begin(),end,url);
+                        if(publicPages.count(url)&&found!=end) {
                             if(early)return;
                             check(issued.insert(key).second&&++callsMade<=maxCalls,"loop");
                             results[key]={{"error","web_reference_required"},{"message",
-                                "No page was requested. Use page_read with only the exact ref from "
-                                "a completed search result in this turn. Do not send a URL."}};
+                                "No page was requested. Use only the ref shown on this turn's search result. "
+                                "Never infer it from rank."}};
                             webOutcome("page_read",results.at(key),true);
+                            // The progress callback can change the active permission.
+                            if(canSuggestReference(reader)) {
+                                const auto ref="p"+std::to_string(found-pageRefs.begin()+1);
+                                results[key]["message"]="No page was requested. For this result, use page_read with only "
+                                    "{\"ref\":\""+ref+"\"} and a new call ID.";
+                            }
                             return;
                         }
                     }
