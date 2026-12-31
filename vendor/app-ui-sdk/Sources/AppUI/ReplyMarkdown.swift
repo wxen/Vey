@@ -39,6 +39,8 @@ public enum ReplyMarkdown {
         public let separated: Bool
         /// Zero for root items and non-list content. Nested items use 1 or 2.
         public let listDepth: Int
+        /// An explicit single-level quotation. Its marker stays in the source.
+        public fileprivate(set) var quoted = false
     }
 
     // A heading ends at the first physical line break, even when a model
@@ -97,6 +99,12 @@ public enum ReplyMarkdown {
                 if separated { columns.removeAll(keepingCapacity: true) }
                 result.append(literal(String(line), separated: separated))
                 separated = false
+            } else if !continuation, indent <= 3, let quote = quotedBody(content) {
+                flush()
+                columns.removeAll(keepingCapacity: true)
+                result.append(Paragraph(style: .body, text: String(quote), separated: separated,
+                                        listDepth: 0, quoted: true))
+                separated = false
             } else if !continuation, (indent <= 3 || (nested && content.first != "#")),
                       let (style, label) = blockLine(content) {
                 flush()
@@ -118,6 +126,21 @@ public enum ReplyMarkdown {
         }
         flush()
         return result
+    }
+
+    private static func quotedBody(_ line: Substring) -> Substring? {
+        guard line.first == ">", let space = line.dropFirst().first, space == " " || space == "\t" else { return nil }
+        let body = line.dropFirst().drop(while: { $0 == " " || $0 == "\t" })
+        guard let first = body.first, !">=+-−.,#".contains(first),
+              first.unicodeScalars.first?.properties.generalCategory != .currencySymbol else { return nil }
+        // Preserve comparisons and quantities. A quoted sentence can begin
+        // with a year in Chinese or Japanese, followed by a date or event.
+        if first.isNumber {
+            let digits = body.prefix(5).prefix { $0.isASCII && $0.isNumber }
+            guard digits.count == 4, body.dropFirst(4).drop(while: { $0 == " " }).first == "年",
+                  body.contains(where: { "。！？".contains($0) }) else { return nil }
+        }
+        return body
     }
 
     private static func blockLine(_ line: Substring) -> (Paragraph.Style, Substring)? {

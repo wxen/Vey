@@ -20,13 +20,13 @@ enum Platform { static func copy(_ value: String) { preconditionFailure("No clip
 func L(_ key: String) -> String { key }
 SWIFT
 sed -n '/^struct RichText: View {/,$p' "$source" >> "$work/View.swift"
-sources=(vendor/app-ui-sdk/Sources/AppUI/{Theme,ReplyMarkdown,ReplyTypography,ReplyReading}.swift)
+sources=(vendor/app-ui-sdk/Sources/AppUI/{Theme,ReplyMarkdown,ReplyTypography,ReplyReading,ReplyTableIndex}.swift)
 mac="$(uname -m)-apple-macosx14.0"
 for target in "$mac" arm64-apple-ios17.0 arm64-apple-ios18.0 "arm64-apple-ios$(xcrun --sdk iphoneos --show-sdk-version)";do
     sdk=iphoneos
     [[ "$target" = "$mac" ]] && sdk=macosx
     xcrun swiftc -swift-version 5 -typecheck -target "$target" -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
-        -module-cache-path "$work/modules" "${sources[@]}" "$work/View.swift"
+        -module-cache-path "$work/modules" "${sources[@]}" "$work/View.swift" platforms/apple/UI/ReplyTableSheet.swift
     echo "Type-checked $target"
 done
 xcrun swiftc -swift-version 5 -O -parse-as-library -target "$mac" -module-cache-path "$work/modules" \

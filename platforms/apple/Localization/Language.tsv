@@ -948,3 +948,16 @@ Other sources sent to the model	发给模型的其他资料	モデルに送っ�
 Sources sent to the model	发给模型的资料	モデルに送った資料
 Vey shows up to 16 public links for this turn. A matching URL shows what the model received. It does not verify the claim.	最多显示本轮的 16 个公开链接。网址匹配只说明模型收到了哪些资料，不能证明结论正确。	今回の公開リンクを最大16件表示します。URL の一致から分かるのはモデルが受け取った資料です。回答の正しさは保証されません。
 Copy link	复制链接	リンクをコピー
+Date order	按日期	日付順
+Numeric order	按数值	数値順
+Text order	按文本	文字順
+No matching rows	没有匹配的行	該当する行はありません
+View table	查看表格	表を開く
+Filter rows	筛选行	行を絞り込む
+Column {n}	第 {n} 列	{n} 列目
+Sort by column	按列排序	並べ替える列
+Original order	原始顺序	元の順序
+Ascending	升序	昇順
+Descending	降序	降順
+Reset order	恢复原序	元の順序に戻す
+{rows} rows	{rows} 行	{rows} 行

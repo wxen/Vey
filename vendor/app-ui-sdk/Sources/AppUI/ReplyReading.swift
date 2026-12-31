@@ -25,7 +25,7 @@ public extension ReplyMarkdown {
         guard !source.isEmpty, source.utf8.count <= 65_536 else { return source }
         let hasMarkup = source.utf8.contains { byte in
             switch byte {
-            case 35, 38, 42, 43, 45, 60, 91, 92, 95, 96, 124, 126: return true
+            case 35, 38, 42, 43, 45, 60, 62, 91, 92, 95, 96, 124, 126: return true
             default: return false
             }
         }

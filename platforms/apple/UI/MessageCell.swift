@@ -554,6 +554,12 @@ private struct ReplyLine: View, Equatable {
             .padding(.leading, min(26, size * 1.18) * Double(part.listDepth))
         case .body:
             Text(ReplyTypography.display(part.text, size: size, design: design, emphasis: emphasis))
+                .padding(.leading, part.quoted ? 14 : 0)
+                .overlay(alignment: .leading) {
+                    if part.quoted {
+                        Capsule().fill(.primary.opacity(0.24)).frame(width: 3).accessibilityHidden(true)
+                    }
+                }
         case .literal:
             Text(verbatim: part.text)
         }
@@ -632,9 +638,12 @@ private struct ReplyBlocks: View, Equatable {
                 .accessibilityElement(children: .contain)
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            Button(L("Copy table"), systemImage: "doc.on.doc") { Platform.copy(data.source) }
-                .font(.caption).buttonStyle(.borderless).foregroundStyle(.secondary)
-                .accessibilityIdentifier("copy-reply-table")
+            HStack(spacing: 18) {
+                ReplyTableButton(cells: rows)
+                Button(L("Copy table"), systemImage: "doc.on.doc") { Platform.copy(data.source) }
+                    .accessibilityIdentifier("copy-reply-table")
+            }
+            .font(.caption).buttonStyle(.borderless).foregroundStyle(.secondary)
         }
     }
 }
