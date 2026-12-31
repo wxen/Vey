@@ -13,7 +13,7 @@ The file stays unchanged. Selecting a passage changes what is attached to this m
 
 ## Find a passage from your question
 
-In the development version after 1.8.0, type a question in the composer and open the attachment. Choose **Find from question**. For example, if you ask which gate the evening team should use, review the suggested passages for a newer notice, a different team or an exception. Move between suggestions with the arrows. The viewer brings the matching words into view while selecting their surroundings.
+In the development version after 1.8.0, type a question in the composer and open the attachment. Choose **Find from question**. For example, if you ask which gate the evening team should use, review the suggested passages for a newer notice, a different team or an exception. Move between suggestions with the arrows. The viewer brings the matching words into view while selecting their surroundings. When you reopen an unsent excerpt, the viewer returns to the match if it is still inside your selection.
 
 Review and adjust one passage, then choose **Use selection**. Closing the preview without using a selection leaves the question and the attachment unchanged. You still choose when to send.
 
@@ -33,6 +33,12 @@ A preview can omit original document content, layout, formulas or graphics. **Re
 
 With automatic reading enabled, a parsed reply may be read aloud after completion. The attachment viewer itself starts no speech or microphone capture. Encrypted transfers use their separate import path in Settings.
 
+### What the model knows about a long attachment
+
+After 1.8.0, when an ordinary Apple chat includes more than 12,000 characters from a text attachment, Vey can tell the model that the preview ends early. It describes local search only if the built-in document tool is available. A search still needs a decision from the model and can add paid follow-up requests. No search is required. Turning off document lookup leaves only the omission notice.
+
+This short note uses space left after model selection and history preparation. If there is no room, the original input takes priority. The note never enters saved messages. A later clause can be a correction, a historical proposal or a rule for a different group. Check the cited wording before acting on it.
+
 ## When an earlier file no longer fits
 
 In the development version, if an older file message falls outside the chat budget, Vey can flag the omission and skips that message when choosing an automatic opening or related excerpt. A file can start with a proposal and end with a different decision. The old prefix alone could present the proposal as the final terms.
@@ -46,6 +52,14 @@ The new question stays intact. Reopen the source and attach the relevant passage
 The Apple document tool and local research lookup use the optional [match-based excerpt selection](https://github.com/wxen/mcp-tools-sdk/blob/74287469a863fb4b7a1ca4a98dc1b8fd44b0b463/docs/integration.md#anchoring-document-excerpts). The model's tool definition is unchanged. The host finds literal matches in the source and then fits their surroundings into the existing budget. It can also find terms in a different order. Exact excerpts refer to positions in the original UTF-8 bytes. Repeated text at different positions may still matter.
 
 The ordinary tool can return up to three passages per document within 3,000 bytes. The separate research lookup uses 3,200 bytes and may have to shorten material further to fit other inputs. An explicitly attached document can also contribute its beginning and ending without a search term. A match is evidence from the selected material. Vey cannot infer that no later amendment exists.
+
+## Several searches in one attached file
+
+If several local searches would exceed the remaining budget in an ordinary Apple chat, the app can fit results from the single current attachment on an eligible primary DeepSeek or OpenAI Responses route. This applies only to a batch made entirely of built-in document lookups, with saved-document retrieval off. A result that already fits keeps its original text. No other account receives the file.
+
+The client first checks that the original passage positions reproduce every successful result exactly. It can then present overlapping parts of this file once, keeping a reference in later results from the same batch. Two identical paragraphs at different file positions stay distinct. No text from a gap between excerpts can be added.
+
+If the result is still too large, Vey can shorten the surroundings of a match. It keeps the matched interval and at least 48 characters on each side when available. An ellipsis marks a cut. The app reports when passages were combined or shortened and uses the remaining answer step without offering more tools. If even the minimum will not fit, the turn stops. Select a smaller excerpt or increase the input budget before trying again. The [attachment budget fixtures](../tests/apple-page-budget/README.md#current-attachment-near-the-input-limit) cover buffered and streamed calls.
 
 ## Reproduce the checks
 

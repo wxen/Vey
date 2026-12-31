@@ -37,6 +37,8 @@ Apple 端末ではメッセージの操作から[テキストを選択](docs/mes
 
 質問を入力してから添付ファイルを開き、[質問から探す](docs/attachments.md#find-a-passage-from-your-question)を選びます。端末上で最大 3 か所の候補を表示します。日付や例外を確認してから「選択した部分だけ添付」を押してください。すでに抜粋を選んでいる場合は、その範囲だけを検索します。
 
+Apple 版の通常のチャットでは、[長い添付ファイルのプレビュー](docs/attachments.md#what-the-model-knows-about-a-long-attachment)に続きがあることを、入力に余裕があればモデルに伝えます。検索に伴い有料のリクエストが増える場合があります。同じファイルの検索結果が収まらないときは、重複する箇所をまとめられます。
+
 回答の下にあるメモの一覧から、[今のチャットだけで内容を訂正](docs/note-scope.md)できます。ほかのチャットでは元のメモを引き続き使えます。訂正を使った回答から元の内容を確認し、元に戻せます。
 
 同時に提案された同じ[ウェブ検索やページ取得](docs/web-routing.md#when-the-model-checks-the-same-source-again)では、結果を共有できます。モデルが結果を見た後で再度依頼すれば、残りの回数の範囲で最新の情報を取得します。Android と Windows では、対応する文章の整形が完了したときに[読んでいる位置や選択範囲](docs/reply-appearance.md#reading-while-the-answer-settles)を保ちます。

@@ -114,6 +114,10 @@ These controls apply to ordinary supported chat requests. Private chats, separat
 
 Open the reply’s **Message actions → Details** on Apple devices. The input count for a Messages request includes ordinary input, cache reads and cache writes when the service reports all three. A first request may write a new prefix and read zero tokens. The next model request can reuse that prefix, including after a tool returns. A changed menu, system block, endpoint or cache lifetime can cause another write. A missing count stays unknown. The reported read percentage uses input tokens as its denominator. It is not a percentage discount on the invoice.
 
+### When a relay reports two sets of counts
+
+In the development version after 1.8.0, native Messages counters take priority over generic compatibility fields in the same response. A later native correction, including zero, still applies. A relay that reports no cache information leaves it unknown. The change affects how Vey displays usage. The outgoing request, provider cache and billing are unchanged. See the [decoder contract](https://github.com/wxen/ai-providers-sdk/blob/5dc3c6b1d0bd04e9e5686f029f8bbbf9df11f2e1/docs/providers.md#conflicting-usage-counters).
+
 ## Check a citation
 
 Use [Web sources](reply-sources.md) below a recent reply to compare the URLs in it with the material supplied to the model. The source list is separate from the numerical call details and requires no extra model or page request.
