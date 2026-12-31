@@ -130,13 +130,19 @@ struct MessageSelection: Identifiable, Sendable {
         return String(text[span])
     }
 
-    func highlight(_ range: NSRange, in text: String) -> Bool {
+    func highlight(_ range: NSRange, in text: String, focus: NSRange? = nil) -> Bool {
         guard tracking, let editor, matches(editor, text, false), range.location >= 0,
               range.length > 0, range.location <= text.utf16.count,
               range.length <= text.utf16.count - range.location, let span = Range(range, in: text),
               span.lowerBound.samePosition(in: text) != nil, span.upperBound.samePosition(in: text) != nil
         else { return false }
-        apply(range, to: editor)
+        if let focus {
+            guard focus.location >= range.location, focus.location < NSMaxRange(range),
+                focus.length > 0, focus.length <= NSMaxRange(range) - focus.location,
+                let target = Range(focus, in: text), target.lowerBound.samePosition(in: text) != nil,
+                target.upperBound.samePosition(in: text) != nil else { return false }
+        }
+        apply(range, to: editor, focus: focus)
         return current(editor) == range
     }
 
@@ -166,13 +172,15 @@ struct MessageSelection: Identifiable, Sendable {
         return true
     }
 
-    private func apply(_ range: NSRange, to view: Editor) {
+    private func apply(_ range: NSRange, to view: Editor, focus: NSRange? = nil) {
         #if os(macOS)
             view.setSelectedRange(range)
         #else
             view.selectedRange = range
         #endif
-        if range.length > 0 { view.scrollRangeToVisible(range) }
+        // A passage can be taller than the viewport. Scroll to its first
+        // matched character without shrinking the user's adjustable selection.
+        if range.length > 0 { view.scrollRangeToVisible(focus ?? range) }
         changed(view)
     }
 

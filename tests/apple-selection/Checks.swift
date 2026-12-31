@@ -121,24 +121,42 @@ import SwiftUI
 /// timing leave the fixture. The production button never requests snippets.
 @MainActor enum QuestionChecks {
     static func run() async throws {
+        func packet(_ start: Int, _ end: Int) -> Object {
+            ["start": start, "end": end, "match_start": start, "match_end": end]
+        }
         let body = "X\r\nABe\u{301}Y"
-        let clipped = try AttachmentPassages.checked([["start": 2, "end": 6]], in: body)
-        precondition(clipped == [NSRange(location: 3, length: 2)])
+        let clipped = try AttachmentPassages.checked([packet(2, 6)], in: body)
+        precondition(clipped.map(\.range) == [NSRange(location: 3, length: 2)])
         let emoji = "👩🏽‍💻ABC🇳🇿"
-        let whole = try AttachmentPassages.checked([["start": 2, "end": emoji.utf16.count - 2]], in: emoji)
-        precondition(whole == [(emoji as NSString).range(of: "ABC")])
-        let whitespace = try AttachmentPassages.checked([["start": 0, "end": 2]], in: "  ")
+        let whole = try AttachmentPassages.checked([packet(2, emoji.utf16.count - 2)], in: emoji)
+        precondition(whole.map(\.range) == [(emoji as NSString).range(of: "ABC")])
+        for cluster in ["👩🏽‍💻", "🇳🇿", "e\u{301}", "\r\n"] {
+            let source = "甲" + cluster + "乙"
+            let end = 1 + cluster.utf16.count
+            let offset = source.index(source.startIndex, offsetBy: 1)
+            let tail = source.unicodeScalars.index(before: source.index(after: offset))
+            let match: Object = [
+                "start": 0, "end": source.utf16.count, "match_start": tail.utf16Offset(in: source), "match_end": end,
+            ]
+            let positions = try AttachmentPassages.checked([match], in: source)
+            precondition(positions.first?.focus == NSRange(location: 1, length: cluster.utf16.count))
+        }
+        let whitespace = try AttachmentPassages.checked([packet(0, 2)], in: "  ")
         precondition(whitespace.isEmpty)
         let invalid: [([Object], String)] = [
-            ([["start": 1, "end": 2]], "👩"),
-            ([["start": false, "end": 1]], "x"),
-            ([["start": 0, "end": 1.5]], "xy"),
-            ([["start": -1, "end": 2]], "xy"),
-            ([["start": 0, "end": Int.max]], "xy"),
-            ([["start": 2, "end": 1]], "xy"),
-            ([["start": 0, "end": 2], ["start": 1, "end": 3]], "xyz"),
-            (Array(repeating: ["start": 0, "end": 1], count: 4), "x"),
-            ([["start": 0, "end": 1001]], String(repeating: "字", count: 1001))
+            ([packet(1, 2)], "👩"),
+            ([["start": 0, "end": 3, "match_start": 1, "match_end": 2]], "👩a"),
+            ([["start": 0, "end": 3, "match_start": 1, "match_end": 4]], "abcd"),
+            ([["start": 1, "end": 3, "match_start": 0, "match_end": 2]], "abcd"),
+            ([["start": 0, "end": 3, "match_start": 2, "match_end": 2]], "abc"),
+            ([["start": false, "end": 1, "match_start": 0, "match_end": 1]], "x"),
+            ([["start": 0, "end": 1.5, "match_start": 0, "match_end": 1]], "xy"),
+            ([packet(-1, 2)], "xy"),
+            ([packet(0, Int.max)], "xy"),
+            ([packet(2, 1)], "xy"),
+            ([packet(0, 2), packet(1, 3)], "xyz"),
+            (Array(repeating: packet(0, 1), count: 4), "x"),
+            ([packet(0, 1001)], String(repeating: "字", count: 1001))
         ]
         for (rows, source) in invalid {
             do {
@@ -151,7 +169,7 @@ import SwiftUI
         let faq = question + " — Old FAQ.\r\n" + padding + "\r\nFinal: closed on Friday."
         let found = try await AttachmentPassages.locate(faq, question: question)
         precondition(!found.isEmpty)
-        let earlier = (faq as NSString).substring(with: found[0])
+        let earlier = (faq as NSString).substring(with: found[0].range)
         precondition(earlier.contains("Old FAQ") && !earlier.contains("Final:"))
         let missing = try await AttachmentPassages.locate("No match in this sample.", question: "KELP-647")
         precondition(missing.isEmpty)
@@ -195,7 +213,9 @@ import SwiftUI
                 }
                 let spans = try await AttachmentPassages.locate(source, question: "KELP-647")
                 precondition(sum <= 3000 && spans.count == 3)
-                for (selected, range) in zip(spans, ranges) {
+                for (entry, range) in zip(spans, ranges) {
+                    let selected = entry.range
+                    precondition((source as NSString).substring(with: entry.focus) == "K")
                     precondition(selected.location >= range.integer("start") && NSMaxRange(selected) <= range.integer("end"))
                     let slice = source[Range(selected, in: source)!]
                     precondition(slice.contains("KELP-647"))
@@ -236,8 +256,9 @@ import SwiftUI
         for i in [0, 1, 2, 0] {
             finder.select(i, in: review, app: session, reader: reader)
             let current = editor.selectedRange()
-            precondition(current == finder.ranges[i] && NSIntersectionRange(current, selected) == current)
+            precondition(current == finder.ranges[i].range && NSIntersectionRange(current, selected) == current)
             precondition(reader.value(for: full, source: false)?.contains("NW-100") == true)
+            precondition((full as NSString).substring(with: finder.ranges[i].focus) == "N")
         }
         let adjusted = (full as NSString).range(of: "middle", options: [], range: selected)
         editor.setSelectedRange(adjusted)
@@ -268,6 +289,42 @@ import SwiftUI
         finder.start(review, in: session, reader: reader)
         precondition(finder.state == .long && !reader.hasSelection)
         print("PASS local excerpt boundaries, duplicate text, manual editing, cancellation, voice and stale request checks")
+        try await focusChecks()
+    }
+
+    private static func focusChecks() async throws {
+        let token = "KELP-647"
+        let padding = String(repeating: "Filler and shelf labels.\n", count: 100)
+        for input in [token + "\n" + padding, padding + token + "\n" + padding, padding + token] {
+            let pane = NativeMessageText.make(input, source: false, size: 17)
+            pane.frame = NSRect(x: 0, y: 0, width: 310, height: 150)
+            let editor = pane.documentView as! NSTextView
+            let layout = editor.layoutManager!
+            let container = editor.textContainer!
+            editor.isVerticallyResizable = true
+            editor.setFrameSize(pane.contentSize)
+            container.widthTracksTextView = true
+            container.containerSize = NSSize(width: pane.contentSize.width, height: CGFloat.greatestFiniteMagnitude)
+            pane.tile()
+            layout.ensureLayout(for: container)
+            let height = layout.usedRect(for: container).height + 2 * editor.textContainerInset.height
+            editor.setFrameSize(NSSize(width: pane.contentSize.width, height: height))
+            pane.layoutSubtreeIfNeeded()
+            let reader = MessageSelectionReader(tracking: true)
+            reader.bind(editor, source: false)
+            let matches = try await AttachmentPassages.locate(input, question: token)
+            let hit = (input as NSString).range(of: token)
+            let first = matches[0]
+            precondition(first.focus.location == hit.location && first.range.length == 1024)
+            precondition(reader.highlight(first.range, in: input, focus: first.focus))
+            pane.layoutSubtreeIfNeeded()
+            let target = layout.glyphRange(forCharacterRange: hit, actualCharacterRange: nil)
+            let location = layout.boundingRect(forGlyphRange: target, in: container)
+                .offsetBy(dx: editor.textContainerOrigin.x, dy: editor.textContainerOrigin.y)
+            precondition(editor.selectedRange() == first.range && editor.visibleRect.intersects(location))
+            precondition(!reader.highlight(first.range, in: input, focus: NSRange(location: NSNotFound, length: 1)))
+        }
+        print("PASS first, middle and last hits visible in a short AppKit viewport with the complete passage selected")
     }
     #endif
 }

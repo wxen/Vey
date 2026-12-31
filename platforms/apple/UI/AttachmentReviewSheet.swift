@@ -221,16 +221,25 @@ enum AttachmentPassages {
     static let byteLimit = 3000
     static let queryLimit = 1024
 
+    struct Position: Sendable, Equatable {
+        let range: NSRange
+        let focus: NSRange
+        func shifted(by base: Int) -> Self {
+            Self(range: NSRange(location: base + range.location, length: range.length),
+                 focus: NSRange(location: base + focus.location, length: focus.length))
+        }
+    }
+
     #if compiler(>=6.2)
     @concurrent
     #endif
-    nonisolated static func locate(_ attached: String, question: String) async throws -> [NSRange] {
+    nonisolated static func locate(_ attached: String, question: String) async throws -> [Position] {
         try Task.checkCancellation()
         guard question.utf8.count <= queryLimit, question.contains(where: { !$0.isWhitespace }) else {
             throw VeyFault.malformed
         }
         let packet = try Native.tools([
-            "op": "local", "name": "document_find", "anchor_matches": true, "ranges_only": true,
+            "op": "local", "name": "document_find", "anchor_matches": true, "ranges_only": true, "include_match": true,
             "arguments": ["text": attached, "query": question, "limit": 3] as Object,
             "max_bytes": byteLimit,
         ])
@@ -241,22 +250,27 @@ enum AttachmentPassages {
 
     /// A byte-limited passage can start or end inside a composed character.
     /// Move inward at both edges so no extra text enters the selection.
-    static func checked(_ rows: [Object], in text: String) throws -> [NSRange] {
+    static func checked(_ rows: [Object], in text: String) throws -> [Position] {
         func offset(_ value: Any?) -> Int? {
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
                 !CFNumberIsFloatType(number) else { return nil }
             return value as? Int
         }
         guard rows.count <= 3 else { throw VeyFault.malformed }
-        var result = [NSRange]()
+        var result = [Position]()
         var bytes = max(0, rows.count - 1) * 2
         let units = text.utf16.count
         for row in rows {
             guard let first = offset(row["start"]), let end = offset(row["end"]),
-                first >= 0, end > first, end <= units else { throw VeyFault.malformed }
+                let hit = offset(row["match_start"]), let hitEnd = offset(row["match_end"]),
+                first >= 0, end > first, end <= units, first <= hit, hit < hitEnd, hitEnd <= end
+            else { throw VeyFault.malformed }
             let begin = String.Index(utf16Offset: first, in: text)
             let stop = String.Index(utf16Offset: end, in: text)
-            guard begin.samePosition(in: text.unicodeScalars) != nil, stop.samePosition(in: text.unicodeScalars) != nil
+            let hitStart = String.Index(utf16Offset: hit, in: text)
+            let hitStop = String.Index(utf16Offset: hitEnd, in: text)
+            guard hitStart.samePosition(in: text.unicodeScalars) != nil, hitStop.samePosition(in: text.unicodeScalars) != nil,
+                begin.samePosition(in: text.unicodeScalars) != nil, stop.samePosition(in: text.unicodeScalars) != nil
             else { throw VeyFault.malformed }
             bytes += text.utf8.distance(from: begin, to: stop)
             guard bytes <= byteLimit else { throw VeyFault.malformed }
@@ -277,9 +291,16 @@ enum AttachmentPassages {
                 }
             }
             guard lower < upper, text[lower..<upper].contains(where: { !$0.isWhitespace }) else { continue }
+            guard hitStart < upper, lower < hitStop else { continue }
+            var start = max(lower, hitStart)
+            if start.samePosition(in: text) == nil {
+                start = lower
+                while text.index(after: start) <= hitStart { text.formIndex(after: &start) }
+            }
+            let focus = NSRange(start..<text.index(after: start), in: text)
             let range = NSRange(lower..<upper, in: text)
-            guard result.allSatisfy({ NSIntersectionRange($0, range).length == 0 }) else { throw VeyFault.malformed }
-            result.append(range)
+            guard result.allSatisfy({ NSIntersectionRange($0.range, range).length == 0 }) else { throw VeyFault.malformed }
+            result.append(Position(range: range, focus: focus))
         }
         return result
     }
@@ -288,7 +309,7 @@ enum AttachmentPassages {
 @MainActor @Observable final class AttachmentSuggestions {
     enum State { case idle, searching, ready, empty, long, unavailable }
     private(set) var state = State.idle
-    private(set) var ranges = [NSRange]()
+    private(set) var ranges = [AttachmentPassages.Position]()
     private(set) var position = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var draft: UInt64?
@@ -339,7 +360,7 @@ enum AttachmentPassages {
             else { reset(); return }
             guard let found else { state = .unavailable; return }
             guard !found.isEmpty else { state = .empty; return }
-            ranges = found.map { NSRange(location: offset + $0.location, length: $0.length) }
+            ranges = found.map { $0.shifted(by: offset) }
             select(0, in: review, app: app, reader: reader)
         }
     }
@@ -347,7 +368,8 @@ enum AttachmentPassages {
     func select(_ index: Int, in review: Session.TextReview, app: Session, reader: MessageSelectionReader) {
         guard current(in: app), app.canUpdateAttachment(review), ranges.indices.contains(index)
         else { reset(clear: reader); return }
-        guard reader.highlight(ranges[index], in: review.text) else {
+        let selected = ranges[index]
+        guard reader.highlight(selected.range, in: review.text, focus: selected.focus) else {
             reset()
             state = .unavailable
             return
