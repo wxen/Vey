@@ -55,6 +55,16 @@ enum Native {
     static func tools(_ value: Object) throws -> Object {
         try unpack(vey_tools(json(value)), vey_tools_free)
     }
+    // Only this local evaluation can supply a calculator hint. Older SDKs omit it.
+    static func calculate(_ args: Object) throws -> (text: String, failed: Bool) {
+        let request: Object = ["op": "local", "name": "calculate", "arguments": args, "calculation_hint": true]
+        let result = try packet(vey_tools(json(request)), vey_tools_free)
+        if result.flag("ok") { return (result.string("text"), false) }
+        let issue = result.object("error")
+        let hint = issue.string("hint")
+        guard !hint.isEmpty else { throw VeyFault.native(issue.string("code")) }
+        return (hint, true)
+    }
     struct InvalidArguments: Error { let reason: String }
     static func validateTool(_ name: String, args: Object, schema: Object, remote: Bool) throws -> Object {
         var request: Object = ["op": "validate", "name": name, "arguments": args, "tools": [schema]]

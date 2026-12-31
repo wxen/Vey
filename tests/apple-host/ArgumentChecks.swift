@@ -4,16 +4,18 @@ import Foundation
 private actor ArgumentFixture {
     let schema: Object
     let peerRejects: Bool
+    let method: String
     var reviews = [String]()
     var requests = [String]()
 
-    init(_ schema: Object, peerRejects: Bool) {
+    init(_ schema: Object, peerRejects: Bool, method: String) {
         self.schema = schema
         self.peerRejects = peerRejects
+        self.method = method
     }
 
     func review(_ decision: Decision, accept: Bool) -> Bool {
-        precondition(decision.name == "find")
+        precondition(decision.name == method)
         reviews.append(decision.preview)
         return accept
     }
@@ -28,10 +30,10 @@ private actor ArgumentFixture {
         case "server/discover":
             result = ["capabilities": ["tools": ["listChanged": false]]]
         case "tools/list":
-            result = ["tools": [["name": "find", "inputSchema": schema]]]
+            result = ["tools": [["name": method, "inputSchema": schema]]]
         case "tools/call":
             let params = rpc.object("params")
-            precondition(params.string("name") == "find")
+            precondition(params.string("name") == method)
             requests.append(try Native.json(params.object("arguments")))
             result = ["isError": peerRejects, "content": [["type": "text", "text": peerRejects ? "rejected" : "found"]]]
         default: throw VeyFault.malformed
@@ -53,10 +55,11 @@ extension Checks {
         let both = id.merging(query) { lhs, _ in lhs }
         let unknown: [Object] = [["required": ["id"]], ["patternProperties": ["^query$": false]]]
         func check(_ key: String, _ alternatives: [Object], _ args: Object, allow: Bool = true,
-                   invalid: String? = nil, peerRejects: Bool = false, retry: Bool = false) async throws {
+                   invalid: String? = nil, peerRejects: Bool = false, retry: Bool = false,
+                   method: String = "find") async throws {
             let schema: Object = ["type": "object", "properties": ["id": ["type": "string"], "query": ["type": "string"]],
                                   key: alternatives, "additionalProperties": false]
-            let fixture = ArgumentFixture(schema, peerRejects: peerRejects)
+            let fixture = ArgumentFixture(schema, peerRejects: peerRejects, method: method)
             let peer = MCPPeer(try prefs.route(service), transport: { request, _ in try await fixture.reply(request) })
             let catalog = try Native.object(await peer.definitions(key: nil))
             let available = ToolBench.additionalTools(catalog.objects("tools"), from: service)
@@ -127,6 +130,8 @@ extension Checks {
         try await check("anyOf", choices, ["id": 5], invalid: "type")
         // An unresolved alternative still requires review. The server can reject the call.
         try await check("oneOf", unknown, id, peerRejects: true)
+        // A server may reuse the local method name and return its own failure.
+        try await check("oneOf", choices, id, peerRejects: true, method: "calculate")
         try await check("oneOf", unknown, both)
         try await check("oneOf", unknown, query, allow: false)
         print("MCP argument checks, consent, peer decisions and corrected follow-ups passed")

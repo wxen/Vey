@@ -45,6 +45,21 @@ extension Checks {
         precondition(first.outcome == .completed && first.message.string("content") == "187")
         let retry = try await bench.run(call)
         precondition(retry.outcome == .duplicate)
+        let menuBefore = try Native.json(bench.selected)
+        precondition(!menuBefore.contains("calculation_hint") && !menuBefore.contains("12345.6"))
+        let faults = [("1,234.5", "12345.6"), ("1 + SENTINEL", "grouping"), ("sqrt(-1)", "negative sqrt"),
+                      ("1/0", "divisor is zero"), ("1e9999", "within range"), ("sum(1, 2)", "min/max")]
+        for (expression, clue) in faults {
+            let id = uuid()
+            let bad: Object = ["id": id, "name": "calculate", "arguments": ["expression": expression]]
+            let failure = try await bench.run(bad)
+            precondition(failure.outcome == .unavailable && failure.enteredHandler && !failure.approvalMissing)
+            precondition(failure.message.string("tool_call_id") == id)
+            precondition(failure.content.contains(clue) && !failure.content.contains("SENTINEL"))
+            precondition(failure.content.utf8.count <= 160)
+            let repeated = try await bench.run(bad)
+            precondition(repeated.outcome == .duplicate && !repeated.enteredHandler)
+        }
         let blocked = try await bench.run(["id": uuid(), "name": "secret-remote-tool", "arguments": Object()])
         precondition(blocked.outcome == .declined)
         let empty = try await bench.run([

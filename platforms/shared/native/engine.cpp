@@ -1021,12 +1021,19 @@ Json localCall(std::string name, const Json& args) {
     if (args.contains("expression")) {
         check(args.size()==1 && args.at("expression").is_string(),"tool");
         try {
-            const auto value=tool({{"op","local"},{"name","calculate"},{"arguments",args}});
-            return {{"result",value.at("value")}};
+            // Only the local evaluator can supply this hint. Older SDKs omit it.
+            const Json request{{"op","local"},{"name","calculate"},{"arguments",args},{"calculation_hint",true}};
+            const auto value=sdkPacket(vey_tools(request.dump().c_str()),vey_tools_free,"tool");
+            if(value.value("ok",false))return {{"result",value.at("value")}};
+            const auto issue=value.find("error");
+            if(issue!=value.end()&&issue->is_object()) {
+                const auto hint=issue->value("hint","");
+                if(!hint.empty())return {{"error","invalid_expression"},{"message",hint}};
+            }
         } catch(const Failure& failure) {
             if(failure.code!="tool")throw;
-            return {{"error","invalid_expression"},{"message","No numeric result. Check the expression and units."}};
         }
+        return {{"error","invalid_expression"},{"message","No numeric result. Check the expression and units."}};
     }
     double a = args.at("a"), b = args.at("b");
     auto operation = args.value("operation","");

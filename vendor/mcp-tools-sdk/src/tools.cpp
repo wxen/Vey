@@ -1187,9 +1187,10 @@ class Calculator {
     }
 
   public:
+    static constexpr size_t maximum_bytes = 8192;
     explicit Calculator(const S &expression) : source(expression) {}
     J evaluate() {
-        if (source.size() > 8192) reject("expression", "Expression too long");
+        if (source.size() > maximum_bytes) reject("expression", "Expression too long");
         double x = sum(0);
         spaces();
         if (cursor != source.size()) reject("expression", "Unexpected expression token");
@@ -1643,7 +1644,36 @@ J local(const J &j) {
     const auto &args = j.at("arguments");
     if (!args.is_object()) reject("arguments", "Expected a local argument object");
     const size_t limit = bounded(j, "max_bytes", 16384, 128, 1048576);
-    if (name == "calculate") return Calculator(field(args, "expression")).evaluate();
+    if (name == "calculate") {
+        const auto expression = field(args, "expression");
+        try {
+            return Calculator(expression).evaluate();
+        } catch (const Error &e) {
+            // Only a host can request guidance. Never quote or rewrite the expression.
+            const auto option = j.find("calculation_hint");
+            if (option == j.end() || !option->is_boolean() || !option->get<bool>() ||
+                !args.contains("expression"))
+                throw;
+            const char *hint = nullptr;
+            if (!std::strcmp(e.code, "division_by_zero"))
+                hint = "No numeric result. The divisor is zero. Check the denominator. "
+                       "If it really is zero, the quotient is undefined.";
+            else if (!std::strcmp(e.code, "domain"))
+                hint = "No finite real result. Check negative sqrt inputs, exponents and overflow.";
+            else if (!std::strcmp(e.code, "complexity"))
+                hint = "No numeric result. Reduce nesting. Each min or max accepts 2 to 16 arguments.";
+            else if (!std::strcmp(e.code, "number"))
+                hint = "No numeric result. Use a finite decimal or scientific notation within range.";
+            else if (expression.size() > Calculator::maximum_bytes)
+                hint = "No numeric result. Simplify the expression to fit 8192 UTF-8 bytes.";
+            else if (!std::strcmp(e.code, "expression"))
+                hint = "No numeric result. Use 12345.6 without grouping or units, + - * / ^ ( ), "
+                       "postfix % (5%=0.05), abs, sqrt, ceil, floor, round. Commas separate min/max arguments.";
+            else
+                throw;
+            return {{"ok", false}, {"error", {{"code", e.code}, {"message", e.message}, {"hint", hint}}}};
+        }
+    }
     if (name == "page_read") return readable(field(args, "html"), limit);
     if (name == "document_find") {
         const bool anchored = j.value("anchor_matches", false);

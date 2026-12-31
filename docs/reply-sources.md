@@ -13,6 +13,8 @@ Open **Web sources** below the latest eligible answer in ordinary chat. A link i
 | Search result only | The address appeared in search results. Vey has no matching page text for this URL. |
 | No exact match this turn | The address did not match the eligible results for this exchange. A redirect, a different path or an unlisted source can explain the difference. |
 
+When the development version recognizes a link it cannot list, a short note points back to the original reply. This can happen with a query string, a fragment, an opaque identifier or more than 16 distinct links. Only a local flag reaches the panel. A skipped address never becomes a request. Code examples and duplicate links alone do not trigger the note. A list without the note is still limited by the supported link syntax.
+
 **Other sources sent to the model** lists additional eligible URLs from automatic public lookups. When the answer has no recognized links, the title is **Sources sent to the model**. An address in that group means the model received a result with that URL. It need not have used the material. Copy a link explicitly to check the source yourself.
 
 The panel can tell you which materials were delivered. It cannot establish that a sentence is supported by a passage, that a source is correct or that the model read every word. In particular, distinguish a decision date from the date a change actually takes effect.

@@ -44,6 +44,8 @@ Vey 1.7.0 supports [excluding a single saved note](note-scope.md) in the current
 
 ## Correct a tool call
 
+After a built-in calculator reports an error, the app can return a [short suggestion](https://github.com/wxen/mcp-tools-sdk/blob/3ec3f181a2c56eeb10a67301fa9d3a3d1e5c682a/docs/integration.md#local-execution) in the failed tool result. Grouped digits, invalid functions, zero divisors and out-of-range values may need different changes. Vey never silently turns `1,234` into a different number. A correction requires a new model proposal within the current limits. A remote tool with the same name retains its own responses.
+
 A remote tool can ask for exactly one of two alternatives, such as an ID or a query. Vey checks the proposal against the same definition supplied to the model. A definite mismatch returns a short, fixed explanation with that call ID. It consumes the proposal budget and does not prompt for an operation that cannot run. If budget remains the model can submit corrected arguments with a new ID.
 
 Unresolved schema constraints keep the normal permission and server checks. An invalid schema or exceeded validation limit remains an error. This applies to bound remote MCP calls. A local correction grants no permission for a later operation. See [MCP validation](https://github.com/wxen/mcp-tools-sdk/blob/70fbef83de49fb1bb385a267676270c102261b9e/docs/integration.md#alternative-argument-shapes).

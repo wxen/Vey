@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Explain rejected local calculations with a short correction for that kind of error. A malformed expression never runs again by itself.
+- If a model supplies an exact, verified result URL to a reference-only reader, the rejection can identify the corresponding reference for a new proposal. The rejection itself never opens the page.
+- Flag a [partial list of links](docs/reply-sources.md) without displaying any excluded address.
 - On Android and Windows the existing [answer from search results](docs/web-routing.md) switch can finish an ordinary chat after two complete automatic searches in the same response and one verified DeepSeek Fetch 404. Both search results must have reached the model.
 - During a long streamed reply, [show a later data arrival](docs/chat-diagnostics.md#a-response-can-start-before-text-appears) only after receiving it. Restore a pending Android or Windows notice on return. Show waiting and approval phases in an enabled iOS Live Activity.
 - On Apple devices, [identify unread pages](docs/chat-diagnostics.md#a-local-notice-for-an-unread-page) even after two searches or two failed reads, while preserving the existing source and permission checks.

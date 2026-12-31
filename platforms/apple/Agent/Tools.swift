@@ -1013,7 +1013,8 @@ struct ToolBench {
         switch name {
         case "local_time": return (try DeviceClock.read(), .completed)
         case "calculate":
-            return (try Native.tools(["op": "local", "name": name, "arguments": args]).string("text"), .completed)
+            let result = try Native.calculate(args)
+            return (result.text, result.failed ? .unavailable : .completed)
         case "memory_search":
             guard !privateMode, prefs.useMemory else { throw VeyFault.toolDenied }
             let notes = try await store.matching(false, query: args.string("query"), thread: scope)

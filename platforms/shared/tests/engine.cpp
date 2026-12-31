@@ -917,7 +917,8 @@ void unavailableBoundaries() {
     std::cout<<"Unbound tool menu, route, argument, duplicate, repeat and cancellation boundaries passed.\n";
 }
 void expressionLoop() {
-    for(bool malformed:{false,true}) {
+    const std::string valid="ceil((32*4-23)/12)";
+    for(const auto& expression:std::vector<std::string>{valid,"ceil(3/0)","1,234.5","sqrt(-1)","1 + SENTINEL"}) {
         Mock m;
         auto s=demoService();
         s["stream"]=false;
@@ -935,11 +936,20 @@ void expressionLoop() {
                     assert(fn.at("description").get<std::string>().find("ceil")!=std::string::npos);
                 }
                 assert(count==1);
-                return callTool(sink,"calculate",{{"expression",malformed?"ceil(3/0)":"ceil((32*4-23)/12)"}});
+                assert(req.body.find("calculation_hint")==std::string::npos&&req.body.find("12345.6")==std::string::npos);
+                return callTool(sink,"calculate",{{"expression",expression}});
             }
-            const auto result=Json::parse(body.at("messages").back().at("content").get<std::string>());
-            if(malformed)assert(result.at("error")=="invalid_expression"&&!result.contains("result"));
-            else assert(result.at("result")==9);
+            const auto& row=body.at("messages").back();
+            assert(row.at("tool_call_id")=="abc");
+            const auto result=Json::parse(row.at("content").get<std::string>());
+            if(expression!=valid) {
+                assert(result.at("error")=="invalid_expression"&&!result.contains("result"));
+                const auto& hint=result.at("message").get_ref<const std::string&>();
+                const auto expected=expression=="ceil(3/0)"?"divisor is zero":
+                    expression=="sqrt(-1)"?"negative sqrt":"12345.6";
+                assert(hint.size()<=160&&hint.find(expected)!=std::string::npos);
+                assert(result.dump().find("SENTINEL")==std::string::npos);
+            } else assert(result.at("result")==9);
             return plain(sink,"Done");
         };
         auto ans=m.call(chat());
@@ -990,7 +1000,7 @@ void remoteArgumentChecks() {
     const Json both={{"id","example-id"},{"query","example-query"}};
     enum class Flow { single, retry, mixed, peerRejection, badSchema };
     auto check=[&](std::string key,const Json& alternatives,Json args,bool allow=true,
-                   std::string invalid="",Flow flow=Flow::single) {
+                   std::string invalid="",Flow flow=Flow::single,std::string method="find") {
         const bool correct=flow==Flow::retry, mixed=flow==Flow::mixed, rejected=flow==Flow::peerRejection;
         auto schema=Json::parse(R"({"type":"object","properties":{"id":{"type":"string"},"query":{"type":"string"}},"additionalProperties":false})");
         schema[key]=alternatives;
@@ -1005,7 +1015,7 @@ void remoteArgumentChecks() {
         std::vector<Json> reviews,requests;
         m.pendingApproval=[&](const Json& event){
             const auto& value=event.at("value");
-            assert(value.at("tool")=="find");
+            assert(value.at("tool")==method);
             reviews.push_back(value.at("arguments"));
         };
         m.transport=[&](const Request& req,const Sink& sink) {
@@ -1013,10 +1023,10 @@ void remoteArgumentChecks() {
             if(req.url=="https://mcp.example/endpoint") {
                 Json result=Json::object();
                 if(body.at("method")=="tools/list") {
-                    result["tools"]=Json::array({{{"name","find"},{"inputSchema",schema}}});
+                    result["tools"]=Json::array({{{"name",method},{"inputSchema",schema}}});
                 } else if(body.at("method")=="tools/call") {
                     const auto& params=body.at("params");
-                    assert(params.at("name")=="find");
+                    assert(params.at("name")==method);
                     requests.push_back(params.at("arguments"));
                     result={{"isError",rejected},{"content",Json::array({
                         {{"type","text"},{"text",rejected?"rejected":"found"}}})}};
@@ -1026,14 +1036,14 @@ void remoteArgumentChecks() {
             }
             if(++turns==1) {
                 const auto& tools=body.at("tools");
-                auto offered=std::find_if(tools.begin(),tools.end(),[](const auto& t){
-                    return t.at("function").at("name")=="remote__find";
+                auto offered=std::find_if(tools.begin(),tools.end(),[&](const auto& t){
+                    return t.at("function").at("name")=="remote__"+method;
                 });
                 assert(offered!=tools.end()&&offered->at("function").at("parameters")==schema);
-                if(!mixed)return callTool(sink,"remote__find",args,"first");
-                auto propose=[](const char* token,const Json& values){
+                if(!mixed)return callTool(sink,"remote__"+method,args,"first");
+                auto propose=[&](const char* token,const Json& values){
                     return Json{{"id",token},{"type","function"},
-                        {"function",{{"name","remote__find"},{"arguments",values.dump()}}}};
+                        {"function",{{"name","remote__"+method},{"arguments",values.dump()}}}};
                 };
                 Json calls=Json::array({propose("first",args),propose("second",id)});
                 Json message={{"role","assistant"},{"content",""},{"tool_calls",calls}};
@@ -1052,7 +1062,7 @@ void remoteArgumentChecks() {
                 assert(failure.at("message").get<std::string>().find(invalid)!=std::string::npos);
                 assert(failure.dump().find("example-")==std::string::npos);
                 if(!mixed)assert(reviews.empty()&&requests.empty());
-                if(correct)return callTool(sink,"remote__find",id,"retry");
+                if(correct)return callTool(sink,"remote__"+method,id,"retry");
             }
             if(invalid.empty()||mixed||turns==3) {
                 const auto tool=result(1,mixed?"second":turns==3?"retry":"first");
@@ -1085,6 +1095,8 @@ void remoteArgumentChecks() {
     check("anyOf",choices,Json::object(),true,"anyOf");
     check("anyOf",choices,{{"id",5}},true,"type");
     check("oneOf",unknown,id,true,"",Flow::peerRejection);
+    // A server may reuse the local method name and return its own failure.
+    check("oneOf",choices,id,true,"",Flow::peerRejection,"calculate");
     check("oneOf",unknown,both);
     check("oneOf",unknown,query,false);
     check("oneOf",choices,both,true,"oneOf",Flow::retry);

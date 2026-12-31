@@ -38,6 +38,12 @@ These calls use the standalone [Search](https://api-docs.deepseek.com/guides/sea
 
 A public search result can carry a short reference on the automatic DeepSeek path. The client resolves it only against results already supplied to this model for this message. It still sends the full checked HTTPS address to Fetch. Typed URLs, distinct providers and separately confirmed sources keep their exact-address flow. A link on a results list is distinct from a successfully read page. See [source checks](chat-runtime.md#from-a-search-result-to-a-source).
 
+### Correcting a reference
+
+In a reference-only chat, a result can appear first in a list and still have the reference `p2`. The number belongs to the exact result in this turn. Its position in a subsequent search can change.
+
+In the development version, if the model supplies only the exact public URL of an already delivered and still eligible result, a local rejection can include the correct short reference. Vey opens no page for the rejected call. A new proposal goes through the normal permission and budget checks. The hint does not repeat a URL or grant access to any other page.
+
 ## When the model checks the same source again
 
 In the current development source, two identical automatic read requests in **one assistant message** can share one observation. The first call gets the evidence. The other gets its own brief receipt. That receipt identifies a shared observation and does not claim that the site confirmed the result twice.
