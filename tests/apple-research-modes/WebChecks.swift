@@ -11,6 +11,9 @@ actor WebLog {
     var requests = [URLRequest]()
     var cancelled = false
     var responseCode = 200
+    enum Sample { case standard, empty, title, shortened, partial, failure }
+    var sample: Sample?
+    func comparison(_ value: Sample = .standard) { sample = value }
     var fetchIssue: (status: Int, changedURL: Bool)?
     func rejectFetch(_ status: Int, changedURL: Bool) { fetchIssue = (status,changedURL) }
     var shortened = false
@@ -24,7 +27,7 @@ actor WebLog {
     func setResponse(_ code: Int) { responseCode = code }
     func clip() { shortened = true }
     func clear() {
-        approvals = []; requests = []; cancelled = false; responseCode = 200; fetchIssue = nil
+        approvals = []; requests = []; cancelled = false; responseCode = 200; fetchIssue = nil; sample = nil
         shortened = false; filtered = false; starts = []; milestones = []; notices = []
         details = []; tokens = []
     }
@@ -52,6 +55,7 @@ actor WebLog {
 
 enum WebResponder {
     static let target = "https://example.com/a"
+    static let other = "https://example.com/b"
     static func data(_ request: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse) {
         try await route.beforeResume?()
         try await WebLog.shared.record(request)
@@ -59,7 +63,35 @@ enum WebResponder {
         let path = request.url!.path
         let source = ["title":"One","url":target]
         var result: Object = [:]
-        if route.provider == "deepseek" {
+        if let sample = await WebLog.shared.sample {
+            let input = try Native.object(request.httpBody!)
+            let deep = route.provider == "deepseek", exa = route.provider == "exa"
+            precondition(request.httpMethod == "POST" && (deep || exa || route.provider == "tavily"))
+            let version = await WebLog.shared.requests.filter { $0.url?.path == path }.count
+            if path.hasSuffix("/search") {
+                let key = deep ? "snippet" : exa ? "text" : "content"
+                let first = ["url":target, key:"Library snippet \(version)"]
+                let second = ["url":other, key:"Archive snippet \(version)"]
+                result = ["results":input.string("query") == "library hours" ? [first,second] : [second]]
+                if deep { result["type"] = "text" }
+                switch sample {
+                case .standard: break
+                case .empty: result["results"] = [Object]()
+                case .title: result["results"] = [["url":target,"title":"Library"]]
+                case .shortened: result["truncated"] = true
+                case .partial: result["results"] = [first,["url":"http://example.org/invalid",key:"Filtered"]]
+                case .failure: return (Data(),HTTPURLResponse(url:request.url!,statusCode:503,httpVersion:nil,headerFields:nil)!)
+                }
+            } else {
+                let url = (input["urls"] as? [String])?.first ?? input.string("url")
+                precondition([target,other].contains(url))
+                let page = (url == target ? "Library page " : "Archive page ") + String(version)
+                if deep { result = ["content":page] }
+                else if exa {
+                    result = ["statuses":[["id":url,"status":"success"]],"results":[["url":url,"text":page]]]
+                } else { result = ["results":[["url":url,"raw_content":page]]] }
+            }
+        } else if route.provider == "deepseek" {
             precondition(route.apiKey == "synthetic-online" && request.httpMethod == "POST")
             precondition(request.url?.host == "api.deepseek.com")
             precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-online")
@@ -1065,6 +1097,210 @@ extension Integration {
         }
         await WebLog.shared.clear()
         print("Only a confirmed DeepSeek Fetch 404 supplies the no-text hint. Other statuses kept their original meaning.")
+    }
+
+    // A duplicate proposal consumes its own call ID, never a second network
+    // attempt. Exercise the same host path as a normal multi-source question.
+    @MainActor static func repeatedReadChecks() async throws {
+        final class Capture { var log: ToolContinuity.Log? }
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".repeats"), origin: "fixture")
+        let message = try Native.object(Data(DeliveredWebKey.receipt.utf8))
+        precondition(message.string("status") == "already_returned" && message.count == 2)
+        precondition(message.string("message") == "Shared in this batch. No new data.")
+        let encoded = try Native.json([DeliveredWebKey.receipt])
+        precondition(encoded.utf8.count - 4 <= FollowUpBatch.minimumText)
+        let sample = "Compare the library hours and archive hours."
+        for provider in ["deepseek", "exa", "tavily"] {
+            let bundled = provider == "deepseek"
+            for stream in [false, true] {
+                var model = Service.preset(.chat, bundled ? "deepseek" : "openai")
+                model.keyID = "fixture-web-key"
+                model.stream = stream
+                if !bundled { model.model = "gpt-4o-mini" }
+                var prefs = Preferences()
+                prefs.services = [model]
+                prefs.selectedChat = model.id
+                prefs.incremental = stream
+                if !bundled {
+                    let reader = webService(provider)
+                    prefs.services.append(reader)
+                    prefs.choose(.binding(reader), for: .search)
+                    prefs.choose(.binding(reader), for: .read)
+                }
+                let examples: [([String],[String],Int?)] = [
+                    (["library,library","archive"], ["library","archive"], 1),
+                    (["library","library"], ["library","library"], nil),
+                    (["library,library","library"], ["library","library"], 1),
+                    (["library","p1,p1","p2"], ["library","p1","p2"], 2),
+                    (["library","p1","p1"], ["library","p1","p1"], nil),
+                    (["library","p1,p1","p1"], ["library","p1","p1"], 2),
+                    (["library","p1,p1","library","p1"], ["library","p1","library","p1"], 2),
+                ]
+                for (batches, expected, duplicate) in examples {
+                    var thread = Conversation(title: "Repeated public lookup")
+                    thread.modelID = model.id
+                    thread.chatRecipientRevision = prefs.chatRevision(model)
+                    let user = Message(role:"user",text:sample)
+                    let reply = Message(role:"assistant",text:"verified")
+                    try await store.persist(thread,messages:[user])
+                    var turn = UserTurn(conversation: thread,history:[user],research:false,image:nil,mime:nil)
+                    let capture = Capture()
+                    turn.toolContinuity = ToolContinuity(previous:nil,reportCounts:true) { capture.log = $0 }
+                    await WebLog.shared.clear()
+                    await WebLog.shared.comparison()
+                    await Fixture.shared.reset(batches.map { "compare:" + $0 } + ["stop"])
+                    try await Agent(prefs:prefs,store:store,events:{ await WebLog.shared.activity($0) },
+                                    allow:{ _ in preconditionFailure("Unexpected approval") }).run(turn)
+                    let (_,sent) = await WebLog.shared.data()
+                    let (packets,_) = await Fixture.shared.result()
+                    precondition(packets.count == batches.count + 1)
+                    let operations = batches.flatMap { $0.split(separator:",").map(String.init) }
+                    let pages = operations.contains("p1")
+                    let dispatched = try sent.map { request -> String in
+                        let body = try Native.object(request.httpBody!)
+                        if request.url!.path.hasSuffix("/search") {
+                            return body.string("query") == "library hours" ? "library" : "archive"
+                        }
+                        let address = (body["urls"] as? [String])?.first ?? body.string("url")
+                        return address == WebResponder.target ? "p1" : "p2"
+                    }
+                    precondition(dispatched == expected)
+                    let bodies = try packets.map(Native.object)
+                    let menu = try Native.json(bodies[0].objects("tools"))
+                    for packet in bodies {
+                        let offered = try Native.json(packet.objects("tools"))
+                        precondition(offered == menu)
+                    }
+                    let rows = bodies.last!.objects("messages").filter { $0.string("role") == "tool" }
+                    let ids = batches.enumerated().flatMap { round, batch in
+                        (0..<batch.split(separator:",").count).map { n in "id-\(round + 1)-\(n)" }
+                    }
+                    precondition(rows.map { $0.string("tool_call_id") } == ids)
+                    precondition(packets.allSatisfy {
+                        !String(decoding:$0,as:UTF8.self).contains("coalesced_call_ids")
+                    })
+                    for (position,row) in rows.enumerated() {
+                        precondition((row.string("content") == DeliveredWebKey.receipt) == (position == duplicate))
+                    }
+                    let first = pages ? "Library page 1" : "Library snippet 1"
+                    let second = (expected.last == "p2" || expected.last == "archive" ? "Archive" : "Library")
+                        + (pages ? " page 2" : " snippet 2")
+                    for marker in [first,second] {
+                        precondition(rows.filter { $0.string("content").contains(marker) }.count == 1)
+                    }
+                    let counts = ToolContinuity.Bound(capture.log,thread:thread,user:user,reply:reply)?
+                        .activity(thread,user:user,reply:reply)
+                    precondition(counts?.proposed == operations.count && counts?.started == sent.count)
+                    let searches = expected.filter { !$0.hasPrefix("p") }.count
+                    precondition(counts?.unapproved == 0 && counts?.webDelivery?.searches == searches)
+                    precondition(counts?.webDelivery?.pages == expected.count - searches)
+                }
+            }
+        }
+        try await repeatBoundaries(store)
+        print("Shared same-batch reads preserved call IDs and counts. Later rounds received updated results.")
+    }
+
+    @MainActor private static func repeatBoundaries(_ store: LocalStore) async throws {
+        var model = Service.preset(.chat, "deepseek")
+        model.keyID = "fixture-web-key"
+        var standard = Preferences()
+        standard.services = [model]
+        standard.selectedChat = model.id
+        func lookup(_ query: String = "Library hours") -> Object {
+            ["id":uuid(),"name":"web_search","arguments":["query":query]]
+        }
+        func reader() -> Object { ["id":uuid(),"name":"page_read","arguments":["ref":"p1"]] }
+        func make(_ mode: String) async throws -> ToolBench {
+            await WebLog.shared.clear()
+            var settings = standard
+            settings.confirmEveryTime = mode == "strict" || mode == "deny"
+            settings.alwaysAllowReadTools = mode != "manual"
+            var bench = ToolBench(prefs:settings,store:store,memories:[],documents:[],events:{_ in},
+                allow:{ await WebLog.shared.decide($0,allow:mode != "deny") },exchangeID:uuid())
+            bench.chat = model
+            bench.cacheableChat = mode != "noRecord"
+            bench.privateMode = mode == "temporary"
+            bench.externalContext = mode == "attachment"
+            try await bench.setup("Library hours",research:mode == "research")
+            if mode == "alternate" { bench.activate(model,alternate:true) }
+            if mode == "restricted" { await bench.readTrail.restrict() }
+            return bench
+        }
+        let earlier = DeliveredWebKey.search(service:model.id,query:Data("Library hours".utf8))
+        for mode in ["strict","manual","deny","temporary","attachment","research","noRecord","restricted","alternate"] {
+            let bench = try await make(mode)
+            let result = try await bench.run(lookup(),delivered:[earlier])
+            let (asked,sent) = await WebLog.shared.data()
+            precondition(!result.coalescedWeb && result.content != DeliveredWebKey.receipt && result.deliveredWebKey == nil,mode)
+            if mode == "deny" {
+                precondition(asked.count == 1 && sent.isEmpty && result.approvalMissing)
+            } else if ["strict","manual","temporary","attachment","restricted"].contains(mode) {
+                precondition(asked.count == 1 && sent.count == 1,mode)
+            }
+        }
+        // Even a key with the same name and bytes cannot authorize a custom gateway.
+        var custom = webService("exa")
+        custom.baseURL = "https://custom.example"
+        var settings = standard
+        settings.services.append(custom)
+        settings.choose(.binding(custom), for: .search)
+        var gateway = ToolBench(prefs:settings,store:store,memories:[],documents:[],events:{_ in},
+            allow:{ await WebLog.shared.decide($0,allow:false) },exchangeID:uuid())
+        gateway.chat = model
+        gateway.cacheableChat = true
+        await WebLog.shared.clear()
+        try await gateway.setup("Library hours",research:false)
+        let customResult = try await gateway.run(lookup(),delivered:[
+            .search(service:custom.id,query:Data("Library hours".utf8))
+        ])
+        let (reviewed,requests) = await WebLog.shared.data()
+        precondition(customResult.approvalMissing && !customResult.coalescedWeb && reviewed.count == 1 && requests.isEmpty)
+        for sample in [WebLog.Sample.empty,.title,.shortened,.partial,.failure] {
+            let bench = try await make("public")
+            await WebLog.shared.comparison(sample)
+            let result = try await bench.run(lookup(),delivered:[])
+            precondition(result.deliveredWebKey == nil)
+            await WebLog.shared.clear()
+            let retry = try await bench.run(lookup(),delivered:[])
+            let (asked,sent) = await WebLog.shared.data()
+            precondition(asked.isEmpty && sent.count == 1 && retry.deliveredWebKey == earlier)
+        }
+        for mode in ["page-error","short-page","same-id","cancel","other-service","different-bytes"] {
+            let bench = try await make("public")
+            let original = lookup()
+            let first = try await bench.run(original,delivered:[])
+            precondition(first.deliveredWebKey == earlier)
+            if mode == "page-error" || mode == "short-page" {
+                await bench.readTrail.confirmDelivery()
+                if mode == "page-error" { await WebLog.shared.rejectFetch(404,changedURL:false) }
+                else { await WebLog.shared.clip() }
+                let page = try await bench.run(reader(),delivered:[earlier])
+                precondition(page.deliveredWebKey == nil && page.enteredHandler)
+                await WebLog.shared.clear()
+                let retry = try await bench.run(reader(),delivered:[earlier])
+                precondition(retry.enteredHandler && retry.deliveredWebKey != nil)
+            } else if mode == "same-id" {
+                let repeated = try await bench.run(original,delivered:[earlier])
+                precondition(repeated.outcome == .duplicate && !repeated.coalescedWeb
+                             && repeated.content != DeliveredWebKey.receipt)
+            } else if mode == "cancel" {
+                let task = Task {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    return try await bench.run(lookup(),delivered:[earlier])
+                }
+                do { _ = try await task.value; preconditionFailure("A cancelled lookup returned a receipt") }
+                catch is CancellationError {}
+            } else {
+                let key = mode == "other-service" ? DeliveredWebKey.search(service:"other",query:Data("Library hours".utf8))
+                    : earlier
+                let call = mode == "different-bytes" ? lookup("Library  hours") : lookup()
+                let result = try await bench.run(call,delivered:[key])
+                precondition(result.enteredHandler && result.content != DeliveredWebKey.receipt)
+            }
+            let (asked,sent) = await WebLog.shared.data()
+            precondition(asked.isEmpty && sent.count == (["different-bytes","other-service"].contains(mode) ? 2 : 1))
+        }
     }
 
     @MainActor static func deepSeekRouting() async throws {

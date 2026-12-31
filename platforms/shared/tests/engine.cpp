@@ -2272,6 +2272,136 @@ void deepSeekWeb() {
         preview.update({{"op","context.preview"},{"revision",m.call({{"op","config"}}).at("revision")}});
         q["approvedContext"]=m.call(preview);
     };
+    // A duplicate within a batch has not seen the first result. Once a
+    // response reaches the model, the same arguments may mean "refresh".
+    // Sibling proposals still own a tool result and use the raw call budget.
+    struct Plan {
+        std::vector<std::string> batches;
+        std::string expected;
+        int shared;
+    };
+    // A and B search. X and Y read different returned references.
+    const std::vector<Plan> plans={
+        {{"A","XX","Y"},"AXY",1}, {{"AA","B"},"AB",1},
+        {{"A","X","X"},"AXX",0}, {{"A","XX","X"},"AXX",1},
+        {{"AA","A"},"AA",1}, {{"A","XX","A","X"},"AXAX",1}
+    };
+    for(const auto& plan:plans) {
+        Mock m;
+        save(m,root);
+        auto q=make(m,false,true,true,"Compare the library hours and archive hours.");
+        const std::string other="https://example.com/archive";
+        size_t rounds=0,ids=0;
+        std::string actual;
+        auto version=[&](char code) {
+            return std::string(1,code)+" observation "+std::to_string(std::count(actual.begin(),actual.end(),code));
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            if(!req.modelRequest) {
+                if(req.url==root+"/v1/tools/search") {
+                    actual+=body.at("query")=="library hours"?'A':'B';
+                    Json rows=Json::array({{{"url",page},{"snippet",version(actual.back())}},
+                                           {{"url",other},{"snippet","Archive lead"}}});
+                    sink(Json{{"type","text"},{"results",rows}}.dump());
+                } else {
+                    assert(req.url==root+"/v1/tools/fetch");
+                    actual+=body.at("url")==page?'X':'Y';
+                    sink(Json{{"content",version(actual.back())}}.dump());
+                }
+                return Response{200,0,{},{}};
+            }
+            assert(!body.contains("coalesced_call_ids"));
+            const auto& messages=body.at("messages");
+            if(rounds==plan.batches.size()) {
+                size_t seen=0;
+                int shared=0;
+                for(const auto& msg:messages)if(msg.at("role")=="tool") {
+                    ++seen;
+                    assert(msg.at("tool_call_id")=="lookup"+std::to_string(seen));
+                    const auto& value=msg.at("content").get_ref<const std::string&>();
+                    const auto receipt=Json::parse(value);
+                    assert(!receipt.contains("error"));
+                    if(receipt.value("status","")=="already_returned") {
+                        ++shared;
+                        assert(!receipt.contains("results")&&value.size()<=96);
+                    }
+                }
+                assert(seen==ids&&shared==plan.shared);
+                for(char code:plan.expected)assert(req.body.find(version(code))!=std::string::npos);
+                return plain(sink,"Done.");
+            }
+            Json calls=Json::array();
+            for(const auto code:plan.batches.at(rounds++)) {
+                const bool query=code=='A'||code=='B';
+                Json args=query?Json{{"query",code=='A'?"library hours":"archive hours"}}:
+                                Json{{"ref",code=='X'?"p1":"p2"}};
+                Json fn{{"name",query?"web_search":"page_read"},{"arguments",args.dump()}};
+                calls.push_back({{"id","lookup"+std::to_string(++ids)},{"type","function"},{"function",fn}});
+            }
+            Json msg{{"role","assistant"},{"content",""},{"tool_calls",calls}};
+            sink(Json{{"choices",Json::array({{{"message",msg},{"finish_reason","tool_calls"}}})}}.dump());
+            return Response{200,0,{},{}};
+        };
+        const auto reply=m.call(q);
+        assert(reply.at("text")=="Done."&&prompts(m)==0&&actual==plan.expected);
+        activity(reply,4,ids,actual.size());
+        const auto totalSearch=std::count_if(actual.begin(),actual.end(),[](char c){return c=='A'||c=='B';});
+        webReceipt(reply,int(totalSearch),int(actual.size())-int(totalSearch));
+        assert(reply.dump().find("already_returned")==std::string::npos);
+        end(m,q);
+    }
+    // Missing evidence, explicit approval and a preference change must never
+    // reuse a successful sibling. Three independent proposals still stop.
+    for(const std::string mode:{"empty","manual","third","revoked","changed","shortened"}) {
+        Mock m;
+        save(m,root);
+        m.grant=true;
+        auto requireReview=[&] {
+            auto prefs=Json::parse(m.data.at("data-prefs"));
+            prefs["confirmEvery"]=true;
+            m.data["data-prefs"]=prefs.dump();
+        };
+        if(mode=="manual")requireReview();
+        if(mode=="changed")m.onWebStatus=[&](const Json& state) {
+            if(state.at("stage")=="results")requireReview();
+        };
+        auto q=make(m);
+        int lookups=0,models=0;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(!req.modelRequest) {
+                assert(req.url==root+"/v1/tools/search");
+                ++lookups;
+                if(mode=="revoked"&&lookups==1)requireReview();
+                Json rows=Json::array();
+                if(mode!="empty")rows.push_back({{"url",page},{"snippet",mode=="shortened"?
+                    std::string(3500,'a'):"Public hours"}});
+                sink(Json{{"type","text"},{"results",rows}}.dump());
+                return Response{200,0,{},{}};
+            }
+            assert(req.body.find("already_returned")==std::string::npos);
+            ++models;
+            if(mode=="third")return callTool(sink,"web_search",{{"query","library hours"}},"try"+std::to_string(models));
+            if(models>1)return plain(sink,"Done.");
+            Json calls=Json::array();
+            for(const auto& key:{"first","second"}) {
+                Json fn{{"name","web_search"},{"arguments",Json{{"query","library hours"}}.dump()}};
+                calls.push_back({{"id",key},{"type","function"},{"function",fn}});
+            }
+            Json msg{{"role","assistant"},{"content",""},{"tool_calls",calls}};
+            sink(Json{{"choices",Json::array({{{"message",msg},{"finish_reason","tool_calls"}}})}}.dump());
+            return Response{200,0,{},{}};
+        };
+        if(mode=="revoked") {
+            m.call(q,"consent");
+            assert(lookups==1&&models==1&&prompts(m)==0);
+        } else {
+            if(mode=="third")m.call(q,"loop");
+            else assert(m.call(q).at("text")=="Done.");
+            assert(lookups==2&&prompts(m)==(mode=="manual"?2:mode=="changed"?1:0));
+        }
+        end(m,q);
+    }
     // The renderer decides on automatic reads after the route and note
     // preflight. Both choices must fit the very same approved input budget.
     {

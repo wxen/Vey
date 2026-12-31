@@ -1,11 +1,11 @@
 {
   "agents-sdk": {
-    "commit": "42f34d2c331a18211d80ba88c2ea9d447a47f2c1",
+    "commit": "ed5b32a3bdd2affed8b0ffbbb96cfda4a0e98ab6",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
       "include/vey/agents.h": "9ec062dfb19d55138d1bf70f00b59cbb45839e0680d4a3f1705a96f653df4747",
       "include/vey/record_keys.hpp": "be7216cd1b92297be7f07c3adb288d898494c98123d69df7082d15ac5b89086a",
-      "src/agents.cpp": "645042bfbb1a0a6b9e772c22110b0a340333c56873e1b99f97a9ecc02a5c6baf"
+      "src/agents.cpp": "51e3798ac7eb75cfdc3f8d6883fa2a22a9a8574ec149317ce65eb99a8c8f0712"
     },
     "url": "https://github.com/wxen/agents-sdk"
   },

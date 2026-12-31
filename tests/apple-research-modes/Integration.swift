@@ -34,7 +34,23 @@ actor Fixture {
     static func stream(_ request: URLRequest, route: ServiceRoute, receive: (Data) async throws -> Void)
         async throws -> HTTPURLResponse {
         let bytes: Data
-        if route.apiKey.hasPrefix("balance-") {
+        if route.apiKey == "synthetic-online" {
+            let row = try Native.object(await shared.reply(request,route:route)).objects("choices")[0]
+            var delta = row.object("message")
+            if !delta.objects("tool_calls").isEmpty {
+                delta["tool_calls"] = delta.objects("tool_calls").enumerated().map { n,item -> Object in
+                    var copy = item
+                    copy["index"] = n
+                    return copy
+                }
+            }
+            let chunks: [Object] = [
+                ["choices":[["delta":delta,"index":0] as Object]],
+                ["choices":[["delta":Object(),"finish_reason":row.string("finish_reason"),"index":0] as Object]],
+            ]
+            let frames = try chunks.map { "data: " + (try Native.json($0)) + "\r\n\r\n" }.joined()
+            bytes = Data((frames + "data: [DONE]\r\n\r\n").utf8)
+        } else if route.apiKey.hasPrefix("balance-") {
             bytes = try await CreditFixture.shared.respond(request, route)
         } else {
             guard route.apiKey == "offline-sustained" else { fatalError("Unexpected simulated stream") }
@@ -55,8 +71,9 @@ actor Fixture {
     }
     func reply(_ request: URLRequest, route: ServiceRoute) async throws -> Data {
         let bearer = request.value(forHTTPHeaderField: "Authorization")
-        let synthetic = route.provider == "deepseek" && route.apiKey == "synthetic-online"
-            && bearer == "Bearer synthetic-online" && request.url?.host == "api.deepseek.com"
+        let expected = ["deepseek":"api.deepseek.com","openai":"api.openai.com"][route.provider]
+        let synthetic = expected != nil && route.apiKey == "synthetic-online"
+            && bearer == "Bearer synthetic-online" && request.url?.host == expected
         guard let data = request.httpBody, synthetic || (route.apiKey.isEmpty && bearer == nil),
             !replies.isEmpty else { fatalError("Unexpected retry or credential") }
         calls.append(data)
@@ -68,6 +85,19 @@ actor Fixture {
         if value == "url-cancelled" { throw URLError(.cancelled) }
         if value == "context" { throw NetworkFault.contextLimit }
         if value == "rate" { throw NetworkFault.http(429) }
+        if value.hasPrefix("compare:") {
+            var tools = [Object]()
+            for op in value.dropFirst(8).split(separator:",") {
+                let read = op == "p1" || op == "p2"
+                let args: [String:String] = read ? (route.provider == "deepseek" ? ["ref":String(op)]
+                    : ["url":op == "p1" ? WebResponder.target : WebResponder.other]) : ["query":"\(op) hours"]
+                tools.append(["id":"id-\(calls.count)-\(tools.count)","type":"function",
+                              "function":["name":read ? "page_read":"web_search","arguments":try Native.json(args)]])
+            }
+            let message: Object = ["role":"assistant","tool_calls":tools]
+            return try JSONSerialization.data(withJSONObject:
+                ["choices":[["message":message,"finish_reason":"tool_calls"] as Object]])
+        }
         if ["lookup","reviewed-lookup","read","read-ref"].contains(value) {
             let search = value == "lookup" || value == "reviewed-lookup"
             let args = try Native.json(search ? ["query": value == "lookup" ? "Library hours" : "OTP 123456"] :
@@ -434,6 +464,7 @@ actor Fixture {
         try confirmations()
         try await webRouting()
         try await deepSeekRouting()
+        try await repeatedReadChecks()
         try await recipientChecks()
         try await pageReferenceChecks()
         try await terminalAnswerChecks()

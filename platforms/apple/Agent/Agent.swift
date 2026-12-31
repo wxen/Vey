@@ -476,7 +476,10 @@ struct Agent: Sendable {
                     && Service.isDeepSeekRoot(route.baseURL)
                 let directResponses = service.useTools && !bench.selected.isEmpty &&
                     ChatTransport.directResponses(route.provider, root: route.baseURL)
-                var publicOnly = canClose && service == preparedBench.chat && !alternate && sustained == nil
+                let primary = service == preparedBench.chat && !alternate && sustained == nil
+                var publicOnly = canClose && primary
+                // Only invocation IDs survive the batch, for the local repeat guard.
+                var coalescedIDs = [String]()
                 var hasPublicSearch = false
                 var priorPages = Set<String>()
                 var stalledWebRounds = 0
@@ -673,10 +676,12 @@ struct Agent: Sendable {
                     messages.append(["role": "assistant", "content": answer.text, "calls": answer.calls])
                     let assistantCharge = try ContextPlan.toolAllowance([messages[priorCount]])
                     if inputCount + assistantCharge > remaining { throw VeyFault.native("context_followup") }
-                    let next = try Native.agent([
+                    var advance: Object = [
                         "op": "advance", "messages": messages, "round_limit": maxRounds,
                         "call_limit": nextStep?.callLimit ?? 24,
-                    ])
+                    ]
+                    if !coalescedIDs.isEmpty { advance["coalesced_call_ids"] = coalescedIDs }
+                    let next = try Native.agent(advance)
                     guard next.string("action") == "tools" else {
                         // No result exists for this rejected batch. Discard its
                         // unapplied calls, retaining only earlier resolved batches.
@@ -731,6 +736,12 @@ struct Agent: Sendable {
                     var outcomes = [ToolOutcome]()
                     var sites = [ToolContinuity.PageCandidate]()
                     var webItems = [(Int, ToolDelivery)]()
+                    // A subsequent model request can deliberately ask for fresh data.
+                    // Only identical proposals in this single batch share a successful read.
+                    let trackWeb = pending.count > 1 && primary && index == 0 && !longerUsed && bench.cacheableChat
+                        && !turn.research && service.pluginID == nil && !service.directOnProxyAuth && !service.isLocalChat
+                        && (canClose || service.chatRoot == Service.preset(.chat, service.provider).baseURL)
+                    var deliveredWeb = Set<DeliveredWebKey>()
                     var web: WebProgress?
                     for (offset, call) in pending.enumerated() {
                         try Task.checkCancellation()
@@ -739,9 +750,11 @@ struct Agent: Sendable {
                         if let job = started[call.string("id")] {
                             result = try await job.value
                         } else {
-                            result = try await bench.run(call)
+                            result = try await bench.run(call, delivered: trackWeb ? deliveredWeb : nil)
                         }
                         try batch.append(result, at: offset)
+                        if let key = result.deliveredWebKey { deliveredWeb.insert(key) }
+                        if result.coalescedWeb { coalescedIDs.append(result.id) }
                         if turn.toolContinuity?.reportCounts == true,
                             result.name == "web_search" || result.name == "page_read" {
                             webItems.append((offset, result))

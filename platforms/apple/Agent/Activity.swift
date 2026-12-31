@@ -52,6 +52,15 @@ enum WebProgress: Equatable, Sendable {
     }
 }
 
+/// Exists only within one assistant batch. Data preserves the submitted UTF-8
+/// spelling even if Swift would consider two strings canonically equivalent.
+enum DeliveredWebKey: Hashable, Sendable {
+    case search(service: String, query: Data)
+    case page(service: String, reference: String?, url: Data)
+
+    static let receipt = #"{"status":"already_returned","message":"Shared in this batch. No new data."}"#
+}
+
 /// Concurrent tool jobs exchange immutable values. Create the JSON
 /// dictionary only on the receiving side when preparing the next request.
 struct ToolDelivery: Sendable {
@@ -70,6 +79,10 @@ struct ToolDelivery: Sendable {
     // A negative answer to this proposal on this device, independent of
     // an unsupported name, provider refusal or OS permission failure.
     var approvalMissing = false
+    // Local metadata only. Never put the lookup key in messages or diagnostics.
+    var deliveredWebKey: DeliveredWebKey? = nil
+    // Only the local dispatch path can set this. A response body is never proof.
+    var coalescedWeb = false
 
     var message: Object {
         ["role": "tool", "tool_call_id": id, "name": name, "content": content]

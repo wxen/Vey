@@ -38,6 +38,14 @@ These calls use the standalone [Search](https://api-docs.deepseek.com/guides/sea
 
 A public search result can carry a short reference on the automatic DeepSeek path. The client resolves it only against results already supplied to this model for this message. It still sends the full checked HTTPS address to Fetch. Typed URLs, distinct providers and separately confirmed sources keep their exact-address flow. A link on a results list is distinct from a successfully read page. See [source checks](chat-runtime.md#from-a-search-result-to-a-source).
 
+## When the model checks the same source again
+
+In the current development source, two identical automatic read requests in **one assistant message** can share one observation. The first call gets the evidence. The other gets its own brief receipt. That receipt identifies a shared observation and does not claim that the site confirmed the result twice.
+
+As soon as the model has seen the result, it can ask again. The next message starts with no stored lookup results. The host checks the current route, permissions, time and remaining allowance before making a fresh request. For instance, if the model proposes the same timetable twice together and then asks again, it can receive both versions. Each independent check still uses one of the two DeepSeek read attempts.
+
+This applies to eligible ordinary chats with official DeepSeek search and result references or supported standard Exa and Tavily services. It skips incomplete and empty results, manual approvals, temporary chats, research, direct device reads and private connectors. Full call and round limits continue to apply. Only the IDs of confirmed, already answered siblings affect the [repeat count](https://github.com/wxen/agents-sdk/blob/ed5b32a3bdd2affed8b0ffbbb96cfda4a0e98ab6/docs/integration.md#account-for-a-shared-read). A new batch that already exceeds that limit may stop before any lookup. No additional final request is scheduled by this feature.
+
 ## Following a cited record
 
 In ordinary chat, Vey asks the model to copy the exact URL returned with a cited record. This sentence is present when the attached menu includes a trusted search tool or page reader. Turning off both removes it from the next request. It does not initiate a lookup. Research synthesis keeps its own labels.

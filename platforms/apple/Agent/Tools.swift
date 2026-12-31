@@ -721,7 +721,7 @@ struct ToolBench {
         return true
     }
 
-    func run(_ call: Object) async throws -> ToolDelivery {
+    func run(_ call: Object, delivered: Set<DeliveredWebKey>? = nil) async throws -> ToolDelivery {
         let name = call.string("name"), id = call.string("id")
         let binding = bindings.object(name)
         let source = binding.string("source")
@@ -734,13 +734,16 @@ struct ToolBench {
         var automaticPublicRead = false
         var enteredHandler = false
         var approvalMissing = false
+        var webKey: DeliveredWebKey?
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
                 id: id, name: name, content: String(value.prefix(16000)),
                 outcome: outcome, evidence: localSources, web: web,
                 localPageURL: source.isEmpty && origin == "page_read" && outcome == .completed ? args.string("url") : nil,
                 automaticPublicRead: automaticPublicRead, enteredHandler: enteredHandler,
-                approvalMissing: approvalMissing)
+                approvalMissing: approvalMissing,
+                deliveredWebKey: webKey != nil && enteredHandler && !outcome.failed && outcome != .empty
+                    && value.utf8.count <= 16_000 ? webKey : nil)
         }
         do {
             try Task.checkCancellation()
@@ -803,23 +806,49 @@ struct ToolBench {
             var trusted = source.isEmpty && Self.earlyNames.contains(origin)
             let standardWeb = source.isEmpty && (origin == "web_search" || origin == "page_read")
                 && PublicReadTrail.standard(origin == "web_search" ? searchSource : pageSource)
-            if standardWeb && (origin == "web_search" ? searchSource : pageSource).service?.includesDeepSeekWeb == true {
-                let action: WebOperation = origin == "web_search" ? .search : .read
-                guard await readTrail.available(action) else { throw VeyFault.native("web_turn_limit") }
-            }
-            if standardWeb && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime && !privateMode
-                && !externalContext && attachmentCount == 0 && evidence.memories.isEmpty && evidence.documents.isEmpty {
+            let mayRead = standardWeb && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime && !privateMode
+                && !externalContext && attachmentCount == 0 && evidence.memories.isEmpty && evidence.documents.isEmpty
+            if mayRead {
                 trusted = await readTrail.permits(origin, value: args.string(origin == "web_search" ? "query" : "url"))
-                if !trusted, origin == "page_read", searchSource.offered,
-                    PublicReadTrail.standard(searchSource), !bindings.object("web_search").isEmpty,
-                    await readTrail.isGuessedPublicLink(args.string("url")) {
-                    // Do not contact or ask the user to approve a guessed address.
-                    // Only the model may choose the next step. No automatic retry.
-                    await events(.notice(origin + " · " + L("This link was not in the message or the search results.")))
-                    return result("Tool unavailable. No page was requested. Copy an exact public HTTPS URL from "
-                        + "the current question or from a completed search. If needed and within budget, search "
-                        + "for the original source first. Otherwise describe the evidence gap.", .unavailable)
+            }
+            if standardWeb, let provider = (origin == "web_search" ? searchSource : pageSource).service {
+                let action: WebOperation = origin == "web_search" ? .search : .read
+                let sameAccount = provider.includesDeepSeekWeb && provider == chat
+                let hosted = provider.pluginID == nil && ["exa", "tavily"].contains(provider.provider)
+                // A fresh ID still goes through schema, binding, claim and permission
+                // checks. Only contact with the provider consumes a web attempt.
+                if let delivered, trusted, !valid.flag("partial"), sameAccount || hosted,
+                   !alternateAccount, !researchTurn, cacheableChat, !provider.directOnProxyAuth {
+                    if action == .search {
+                        let original = call.object("arguments").string("query")
+                        if original.utf8.count <= 4096 {
+                            webKey = .search(service: provider.id, query: Data(original.utf8))
+                        }
+                    } else if referenceOnly, let resolvedLink {
+                        webKey = .page(service: provider.id, reference: raw.string("ref"), url: Data(resolvedLink.utf8))
+                    } else if hosted {
+                        webKey = .page(service: provider.id, reference: nil, url: Data(raw.string("url").utf8))
+                    }
+                    if let webKey, delivered.contains(webKey) {
+                        try Task.checkCancellation()
+                        var receipt = result(DeliveredWebKey.receipt, .duplicate)
+                        receipt.coalescedWeb = true
+                        return receipt
+                    }
                 }
+                if provider.includesDeepSeekWeb, !(await readTrail.available(action)) {
+                    throw VeyFault.native("web_turn_limit")
+                }
+            }
+            if mayRead, !trusted, origin == "page_read", searchSource.offered,
+                PublicReadTrail.standard(searchSource), !bindings.object("web_search").isEmpty,
+                await readTrail.isGuessedPublicLink(args.string("url")) {
+                // Do not contact or ask the user to approve a guessed address.
+                // Only the model may choose the next step. No automatic retry.
+                await events(.notice(origin + " · " + L("This link was not in the message or the search results.")))
+                return result("Tool unavailable. No page was requested. Copy an exact public HTTPS URL from "
+                    + "the current question or from a completed search. If needed and within budget, search "
+                    + "for the original source first. Otherwise describe the evidence gap.", .unavailable)
             }
             if !source.isEmpty || origin == "calendar_list" {
                 await readTrail.restrict()
@@ -880,7 +909,7 @@ struct ToolBench {
                 (answer, status) = try await calendar(window)
             } else {
                 enteredHandler = true
-                (answer, status) = try await local(origin, args: args, evidence: &localSources, web: &web)
+                (answer, status) = try await local(origin, args: args, evidence: &localSources, web: &web, webKey: &webKey)
             }
             try Task.checkCancellation()
             if !localSources.memories.isEmpty || !localSources.documents.isEmpty
@@ -963,7 +992,8 @@ struct ToolBench {
         return host + " · " + route + retry
     }
 
-    private func local(_ name: String, args: Object, evidence: inout RequestEvidence, web: inout WebProgress?) async throws
+    private func local(_ name: String, args: Object, evidence: inout RequestEvidence, web: inout WebProgress?,
+                       webKey: inout DeliveredWebKey?) async throws
         -> (String, ToolOutcome)
     {
         switch name {
@@ -1017,6 +1047,10 @@ struct ToolBench {
                 if PublicReadTrail.standard(searchSource) {
                     await readTrail.record(pages.items.prefix(5).map { $0.string("url") }, resultCount: result.count)
                 }
+                if webKey != nil && (pages.failedCount > 0 || pages.shortened || result.shortened
+                    || result.count != pages.items.count || !pages.items.allSatisfy({ ReplyVisibility.hasText($0.string("text")) })) {
+                    webKey = nil
+                }
                 web = .results(result.count, shortened: result.shortened || pages.shortened)
                 if result.shortened || pages.shortened { await events(.notice(L("Some search excerpts were shortened."))) }
                 if pages.failedCount > 0 { await events(.notice(L("Some web results were unavailable."))) }
@@ -1038,6 +1072,7 @@ struct ToolBench {
                 let route = try reporting(opening, on: webRoute(service, .read))
                 let pages = try await Connectors.web(.read, value: url, route: route, limit: 1)
                 guard let row = pages.items.first, !row.string("text").isEmpty else { throw VeyFault.unavailable }
+                if webKey != nil && (pages.shortened || !ReplyVisibility.hasText(row.string("text"))) { webKey = nil }
                 web = .page(shortened: pages.shortened)
                 if pages.shortened { await events(.notice(L("The page was shortened. Its ending may be missing."))) }
                 let marker = pages.shortened ? WebEvidence.excerptMarker : ""

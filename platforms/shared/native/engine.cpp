@@ -2621,6 +2621,21 @@ struct Task {
         text=text.substr(0,end)+divider+text.substr(tail);
     }
 
+    // A second model request can deliberately ask for fresher information.
+    // Only proposals in one assistant message may share an observation.
+    // The first tool ID owns the text. No page or search content is cached.
+    struct BatchLookups {
+        std::set<std::string> completed;
+        std::vector<std::string>& shared;
+        static Json receipt() {
+            return {{"status","already_returned"},{"message","Shared in this batch. No new data."}};
+        }
+        static bool reused(const Json& result) {
+            const auto status=result.find("status");
+            return status!=result.end()&&*status=="already_returned";
+        }
+    };
+
     // Hold only this batch of built-in public web results. Every trial
     // starts from the original result and leaves past messages untouched.
     struct PendingPage {
@@ -2681,7 +2696,8 @@ struct Task {
             minimum=full;
             // Keep searches intact on the first pass, including a search
             // returning a single page-shaped result.
-            if(message.at("name")!="page_read"||result.contains("error"))return minimum;
+            if(message.at("name")!="page_read"||result.contains("error")||BatchLookups::reused(result))
+                return minimum;
             check(result.contains("results")&&result.at("results").is_array()&&
                   result.at("results").size()==1&&result.value("failedCount",-1)==0&&
                   result.contains("truncated")&&result.at("truncated").is_boolean(),"context");
@@ -2698,7 +2714,7 @@ struct Task {
         // Normalized native rows only. Preserve rows without text, small
         // excerpts and every locator, publication date, title and ref.
         bool prepareSearch() {
-            if(message.at("name")!="web_search")return true;
+            if(message.at("name")!="web_search"||BatchLookups::reused(result))return true;
             if(!result.is_object()||result.contains("error")||!result.contains("results")||
                !result.at("results").is_array()||result.at("results").size()>5||
                !result.contains("truncated")||!result.at("truncated").is_boolean()||
@@ -3256,6 +3272,7 @@ struct Task {
                    (url!=item.end()&&url->is_string()&&!url->get_ref<const std::string&>().empty());
         }
         void observe(bool read,const Json& result) {
+            if(BatchLookups::reused(result))return;
             seen=true;
             if(result.contains("error"))return;
             const auto rows=result.find("results");
@@ -3472,7 +3489,8 @@ struct Task {
     }
 
     Json webLookup(Route target,const Route& model,const std::string& name,const Json& args,
-                   bool temporary,ResearchMaterials& materials,bool& automaticBatch,bool& fromResult) {
+                   bool temporary,ResearchMaterials& materials,bool& automaticBatch,bool& fromResult,
+                   BatchLookups* batch,const std::string& callID) {
         const bool read=name=="page_read";
         const auto& service=target.service;
         const auto type=service.at("provider").get<std::string>();
@@ -3514,12 +3532,33 @@ struct Task {
         // transport's URL bound. Reject the complete request before consent.
         if(get)check(endpoint.size()<=4096,"web_query");
         check(origin(endpoint)==origin(service.at("baseURL").get<std::string>()),"endpoint");
+        bool capacity=true;
         if(target.web!=DeepSeekWeb::none) {
             check(endpoint==deepSeekRoot+(read?"/v1/tools/fetch":"/v1/tools/search"),"endpoint");
             Lock guard(storageMutex);
-            check(checkTurn(target,readConfig(host)),"web_limit");
+            capacity=checkTurn(target,readConfig(host));
         }
         const auto decision=decideRead(target,model,read,value);
+        // Recheck the current permission even for identical calls. A prior
+        // grant never entitles a later proposal to an automatic operation.
+        std::string lookup;
+        const bool configured=(type=="exa"||type=="tavily")&&!legacy&&
+            !service.contains("binding")&&!service.value("legacy",false);
+        if(batch&&decision==WebDecision::allow&&!reviewedSearch&&
+           (configured||(read?target.pageReference:target.web==DeepSeekWeb::search))) {
+            lookup=name+args.dump();
+            if(batch->completed.count(lookup)) {
+                target.automaticWeb=true;
+                Lock guard(storageMutex);
+                const auto cfg=readConfig(host);
+                if(configured)check(currentReplyRoute(cfg,target,webRevision),"consent");
+                else checkTurn(target,cfg); // Validate without debiting another slot.
+                live();
+                batch->shared.push_back(callID);
+                return BatchLookups::receipt();
+            }
+        }
+        check(capacity,"web_limit");
         if(decision!=WebDecision::allow)automaticBatch=false;
         if(target.pageReference)check(decision==WebDecision::allow,"consent");
         if(decision==WebDecision::searchFirst)return {{"error","web_source_required"},{"message",
@@ -3634,10 +3673,14 @@ struct Task {
             }
         }
         if(shortened||failed)progress("webPartial",true);
+        else if(batch&&!lookup.empty()&&!hits.empty()&&std::all_of(hits.begin(),hits.end(),[&](const Json& row) {
+            return WebDelivery::content(row,read,true);
+        }))batch->completed.insert(std::move(lookup));
         return {{"results",std::move(hits)},{"truncated",shortened},{"failedCount",failed}};
     }
 
     void webOutcome(const std::string& name,const Json& result,bool canRead) {
+        if(BatchLookups::reused(result))return;
         if(result.contains("error")) {
             Json status{{"stage",name=="page_read"?"pageSkipped":"searchSkipped"}};
             const auto error=result.value("error","");
@@ -3990,6 +4033,13 @@ struct Task {
             }
             return true;
         };
+        // Only IDs from successfully shared sibling lookups enter advance.
+        // This host ledger never reaches the provider or a saved message.
+        std::vector<std::string> coalesced;
+        const bool canShareLookup=reportActivity&&source==target&&!temporary&&!worker&&!loop&&!extended&&
+            !s.contains("binding")&&(!s.contains("legacy")||s.at("legacy")==false)&&
+            (officialDeepSeek||((mode=="openai"||mode=="openai-responses")&&officialAPI(s)))&&
+            (!webTurn||referenceReader||readId.empty());
         bool firstSearch=canCloseRead();
         std::string hostedReadIssue;
         int stalledWebRounds=0;
@@ -4134,6 +4184,7 @@ struct Task {
             Json calls = Json::array(),roundUsage=Json::object();
             std::map<std::string,Json> results;
             bool automaticBatch=true;
+            BatchLookups batch{{},coalesced};
             auto execute = [&](const Json& call, bool early) {
                 const auto key = field(call,"id",256);
                 if (results.count(key)) return;
@@ -4201,8 +4252,9 @@ struct Task {
                     check(!valid.value("partial",false),"tool");
                     bool fromResult=false;
                     try {
+                        const bool share=canShareLookup&&calls.size()>1&&call.at("arguments")==args;
                         results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,
-                                               automaticBatch,fromResult);
+                                               automaticBatch,fromResult,share?&batch:nullptr,key);
                     } catch(const Failure& error) {
                         if(error.searchUnusable) {
                             if(!worker)progress("webStatus",{{"stage","searchUnusable"}});
@@ -4517,8 +4569,11 @@ struct Task {
             };
             canFinish();
             appendContinuation(assistantMessage());
-            auto next = agent({{"op","advance"},{"messages",messages},{"round_limit",maxBatches},{"call_limit",maxCalls}});
-            check(next.value("action","") == "tools", "loop");
+            {
+                Json step{{"op","advance"},{"messages",messages},{"round_limit",maxBatches},{"call_limit",maxCalls}};
+                if(!coalesced.empty())step["coalesced_call_ids"]=coalesced;
+                check(agent(step).value("action","")=="tools","loop");
+            }
             // Only native public queries can share a batch with fitted
             // pages. All other proposals retain the original per-result gate.
             const bool hasPage=!readId.empty()&&
@@ -4614,7 +4669,8 @@ struct Task {
                 auto binding=bindings.find(name);
                 if(binding==bindings.end()||binding->at("source")!=""||binding->at("name")!=name)return false;
                 const auto& result=results.at(call.at("id").get_ref<const std::string&>());
-                if(!result.contains("error")&&!(result.is_array()?result:result.at("results")).empty())return false;
+                if(!result.contains("error")&&!BatchLookups::reused(result)&&
+                   !(result.is_array()?result:result.at("results")).empty())return false;
                 stalledCalls.insert(name+call.at("arguments").dump());
                 return true;
             });
