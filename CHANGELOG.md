@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Allow one [fresh page read](docs/web-routing.md#when-the-model-checks-the-same-source-again) when an ordinary DeepSeek reply asks twice for the same page immediately after a successful read. Keep both call IDs and the existing budget.
+- Reject incomplete JSON input with trailing zero bytes before accepting tool arguments.
+
 - Explain when a search provided [no automatically readable link](docs/web-routing.md#correcting-a-reference). On Apple devices, keep a verified unread-page notice when the app blocks another search at the local limit.
 
 - Explain rejected local calculations with a short correction for that kind of error. A malformed expression never runs again by itself.

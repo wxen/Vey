@@ -2364,6 +2364,123 @@ void deepSeekWeb() {
         assert(reply.dump().find("already_returned")==std::string::npos);
         end(m,q);
     }
+    // A fresh observation can still fit when the new model message
+    // requests the same delivered page twice. Never try the sibling again.
+    for(const std::string mode:{"fresh","earlier-pair","partial","earlier-partial","second-failed",
+                                 "changed","mixed","third","missing","manual","cancel","withdraw",
+                                 "stale","before-answer","reused","tight","wrong","empty","escaped"}) {
+        Mock m;
+        save(m,root);
+        auto q=make(m);
+        const bool initialPair=mode=="earlier-pair";
+        int models=0,reads=0,searches=0,readEvents=0;
+        if(mode=="tight") {
+            q["budget"]=2048;
+            refresh(m,q);
+        }
+        auto withdraw=[&] {
+            auto prefs=Json::parse(m.data.at("data-prefs"));
+            prefs["confirmEvery"]=true;
+            m.data["data-prefs"]=prefs.dump();
+        };
+        m.onWebStatus=[&](const Json& event) {
+            if(event.at("stage")=="reading"&&++readEvents==2) {
+                if(mode=="withdraw")withdraw();
+                if(mode=="cancel")cancel("test");
+                if(mode=="stale")end(m,q);
+            }
+            if(mode=="before-answer"&&reads==2&&event.at("stage")=="pageReceived")withdraw();
+        };
+        m.transport=[&](const Request& req,const Sink& sink) {
+            const auto body=Json::parse(req.body);
+            if(!req.modelRequest) {
+                if(req.url==root+"/v1/tools/search") {
+                    ++searches;
+                    return response(req,sink);
+                }
+                assert(req.url==root+"/v1/tools/fetch"&&body.at("url")==page&&++reads<=2);
+                if(reads==2&&mode=="second-failed")return Response{404,0,{},{}};
+                if(reads==2&&mode=="empty") {
+                    sink(R"({"content":""})");
+                    return Response{200,0,{},{}};
+                }
+                Json item{{"content",reads==1?"First edition":"Changed edition"}};
+                if(mode=="escaped"&&reads==2)item["content"]=std::string(12000,'"');
+                if((reads==1&&mode=="earlier-partial")||(reads==2&&mode=="partial"))item["truncated"]=true;
+                sink(item.dump());
+                return Response{200,0,{},{}};
+            }
+            ++models;
+            for(auto key:{"read_once_after","sibling_id","coalesced_call_ids"})
+                assert(req.body.find(key)==std::string::npos);
+            if(models==1)return search(sink);
+            if(models==3) {
+                assert(req.body.find("First edition")!=std::string::npos);
+                if(mode=="manual")withdraw();
+            }
+            if(models==4) {
+                assert(!body.contains("tools")&&!body.contains("tool_choice"));
+                const auto& last=body.at("messages").back();
+                assert(last.at("role")=="user");
+                const auto text=last.at("content").get<std::string>();
+                const auto start=text.find('\n')+1;
+                const auto records=Json::parse(text.substr(start,text.find('\n',start)-start));
+                assert(records.size()==size_t(initialPair?5:4));
+                const auto one=records[records.size()-2];
+                const auto sibling=Json::parse(records.back().at("result").get<std::string>());
+                assert(one.at("ref")=="p1"&&records.back().at("ref")=="p1");
+                assert(text.find("First edition")!=std::string::npos);
+                if(mode=="escaped") {
+                    const auto row=Json::parse(one.at("result").get<std::string>());
+                    assert(row.at("truncated")==true);
+                    const auto& article=row.at("results").front();
+                    assert(article.at("shortened")==true&&article.at("text").get<std::string>().size()>=1024);
+                } else assert(text.find("Changed edition")!=std::string::npos);
+                if(mode=="partial")assert(sibling.at("error")=="not_dispatched");
+                else assert(sibling.at("status")=="already_returned");
+                return plain(sink,"New answer");
+            }
+            Json calls=Json::array();
+            int count=models==2?(initialPair?2:1):(mode=="third"?3:2);
+            for(int i=0;i<count;++i) {
+                const bool last=models==3&&i==1;
+                Json args{{"ref",last&&mode=="wrong"?"p2":"p1"}};
+                if(last&&mode=="missing")args=Json::object();
+                const auto key=mode=="reused"&&last?"id20":"id"+std::to_string(models)+std::to_string(i);
+                Json fn{{"name",mode=="mixed"&&last?"web_search":"page_read"},{"arguments",args.dump()}};
+                calls.push_back({{"id",key},{"type","function"},{"function",fn}});
+            }
+            Json msg{{"role","assistant"},{"content",mode=="changed"&&models==3?"Other text":""},
+                     {"tool_calls",calls}};
+            sink(Json{{"choices",Json::array({{{"message",msg},{"finish_reason","tool_calls"}}})}}.dump());
+            return Response{200,0,{},{}};
+        };
+        q["approvedService"]=q.at("serviceId");
+        q["approvedRevision"]=Json::parse(m.data.at("services")).at("revision");
+        q["id"]="test";
+        const auto packet=Json::parse(run(m,q.dump()));
+        const bool success=mode=="fresh"||initialPair||mode=="partial"||mode=="escaped";
+        // Two distinct proposals use the ordinary dispatcher. In those
+        // fixtures the first valid proposal precedes a failing second one.
+        const bool distinct=mode=="mixed"||mode=="missing"||mode=="wrong";
+        const bool contact=success||mode=="second-failed"||mode=="empty"||mode=="before-answer"||distinct;
+        assert(searches==1&&reads==(contact?2:1)&&prompts(m)==0);
+        assert(models==(success?4:3)&&packet.at("ok")==success);
+        if(success) {
+            const auto& reply=packet.at("value");
+            assert(reply.at("text")=="New answer");
+            activity(reply,4,initialPair?5:4,3);
+            webReceipt(reply,1,2);
+        } else {
+            assert(!packet.contains("value"));
+            const std::string expected=mode=="second-failed"?"http":mode=="empty"?"web_failed":
+                mode=="cancel"?"cancelled":mode=="reused"?"agent":mode=="wrong"?"web_url":
+                distinct?"tool":mode=="manual"||mode=="withdraw"||mode=="stale"||mode=="before-answer"?
+                "consent":"loop";
+            assert(packet.at("error")==expected);
+        }
+        if(mode!="stale")end(m,q);
+    }
     // Missing evidence, explicit approval and a preference change must never
     // reuse a successful sibling. Three independent proposals still stop.
     for(const std::string mode:{"empty","manual","third","revoked","changed","shortened"}) {

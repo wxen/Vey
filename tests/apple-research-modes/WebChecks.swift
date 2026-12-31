@@ -11,7 +11,10 @@ actor WebLog {
     var requests = [URLRequest]()
     var cancelled = false
     var responseCode = 200
-    enum Sample { case standard, empty, title, shortened, partial, failure, noReferences }
+    enum Sample {
+        case standard, empty, title, shortened, partial, failure, noReferences
+        case first404, firstClipped, next404, nextClipped, nextEmpty, nextEscaped, nextCancelled
+    }
     var sample: Sample?
     func comparison(_ value: Sample = .standard) { sample = value }
     var fetchIssue: (status: Int, changedURL: Bool)?
@@ -75,7 +78,7 @@ enum WebResponder {
                 result = ["results":input.string("query") == "library hours" ? [first,second] : [second]]
                 if deep { result["type"] = "text" }
                 switch sample {
-                case .standard: break
+                case .standard, .first404, .firstClipped, .next404, .nextClipped, .nextEmpty, .nextEscaped, .nextCancelled: break
                 case .noReferences:
                     result["results"] = [["url":target + "?id=marker", key:"Library snippet"]]
                 case .empty: result["results"] = [Object]()
@@ -88,7 +91,20 @@ enum WebResponder {
                 let url = (input["urls"] as? [String])?.first ?? input.string("url")
                 precondition([target,other].contains(url))
                 let page = (url == target ? "Library page " : "Archive page ") + String(version)
-                if deep { result = ["content":page] }
+                if deep {
+                    result = ["content":page]
+                    if sample == .first404 && version == 1 || sample == .next404 && version == 2 {
+                        return (Data(), HTTPURLResponse(url:request.url!,statusCode:404,httpVersion:nil,headerFields:nil)!)
+                    }
+                    if sample == .firstClipped && version == 1 || sample == .nextClipped && version == 2 {
+                        result["truncated"] = true
+                    }
+                    if version == 2 {
+                        if sample == .nextCancelled { throw CancellationError() }
+                        if sample == .nextEmpty { result["content"] = "" }
+                        if sample == .nextEscaped { result["content"] = String(repeating:"\"",count:12_000) }
+                    }
+                }
                 else if exa {
                     result = ["statuses":[["id":url,"status":"success"]],"results":[["url":url,"text":page]]]
                 } else { result = ["results":[["url":url,"raw_content":page]]] }
@@ -1213,7 +1229,98 @@ extension Integration {
             }
         }
         try await repeatBoundaries(store)
+        try await refreshChecks(store)
         print("Shared same-batch reads preserved call IDs and counts. Later rounds received updated results.")
+    }
+
+    @MainActor private static func refreshChecks(_ store: LocalStore) async throws {
+        final class Capture { var log: ToolContinuity.Log? }
+        let samples: [String: WebLog.Sample] = [
+            "missing":.first404, "excerpt":.firstClipped, "404":.next404, "empty":.nextEmpty,
+            "partial":.nextClipped, "escaped":.nextEscaped, "cancel":.nextCancelled,
+        ]
+        let modes = ["single","pair","mixed","limit","small","claimed","leader","third"] + samples.keys.sorted()
+        for transport in 0...2 {
+            for mode in modes {
+                var model = Service.preset(.chat,"deepseek")
+                model.keyID = "fixture-web-key"
+                model.stream = transport != 0
+                var prefs = Preferences()
+                prefs.services = [model]
+                prefs.selectedChat = model.id
+                prefs.incremental = transport == 2
+                if mode == "small" { prefs.contextBudget = 12_000 }
+                var thread = Conversation(title:"Fresh results")
+                thread.modelID = model.id
+                thread.chatRecipientRevision = prefs.chatRevision(model)
+                let user = Message(role:"user",text:"What changed at the library?")
+                try await store.persist(thread,messages:[user])
+                var turn = UserTurn(conversation:thread,history:[user],research:false,image:nil,mime:nil)
+                let capture = Capture()
+                turn.toolContinuity = ToolContinuity(previous:nil,reportCounts:true) { capture.log = $0 }
+                await WebLog.shared.clear()
+                await WebLog.shared.comparison(samples[mode] ?? .standard)
+                if mode == "claimed" || mode == "leader" {
+                    let id = user.id + (mode == "claimed" ? "/id-3-1" : "/id-3-0")
+                    let reserved = try await store.claim(id)
+                    precondition(reserved)
+                }
+                var calls = ["library", mode == "pair" ? "p1,p1" : "p1"]
+                if mode == "third" || mode == "limit" { calls.append("p1") }
+                calls.append(mode == "mixed" ? "p1,p1,p2" : mode == "third" ? "p1" : "p1,p1")
+                await Fixture.shared.reset(calls.map { "compare:" + $0 } + ["stop"])
+                do {
+                    try await Agent(prefs:prefs,store:store,events:{_ in},
+                        allow:{ _ in preconditionFailure("Unexpected approval") }).run(turn)
+                    precondition(mode != "cancel")
+                } catch is CancellationError { precondition(mode == "cancel") }
+                let (reviews,sent) = await WebLog.shared.data()
+                let (packets,_) = await Fixture.shared.result()
+                let one = ["missing","excerpt","mixed","small","claimed","leader"].contains(mode)
+                precondition(reviews.isEmpty && sent.count == (one ? 2 : 3), mode)
+                precondition(sent[0].url?.path.hasSuffix("/search") == true)
+                for read in sent.dropFirst() {
+                    let body = try Native.object(read.httpBody!)
+                    precondition(read.url?.path.hasSuffix("/fetch") == true && body.string("url") == WebResponder.target)
+                }
+                precondition(packets.count == calls.count + (mode == "cancel" ? 0 : 1))
+                if mode == "cancel" { continue }
+                let packet = try Native.object(packets.last!)
+                let text = packet.objects("messages").last!.string("content")
+                precondition(packet["tools"] == nil && text.hasSuffix(user.text) && !text.contains("coalesced_call_ids"))
+                precondition(!text.contains("read_once_after") && !text.contains("sibling_id"))
+                let parts = text.split(separator:"\n")
+                let records = try JSONSerialization.jsonObject(with:Data(parts[1].utf8)) as! [Object]
+                let reply = Message(role:"assistant",text:"Result")
+                let counts = ToolContinuity.Bound(capture.log,thread:thread,user:user,reply:reply)?
+                    .activity(thread,user:user,reply:reply)
+                let count = calls.reduce(0) { $0 + $1.split(separator:",").count }
+                precondition(counts?.proposed == count && counts?.started == sent.count && counts?.unapproved == 0)
+                let failures = ["missing","404","empty"].contains(mode) ? 1 : 0
+                precondition(counts?.webDelivery?.pages == sent.count - 1 - failures, mode)
+                if ["missing","excerpt","mixed","claimed","small"].contains(mode) {
+                    precondition(records.count == 2 && !text.contains("Library page 2"))
+                } else if ["limit","third"].contains(mode) {
+                    precondition(records.count == 3 && text.contains("Library page 2"))
+                } else {
+                    precondition(records.count == count && text.contains("Library page 1"))
+                    for row in records.dropFirst() {
+                        precondition(row.string("ref") == "p1" && row.string("tool") == "page_read")
+                    }
+                    let skipped = ["404","empty","partial","leader"].contains(mode)
+                    let receipt = records.last!.string("result")
+                    precondition((receipt == DeliveredWebKey.receipt) == !skipped && receipt.contains("not_dispatched") == skipped)
+                    if skipped { precondition(receipt.contains("Earlier text may be stale.")) }
+                    if mode == "404" { precondition(text.contains("HTTP 404")) }
+                    if mode == "escaped" { precondition(records[2].string("result").hasSuffix(String(repeating:"\"",count:12_000))) }
+                    if ["single","pair","partial"].contains(mode) { precondition(text.contains("Library page 2")) }
+                    for id in ["id-3-0","id-3-1"] {
+                        let replay = try await store.claim(user.id + "/" + id)
+                        precondition(!replay)
+                    }
+                }
+            }
+        }
     }
 
     @MainActor private static func repeatBoundaries(_ store: LocalStore) async throws {

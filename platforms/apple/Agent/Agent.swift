@@ -510,8 +510,9 @@ struct Agent: Sendable {
                     ChatTransport.directResponses(route.provider, root: route.baseURL)
                 let primary = service == preparedBench.chat && !alternate && sustained == nil
                 var publicOnly = canClose && primary
-                // Only invocation IDs survive the batch, for the local repeat guard.
+                // Only call IDs survive a batch. Never reuse page text across model requests.
                 var coalescedIDs = [String]()
+                var previousPageID: String?
                 var hasPublicSearch = false
                 var priorPages = Set<String>()
                 var stalledWebRounds = 0
@@ -713,22 +714,30 @@ struct Agent: Sendable {
                         "call_limit": nextStep?.callLimit ?? 24,
                     ]
                     if !coalescedIDs.isEmpty { advance["coalesced_call_ids"] = coalescedIDs }
+                    if let id = previousPageID, answer.calls.count == 2, publicOnly, hasPublicSearch,
+                       primary, index == 0, !longerUsed, started.isEmpty, !turn.research,
+                       answer.text.isEmpty, !answer.refused {
+                        advance["read_once_after"] = id
+                    }
                     let next = try Native.agent(advance)
-                    guard next.string("action") == "tools" else {
-                        // No result exists for this rejected batch. Discard its
-                        // unapplied calls, retaining only earlier resolved batches.
-                        if canClose && round > 0 && started.isEmpty
-                            && ["repeat_limit", "call_limit"].contains(next.string("reason"))
-                            && messages.dropLast().last?.string("role") == "tool" {
+                    let refresh = next.string("action") == "read_once" && advance["read_once_after"] != nil
+                    if next.string("action") != "tools" {
+                        guard canClose, round > 0, started.isEmpty,
+                            refresh || ["repeat_limit", "call_limit"].contains(next.string("reason")),
+                            messages.dropLast().last?.string("role") == "tool"
+                        else { throw VeyFault.native("limit") }
+                        // Keep the same answer-only request. A repeated pair
+                        // may first spend one remaining automatic page read.
+                        closeNow = true
+                        guard refresh, try await bench.reserveRefresh(messages[priorCount], plan: next,
+                            room: remaining - inputCount - schemaCost) else {
                             messages.removeLast()
-                            closeNow = true
                             continue
                         }
-                        throw VeyFault.native("limit")
                     }
                     // Reserve the whole batch before executing even the first
                     // operation. Do not count a rejected batch as performed.
-                    let pending = next.objects("pending")
+                    let pending = refresh ? answer.calls : next.objects("pending")
                     if !started.keys.allSatisfy({ key in pending.contains { $0.string("id") == key } }) {
                         toolLog.loseAccounting()
                     }
@@ -774,7 +783,8 @@ struct Agent: Sendable {
                     var webItems = [(Int, ToolDelivery)]()
                     // A subsequent model request can deliberately ask for fresh data.
                     // Only identical proposals in this single batch share a successful read.
-                    let trackWeb = pending.count > 1 && primary && index == 0 && !longerUsed && bench.cacheableChat
+                    let trackWeb = (pending.count > 1 || (bench.referenceOnly && pending.first?.string("name") == "page_read"))
+                        && primary && index == 0 && !longerUsed && bench.cacheableChat
                         && !turn.research && service.pluginID == nil && !service.directOnProxyAuth && !service.isLocalChat
                         && (canClose || service.chatRoot == Service.preset(.chat, service.provider).baseURL)
                     var deliveredWeb = Set<DeliveredWebKey>()
@@ -783,10 +793,24 @@ struct Agent: Sendable {
                         try Task.checkCancellation()
                         try sustained?.requireFollowUp()
                         let result: ToolDelivery
-                        if let job = started[call.string("id")] {
+                        if refresh && offset == 1 {
+                            // This ID was claimed before starting the first call.
+                            // Even an unavailable or partial read must never
+                            // trigger a second dispatch through its sibling.
+                            let shared = !deliveredWeb.isEmpty
+                            let skipped = #"{"status":"not_dispatched","message":"Update incomplete. Earlier text may be stale."}"#
+                            if !shared {
+                                await events(.notice(L("The page update could not be verified. Earlier text may be out of date.")))
+                            }
+                            result = ToolDelivery(id: call.string("id"), name: "page_read",
+                                content: shared ? DeliveredWebKey.receipt : skipped,
+                                outcome: shared ? .duplicate : .unavailable, evidence: RequestEvidence(), web: nil,
+                                coalescedWeb: shared)
+                        } else if let job = started[call.string("id")] {
                             result = try await job.value
                         } else {
-                            result = try await bench.run(call, delivered: trackWeb ? deliveredWeb : nil)
+                            result = try await bench.run(call, delivered: trackWeb ? deliveredWeb : nil,
+                                                         automaticRefresh: refresh)
                         }
                         try batch.append(result, at: offset)
                         if let key = result.deliveredWebKey { deliveredWeb.insert(key) }
@@ -822,6 +846,12 @@ struct Agent: Sendable {
                     }
                     let finalRoom = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
                     let projected = try batch.finish(capacity: finalRoom)
+                    previousPageID = nil
+                    if publicOnly, bench.referenceOnly, !batch.shortenedPage, deliveredWeb.count == 1,
+                       pending.count == 1 || (pending.count == 2 && pending.last?.string("id") == coalescedIDs.last),
+                       case .page(_, .some, _)? = deliveredWeb.first {
+                        previousPageID = pending[0].string("id")
+                    }
                     if !webItems.isEmpty {
                         toolLog.projectWeb(webItems, messages: projected.messages, calls: pending,
                                            bench: selection, fitted: batch)

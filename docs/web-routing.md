@@ -54,7 +54,17 @@ In the current development source, two identical automatic read requests in **on
 
 As soon as the model has seen the result, it can ask again. The next message starts with no stored lookup results. The host checks the current route, permissions, time and remaining allowance before making a fresh request. For instance, if the model proposes the same timetable twice together and then asks again, it can receive both versions. Each independent check still uses one of the two DeepSeek read attempts.
 
-This applies to eligible ordinary chats with official DeepSeek search and result references or supported standard Exa and Tavily services. It skips incomplete and empty results, manual approvals, temporary chats, research, direct device reads and private connectors. Full call and round limits continue to apply. Only the IDs of confirmed, already answered siblings affect the [repeat count](https://github.com/wxen/agents-sdk/blob/ed5b32a3bdd2affed8b0ffbbb96cfda4a0e98ab6/docs/integration.md#account-for-a-shared-read). A new batch that already exceeds that limit may stop before any lookup. No additional final request is scheduled by this feature.
+This applies to eligible ordinary chats with official DeepSeek search and result references or supported standard Exa and Tavily services. It skips incomplete and empty results, manual approvals, temporary chats, research, direct device reads and private connectors. The host records the IDs of [confirmed shared siblings](https://github.com/wxen/agents-sdk/blob/b766c3b1f06be0510ddc95076cf291399ca00677/docs/integration.md#account-for-a-shared-read). It clears that ledger at the next user message.
+
+### A pair immediately after a successful read
+
+Suppose the model has seen the timetable and then asks for it twice in its next message. On an eligible ordinary DeepSeek turn, Vey can spend the second and last page attempt on one new Fetch. It retains both new call IDs. The second ID has no separate network path. After a complete read it gets a sharing receipt. If the result is incomplete it can only get a skipped status. A fresh request can still return unchanged or cached content.
+
+This requires the same approved automatic account, a public reference returned to this model, an intact previous page, two matching proposals without other text or calls, and room for both results. The [agent decision](https://github.com/wxen/agents-sdk/blob/b766c3b1f06be0510ddc95076cf291399ca00677/docs/integration.md#one-fresh-read-for-two-new-proposals) counts every ID against the original proposal limit. A third independent read, revoked settings, Stop or a full allowance cannot trigger a new request through this rule.
+
+On Apple devices this uses the existing answer-only step. If the reader cannot confirm the update, the host reports the gap and marks the earlier information as potentially stale. Android and Windows previously stopped at this repeated pair. After a usable new read they can issue one additional, potentially billable answer request without tools. A transport failure still ends that path. The ordinary [answer from search results](#answer-from-search-results-if-reading-fails) preference covers a different case where no page text was received.
+
+The [Apple](../tests/apple-research-modes/WebChecks.swift) and [shared client](../platforms/shared/tests/engine.cpp) fixtures check the earlier and current editions, the number of calls and the outcome after a failed refresh.
 
 ## Following a cited record
 

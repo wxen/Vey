@@ -742,7 +742,38 @@ struct ToolBench {
         return true
     }
 
-    func run(_ call: Object, delivered: Set<DeliveredWebKey>? = nil) async throws -> ToolDelivery {
+    // The SDK checked the entire transcript, including both IDs. The host
+    // still owns the binding, authorization, remaining allowance and ledger.
+    func reserveRefresh(_ batch: Object, plan: Object, room: Int) async throws -> Bool {
+        let name = "page_read", binding = bindings.object(name), calls = batch.objects("calls")
+        guard plan.string("action") == "read_once", calls.count == 2, batch.string("role") == "assistant",
+            batch.string("content").isEmpty, referenceOnly, cacheableChat, !researchTurn, !alternateAccount,
+            let provider = referenceService, provider == chat, provider.extra.isEmpty, !provider.directOnProxyAuth,
+            prefs.allowsChatTool(name), binding["source"] as? String == "", binding.string("name") == name,
+            let format = selected.first(where: { $0.string("name") == name }),
+            calls[0].string("id") != calls[1].string("id"),
+            calls[0].string("id").utf8.elementsEqual(plan.string("read_id").utf8),
+            calls[1].string("id").utf8.elementsEqual(plan.string("sibling_id").utf8)
+        else { return false }
+        let ref = calls[0].object("arguments").string("ref")
+        guard calls.allSatisfy({ call in
+            let args = call.object("arguments")
+            return call.count == 3 && !call.string("id").isEmpty && call.string("name") == name
+                && args.count == 1 && ref.utf8.elementsEqual(args.string("ref").utf8)
+        }), let valid = try? Native.validateTool(name, args: calls[0].object("arguments"), schema: format, remote: false),
+            !valid.flag("partial"), await readTrail.available(.read), !(await readTrail.available(.read, count: 2)),
+            let address = await readTrail.resolve(ref, from: provider, alternate: false), WebRequest.shareable(address)
+        else { return false }
+        // Capacity is measured in pairs of encoded bytes. Reserve two bytes
+        // per source byte for escaping, plus both existing receipt shells.
+        guard (try? FollowUpBatch(assistant: batch, pending: calls,
+            capacity: room - 12_000 - address.utf8.count, bench: self)) != nil else { return false }
+        try Task.checkCancellation()
+        return try await store.claim(exchangeID + "/" + calls[1].string("id"))
+    }
+
+    func run(_ call: Object, delivered: Set<DeliveredWebKey>? = nil,
+             automaticRefresh: Bool = false) async throws -> ToolDelivery {
         let name = call.string("name"), id = call.string("id")
         let binding = bindings.object(name)
         let source = binding.string("source")
@@ -903,6 +934,9 @@ struct ToolBench {
                 window = resolved
             }
             automaticPublicRead = standardWeb && trusted && !valid.flag("partial")
+            if automaticRefresh && (!automaticPublicRead || !referenceOnly || origin != "page_read" || webKey == nil) {
+                throw VeyFault.toolDenied
+            }
             if !trusted || valid.flag("partial") {
                 let destination = remote.map { prefs.webRecipient($0) } ?? target(for: origin, args: args)
                 // Show the complete validated arguments, including any trailing

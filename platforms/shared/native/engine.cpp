@@ -1079,6 +1079,8 @@ struct Task {
     // Never share page references through a worker budget, saved transcript or
     // progress event. Each native chat owns its first-seen URL order.
     bool referenceReader=false,reviewedSearch=false;
+    // Set only for one fresh Fetch and its already bounded final answer.
+    bool refreshPage=false;
     std::vector<std::string> pageRefs;
     size_t publishedRefs=0;
     Task(Host& h,std::string key,std::shared_ptr<Work> operation)
@@ -1290,6 +1292,20 @@ struct Task {
                         check(t.read&&t.search&&!t.workers&&t.searches==finishSearches&&t.pages==1,"consent");
                     } else check(currentReplyRoute(cfg,*answeredRead,webRevision),"consent");
                     live();
+                }
+                if(refreshPage) {
+                    // An expired turn or a changed account must also stop the
+                    // final model handoff after the new read has completed.
+                    if(req.modelRequest) {
+                        check(currentReplyRoute(cfg,route,webRevision),"consent");
+                        auto proof=route;
+                        proof.web=DeepSeekWeb::read;
+                        proof.pageReference=true;
+                        checkTurn(proof,cfg); // Validate a spent slot without another debit.
+                    } else check(route.web==DeepSeekWeb::read&&route.pageReference&&route.automaticWeb,"consent");
+                    const auto position=webTurns.find(webTurn);
+                    check(position!=webTurns.end()&&!position->second.workers&&position->second.searches&&
+                          position->second.pages==(req.modelRequest?2u:1u),"consent");
                 }
                 if(route.web!=DeepSeekWeb::none)checkTurn(route,cfg,debit);
             }
@@ -2691,6 +2707,8 @@ struct Task {
         // Leave space for the marker's nested escapes and the shortened flag.
         static constexpr size_t searchOverhead=sizeof(searchMarker)+32;
         bool fitSearch=false;
+        // The answer-only envelope serializes the outcome one more time.
+        bool enclosed=false;
 
         // A denial is the smallest receipt before dispatch. Reserve a
         // useful page only after fitting becomes necessary. A search
@@ -2730,7 +2748,7 @@ struct Task {
         size_t cost(size_t keep) const {
             auto trial=message;
             trial["content"]=excerpt(keep).dump();
-            return jsonCost(trial);
+            return enclosed?jsonCost(trial.dump()):jsonCost(trial);
         }
         size_t floorCost() {
             if(minimum)return minimum;
@@ -3338,11 +3356,14 @@ struct Task {
                              size_t expectedBatch=0) const {
             if(!known||pages||!excerptSearches||excerptSearches!=searches||
                searches!=started||started!=proposed)return false;
+            return deliveredTail(messages,wire,"web_search",expectedBatch);
+        }
+        static bool deliveredTail(const Json& messages,const Json& wire,const char* name,size_t expectedBatch) {
             const auto rows=wire.find("messages");
             if(rows==wire.end()||!rows->is_array())return false;
             size_t count=0;
             for(auto i=messages.rbegin();i!=messages.rend()&&i->at("role")=="tool";++i) {
-                if(i->at("name")!="web_search"||count>=rows->size())return false;
+                if(i->at("name")!=name||count>=rows->size())return false;
                 const auto& row=rows->at(rows->size()-1-count);
                 if(!row.contains("role")||row.at("role")!="tool"||!row.contains("tool_call_id")||
                    row.at("tool_call_id")!=i->at("tool_call_id")||!row.contains("content")||
@@ -4121,6 +4142,10 @@ struct Task {
             !s.contains("binding")&&(!s.contains("legacy")||s.at("legacy")==false)&&
             (officialDeepSeek||((mode=="openai"||mode=="openai-responses")&&officialAPI(s)))&&
             (!webTurn||referenceReader||readId.empty());
+        const bool canRefresh=canShareLookup&&officialDeepSeek&&webTurn&&referenceReader&&
+            !automaticNotes&&!typedQuestion.empty()&&customInstructions.empty()&&
+            !s.value("fallback",false)&&(!s.contains("params")||s.at("params").empty());
+        std::string previousPageID;
         const bool mayFinish=canCloseRead();
         std::string hostedReadIssue;
         int stalledWebRounds=0;
@@ -4184,6 +4209,13 @@ struct Task {
                 (nonWebResult||(delivery.known&&(delivery.searches||delivery.pages)));
             if(round==1&&finishSearches&&(terminal||delivery.searches!=finishSearches||
                !delivery.followedByModel(messages,wire,proposedCalls,startedCalls,finishSearches)))finishSearches=0;
+            if(!previousPageID.empty()&&!WebDelivery::deliveredTail(messages,wire,"page_read",0))
+                previousPageID.clear();
+            if(refreshPage) {
+                check(terminal&&finalToolResults&&wire.contains("messages")&&
+                      completedCalls==callsMade&&delivery.pages==2,"consent");
+                check(jsonCost(wire.at("messages"))<=static_cast<size_t>(inputLimit),"context");
+            }
             const Route* answeredRead=hostedReadIssue.empty()?nullptr:&reader;
             if(answeredRead)check(round==2&&terminal&&charged<=static_cast<size_t>(inputLimit)&&
                 !wire.contains("tools")&&!wire.contains("functions")&&toolBatches==2&&
@@ -4258,6 +4290,7 @@ struct Task {
             Json calls = Json::array(),roundUsage=Json::object();
             std::map<std::string,Json> results;
             bool automaticBatch=true;
+            std::string heldRead;
             BatchLookups batch{{},coalesced};
             auto execute = [&](const Json& call, bool early) {
                 const auto key = field(call,"id",256);
@@ -4316,6 +4349,18 @@ struct Task {
                     return;
                 }
                 const auto& args = valid.at("arguments");
+                if(!heldRead.empty()&&key==heldRead) {
+                    // This ID never has a separate network path. A partial
+                    // result still belongs to the first ID alone.
+                    check(!early&&!remote&&name=="page_read"&&call.at("arguments")==args&&
+                          !valid.value("partial",false),"tool");
+                    if(batch.completed.count(name+args.dump())) {
+                        coalesced.push_back(key);
+                        results[key]=BatchLookups::receipt();
+                    } else results[key]=pageProblem("not_dispatched",
+                        "The new read was incomplete. Earlier text may be out of date. No additional read.");
+                    return;
+                }
                 progress("tool",remote?"remote":name);
                 live();
                 if(extended)check(Clock::now()+1s<=deadline,"sustained_limit");
@@ -4333,10 +4378,12 @@ struct Task {
                     check(!valid.value("partial",false),"tool");
                     bool fromResult=false;
                     try {
-                        const bool share=canShareLookup&&calls.size()>1&&call.at("arguments")==args;
+                        const bool share=canShareLookup&&(calls.size()>1||(canRefresh&&name=="page_read"))&&
+                            call.at("arguments")==args;
                         results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,
                                                automaticBatch,fromResult,share?&batch:nullptr,key);
                     } catch(Failure& error) {
+                        if(refreshPage)throw; // No answer from the previous edition on a transport failure.
                         if(error.code=="web_url"&&name=="page_read"&&officialDeepSeek&&searchFollowup&&
                            round==1&&startedCalls==1&&calls.size()==1&&onlyToolSpacing(text)&&
                            call.at("arguments")==args&&noPageReferences(route,reader,args))
@@ -4656,7 +4703,18 @@ struct Task {
             {
                 Json step{{"op","advance"},{"messages",messages},{"round_limit",maxBatches},{"call_limit",maxCalls}};
                 if(!coalesced.empty())step["coalesced_call_ids"]=coalesced;
-                check(agent(step).value("action","")=="tools","loop");
+                if(!previousPageID.empty()&&calls.size()==2&&text.empty()&&results.empty()&&
+                   calls.front().at("name")=="page_read"&&calls.back().at("name")=="page_read")
+                    step["read_once_after"]=previousPageID;
+                previousPageID.clear();
+                const auto next=agent(step);
+                if(next.at("action")=="read_once"&&step.contains("read_once_after")) {
+                    check(next.at("read_id")==calls.front().at("id")&&next.at("sibling_id")==calls.back().at("id")&&
+                          calls.front().at("arguments")==calls.back().at("arguments")&&
+                          calls.front().at("arguments").size()==1&&calls.front().at("arguments").contains("ref")&&
+                          callsMade+2<=maxCalls&&round+1<maxRequests,"loop");
+                    heldRead=field(calls.back(),"id",256);
+                } else check(next.at("action")=="tools","loop");
             }
             // Only native public queries can share a batch with fitted
             // pages. All other proposals retain the original per-result gate.
@@ -4682,7 +4740,30 @@ struct Task {
                         if(value=="p"+std::to_string(i+1))return publicPages.count(pageRefs[i])&&safePage(pageRefs[i]);
                     return false;
                 });
-            const auto room=static_cast<size_t>(inputLimit)-charged;
+            auto room=static_cast<size_t>(inputLimit)-charged;
+            if(!heldRead.empty()) {
+                // The final request wraps all earlier outcomes too. Reserve
+                // any additional escapes without shortening an earlier result.
+                for(auto it=messages.rbegin();it!=messages.rend()&&it->at("role")!="user";++it) {
+                    if(it->at("role")!="tool")continue;
+                    const auto extra=jsonCost(it->dump())-jsonCost(*it);
+                    check(room>=extra,"loop");
+                    room-=extra;
+                }
+                // Keep room for the current receipt, a useful excerpt, the
+                // locator, title and sibling. The final wire is checked again.
+                check(webBatch&&room>=6144&&referenceReader&&!reviewedSearch&&
+                      delivery.known&&delivery.pages==1&&!unapprovedCalls,"loop");
+                auto proof=reader;
+                proof.pageReference=true;
+                Lock guard(storageMutex);
+                const auto cfg=readConfig(host);
+                check(currentReplyRoute(cfg,route,webRevision)&&checkTurn(proof,cfg),"consent");
+                const auto& turn=webTurns.at(webTurn);
+                check(!turn.workers&&turn.pages==1&&turn.searches==delivery.searches,"consent");
+                live();
+                refreshPage=true;
+            }
             std::vector<PendingPage> pages;
             size_t reserved=0;
             if(webBatch) {
@@ -4712,9 +4793,10 @@ struct Task {
                     appendContinuation(std::move(message));
                     continue;
                 }
-                const auto cost=jsonCost(message);
+                const auto cost=refreshPage?jsonCost(message.dump()):jsonCost(message);
                 reserved-=PendingPage::pendingCost(call);
                 pages.push_back({std::move(message),result,cost});
+                pages.back().enclosed=refreshPage;
                 full+=cost;
                 if(full+reserved>room) {
                     // Charge immutable results before any later lookup.
@@ -4759,7 +4841,8 @@ struct Task {
                 return true;
             });
             stalledWebRounds=stalledWeb?stalledWebRounds+1:0;
-            closeWeb=!hostedReadIssue.empty()||tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
+            closeWeb=refreshPage||!hostedReadIssue.empty()||tightWeb||stalledWebRounds>=2||
+                (stalledWeb&&stalledCalls.size()<calls.size());
             if(round==0&&mayFinish&&!closeWeb&&startedCalls==calls.size()&&automaticBatch&&
                onlyToolSpacing(text)&&!publicPages.empty()) {
                 if(calls.size()==1&&calls.front().at("name")=="web_search") {
@@ -4817,6 +4900,15 @@ struct Task {
                     else delivery.observe(read,results.at(message.at("tool_call_id").get_ref<const std::string&>()));
                 }
             }
+            // Only a complete, automatically delivered page can establish
+            // the immediately preceding observation. Retain just its call ID.
+            if(canRefresh&&!closeWeb&&webBatch&&automaticBatch&&text.empty()&&
+               referenceReader&&!reviewedSearch&&batch.completed.size()==1&&
+               delivery.known&&delivery.searches&&delivery.pages==1&&!unapprovedCalls&&
+               startedCalls==delivery.searches+1&&proposedCalls==startedCalls+coalesced.size()&&
+               calls.front().at("name")=="page_read"&&(calls.size()==1||
+                   (calls.size()==2&&!coalesced.empty()&&calls.back().at("id")==coalesced.back())))
+                previousPageID=field(calls.front(),"id",256);
             progress("reset",Json());
         }
         fail("loop");
