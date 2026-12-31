@@ -15,6 +15,8 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 ## 1.7.0 プレビュー版以降の変更
 
+「外観」の[本文の強調](docs/reply-appearance.md)は標準、控えめ、見出しのみの 3 段階です。初期設定は控えめです。入れ子のリストは親項目ごとにまとまり、コピーや書き出しでは原文を維持します。
+
 回答の[見出し](tests/apple-markdown/README.md)に続く本文を通常の太さで表示し、金額や計算式の記号を保ちます。Apple 端末では、[修正した文章と再試行の結果](docs/voice.md#recover-a-dictation)を見比べてから下書きに追加できます。Android と Windows では、同じ読み上げボタンをもう一度押すか、チャット上部の停止ボタンを押して読み上げを止められます。
 
 [端末の読み上げ](docs/voice.md#reading-formatted-replies)ではリンクの表示名を読み、数式やコードをそのまま残します。コピーした内容は元の Markdown のままです。項目 3 と 7 を抜き出した回答でも、表示と読み上げの両方で元の番号を保ちます。

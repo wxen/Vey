@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add Standard, Subtle and Headings only under Appearance. Use Subtle for unconfigured themes. Keep the reply source, speech and provider requests unchanged when switching weight.
+- Preserve up to three levels of mixed lists, including numbered children. Read each item once.
+- On Android and Windows, display settled single-line headings and emphasized paragraphs during generation. Leave active selections, code and unfinished links alone.
+- Decouple the short synthetic dictation test from network pacing. Keep the real-time test and add an explicit early-stop check. No product recording timeout changed.
+
 - Keep delayed chat exports bound to the selected conversation, format and preview. Retire stale copy and share prompts before handing text to the system. Ignore obsolete completion events after a menu changes.
 - Select a continuous range of text across reply blocks on iPhone, iPad and Mac. Choose plain text or the original Markdown. Copy only the selection when present.
 

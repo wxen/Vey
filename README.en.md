@@ -15,6 +15,8 @@ Mac and iPad (10th generation), captured on real devices in English. Android exa
 
 ## Changes since the 1.7.0 preview
 
+Choose [In-text emphasis](docs/reply-appearance.md) in Appearance. Standard, Subtle and Headings only change the reading view. Subtle is the default. Nested lists keep related steps together.
+
 A [reply heading](tests/apple-markdown/README.md) now ends at the next line. Lists, prices and powers keep their meaning. On Apple devices, [compare a new transcript with your corrections](docs/voice.md#recover-a-dictation) before adding it to the draft. On Android and Windows, tap the same speaker again to stop reading, or use the stop button at the top of the chat.
 
 [Local reading](docs/voice.md#reading-formatted-replies) uses the words in the reply, including link labels and literal code. Copy still gives you the original Markdown. When an answer cites entries 3 and 7, both numbers stay visible and are read in order.
