@@ -231,6 +231,8 @@ const lexicon = {
   attachmentExcerpt: ["Attachment excerpt", "附件节选", "添付の抜粋"],
   findAttachment: ["Find in attachment", "在附件中查找", "添付内を検索"],
   findFromQuestion: ["Find from question", "用问题定位", "質問から探す"],
+  fileSuggestionScope: ["Question matching uses only the excerpt you attached.", "用问题定位时，只在已附上的片段中查找。", "質問から探す場合は添付した抜粋のみを検索します。"],
+  reviewFileForSpace: ["This request is too long. Open the attachment and select a passage, or shorten the question.", "这次请求太长。点开附件选取相关段落，或缩短问题后再发送。", "長すぎます。添付から必要な部分を選ぶか、質問を短くしてください。"],
   suggestedPassage: ["Suggestion", "建议位置", "候補"],
   checkSuggestedPassage: ["Check the dates and any later revisions before using this passage.", "采用前请核对日期，留意后文是否有修订。", "採用する前に、日付や後の改訂を確認してください。"],
   noSuggestedPassage: ["No suggestion. Try an exact phrase.", "没有合适的段落，可试试精确查找。", "候補がありません。語句で検索してください。"],

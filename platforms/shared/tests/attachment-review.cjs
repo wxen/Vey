@@ -56,6 +56,7 @@ module.exports=async function attachmentReview(platform,lang,check,research) {
     await attach(before+body+"\r\nOMIT50_END");
     await use(await review(),body);
     const area=await review(),initial=read(area);
+    check(panel.textContent.includes(t("fileSuggestionScope")),"the suggestion is scoped to the current excerpt");
     await button("findFromQuestion").click();
     const hits=requests.filter(x=>x.op==="attachment.locate");
     check(hits.length===1&&hits[0].query==="A-037"&&hits[0].text===normalized(body)&&
@@ -90,6 +91,11 @@ module.exports=async function attachmentReview(platform,lang,check,research) {
       "a long multi-byte question cannot be silently clipped");
     api.closePanel();
     ids.draft.value="Next";
+    bridge["context.preview"]=(_q,finish)=>finish(null,"context");
+    const error=await api.sendMessage().then(()=>null,e=>e);
+    check(error?.error==="context"&&error.reviewDraftFile&&!panel.open&&ids.draft.value==="Next"&&
+      !ids.attachment.hidden,"an over-budget file offers manual recovery without automatic lookup");
+    delete bridge["context.preview"];
     const area=await review(),locate=button("findFromQuestion");
     let done;
     bridge["attachment.locate"]=(_q,finish)=>{done=finish;};

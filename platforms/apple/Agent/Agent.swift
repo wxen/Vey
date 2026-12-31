@@ -320,8 +320,11 @@ struct Agent: Sendable {
         if context.truncated && prep.integer("omitted_messages") == 0 {
             await events(.notice(L("The reply uses a limited window of this chat.")))
         }
+        let fileOutsideWindow = (wholeTurnIndices.first ?? Int.max) < prep.integer("omitted_messages")
         if prep.integer("omitted_messages") > 0 {
-            await events(.notice("\(prep.integer("omitted_messages")) · " + L("Older messages kept locally")))
+            var notice = "\(prep.integer("omitted_messages")) · " + L("Older messages kept locally")
+            if fileOutsideWindow { notice += " · " + L("An earlier attachment was not included in full.") }
+            await events(.notice(notice))
         }
         if prefs.diagnostics && !turn.conversation.privateMode {
             await events(
@@ -339,8 +342,7 @@ struct Agent: Sendable {
         let forwardedAttachment = sendable.suffix(base.count).contains { $0.attachmentExcerpt?.isEmpty == false }
         let retainedExcerpt = flags.contains("opening_excerpt") || flags.contains("related_excerpt")
         let attachmentInExcerpt = retainedExcerpt && base.last?.string("content").contains("<attachment>") == true
-        let omittedFile = !flags.contains("checkpoint")
-            && (wholeTurnIndices.first ?? Int.max) < prep.integer("omitted_messages")
+        let omittedFile = fileOutsideWindow && !flags.contains("checkpoint")
         bench.externalContext = turn.image != nil || forwardedAttachment || attachmentInExcerpt || omittedFile
         if let image = turn.image {
             let parts: [Object] = [

@@ -149,7 +149,9 @@ function notify(message,kind="") {
   clearTimeout(toastTimeout);
   toastTimeout=setTimeout(()=>el.hidden=true,3100);
 }
-const report=e=>{if(e?.error!=="cancelled") notify(reason(e));};
+const report=e=>{
+  if(e?.error!=="cancelled")notify(e?.error==="context"&&e.reviewDraftFile?t("reviewFileForSpace"):reason(e));
+};
 const safe=fn=>async e=>{try {await fn(e);} catch(err){report(err);}};
 const action=(text,fn,style="secondary",sym="")=>dom("button",{type:"button",class:style,onclick:safe(fn)},
   sym?icon(sym,18):null,label(text));
@@ -4605,9 +4607,10 @@ function reviewFile() {
   };
   let hits=null,cursor=-1;
   let suggestions=null,index=-1,request=0;
-  const thread=state,initialDraft=$("draft").value;
+  const thread=state,initialDraft=$("draft").value,editor=navigationRevision;
   const question=initialDraft.trim();
-  const validDraft=()=>live()&&thread===state&&initialDraft===$("draft").value&&!listening&&!document.hidden;
+  const validDraft=()=>live()&&thread===state&&editor===navigationRevision&&
+    initialDraft===$("draft").value&&!listening&&!document.hidden;
   const locate=question?action(t("findFromQuestion"),async()=>{
     if(!validDraft()||locate.disabled)return;
     if(suggestions?.length){jump(1);return;}
@@ -4634,6 +4637,7 @@ function reviewFile() {
     finally {if(live())locate.disabled=false;}
   },"secondary file-locate","search"):null;
   const hint=dom("div",{class:"file-suggestion",hidden:true},t("checkSuggestedPassage"));
+  const scopeHint=locate&&fileSource?dom("div",{class:"file-suggestion"},t("fileSuggestionScope")):null;
   for(const event of ["pointerdown","keydown","beforeinput"])area.addEventListener(event,()=>{request++;});
   function jump(step) {
     if(!live())return;
@@ -4641,6 +4645,7 @@ function reviewFile() {
       if(!validDraft())return;
       index=index<0?(step>0?0:suggestions.length-1):(index+step+suggestions.length)%suggestions.length;
       hint.hidden=false;
+      if(scopeHint)scopeHint.hidden=true;
       status.textContent=t("suggestedPassage")+" · "+tokenCount(index+1)+" / "+tokenCount(suggestions.length);
       select(...suggestions[index]);
       return;
@@ -4662,6 +4667,7 @@ function reviewFile() {
   previous.disabled=next.disabled=true;
   find.addEventListener("input",()=>{
     request++;suggestions=null;index=-1;hint.hidden=true;
+    if(scopeHint)scopeHint.hidden=!!find.value;
     cursor=-1;hits=null;status.textContent="";
     area.setSelectionRange(0,0);changed();
     previous.disabled=next.disabled=!find.value;
@@ -4670,7 +4676,7 @@ function reviewFile() {
     if(e.key==="Enter"&&!e.isComposing){e.preventDefault();jump(e.shiftKey?-1:1);}
   });
   page(t("reviewAttachment"),[dom("div",{class:"file-find"},find,previous,next),
-    dom("div",{class:"file-meta"},dom("span",{},fileSummary()),locate,status),hint,area,
+    dom("div",{class:"file-meta"},dom("span",{},fileSummary()),locate,status),scopeHint,hint,area,
     dom("div",{class:"file-use"},restore,apply)],null,"file-review");
   const revision=panelRevision;
   if(fileSource)select(fileSource.start,fileSource.end,fileSource.focus);
@@ -6115,8 +6121,12 @@ async function sendMessage() {
         ?{searchFinishRevision}:{finishFromSearch:false}),
       ...(automaticNotes?{automaticNotes:true,memoryRevision:revisionAtPreview}:{}),
       incremental:preferences.incremental,memories:automaticNotes&&usesNotes?candidates:[]};
-  }
-  finally {confirming=false;autoSize();}
+  } catch(error) {
+    // A rejected preflight leaves the original draft intact. Point to the
+    // local selection control without opening the file or starting another turn.
+    if(error?.error==="context"&&file&&current())throw {...error,reviewDraftFile:true};
+    throw error;
+  } finally {confirming=false;autoSize();}
   return runTurn({request,model,message,title,plan,question,text,skipNotes,bindHistory,finishStamp,firstAttachment});
 }
 async function runTurn({request,model,message,title,plan,question,text,skipNotes=false,bindHistory=true,
