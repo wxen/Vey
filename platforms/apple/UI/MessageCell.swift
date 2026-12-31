@@ -389,10 +389,12 @@ struct RichText: View {
             let size = app.prefs.theme.textSize * Double(scale) / 17.0
             if !streaming {
                 ReplyBlocks(text: text, size: size, design: app.prefs.theme.design,
-                            gap: app.prefs.theme.lineGap, radius: app.prefs.theme.radius).equatable()
+                            gap: app.prefs.theme.lineGap, radius: app.prefs.theme.radius,
+                            emphasis: app.prefs.theme.replyEmphasis).equatable()
             } else {
                 ReplyProse(text: text, size: size, design: app.prefs.theme.design,
-                           gap: app.prefs.theme.lineGap, streaming: true, seam: seam).equatable()
+                           gap: app.prefs.theme.lineGap, streaming: true,
+                           emphasis: app.prefs.theme.replyEmphasis, seam: seam).equatable()
             }
         }
     }
@@ -406,6 +408,7 @@ private struct ReplyProse: View, Equatable {
     let design: Font.Design
     let gap: Double
     let streaming: Bool
+    let emphasis: ReplyEmphasis
     var seam = ReplyMarkdown.Seam.start
 
     var body: some View {
@@ -413,7 +416,7 @@ private struct ReplyProse: View, Equatable {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(paragraphs.indices, id: \.self) { index in
                 let part = paragraphs[index]
-                ReplyLine(part: part, size: size, design: design)
+                ReplyLine(part: part, size: size, design: design, emphasis: emphasis)
                     .equatable()
                     .lineSpacing(gap)
                     .textSelection(.enabled)
@@ -442,6 +445,7 @@ private struct ReplyLine: View, Equatable {
     let part: ReplyMarkdown.Paragraph
     let size: Double
     let design: Font.Design
+    let emphasis: ReplyEmphasis
 
     @ViewBuilder var body: some View {
         switch part.style {
@@ -453,14 +457,16 @@ private struct ReplyLine: View, Equatable {
                 .accessibilityAddTraits(.isHeader)
         case .item(let marker):
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(verbatim: marker).foregroundStyle(.secondary)
+                Text(verbatim: marker == "•" && part.listDepth > 0 ? "◦" : marker)
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(marker == "•")
                     .frame(minWidth: size * 0.85, alignment: .trailing)
                     .fixedSize(horizontal: true, vertical: false)
-                Text(ReplyTypography.display(part.text, size: size, design: design))
+                Text(ReplyTypography.display(part.text, size: size, design: design, emphasis: emphasis))
             }
+            .padding(.leading, min(26, size * 1.18) * Double(part.listDepth))
         case .body:
-            Text(ReplyTypography.display(part.text, size: size, design: design))
+            Text(ReplyTypography.display(part.text, size: size, design: design, emphasis: emphasis))
         case .literal:
             Text(verbatim: part.text)
         }
@@ -474,6 +480,7 @@ private struct ReplyBlocks: View, Equatable {
     let design: Font.Design
     let gap: Double
     let radius: Double
+    let emphasis: ReplyEmphasis
 
     var body: some View {
         let sections = ReplyMarkdown.blocks(text)
@@ -482,7 +489,7 @@ private struct ReplyBlocks: View, Equatable {
                 switch sections[index] {
                 case .prose(let source):
                     ReplyProse(text: source, size: size, design: design,
-                               gap: gap, streaming: false).equatable()
+                               gap: gap, streaming: false, emphasis: emphasis).equatable()
                 case .table(let data): table(data)
                 }
             }
@@ -490,8 +497,9 @@ private struct ReplyBlocks: View, Equatable {
     }
 
     private func table(_ data: ReplyMarkdown.Table) -> some View {
-        let rows = data.rows.map { row in
-            row.map { ReplyTypography.display($0, size: size, design: design) }
+        let rows = data.rows.enumerated().map { index, row in
+            row.map { ReplyTypography.display($0, size: size, design: design,
+                                              emphasis: index == 0 ? .standard : emphasis) }
         }
         let shape = RoundedRectangle(cornerRadius: min(radius, 12), style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {

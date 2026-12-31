@@ -127,6 +127,19 @@ struct ThemePage: View {
                 Picker(L("Typeface"), selection: $app.prefs.theme.typeface) {
                     ForEach(ChatTheme.Typeface.allCases, id: \.self) { Text(L($0.rawValue.capitalized)).tag($0) }
                 }
+                Picker(L("In-text emphasis"), selection: $app.prefs.theme.replyEmphasis) {
+                    Text(L("Standard")).tag(ReplyEmphasis.standard)
+                    Text(L("Subtle")).tag(ReplyEmphasis.subtle)
+                    Text(L("Headings only")).tag(ReplyEmphasis.plain)
+                }
+                .accessibilityIdentifier("reply-emphasis")
+                Text(ReplyTypography.display(L("A short answer with **one key detail**."),
+                                             size: theme.textSize, design: theme.design,
+                                             emphasis: theme.replyEmphasis))
+                    .font(.system(size: theme.textSize, design: theme.design))
+                    .lineSpacing(theme.lineGap)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("reply-emphasis-example")
                 metric("Text size", value: $app.prefs.theme.textSize, range: 13...26)
                 metric("Line spacing", value: $app.prefs.theme.lineGap, range: 0...14)
                 metric("Corner radius", value: $app.prefs.theme.radius, range: 4...32)

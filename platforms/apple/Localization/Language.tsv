@@ -934,3 +934,8 @@ Automatic memory · Note not saved	自动记忆 · 记忆未保存	自動メモ�
 Some search results were already shortened before analysis.	部分搜索结果在交给研究任务前就已经截短。	分析に渡される前に、検索結果の一部がすでに短縮されていました。
 Select text	选择文字	テキストを選択
 Copy the selection, or all text if nothing is selected.	复制选中的文字，未选择时复制全文。	選択したテキストをコピーします。何も選択していない場合は全文をコピーします。
+In-text emphasis	正文强调	本文の強調
+Standard	标准	標準
+Subtle	轻柔	控えめ
+Headings only	仅标题	見出しのみ
+A short answer with **one key detail**.	一段回答里，只强调**最重要的内容**。	回答の**要点**を強調します。

@@ -30,14 +30,14 @@
     "url": "https://github.com/wxen/ai-providers-sdk"
   },
   "app-ui-sdk": {
-    "commit": "048026b96eccad22dc9028135526796921d82f7e",
+    "commit": "26503088121098866560143e7eff4880526feee3",
     "files": {
       "LICENSE": "5a1db91f14a7acd5bf1400cf05916714800e04c2f40ee5fe903e0af657c129d3",
-      "Sources/AppUI/ReplyMarkdown.swift": "0cfdf05629cba31a3efa9a242f1fe5eaffdcccbfe94f77f7cdd7e31ef8bf38e5",
-      "Sources/AppUI/ReplyReading.swift": "ae03d90dc71ee3fe131e2b4f23c04fb02360f7739a3abd7d85238c27667c28c8",
-      "Sources/AppUI/ReplyTypography.swift": "39f3881eae6d960ba409959ede9f500eb9fbe17472598ce164f489d0a2c01ef7",
+      "Sources/AppUI/ReplyMarkdown.swift": "cdd7fbed6ef07d54a2d80ad2dcbaf12722d68317762e0b1e9ffcdb844ad93a49",
+      "Sources/AppUI/ReplyReading.swift": "0c171f33c51f1ca2303df4f89a820e6c5b3973e6263a9c9350c6b4b2f078f78d",
+      "Sources/AppUI/ReplyTypography.swift": "b75f90f1ce375797c0c3feb7cdad4fa0c58ae752b7aff8fbddaceaaea0237ea1",
       "Sources/AppUI/Surfaces.swift": "5898789ebe8f3643f92fe0440a624d1a9a1a38e8e24f702216a5f573bb1c29a2",
-      "Sources/AppUI/Theme.swift": "2cfeb8807785b5f0b497532e069f53ec65bbc857489eadd5f8dc0caeaa26911f"
+      "Sources/AppUI/Theme.swift": "99b216b57da08107602623c03e5891f5375e901fe06b3905fb37bf9265dfb3a1"
     },
     "url": "https://github.com/wxen/app-ui-sdk"
   },

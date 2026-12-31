@@ -38,6 +38,12 @@ public struct Ink: Codable, Equatable, Sendable {
     }
 }
 
+/// In-text emphasis is a display preference. It does not rewrite the reply,
+/// affect headings or change the words copied, spoken or sent to a model.
+public enum ReplyEmphasis: String, Codable, CaseIterable, Sendable {
+    case standard, subtle, plain
+}
+
 /// A data-only theme. Decoding enforces safe layout bounds and never loads external resources.
 public struct ChatTheme: Equatable, Codable, Sendable {
     public enum Surface: String, Codable, CaseIterable, Sendable { case glass, matte, flat }
@@ -46,6 +52,7 @@ public struct ChatTheme: Equatable, Codable, Sendable {
     public var surface: Surface
     public var appearance: Appearance
     public var typeface: Typeface
+    public var replyEmphasis: ReplyEmphasis
     public var accent: Ink
     public var paper: Ink
     public var night: Ink
@@ -64,10 +71,12 @@ public struct ChatTheme: Equatable, Codable, Sendable {
                 paper: Ink = Ink(0xfcfcfd), night: Ink = Ink(0x161619),
                 textSize: Double = 17, radius: Double = 21, lineGap: Double = 5,
                 contentWidth: Double = 766, tintedMessages: Bool = false,
-                showToolActivity: Bool = true, reduceMotion: Bool = false) {
+                showToolActivity: Bool = true, reduceMotion: Bool = false,
+                replyEmphasis: ReplyEmphasis = .subtle) {
         self.surface = surface
         self.appearance = appearance
         self.typeface = typeface
+        self.replyEmphasis = replyEmphasis
         self.accent = accent
         self.paper = paper
         self.night = night
@@ -81,7 +90,7 @@ public struct ChatTheme: Equatable, Codable, Sendable {
     }
     private enum CodingKeys: String, CodingKey {
         case surface, appearance, typeface, accent, paper, night, textSize, radius, lineGap, contentWidth
-        case tintedMessages, showToolActivity, reduceMotion
+        case tintedMessages, showToolActivity, reduceMotion, replyEmphasis
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -98,6 +107,7 @@ public struct ChatTheme: Equatable, Codable, Sendable {
                   contentWidth: try c.decodeIfPresent(Double.self,forKey:.contentWidth) ?? d.contentWidth,
                   tintedMessages: try c.decodeIfPresent(Bool.self,forKey:.tintedMessages) ?? d.tintedMessages,
                   showToolActivity: try c.decodeIfPresent(Bool.self,forKey:.showToolActivity) ?? d.showToolActivity,
-                  reduceMotion: try c.decodeIfPresent(Bool.self,forKey:.reduceMotion) ?? d.reduceMotion)
+                  reduceMotion: try c.decodeIfPresent(Bool.self,forKey:.reduceMotion) ?? d.reduceMotion,
+                  replyEmphasis: (try? c.decode(ReplyEmphasis.self, forKey: .replyEmphasis)) ?? d.replyEmphasis)
     }
 }

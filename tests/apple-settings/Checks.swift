@@ -61,6 +61,26 @@ import Foundation
             try former.save()
             let customized = try Preferences.load()
             precondition(customized.theme == former.theme)
+            precondition(Preferences().theme.replyEmphasis == .subtle)
+            // Old installs have no emphasis field. A migration must also keep
+            // the user's size, palette and language.
+            let saved = try Data(contentsOf: settings)
+            var previous = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+            var theme = previous["theme"] as! [String: Any]
+            theme.removeValue(forKey: "replyEmphasis")
+            previous["theme"] = theme
+            try JSONSerialization.data(withJSONObject: previous).write(to: settings)
+            let migrated = try Preferences.load()
+            precondition(migrated.theme == customized.theme && migrated.language == customized.language)
+            for weight in ReplyEmphasis.allCases {
+                var preference = migrated
+                preference.theme.replyEmphasis = weight
+                try preference.save()
+                let reopened = try Preferences.load()
+                precondition(reopened.theme == preference.theme && reopened.theme.replyEmphasis == weight)
+                precondition(reopened.selectedChat == preference.selectedChat)
+            }
+            print("Missing reply style and the three explicit appearance choices survived local settings reload.")
             try FileManager.default.removeItem(at: settings)
         }
         if CommandLine.arguments.count == 2 {

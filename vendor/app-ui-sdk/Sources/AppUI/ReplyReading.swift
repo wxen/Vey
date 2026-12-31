@@ -23,12 +23,16 @@ public extension ReplyMarkdown {
 
     private static func project(_ source: String, forSelection: Bool) -> String {
         guard !source.isEmpty, source.utf8.count <= 65_536 else { return source }
-        guard source.utf8.contains(where: { byte in
+        let hasMarkup = source.utf8.contains { byte in
             switch byte {
             case 35, 38, 42, 43, 45, 60, 91, 92, 95, 96, 124, 126: return true
             default: return false
             }
-        }) else { return source }
+        }
+        // A numbered sublist can have no other Markdown syntax. Ordinary
+        // periods in plain prose should not change its paragraph breaks.
+        guard hasMarkup || (source.contains("  ") && source.range(
+            of: #"(?m)^ {2,}[0-9]{1,9}[.)][ \t]"#, options: .regularExpression) != nil) else { return source }
 
         var sections: [String] = []
         func words(_ value: String) -> String { String(inline(value).characters) }
@@ -55,7 +59,8 @@ public extension ReplyMarkdown {
                         case .literal:
                             sections.append(line.text)
                         case .item(let marker) where forSelection || marker != "•":
-                            sections.append(marker + " " + words(line.text))
+                            let indent = forSelection ? String(repeating: "  ", count: line.listDepth) : ""
+                            sections.append(indent + marker + " " + words(line.text))
                         default:
                             sections.append(words(line.text))
                         }

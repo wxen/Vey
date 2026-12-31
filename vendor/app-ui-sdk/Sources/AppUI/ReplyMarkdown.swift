@@ -37,6 +37,8 @@ public enum ReplyMarkdown {
         public let style: Style
         public let text: String
         public let separated: Bool
+        /// Zero for root items and non-list content. Nested items use 1 or 2.
+        public let listDepth: Int
     }
 
     // A heading ends at the first physical line break, even when a model
@@ -45,19 +47,29 @@ public enum ReplyMarkdown {
     /// Return bounded prose lines, lists and headings for one display fragment.
     public static func paragraphs(_ text: String, streaming: Bool = false, seam: Seam = .start) -> [Paragraph] {
         let limit = streaming ? 12_000 : 65_536
-        func literal(_ value: String) -> Paragraph {
-            Paragraph(style: .literal, text: value, separated: true)
+        func literal(_ value: String, separated: Bool = true) -> Paragraph {
+            Paragraph(style: .literal, text: value, separated: separated, listDepth: 0)
         }
         guard text.utf8.count <= limit else { return [literal(text)] }
         let lines = text.split(maxSplits: 2048, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         guard lines.count <= 2048 else { return [literal(text)] }
         var result = [Paragraph]()
         var separated = false
+        // Keep at most the root column and two nested columns. A four-space
+        // child need not imply two levels and numbered markers can vary in width.
+        var columns = [Int]()
+        func itemDepth(_ indent: Int) -> Int {
+            while let last = columns.last, last > indent { columns.removeLast() }
+            if columns.count < 3 && (columns.last.map { indent >= $0 + 2 } ?? true) {
+                columns.append(indent)
+            }
+            return columns.count - 1
+        }
         var beginning: String.Index?
         var end = text.startIndex
         func flush() {
             if let first = beginning {
-                result.append(Paragraph(style: .body, text: String(text[first..<end]), separated: separated))
+                result.append(Paragraph(style: .body, text: String(text[first..<end]), separated: separated, listDepth: 0))
                 beginning = nil
                 separated = false
             }
@@ -70,13 +82,36 @@ public enum ReplyMarkdown {
             }
             if line.allSatisfy({ $0 == " " || $0 == "\t" }) {
                 flush()
+                if separated { columns.removeAll(keepingCapacity: true) }
                 separated = true
-            } else if (seam != .withinLine || line.startIndex != text.startIndex),
-                      let (style, label) = blockLine(line) {
+                continue
+            }
+            let first = line.startIndex == text.startIndex
+            let continuation = first && seam == .withinLine
+            let content = line.drop(while: { $0 == " " })
+            let indent = line.utf8.distance(from: line.startIndex, to: content.startIndex)
+            let nested = !separated && columns.last.map { indent <= $0 + 4 } == true
+            if !continuation, indent >= 4, !nested, beginning == nil {
+                // An indented block after a blank line is literal, even if
+                // its first character looks like a Markdown list marker.
+                if separated { columns.removeAll(keepingCapacity: true) }
+                result.append(literal(String(line), separated: separated))
+                separated = false
+            } else if !continuation, (indent <= 3 || (nested && content.first != "#")),
+                      let (style, label) = blockLine(content) {
                 flush()
-                result.append(Paragraph(style: style, text: String(label), separated: separated))
+                var depth = 0
+                if case .item = style {
+                    // A streaming fragment can start just after the parent's newline.
+                    if streaming && first && seam == .line && (2...3).contains(indent) { columns.append(0) }
+                    depth = itemDepth(indent)
+                } else {
+                    columns.removeAll(keepingCapacity: true)
+                }
+                result.append(Paragraph(style: style, text: String(label), separated: separated, listDepth: depth))
                 separated = false
             } else {
+                if separated || indent == 0 { columns.removeAll(keepingCapacity: true) }
                 if beginning == nil { beginning = line.startIndex }
                 end = line.endIndex
             }
@@ -85,11 +120,9 @@ public enum ReplyMarkdown {
         return result
     }
 
-    private static func blockLine(_ input: Substring) -> (Paragraph.Style, Substring)? {
+    private static func blockLine(_ line: Substring) -> (Paragraph.Style, Substring)? {
         func space(_ c: Character) -> Bool { c == " " || c == "\t" }
-        let line = input.drop(while: { $0 == " " })
-        guard input.utf8.distance(from: input.startIndex, to: line.startIndex) <= 3,
-              let start = line.first else { return nil }
+        guard let start = line.first else { return nil }
         if start == "#" {
             let hashes = line.prefix(7).prefix { $0 == "#" }
             let rest = line[hashes.endIndex...]
