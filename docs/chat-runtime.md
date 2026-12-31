@@ -28,7 +28,7 @@ The host passes a stable wording choice into both preparation and context estima
 
 All supported platforms present the same local arithmetic expression to a model. The host validates the expression and runs a bounded calculator. It supports decimal and exponent notation, parentheses, percentages, powers, absolute value, square root, floor, ceiling, nearest-integer rounding and bounded minimum or maximum. A calculation failure does not become a number. Existing offline calculator controls remain separate.
 
-When the clock is enabled, the ordinary tool set includes its definition. Only an actual call reads the clock. On Apple the model receives the Gregorian date, weekday and local time without a location, appointment or time zone identifier. Calendar access has its own setting and permission.
+When enabled, `local_time` takes an empty object and reads the device clock only when called. Apple, Android and Windows return the local Gregorian `date` (YYYY-MM-DD), English `weekday` and 24-hour `time` (HH:MM:SS) from a single instant. The result omits location, appointments, UTC offset and time zone name. Calendar access has its own setting and permission.
 
 ## Calendar time ranges on Apple devices
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../native/engine.h"
+#include "../native/device-clock.h"
 #include "../native/photo.h"
 #include "../native/reply-links.h"
 #include <algorithm>
@@ -658,6 +659,76 @@ void localLoop() {
     assert(turns==2 && r.at("text")=="42" && r["info"]["calls"]==1);
     activity(r,Json::parse(m.requests.front().body).at("tools").size(),1,1);
 }
+void deviceClock() {
+    // Simulate local civil times by adding known offsets to a fixed epoch.
+    // Never change the process or device time zone.
+    const auto sample=[](std::time_t instant,const std::string& date,const char* day,const char* time){
+        std::tm local{};
+#ifdef _WIN32
+        assert(gmtime_s(&local,&instant)==0);
+#else
+        assert(gmtime_r(&instant,&local)!=nullptr);
+#endif
+        const Json expected={{"date",date},{"weekday",day},{"time",time}};
+        assert(clockFields(local)==expected);
+    };
+    const std::time_t midnight=1704067200;
+    sample(midnight-3600,"2023-12-31","Sunday","23:00:00");
+    sample(midnight-1,"2023-12-31","Sunday","23:59:59");
+    sample(midnight,"2024-01-01","Monday","00:00:00");
+    sample(midnight+20700,"2024-01-01","Monday","05:45:00");
+    sample(1709251199,"2024-02-29","Thursday","23:59:59");
+    sample(1709251200,"2024-03-01","Friday","00:00:00");
+    const std::vector<std::string> days={"Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"};
+    for(int i=0;i<7;++i)
+        sample(midnight+i*86400+13*3600+7*60+3,"2024-01-0"+std::to_string(i+1),days[i].c_str(),"13:07:03");
+    for(const std::string mode:{"on","off","argument"}) {
+        Mock m;
+        auto service=demoService(),request=chat();
+        service["stream"]=false;
+        m.call({{"op","service.save"},{"value",service}});
+        request["messages"][0]["content"]="What day and time is it here?";
+        if(mode=="off")request["disabledChatTools"]={"local_time"};
+        int turns=0;
+        Json menu;
+        m.transport=[&](const Request& req,const Sink& sink){
+            assert(req.modelRequest);
+            const auto body=Json::parse(req.body);
+            if(++turns==1) {
+                menu=body.at("tools");
+                auto item=std::find_if(menu.begin(),menu.end(),[](const auto& t){
+                    return t.at("function").at("name")=="local_time";
+                });
+                assert((item==menu.end())==(mode=="off"));
+                if(mode=="off")return plain(sink,"done");
+                const auto& fn=item->at("function");
+                const Json schema={{"type","object"},{"properties",Json::object()},{"additionalProperties",false}};
+                assert(fn.at("parameters")==schema);
+                assert(fn.at("description")=="Read this device's current local date, weekday and time. No calendar events or location.");
+                const Json args=mode=="argument"?Json{{"zone","UTC"}}:Json::object();
+                return callTool(sink,"local_time",args,"clock1");
+            }
+            assert(turns==2&&mode=="on"&&body.at("tools")==menu);
+            const auto& result=body.at("messages").back();
+            assert(result.at("role")=="tool"&&result.at("tool_call_id")=="clock1");
+            const auto value=Json::parse(result.at("content").get<std::string>());
+            auto fits=[](const std::string& field,const std::string& shape){
+                if(field.size()!=shape.size())return false;
+                for(size_t i=0;i<field.size();++i)
+                    if(shape[i]=='#'?(field[i]<'0'||field[i]>'9'):field[i]!=shape[i])return false;
+                return true;
+            };
+            assert(value.size()==3&&fits(value.at("date"),"####-##-##")&&fits(value.at("time"),"##:##:##"));
+            assert(std::find(days.begin(),days.end(),value.at("weekday"))!=days.end());
+            return plain(sink,"done");
+        };
+        m.call(request,mode=="argument"?"tool":"");
+        assert(turns==(mode=="on"?2:1));
+        for(const auto& event:m.events)assert(event.at("event")!="permission");
+    }
+    std::cout<<"Local clock fields, day boundaries, empty arguments and disabled tools passed.\n";
+}
+
 void activityScope() {
     Mock m;
     auto service=demoService();
@@ -5668,6 +5739,7 @@ int main() {
     media();
     policies();
     localLoop();
+    deviceClock();
     externalLoop(false);
     externalLoop(true);
     remoteArgumentChecks();

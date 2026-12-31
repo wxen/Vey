@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "engine.h"
 #include "catalog.h"
+#include "device-clock.h"
 #include "local-model.h"
 #include "photo.h"
 #include "public-page.h"
@@ -983,17 +984,17 @@ void account(Host& host, const Route& route, size_t bytes, bool fallback, int64_
     host.write("services",cfg.dump());
 }
 
-std::string localTime() {
-    auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+Json localTime() {
+    const auto now=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm local{};
 #ifdef _WIN32
-    localtime_s(&local,&now);
+    check(localtime_s(&local,&now)==0,"tool");
 #else
-    localtime_r(&now,&local);
+    check(localtime_r(&now,&local)!=nullptr,"tool");
 #endif
-    char value[96]{};
-    std::strftime(value,sizeof(value),"%Y-%m-%d %H:%M:%S %Z",&local);
-    return value;
+    auto reading=clockFields(local);
+    check(!reading.is_null(),"tool");
+    return reading;
 }
 Json localCatalog() {
     // Use the same callable expression schema as Apple. Preserve the independent
@@ -1005,14 +1006,14 @@ Json localCatalog() {
         fail("tool");
     }();
     return Json::array({
-        {{"name","local_time"},{"description","Read the date and local time on this device."},
+        {{"name","local_time"},{"description","Read this device's current local date, weekday and time. No calendar events or location."},
          {"keywords",{"time","today","date","tomorrow","时间","日期","今天","现在","今日","明日","時刻"}},
          {"inputSchema",{{"type","object"},{"properties",Json::object()},{"additionalProperties",false}}}},
         calculation
     });
 }
 Json localCall(std::string name, const Json& args) {
-    if (name == "local_time") return {{"time",localTime()}};
+    if (name == "local_time") return localTime();
     check(name == "calculate", "tool");
     if (args.contains("expression")) {
         check(args.size()==1 && args.at("expression").is_string(),"tool");
