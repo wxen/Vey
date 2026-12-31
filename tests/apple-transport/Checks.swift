@@ -137,7 +137,100 @@ private func check(_ ok: Bool, _ name: String) {
         let unknown = ChatTiming()
         check(!unknown.details.contains(L("First text")) && !unknown.details.contains(L("New connection")), "absent samples")
     }
+    // Exercise the same decoder and event aggregation as ordinary Messages requests.
+    static func messageUsage() throws {
+        let provider = "anthropic"
+        let native: Object = ["input_tokens": 100, "cache_read_input_tokens": 1024,
+                              "cache_creation_input_tokens": 12, "output_tokens": 8]
+        let text: Object = ["type": "text", "text": "ok"]
+        let tool: Object = ["type": "tool_use", "id": "a", "name": "calculate", "input": ["expression": "2+2"]]
+        func buffered(_ usage: Object, call: Bool = false) throws -> ReportedUsage {
+            let response: Object = ["type": "message", "role": "assistant", "content": [call ? tool : text],
+                                    "stop_reason": call ? "tool_use" : "end_turn", "usage": usage]
+            let decoded = try Native.provider(["op": "parse", "provider": provider, "data": response])
+            check(decoded.flag("done") && decoded.objects("calls").count == (call ? 1 : 0), "Messages completion")
+            return ReportedUsage(decoded.object("usage"), provider: provider)
+        }
+        func expected(_ value: ReportedUsage, _ label: String) {
+            check(value.cached == 1024 && value.writes == 12 && value.ordinary == 100 &&
+                  value.input == 1136 && value.output == 8, label)
+        }
+        let aliases: [Object] = [
+            [:], ["cached_tokens": 1024, "prompt_tokens": 100], ["cached_tokens": 0],
+            ["prompt_tokens": 1136, "prompt_tokens_details": ["cached_tokens": 0]],
+            ["input_tokens_details": ["cached_tokens": 0]], ["prompt_cache_hit_tokens": 0],
+        ]
+        for (index, alias) in aliases.enumerated() {
+            let mixed = native.merging(alias) { _, value in value }
+            expected(try buffered(mixed), "Messages native counts, variant \(index)")
+            expected(try buffered(mixed, call: true), "Messages tool counts, variant \(index)")
+        }
+        var cold = native
+        cold["cache_read_input_tokens"] = 0
+        cold["cache_creation_input_tokens"] = 1036
+        cold["input_tokens_details"] = ["cached_tokens": 1024]
+        let first = try buffered(cold, call: true)
+        check(first.cached == 0 && first.writes == 1036 && first.input == 1136, "native zero wins")
+        let missing = try buffered(["input_tokens": 100, "output_tokens": 8])
+        check(missing.cached == nil && missing.writes == nil, "missing cache counts")
+        let partial = try buffered(["input_tokens": 100, "cache_creation_input_tokens": 12])
+        check(partial.cached == nil && partial.writes == 12 && partial.input == nil, "incomplete split")
+        let alternate = try buffered(["input_tokens_details": ["cached_tokens": 10]])
+        check(alternate.cached == 10 && alternate.input == nil, "alias-only report")
+        let degraded = try buffered(["cache_read_input_tokens": true, "cache_creation_input_tokens": -1])
+        check(degraded.cached == nil && degraded.writes == nil, "invalid counts remain absent")
+
+        func stream(_ start: Object, _ end: Object, width: Int, call: Bool) throws -> ReportedUsage {
+            let exchange = try Exchange()
+            let schema: Object = ["name": "calculate", "inputSchema": ["type": "object"]]
+            _ = try exchange.run(["op": "request", "provider": provider, "model": "claude-opus-5-6",
+                                  "baseURL": "https://fixture.invalid/v1", "apiKey": "", "stream": true,
+                                  "messages": [["role": "user", "content": "2+2"]], "tools": [schema]])
+            let decoder = try exchange.stream(provider, incremental: false)
+            let frames: [Object] = [
+                ["type": "message_start", "message": ["usage": start]],
+                ["type": "content_block_start", "index": 0, "content_block": call ? tool : text],
+                ["type": "content_block_stop", "index": 0],
+                ["type": "message_delta", "delta": ["stop_reason": call ? "tool_use" : "end_turn"], "usage": end],
+                ["type": "message_stop"],
+            ]
+            let bytes = Data(try frames.map { "data: " + (try Native.json($0)) + "\r\n\r\n" }.joined().utf8)
+            var answer = Answer()
+            for offset in stride(from: 0, to: bytes.count, by: width) {
+                let chunk = bytes.subdata(in: offset..<min(offset+width, bytes.count))
+                answer.add(try decoder.push(chunk))
+                if !answer.done { check(answer.usage["outputTokens"] == nil, "provisional output") }
+            }
+            answer.add(try decoder.push(Data(), end: true))
+            check(answer.done && answer.calls.count == (call ? 1 : 0), "Messages stream completion")
+            return ReportedUsage(answer.usage, provider: provider)
+        }
+        var opening = native
+        opening["output_tokens"] = 1
+        let compatibility: Object = ["prompt_tokens": 1136, "input_tokens_details": ["cached_tokens": 0]]
+        let tail = compatibility.merging(["output_tokens": 8]) { _, value in value }
+        for width in [1, 13, 4096] {
+            let second = try stream(opening, tail, width: width, call: false)
+            expected(second, "late aliases must preserve native start counts")
+            expected(try stream(compatibility, native, width: width, call: true), "late native tool counts")
+            expected(try stream(opening, ["output_tokens": 8], width: width, call: false), "native stream")
+            var totals = TurnUsage()
+            totals.add(first)
+            totals.add(second)
+            check(totals.count == 2 && totals.input == 2272 && totals.cached == 1024 &&
+                  totals.ordinary == 200 && totals.writes == 1048 && totals.output == 16, "weighted total")
+            totals.add(missing)
+            check(totals.cached == nil && totals.summary?.contains("%") == false, "no partial rate")
+            let absent = try stream([:], ["output_tokens": 8], width: width, call: false)
+            check(absent.cached == nil && absent.input == nil && absent.writes == nil, "missing stream counts")
+            let changed = try stream(opening, cold, width: width, call: false)
+            check(changed.cached == 0 && changed.writes == 1036, "late native zero updates native start")
+        }
+        print("Messages native, mixed, absent, zero, streamed and aggregate usage passed")
+    }
+
     static func usage() throws {
+        try messageUsage()
         let none = ReportedUsage([:], provider:"deepseek")
         check(none.input == nil && none.output == nil && none.cached == nil, "all missing")
         var totals = TurnUsage()
