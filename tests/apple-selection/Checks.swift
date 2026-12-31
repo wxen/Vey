@@ -258,12 +258,13 @@ import SwiftUI
             let current = editor.selectedRange()
             precondition(current == finder.ranges[i].range && NSIntersectionRange(current, selected) == current)
             precondition(reader.value(for: full, source: false)?.contains("NW-100") == true)
-            precondition((full as NSString).substring(with: finder.ranges[i].focus) == "N")
+            precondition(finder.focus == finder.ranges[i].focus)
+            precondition((full as NSString).substring(with: finder.focus!) == "N")
         }
         let adjusted = (full as NSString).range(of: "middle", options: [], range: selected)
         editor.setSelectedRange(adjusted)
         finder.reset(clear: reader)
-        precondition(editor.selectedRange() == adjusted)
+        precondition(editor.selectedRange() == adjusted && finder.focus == nil)
         for action in 0..<6 {
             editor.setSelectedRange(adjusted)
             finder.start(review, in: session, reader: reader)
@@ -316,12 +317,15 @@ import SwiftUI
             let hit = (input as NSString).range(of: token)
             let first = matches[0]
             precondition(first.focus.location == hit.location && first.range.length == 1024)
-            precondition(reader.highlight(first.range, in: input, focus: first.focus))
+            let excerpt = (input as NSString).substring(with: first.range)
+            let reopened = Session.TextReview(text: input, attached: excerpt, selection: first.range, focus: first.focus)
+            precondition(reader.highlight(reopened.selection!, in: reopened.text, focus: reopened.focus))
             pane.layoutSubtreeIfNeeded()
             let target = layout.glyphRange(forCharacterRange: hit, actualCharacterRange: nil)
             let location = layout.boundingRect(forGlyphRange: target, in: container)
                 .offsetBy(dx: editor.textContainerOrigin.x, dy: editor.textContainerOrigin.y)
             precondition(editor.selectedRange() == first.range && editor.visibleRect.intersects(location))
+            precondition(reader.value(for: input, source: false) == excerpt)
             precondition(!reader.highlight(first.range, in: input, focus: NSRange(location: NSNotFound, length: 1)))
         }
         print("PASS first, middle and last hits visible in a short AppKit viewport with the complete passage selected")

@@ -27,6 +27,7 @@ struct Conversation {
         let text: String
         let attached: String
         var selection: NSRange?
+        var focus: NSRange?
         var isExcerpt: Bool { selection != nil }
     }
     enum Composition { case chat }
@@ -38,7 +39,7 @@ struct Conversation {
     var mode = Composition.chat
     var enabledTools = false
     func canUpdateAttachment(_ review: TextReview) -> Bool { !changingChat && !voiceBoundary.dictating }
-    func keepAttachmentSelection(_ range: NSRange, in review: TextReview) -> Bool {
+    func keepAttachmentSelection(_ range: NSRange, in review: TextReview, focus: NSRange? = nil) -> Bool {
         preconditionFailure("Search cannot change the attachment")
     }
     func restoreAttachment(_ review: TextReview) -> Bool {

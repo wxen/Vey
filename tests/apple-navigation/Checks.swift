@@ -513,19 +513,29 @@ import Foundation
             s.prefs.selectedChat = second.id
             precondition(!s.canUpdateAttachment(prior))
             s.prefs.selectedChat = first.id
-            precondition(s.keepAttachmentSelection(selection, in: prior))
+            precondition(prior.focus == nil && s.keepAttachmentSelection(selection, in: prior, focus: emoji))
             let outbound = s.attachment!.outbound
             precondition(outbound.text?.utf8.elementsEqual(focus.utf8) == true && outbound.original == nil)
             precondition(outbound.id != initialID && outbound.name == "Attachment excerpt")
             precondition(s.draft == "Check the last sentence." && !s.canUpdateAttachment(prior))
             let selected = s.reviewAttachment()!
             precondition(selected.isExcerpt && selected.attached == focus && selected.text == full)
-            precondition(selected.selection == selection)
+            precondition(selected.selection == selection && selected.focus == emoji)
+            let secondHit = (full as NSString).range(of: "K")
+            precondition(s.keepAttachmentSelection(selection, in: selected, focus: secondHit))
+            let retargeted = s.reviewAttachment()!
+            precondition(retargeted.focus == secondHit && !s.canUpdateAttachment(selected))
+            precondition(s.attachment?.id == outbound.id && retargeted.attached.utf8.elementsEqual(focus.utf8))
+            let sentence = (full as NSString).range(of: "Keep the loading bay closed. 閉鎖中。")
+            precondition(s.keepAttachmentSelection(sentence, in: retargeted))
+            let adjusted = s.reviewAttachment()!
+            precondition(adjusted.selection == sentence && adjusted.focus == secondHit)
             let narrowed = (full as NSString).range(of: "閉鎖中。")
-            precondition(s.keepAttachmentSelection(narrowed, in: selected))
+            precondition(s.keepAttachmentSelection(narrowed, in: adjusted))
             precondition(!s.restoreAttachment(selected))
             let again = s.reviewAttachment()!
-            precondition(again.attached == "閉鎖中。" && again.selection == narrowed && s.attachment?.id != outbound.id)
+            precondition(again.attached == "閉鎖中。" && again.selection == narrowed && again.focus == nil)
+            precondition(s.attachment?.id != outbound.id)
             let message = Message(role: "user", text: s.draft, filename: outbound.name, attachmentExcerpt: outbound.text)
             let record = try JSONEncoder().encode(message)
             precondition(!String(decoding: record, as: UTF8.self).contains("PrivateMarker"))
@@ -537,17 +547,37 @@ import Foundation
             precondition(s.attachment?.text?.utf8.elementsEqual(full.utf8) == true)
             precondition(s.attachment?.name == "PrivateMarker-name" && s.attachment?.original == nil)
             precondition(!s.restoreAttachment(again) && s.attachment?.id != initialID)
+            for target in [NSRange(location: selection.location - 1, length: 1),
+                           NSRange(location: NSMaxRange(selection), length: 1),
+                           NSRange(location: NSNotFound, length: 1), NSRange(location: -1, length: 1),
+                           NSRange(location: emoji.location, length: Int.max),
+                           NSRange(location: emoji.location, length: 2),
+                           NSRange(location: emoji.location + 1, length: emoji.length - 1),
+                           NSRange(location: newline.location + 1, length: 1),
+                           NSRange(location: secondHit.location, length: 0),
+                           NSRange(location: secondHit.location, length: 2)] {
+                precondition(s.keepAttachmentSelection(selection, in: s.reviewAttachment()!, focus: target))
+                let reviewed = s.reviewAttachment()!
+                precondition(reviewed.focus == nil && reviewed.selection == selection)
+                precondition(reviewed.attached.utf8.elementsEqual(focus.utf8))
+            }
+            precondition(s.keepAttachmentSelection(selection, in: s.reviewAttachment()!, focus: emoji))
+            precondition(s.restoreAttachment(s.reviewAttachment()!))
             let valid = s.reviewAttachment()!
+            precondition(valid.focus == nil && valid.selection == nil)
             s.attachment = nil
             precondition(!s.keepAttachmentSelection(selection, in: valid))
             s.attachment = Attachment(name: "Same word", text: "word and word")
             let identical = s.reviewAttachment()!
             let last = NSRange(location: 9, length: 4)
-            precondition(s.keepAttachmentSelection(last, in: identical))
+            let hit = NSRange(location: last.location, length: 1)
+            precondition(s.keepAttachmentSelection(last, in: identical, focus: hit))
             let lastReview = s.reviewAttachment()!
-            precondition(lastReview.selection == last && lastReview.attached == "word")
+            precondition(lastReview.selection == last && lastReview.attached == "word" && lastReview.focus == hit)
             s.loadingToken = uuid()
             precondition(!s.restoreAttachment(lastReview))
+            s.attachment = Attachment(name: "Same word", text: "word and word")
+            precondition(s.reviewAttachment()?.focus == nil)
             s.attachment = Attachment(name: "Photo", image: Data([1]), mime: "image/png")
             precondition(s.reviewAttachment() == nil)
             s.attachment = Attachment(name: "Transfer", text: TransferMarker.header + ".." + String(repeating: "A", count: 60))

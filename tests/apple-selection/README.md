@@ -18,4 +18,6 @@ Open the preview of a text attachment with a question in the composer. **Find fr
 
 After narrowing an attachment, the question lookup receives only that attached text. Exact **Find in attachment** still searches the entire visible preview for manual reselection. Questions above 1,024 UTF-8 bytes are rejected intact. The existing manual search remains available. Turning off model tools has no effect on the local preview action.
 
+Choose a passage taller than the preview, press **Use selection** and reopen the attachment. The full excerpt should stay selected with the matching line in view. Adjust the selection to exclude the match and reopen again. The preview should now show the adjusted selection. Restoring the full text or choosing a new file clears the scroll target.
+
 The selection fixture links the in-process tools library. Set `VEY_MCP_TOOLS_SOURCE` to an isolated SDK implementation while checking a candidate before adoption. The tests compare byte excerpts against UTF-16 ranges, cover complete graphemes and combined emoji, and reject oversized, malformed and overlapping suggestions. The optional native pass checks selection changes, duplicate passages, excluded text and cancellation. The test session is synthetic and its send and attachment write paths are unavailable.

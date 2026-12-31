@@ -45,7 +45,7 @@ struct AttachmentReviewSheet: View {
                             await Task.yield()
                             guard !Task.isCancelled, app.canUpdateAttachment(review), !reader.hasSelection,
                                   suggestions.state == .idle, query.isEmpty else { return }
-                            if !reader.highlight(selected, in: review.text) { invalid = true }
+                            if !reader.highlight(selected, in: review.text, focus: review.focus) { invalid = true }
                         }
                     description
                     actions
@@ -204,7 +204,7 @@ struct AttachmentReviewSheet: View {
             Spacer(minLength: 0)
             Button(L("Use selection")) {
                 guard suggestions.current(in: app), let range = reader.selectedRange(in: review.text, source: false),
-                      app.keepAttachmentSelection(range, in: review) else { invalid = true; return }
+                      app.keepAttachmentSelection(range, in: review, focus: suggestions.focus) else { invalid = true; return }
                 close()
             }
             .buttonStyle(.borderedProminent).disabled(!reader.hasSelection || suggestions.state == .searching)
@@ -311,6 +311,7 @@ enum AttachmentPassages {
     private(set) var state = State.idle
     private(set) var ranges = [AttachmentPassages.Position]()
     private(set) var position = 0
+    var focus: NSRange? { state == .ready ? ranges[position].focus : nil }
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var draft: UInt64?
     @ObservationIgnored private var voice: UInt64?

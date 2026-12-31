@@ -64,6 +64,7 @@ struct Attachment: Identifiable, Sendable {
         let name: String
         let text: String
         let selection: NSRange
+        var focus: NSRange?
     }
     var original: Original?
     var outbound: Self {
@@ -1304,6 +1305,7 @@ extension Session {
         let text: String
         let attached: String
         let selection: NSRange?
+        let focus: NSRange?
         var isExcerpt: Bool { selection != nil }
     }
 
@@ -1311,7 +1313,8 @@ extension Session {
         guard let item = attachment, item.image == nil, let body = item.text, !body.isEmpty,
             !TransferMarker.contains(body) else { return nil }
         let review = TextReview(source: navigationSource, epoch: composerEpoch, name: item.name,
-                                text: item.original?.text ?? body, attached: body, selection: item.original?.selection)
+                                text: item.original?.text ?? body, attached: body,
+                                selection: item.original?.selection, focus: item.original?.focus)
         return canUpdateAttachment(review) ? review : nil
     }
 
@@ -1319,14 +1322,14 @@ extension Session {
         !running && !preparing && !navigationPending && delivery == nil && decision == nil && panel == nil
             && !voiceBoundary.dictating && acceptsAttachment(from: review.source)
             && composerEpoch == review.epoch && attachment?.image == nil && attachment?.name == review.name
-            && attachment?.original?.selection == review.selection
+            && attachment?.original?.selection == review.selection && attachment?.original?.focus == review.focus
             && attachment?.text?.utf8.elementsEqual(review.attached.utf8) == true
             && (attachment?.original?.text ?? review.attached).utf8.elementsEqual(review.text.utf8)
     }
 
     /// The native editors count UTF-16 units. Use String boundaries so a
     /// selected span cannot split an emoji, a combining sequence or CRLF.
-    func keepAttachmentSelection(_ selection: NSRange, in review: TextReview) -> Bool {
+    func keepAttachmentSelection(_ selection: NSRange, in review: TextReview, focus: NSRange? = nil) -> Bool {
         guard canUpdateAttachment(review), let item = attachment, selection.location >= 0,
               selection.length > 0, selection.location <= review.text.utf16.count,
               selection.length <= review.text.utf16.count - selection.location,
@@ -1340,11 +1343,22 @@ extension Session {
         if review.text.utf8.elementsEqual(excerpt.utf8) {
             return !review.isExcerpt || restoreAttachment(review)
         }
-        if review.selection == selection { return true }
+        // A manual adjustment can move the match outside the excerpt. Only
+        // keep a single whole character as a scroll target, in original coordinates.
+        let target = (focus ?? review.focus).flatMap { hit -> NSRange? in
+            guard hit.location >= selection.location, hit.location < NSMaxRange(selection),
+                  let start = String.Index(utf16Offset: hit.location, in: review.text).samePosition(in: review.text),
+                  NSRange(start..<review.text.index(after: start), in: review.text) == hit else { return nil }
+            return hit
+        }
+        if review.selection == selection {
+            if review.focus != target { attachment?.original?.focus = target }
+            return true
+        }
         // Use a fresh attachment ID for the new approval and keep the full
         // original, never an intermediate excerpt, as the local undo target.
         let original = Attachment.Original(name: item.original?.name ?? item.name,
-                                           text: review.text, selection: selection)
+                                           text: review.text, selection: selection, focus: target)
         attachment = Attachment(name: L("Attachment excerpt"), text: excerpt, original: original)
         return true
     }
