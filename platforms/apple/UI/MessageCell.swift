@@ -380,24 +380,9 @@ struct RichText: View {
             if !streaming {
                 ReplyBlocks(text: text, size: size, design: app.prefs.theme.design,
                             gap: app.prefs.theme.lineGap, radius: app.prefs.theme.radius).equatable()
-            } else if text.utf8.count > 12000 {
-                Text(verbatim: text).font(.system(size: size, design: app.prefs.theme.design)).textSelection(
-                    .enabled)
             } else {
-                let lines = text.components(separatedBy: "\n\n")
-                ForEach(lines.indices, id: \.self) { i in
-                    let line = lines[i]
-                    let heading = line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ")
-                    let stripped = heading ? String(line.drop(while: { $0 == "#" || $0 == " " })) : line
-                    let rich = ReplyMarkdown.inline(stripped)
-                    Text(rich).font(
-                        .system(
-                            size: size + (heading ? 3 : 0), weight: heading ? .semibold : .regular,
-                            design: app.prefs.theme.design)
-                    )
-                    .lineSpacing(app.prefs.theme.lineGap).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                ReplyProse(text: text, size: size, design: app.prefs.theme.design,
+                           gap: app.prefs.theme.lineGap, streaming: true).equatable()
             }
         }
     }
@@ -415,6 +400,120 @@ enum ReplyMarkdown {
         let rows: [[String]]
     }
     enum Block { case prose(String), table(Table) }
+
+    struct Paragraph: Equatable {
+        enum Style: Equatable {
+            case body
+            case heading(Int)
+            case item(String)
+            case literal
+        }
+        let style: Style
+        let text: String
+        let separated: Bool
+    }
+
+    // A heading ends at the first physical line break, even when a model
+    // puts the body or a list immediately below it. Keep ordinary soft
+    // breaks together to preserve selection and inline Markdown.
+    static func paragraphs(_ text: String, streaming: Bool = false) -> [Paragraph] {
+        let limit = streaming ? 12_000 : 65_536
+        func literal(_ value: String) -> Paragraph {
+            Paragraph(style: .literal, text: value, separated: true)
+        }
+        guard text.utf8.count <= limit else { return [literal(text)] }
+        let lines = text.split(maxSplits: 2048, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard lines.count <= 2048 else { return [literal(text)] }
+        var result = [Paragraph]()
+        var separated = false
+        var beginning: String.Index?
+        var end = text.startIndex
+        func flush() {
+            if let first = beginning {
+                result.append(Paragraph(style: .body, text: String(text[first..<end]), separated: separated))
+                beginning = nil
+                separated = false
+            }
+        }
+        for line in lines {
+            if result.count >= 256 {
+                flush()
+                result.append(literal(String(text[line.startIndex...])))
+                return result
+            }
+            if line.allSatisfy({ $0 == " " || $0 == "\t" }) {
+                flush()
+                separated = true
+            } else if let (style, label) = blockLine(line) {
+                flush()
+                result.append(Paragraph(style: style, text: String(label), separated: separated))
+                separated = false
+            } else {
+                if beginning == nil { beginning = line.startIndex }
+                end = line.endIndex
+            }
+        }
+        flush()
+        return result
+    }
+
+    private static func blockLine(_ input: Substring) -> (Paragraph.Style, Substring)? {
+        func space(_ c: Character) -> Bool { c == " " || c == "\t" }
+        let line = input.drop(while: { $0 == " " })
+        guard input.utf8.distance(from: input.startIndex, to: line.startIndex) <= 3,
+              let start = line.first else { return nil }
+        if start == "#" {
+            let hashes = line.prefix(7).prefix { $0 == "#" }
+            let rest = line[hashes.endIndex...]
+            guard hashes.count <= 6, let first = rest.first, space(first) else { return nil }
+            var body = rest.drop(while: space)
+            while let last = body.last, space(last) { body = body.dropLast() }
+            if body.last == "#" {
+                var edge = body.endIndex
+                while edge != body.startIndex, body[body.index(before: edge)] == "#" {
+                    body.formIndex(before: &edge)
+                }
+                if edge > body.startIndex, space(body[body.index(before: edge)]) {
+                    body = body[..<edge]
+                    while let last = body.last, space(last) { body = body.dropLast() }
+                }
+            }
+            // Keep incomplete markers such as a bare # visible.
+            guard !body.isEmpty else { return nil }
+            return (.heading(hashes.count), body)
+        }
+        let marker: Substring
+        let number = start.isASCII && start.isNumber
+        if number {
+            let prefix = line.prefix(10).prefix { $0.isASCII && $0.isNumber }
+            guard prefix.count <= 9, prefix.endIndex < line.endIndex,
+                  line[prefix.endIndex] == "." || line[prefix.endIndex] == ")" else { return nil }
+            marker = line[...prefix.endIndex]
+        } else {
+            guard start == "-" || start == "+" || start == "*" else { return nil }
+            marker = line.prefix(1)
+        }
+        let rest = line[marker.endIndex...]
+        guard let first = rest.first, space(first) else { return nil }
+        let body = rest.drop(while: space)
+        guard !body.isEmpty else { return nil }
+        if !number {
+            // Spaced rules, arithmetic and explicit signed quantities are prose.
+            if body.allSatisfy({ $0 == start || space($0) }) { return nil }
+            if let operand = body.first {
+                if operand.unicodeScalars.first?.properties.generalCategory == .currencySymbol { return nil }
+                if (operand == "." || operand == ","), body.dropFirst().first?.isNumber == true { return nil }
+                if operand.isNumber {
+                    // Preserve a sign, a factor or an offset instead of replacing it with a bullet.
+                    let rest = body.drop(while: { $0.isNumber || ".,:，％%".contains($0) }).drop(while: space)
+                    if rest.isEmpty || start != "-" || rest.first.map({ "+-*/×÷=^−°".contains($0) }) == true {
+                        return nil
+                    }
+                }
+            }
+        }
+        return (.item(number ? String(marker) : "•"), body)
+    }
 
     /// A value-only override on static Text can hide the actual cell text
     /// in the accessibility tree. Keep the heading and the visible value.
@@ -550,11 +649,28 @@ enum ReplyMarkdown {
         var start = text.startIndex, output = ""
         _ = scan(text) { here, next in
             let ch = text[here]
-            guard (ch == "~" || ch == "*"), here > text.startIndex, next < text.endIndex,
-                text[text.index(before: here)].isNumber, text[next].isNumber else { return }
+            guard (ch == "~" || ch == "*"), here >= start, here > text.startIndex,
+                  next < text.endIndex else { return }
+            let before = text.index(before: here)
+            let lhs = text[before]
+            let variable = lhs.isASCII && lhs.isLetter &&
+                (before == text.startIndex || !text[text.index(before: before)].isLetter)
+            guard lhs.isNumber || (ch == "*" && (variable || lhs == ")" || lhs == "]")) else { return }
+            let power = ch == "*" && text[next] == "*"
+            let after = power ? text.index(after: next) : next
+            guard after < text.endIndex, text[after].isNumber else { return }
+            // Preserve intentional adjacent emphasis such as "v**2**" or "x*2*".
+            if variable {
+                let tail = text[after...].drop(while: { $0.isNumber || $0 == "." || $0 == "," })
+                if tail.hasPrefix(power ? "**" : "*"), tail.dropFirst(power ? 2 : 1).first?.isNumber != true {
+                    return
+                }
+            }
+            // A second power can otherwise turn 2**3 + 4**2 into 23 + 42
+            // with a bold span between the two missing operators.
             output += text[start..<here]
-            output += ch == "~" ? "&#126;" : "&#42;"
-            start = next
+            output += power ? "&#42;&#42;" : ch == "~" ? "&#126;" : "&#42;"
+            start = after
         }
         return output.isEmpty ? text : output + text[start...]
     }
@@ -572,24 +688,89 @@ enum ReplyMarkdown {
             }
         }) { return AttributedString(text) }
         func parse(_ value: String) -> AttributedString {
-            (try? AttributedString(markdown: numbers(value), options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                ?? AttributedString(value)
+            (try? AttributedString(markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                ?? AttributedString(text)
         }
+        // Protect operators first. A closing parenthesis before a power can
+        // otherwise look like the punctuation at the end of a bold label.
+        let prepared = numbers(text)
         let edge = "\u{E001}"
         guard text.utf8.count <= 16384, text.contains("**"), !text.contains(edge), !text.contains("&#"),
-            let labels else { return parse(text) }
-        let range = NSRange(text.startIndex..., in: text)
-        let count = labels.numberOfMatches(in: text, range: range)
-        guard (1...32).contains(count) else { return parse(text) }
-        let source = labels.stringByReplacingMatches(in: text, range: range, withTemplate: "**\(edge)$1\(edge)**")
+            let labels else { return parse(prepared) }
+        let range = NSRange(prepared.startIndex..., in: prepared)
+        let count = labels.numberOfMatches(in: prepared, range: range)
+        guard (1...32).contains(count) else { return parse(prepared) }
+        let source = labels.stringByReplacingMatches(in: prepared, range: range, withTemplate: "**\(edge)$1\(edge)**")
         var rendered = parse(source)
         for _ in 0..<(2 * count) {
             // An edit inside a link destination is invisible. Reject the
             // entire repair in that case and preserve Foundation's original.
-            guard let token = rendered.range(of: edge) else { return parse(text) }
+            guard let token = rendered.range(of: edge) else { return parse(prepared) }
             rendered.removeSubrange(token)
         }
         return rendered
+    }
+}
+
+private struct ReplyProse: View, Equatable {
+    let text: String
+    let size: Double
+    let design: Font.Design
+    let gap: Double
+    let streaming: Bool
+
+    var body: some View {
+        let paragraphs = ReplyMarkdown.paragraphs(text, streaming: streaming)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(paragraphs.indices, id: \.self) { index in
+                let part = paragraphs[index]
+                ReplyLine(part: part, size: size, design: design)
+                    .equatable()
+                    .lineSpacing(gap)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, spacing(before: part, at: index))
+            }
+        }
+        .font(.system(size: size, weight: .regular, design: design))
+    }
+
+    private func spacing(before part: ReplyMarkdown.Paragraph, at index: Int) -> CGFloat {
+        guard index > 0 else { return 0 }
+        if case .heading = part.style { return 16 }
+        if part.separated { return 12 }
+        if case .item = part.style { return 5 }
+        return 7
+    }
+}
+
+// A streamed list may change every frame. Reparse only the item whose
+// text changed, even while the surrounding paragraph is still growing.
+private struct ReplyLine: View, Equatable {
+    let part: ReplyMarkdown.Paragraph
+    let size: Double
+    let design: Font.Design
+
+    @ViewBuilder var body: some View {
+        switch part.style {
+        case .heading(let level):
+            let extra = level == 1 ? 0.18 : level == 2 ? 0.12 : level == 3 ? 0.06 : 0
+            Text(ReplyMarkdown.inline(part.text))
+                .font(.system(size: size * (1 + extra), weight: .semibold, design: design))
+                .accessibilityAddTraits(.isHeader)
+        case .item(let marker):
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(verbatim: marker).foregroundStyle(.secondary)
+                    .accessibilityHidden(marker == "•")
+                    .frame(minWidth: size * 0.85, alignment: .trailing)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(ReplyMarkdown.inline(part.text))
+            }
+        case .body:
+            Text(ReplyMarkdown.inline(part.text))
+        case .literal:
+            Text(verbatim: part.text)
+        }
     }
 }
 
@@ -607,20 +788,8 @@ private struct ReplyBlocks: View, Equatable {
             ForEach(sections.indices, id: \.self) { index in
                 switch sections[index] {
                 case .prose(let source):
-                    let trimmed = source.trimmingCharacters(in: .newlines)
-                    let paragraphs = trimmed.utf8.count > 65536 ? [trimmed] : trimmed.components(separatedBy: "\n\n")
-                    ForEach(paragraphs.indices, id: \.self) { i in
-                        let line = paragraphs[i]
-                        if !line.isEmpty {
-                            let heading = line.hasPrefix("# ") || line.hasPrefix("## ") || line.hasPrefix("### ")
-                            let stripped = heading ? String(line.drop(while: { $0 == "#" || $0 == " " })) : line
-                            Text(ReplyMarkdown.inline(stripped))
-                                .font(.system(size: size + (heading ? 3 : 0),
-                                              weight: heading ? .semibold : .regular, design: design))
-                                .lineSpacing(gap).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
+                    ReplyProse(text: source, size: size, design: design,
+                               gap: gap, streaming: false).equatable()
                 case .table(let data): table(data)
                 }
             }

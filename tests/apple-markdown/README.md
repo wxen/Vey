@@ -1,6 +1,12 @@
-# Apple reply tables
+# Apple reply typography and tables
 
 Run `bash tests/apple-markdown/run.sh` with Xcode on macOS. The fixture compiles the production view for Mac, iOS 17, iOS 18 and the installed iOS SDK. It exercises the parser on the Mac and checks link destinations, numeric ranges, fenced blocks, escaped delimiters, selection source and column labels.
+
+## Line boundaries
+
+Use the same bounded paragraph layout in the active stream and the completed reply. A [hash-prefixed heading](https://spec.commonmark.org/0.31.2/#atx-headings) ends at the physical line break. A following sentence or list keeps its body font even without a blank separator. Unordered text items get a hanging bullet. A recognized amount or arithmetic line retains its original sign. Keep the untouched message for copy, export and history.
+
+The focused parser checks all growing prefixes of a heading followed by a list. They also cover CRLF and CR, numeric ranges, multiplication and exponent notation, CJK emphasis, links, fenced examples and fallback rendering. An unusually large prose fragment falls back to selectable literal text. An active fragment has a 12,000-byte rich-text budget and completed prose a 65,536-byte budget. Tables and code blocks have separate limits.
 
 ## Window-level regression
 

@@ -15,6 +15,75 @@ import Foundation
             guard blocks.count == 1, case .prose(let raw) = blocks.first else { fatalError("Not ordinary text") }
             precondition(raw == source)
         }
+        func checkLayout(_ input: String, _ expected: [(M.Paragraph.Style, String)]) {
+            for streaming in [false,true] {
+                let result = M.paragraphs(input, streaming: streaming)
+                precondition(result.map(\.style) == expected.map { $0.0 })
+                precondition(result.map(\.text) == expected.map { $0.1 })
+            }
+        }
+        let stack = "### Bookings\n- **Today**: wait\n- Entry starts Saturday\n### Confirmation\nShow the receipt."
+        checkLayout(stack, [(.heading(3),"Bookings"),(.item("•"),"**Today**: wait"),
+                            (.item("•"),"Entry starts Saturday"),(.heading(3),"Confirmation"),
+                            (.body,"Show the receipt.")])
+        let fmt = M.paragraphs(stack)
+        precondition(spans(M.inline(fmt[1].text),.stronglyEmphasized)=="Today")
+        precondition(spans(M.inline(fmt[2].text),.stronglyEmphasized).isEmpty)
+        checkLayout("## 注意事项\r\n今天可以预约。\r\n周六入场。\r\n\t \r\n### 例外 ###\r\n另行通知。",
+                    [(.heading(2),"注意事项"),(.body,"今天可以预约。\r\n周六入场。"),
+                     (.heading(3),"例外"),(.body,"另行通知。")])
+        checkLayout("先说结论\n### 标题\n**重点：**余下的正文\n接下来是普通文字。",
+                    [(.body,"先说结论"),(.heading(3),"标题"),(.body,"**重点：**余下的正文\n接下来是普通文字。")])
+        checkLayout("   ######\t日程 ##\r1. 予約\r2) 入場\r+ 事前に受付",
+                    [(.heading(6),"日程"),(.item("1."),"予約"),(.item("2)"),"入場"),(.item("•"),"事前に受付")])
+        checkLayout("### C#\n#123\n####### marker\n   #hashtag\n    # indented\n\\# escaped",
+                    [(.heading(3),"C#"),(.body,"#123\n####### marker\n   #hashtag\n    # indented\n\\# escaped")])
+        checkLayout("# #12\n3.14\n- 1.5 °C\n+ 2\n* * *\n- - -\n**正文**",
+                    [(.heading(1),"#12"),(.body,"3.14\n- 1.5 °C\n+ 2\n* * *\n- - -\n**正文**")])
+        checkLayout("###\n# \n**A**\n# 笔记 `#` ##\n[原文](https://example.org/x#frag)",
+                    [(.body,"###\n# \n**A**"),(.heading(1),"笔记 `#`"),(.body,"[原文](https://example.org/x#frag)")])
+        let e = M.paragraphs("## 題名\n普通文\n\n**見出し**\n\n- 🔎 確認する")
+        precondition(e.count==4 && !e[1].separated && e[2].separated && e[3].separated)
+        for prefix in stack.indices {
+            let part = String(stack[...prefix])
+            for item in M.paragraphs(part,streaming:true) {
+                if case .heading = item.style { precondition(!item.text.contains(where:\.isNewline)) }
+            }
+        }
+        let multi = M.fenced("### Real\nBody\n```txt\n### Literal\n**Keep**\n```\n### Next\nBody")
+        precondition(multi.count==3 && multi[1]=="txt\n### Literal\n**Keep**\n")
+        let veryLong = "### Title\n" + String(repeating:"普通内容",count:6800)
+        for streaming in [true,false] {
+            let fragments=M.paragraphs(veryLong,streaming:streaming)
+            precondition(fragments.count==1 && fragments[0].style == .literal && fragments[0].text == veryLong)
+            let many=M.paragraphs(String(repeating:"## title\n",count:1000)+"end",streaming:streaming)
+            precondition(many.count<=257 && many.last!.text.hasSuffix("end"))
+        }
+        let withBody = String(repeating:"## test\n- one\n- two\nDetails.\n",count:200)+"tail"
+        let limited=M.paragraphs(withBody)
+        precondition(limited.count<=258 && limited.last!.text.hasSuffix("tail"))
+        print("Scoped titles, markers, CRLF, ordered and unordered items, soft breaks and live prefixes passed.")
+        let powers = M.inline("**结果：**2**3 + 4**2 = 24；８**２ = 64。 **说明**")
+        precondition(visible(powers) == "结果：2**3 + 4**2 = 24；８**２ = 64。 说明")
+        precondition(spans(powers,.stronglyEmphasized) == "结果：说明")
+        for formula in ["2**3 和 3**2", "2**3**2 / 3*2", "2**3\\n4**5", "５**６\\n７**８"] {
+            let value = M.inline(formula)
+            precondition(visible(value)==formula && spans(value,.stronglyEmphasized).isEmpty)
+        }
+        for calculation in ["Total = 8\n* 3\n+ 2", "- $12.50\n+ $5.00\n- .5", "+ €17\n- ¥32\n- 15%",
+                            "x**2 + y**2", "x*2 + y*3", "(x+1)**2 + (y+1)**2", "s[1]**3 + s[2]**2"] {
+            checkLayout(calculation, [(.body,calculation)])
+            let answer = M.inline(calculation)
+            precondition(visible(answer)==calculation)
+            precondition(spans(answer,.stronglyEmphasized).isEmpty && spans(answer,.emphasized).isEmpty)
+        }
+        checkLayout("- 35 件待确认\n- **完成** 20 件", [(.item("•"),"35 件待确认"),(.item("•"),"**完成** 20 件")])
+        let versions = M.inline("v**2** in **2026**. 今年**2026**年。")
+        precondition(visible(versions)=="v2 in 2026. 今年2026年。" && spans(versions,.stronglyEmphasized)=="220262026")
+        let mixed = M.inline("**重要** `2**3` [出处](https://example.org/2**3) 3**2")
+        precondition(visible(mixed) == "重要 2**3 出处 3**2")
+        precondition(spans(mixed,.stronglyEmphasized)=="重要" && spans(mixed,.code)=="2**3")
+        precondition(mixed.runs.compactMap { $0.link?.absoluteString } == ["https://example.org/2**3"])
         let ranges = "押金10~20元\n2. 先试点\n3. 普通说明\n4. 原价2*3元\n5. 数量10~20把，1~2个月，另有4*5。"
         let original = try AttributedString(markdown:ranges, options:.init(interpretedSyntax:.inlineOnlyPreservingWhitespace))
         print("Native parser reproduced numeric corruption:", visible(original) != ranges)
