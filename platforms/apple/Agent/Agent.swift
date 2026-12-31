@@ -219,13 +219,18 @@ struct Agent: Sendable {
             return ["role": $0.role, "content": text]
         }
         guard history.last?.string("role") == "user" else { throw VeyFault.malformed }
+        // Positions belong to this filtered SDK input, not the stored transcript.
+        // An opening or related prefix could omit a later correction in the same file.
+        let wholeTurnIndices = sendable.indices.dropLast().filter {
+            sendable[$0].role == "user" && sendable[$0].attachmentExcerpt?.isEmpty == false
+        }
         let sharedNotes = try memories.map { try Encode.object($0) }
         let plannedNotes = HistoryNotes.passages(
             context, checkpoint: checkpoint, budget: prefs.contextBudget) + sharedNotes
         if let plan = try await ContextPlan.decide(
             preferences: prefs, routes: routes, turn: turn, messages: history, instructions: instructions,
             schemas: first.useTools ? bench.selected : [], availableTools: first.useTools ? bench.availableTools : [],
-            memories: plannedNotes, allow: allow)
+            memories: plannedNotes, wholeTurnIndices: wholeTurnIndices, allow: allow)
         {
             prefs.contextBudget = plan.input
             bench.contextPlan = plan
@@ -256,6 +261,7 @@ struct Agent: Sendable {
             "instruction_profile": first.instructionProfile, "link_sources": !turn.research,
             "memories": localContext + sharedNotes,
         ]
+        if !wholeTurnIndices.isEmpty { input["whole_turn_indices"] = wholeTurnIndices }
         // Rebuild only the trusted text if a different authorized route
         // cannot receive every original function. Do not copy the transcript.
         bench.instructionOptions = input.filter { key, _ in
@@ -328,13 +334,14 @@ struct Agent: Sendable {
         }
         var base = prep.objects("messages")
         guard !base.isEmpty else { throw VeyFault.malformed }
-        // The twelve-message index is only for local document lookup. A much
-        // older attachment can still be in the actual model payload or in a
-        // clipped opening/related request retained after context compaction.
+        // Keep the same external-read restrictions even when a protected file
+        // outside the twelve-message index would otherwise lose its prefix.
         let forwardedAttachment = sendable.suffix(base.count).contains { $0.attachmentExcerpt?.isEmpty == false }
         let retainedExcerpt = flags.contains("opening_excerpt") || flags.contains("related_excerpt")
         let attachmentInExcerpt = retainedExcerpt && base.last?.string("content").contains("<attachment>") == true
-        bench.externalContext = turn.image != nil || forwardedAttachment || attachmentInExcerpt
+        let omittedFile = !flags.contains("checkpoint")
+            && (wholeTurnIndices.first ?? Int.max) < prep.integer("omitted_messages")
+        bench.externalContext = turn.image != nil || forwardedAttachment || attachmentInExcerpt || omittedFile
         if let image = turn.image {
             let parts: [Object] = [
                 ["type": "text", "text": base.last!.string("content")],

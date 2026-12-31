@@ -205,7 +205,8 @@ struct ContextPlan: Sendable {
 
     static func decide(
         preferences: Preferences, routes: [Service], turn: UserTurn, messages: [Object],
-        instructions: String, schemas: [Object], availableTools: [String] = [], memories: [Object], allow: Permission
+        instructions: String, schemas: [Object], availableTools: [String] = [], memories: [Object],
+        wholeTurnIndices: [Int] = [], allow: Permission
     ) async throws -> ContextPlan? {
         guard let first = routes.first else { throw VeyFault.noProvider }
         let depth = try Native.agent([
@@ -236,6 +237,7 @@ struct ContextPlan: Sendable {
                     projection["budget"] = max(128, budget - overhead)
                     projection["scope"] = turn.conversation.id
                     projection["memories"] = memories
+                    if !wholeTurnIndices.isEmpty { projection["whole_turn_indices"] = wholeTurnIndices }
                     let selectedInput = try Native.agent(projection)
                     query.removeValue(forKey: "messages")
                     query["estimated"] = selectedInput.integer("omitted_messages") == 0

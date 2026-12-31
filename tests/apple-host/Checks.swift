@@ -10,6 +10,7 @@ import Foundation
         try await activityChecks(path)
         try await discoveryChecks()
         try await researchChecks(path)
+        try await wholeAttachmentChecks(path)
         try await noteChecks(path)
         try planChecks()
         try webEvidenceChecks()
@@ -106,6 +107,73 @@ import Foundation
             }
         }
         print("Context, checkpoint, private chat, expiry, isolation and UTF-8 checks passed")
+    }
+
+    // An old file must either fit in history or be left out. A 480-byte
+    // opening or related excerpt would keep the old price without its correction.
+    static func wholeAttachmentChecks(_ path: URL) async throws {
+        let model = Service(id: "fixture", kind: .chat, provider: "openai",
+                            baseURL: "https://example.invalid/v1", model: "gpt-4.1", stream: true, useTools: true)
+        let text = "EARLY_PRICE was 25. " + String(repeating: "Archived inventory. ", count: 450)
+            + " FINAL_PRICE is 12."
+        for mode in ["opening", "related", "current", "private", "checkpoint", "earlier", "far", "ordinary"] {
+            let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "fixture")
+            var thread = Conversation(title: "Lakeview", privateMode: mode == "private")
+            if mode == "checkpoint" { thread.checkpoint = "CHECKPOINT: review the record." }
+            var records = [Message]()
+            func add(_ role: String, _ text: String, _ attachment: String? = nil, complete: Bool = true) {
+                records.append(Message(role: role, text: text, time: 1_760_000_000_000 + records.count,
+                                       filename: attachment == nil ? nil : "sample.txt",
+                                       attachmentExcerpt: attachment, complete: complete))
+            }
+            // SDK indices must be based on the rows that survive filtering.
+            if mode == "related" {
+                add("assistant", "Orphaned reply.")
+                add("user", "Interrupted.", "INCOMPLETE", complete: false)
+                add("assistant", "Orphaned reply.")
+                add("user", "OPENING: check the schedule.")
+                add("assistant", "Ready.")
+            }
+            let original = "Lakeview concert rate. ORIGINAL_ASK"
+            if mode == "ordinary" {
+                add("user", original + " <attachment> " + text)
+            } else {
+                add("user", original, text)
+            }
+            add("assistant", String(repeating: "Staff inventory. ", count: 361))
+            if mode == "far" {
+                for _ in 0..<8 { add("user", "Next?"); add("assistant", "Ready.") }
+            }
+            add("user", "Which rate applies to the Lakeview concert?", mode == "current" ? "CURRENT_FILE" : nil)
+            if !thread.privateMode { try await store.persist(thread, messages: records) }
+            for budget in [4096, 24576] {
+                var prefs = Preferences()
+                prefs.enabledTools = false
+                prefs.builtInSearch = false
+                prefs.useDocuments = false
+                prefs.singleTimeline = mode == "earlier"
+                prefs.longID = prefs.singleTimeline ? thread.id : nil
+                prefs.useMemory = prefs.singleTimeline
+                prefs.retrieveEarlier = prefs.singleTimeline
+                prefs.contextBudget = budget
+                let turn = UserTurn(conversation: thread, history: records, research: false, image: nil, mime: nil)
+                let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
+                let (plan, rows, bench) = try await agent.prepare(turn, routes: [model])
+                let all = rows.map { $0.string("content") }.joined(separator: "\n")
+                precondition(bench.selected.isEmpty && !all.contains("INCOMPLETE"))
+                precondition(all.contains("CURRENT_FILE") == (mode == "current"))
+                precondition(all.contains("EARLY_PRICE") == (budget == 24576 || mode == "ordinary"))
+                precondition(all.contains("FINAL_PRICE") == (budget == 24576))
+                if budget == 4096 {
+                    precondition(plan.integer("omitted_messages") > 0)
+                    precondition(all.contains("CHECKPOINT") == (mode == "checkpoint"))
+                    precondition(all.contains("ORIGINAL_ASK") == (mode == "earlier" || mode == "ordinary"))
+                    if mode == "related" { precondition(all.contains("OPENING")) }
+                    if mode == "far" { precondition(bench.attachmentCount == 0 && bench.externalContext) }
+                }
+            }
+        }
+        print("Whole attachment, reindexing, current file, private chat, checkpoint and earlier request checks passed")
     }
 
     static func noiseMatrix(thread: Conversation, task: Object, base: [Message], outputDir: URL, model: Service)
