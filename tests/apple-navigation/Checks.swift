@@ -50,6 +50,11 @@ import Foundation
         check(review.restore && review.id != old.id)
         let local=try await store.referencedNote(review.id,in:chat.id)!
         check(local.text==body && local.title=="Local billing" && local.scope==chat.id)
+        check(choices.originals==[local.id:old.id])
+        let fromLatest=try await store.reviewOriginal(for:local,originalID:old.id,in:chat.id)
+        check(fromLatest?.restore==true && fromLatest?.id==review.id && fromLatest?.originalPreview==old.text)
+        check(try await store.reviewOriginal(for:local,originalID:old.id,in:other.id)==nil)
+        check(try await store.reviewOriginal(for:local,originalID:local.id,in:chat.id)==nil)
         check(local.expiresAt==old.expiresAt && local.enabled && !local.pinned && local.tags.isEmpty)
         check(try await store.referencedNote(review.id,in:other.id)==nil)
         check(try await store.referencedNote(old.id,in:other.id)==old)
@@ -60,8 +65,10 @@ import Foundation
         app.preparing=true
         check(try await !app.finishChatCorrection(review))
         app.preparing=false
-        check(try await app.finishChatCorrection(review))
+        check(try await app.finishChatCorrection(fromLatest!))
         check(try await !app.finishChatCorrection(review))
+        check(try await store.reviewOriginal(for:local,originalID:old.id,in:chat.id)==nil)
+        check(try await store.noteChoices(in:chat.id).originals.isEmpty)
         check(try await store.ignoredNotes(in:chat.id).isEmpty)
         check(try await store.referencedNote(review.id,in:chat.id)?.enabled==false)
         check(try await store.referencedNote(old.id,in:chat.id)==old)
@@ -74,6 +81,9 @@ import Foundation
         edited.text="The local office now has a new address."
         check(try await store.changeReferencedNote(active,in:chat.id,to:edited))
         check(try await !app.finishChatCorrection(newPair))
+        check(try await store.reviewOriginal(for:active,originalID:old.id,in:chat.id)==nil)
+        let fresh=try await store.referencedNote(newPair.id,in:chat.id)!
+        check(try await store.reviewOriginal(for:fresh,originalID:old.id,in:chat.id)?.restore==false)
         let unlink=try await store.reviewCorrection(old,in:chat.id)!
         check(!unlink.restore && unlink.id==newPair.id)
         check(try await app.finishChatCorrection(unlink))

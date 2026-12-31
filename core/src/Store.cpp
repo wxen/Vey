@@ -763,17 +763,23 @@ J operate(sqlite3 *db,const J&r,const std::string &op){
     if(op=="ignored_notes") {
         const bool include=r.value("includeCorrections",false);
         Query q(db,include ?
-            "SELECT i.note, c.replacement IS NOT NULL FROM ignored_notes i LEFT JOIN note_corrections c "
+            "SELECT i.note, c.replacement FROM ignored_notes i LEFT JOIN note_corrections c "
             "ON c.thread=i.thread AND c.note=i.note WHERE i.thread=?" :
             "SELECT note FROM ignored_notes WHERE thread=?");
         q.bind(1,identifier(r,"parent"));
-        auto ids=J::array(), links=J::array();
+        auto ids=J::array(), links=J::array(), originals=J::object();
         while(q.next()) {
             ids.push_back(q.string(0));
-            if(include && q.integer(1))links.push_back(q.string(0));
+            if(include && q.size(1)>0) {
+                links.push_back(q.string(0));
+                originals[q.string(1)]=q.string(0);
+            }
         }
         result["ids"]=std::move(ids);
-        if(include)result["corrections"]=std::move(links);
+        if(include) {
+            result["corrections"]=std::move(links);
+            result["originals"]=std::move(originals);
+        }
     } else if(op=="note_correction") {
         Transaction tx(db,false);
         result.update(note_correction(db,r));

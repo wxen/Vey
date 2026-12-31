@@ -97,6 +97,7 @@ struct Notebook: View {
     }
     @State private var exclusions = Set<String>()
     @State private var corrections = Set<String>()
+    @State private var originals = [String: String]()
     @State private var correctionReview: NoteCorrectionReview?
     @State private var loadedScope: NoteScope?
     private var scope: NoteScope? {
@@ -107,25 +108,33 @@ struct Notebook: View {
         loadedScope = nil
         exclusions.removeAll()
         corrections.removeAll()
+        originals.removeAll()
         guard let target = scope else { return }
         do {
             let ids = try await app.store.noteChoices(in: target.thread)
             guard !Task.isCancelled, target == scope else { return }
             exclusions = ids.ignored
             corrections = ids.corrections
+            originals = ids.originals
             loadedScope = target
         } catch {
             if !Task.isCancelled && target == scope { problem = describe(error) }
         }
     }
     private func restore(_ note: Recall, in target: NoteScope) async {
-        guard !active, scope == target, loadedScope == target, exclusions.contains(note.id),
+        guard !active, scope == target, loadedScope == target,
+            exclusions.contains(note.id) || (originals[note.id] != nil && note.scope == target.thread),
             note.scope.isEmpty || note.scope == target.thread else { return }
         active = true
         defer { active = false }
         do {
-            if corrections.contains(note.id) {
-                let decision = try await app.store.reviewCorrection(note, in: target.thread)
+            if corrections.contains(note.id) || (originals[note.id] != nil && !exclusions.contains(note.id)) {
+                let decision: NoteCorrectionReview?
+                if let source = originals[note.id], note.scope == target.thread {
+                    decision = try await app.store.reviewOriginal(for: note, originalID: source, in: target.thread)
+                } else {
+                    decision = try await app.store.reviewCorrection(note, in: target.thread)
+                }
                 guard !Task.isCancelled, scope == target else { return }
                 correctionReview = decision
                 if decision == nil { problem = L("The note changed elsewhere. Review the current version and try again.") }
@@ -151,6 +160,7 @@ struct Notebook: View {
         let local = loadedScope == target ? target : nil
         let muted = exclusions
         let linked = corrections
+        let replacements = originals
         Form {
             Section {
                 if documents {
@@ -220,8 +230,9 @@ struct Notebook: View {
                             }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(
                                 Rectangle())
                         }.buttonStyle(.plain).disabled(active)
-                        if let local = ignoredHere {
-                            let label = L(linked.contains(v.id) ? "Review this chat’s correction" : "Allow in this chat")
+                        if let local, ignoredHere != nil || (v.scope == local.thread && replacements[v.id] != nil) {
+                            let linkedEntry = linked.contains(v.id) || (ignoredHere == nil && replacements[v.id] != nil)
+                            let label = L(linkedEntry ? "Review this chat’s correction" : "Allow in this chat")
                             Button {
                                 Task { await restore(v, in: local) }
                             } label: {

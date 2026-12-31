@@ -217,6 +217,8 @@ void verify_local_correction(const std::string &path) {
     finish["replacement"]=winner;
     auto selected=choices();
     assert(selected["ids"]==J::array({"global"}) && selected["corrections"]==selected["ids"]);
+    assert(selected.at("originals").at(winner)=="global" && selected.at("originals").size()==1);
+    assert(!call(other,{{"op","ignored_notes"},{"parent","owner"}}).contains("originals"));
     auto original=read("global"), local=read(winner);
     assert(original==snapshot && local["data"]["scope"]=="owner" && local["data"]["text"]==create["text"]);
     assert(local["data"]["pinned"]==false && local["data"]["enabled"]==true && local["data"]["tags"].empty());
@@ -230,6 +232,7 @@ void verify_local_correction(const std::string &path) {
     auto branch=thread;branch["id"]="child";branch["data"]["id"]="child";branch["data"]["parentThread"]="owner";
     call(other,{{"op","fork"},{"id","child"},{"records",{branch}}});
     assert(choices("child")["ids"]==J::array({"global"}) && choices("child")["corrections"].empty());
+    assert(choices("child").at("originals").empty() && choices("peer").at("originals").empty());
     auto eligible=[&](const char *id) {
         return call(other,{{"op","recall"},{"kind","memory"},{"parent",id},{"terms",{"festival"}},
                            {"reference_seconds",1000.0}})["records"];

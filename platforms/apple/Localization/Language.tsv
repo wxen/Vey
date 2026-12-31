@@ -988,3 +988,6 @@ Restore original	恢复原记忆	元のメモリに戻す
 Unlink notes	解除关联	関連付けを解除
 This disables the correction and allows the original in this chat. Other chats and earlier replies stay unchanged.	更正后的记忆将停用，此对话可再次使用原记忆。其他对话和先前的回复不变。	修正用のメモリを無効にし、このチャットで元のメモリを再び使えるようにします。他のチャットや過去の応答は変わりません。
 One of the notes changed or is no longer available. Unlinking keeps the original ignored and leaves both entries unchanged. Manage them separately in Memory.	其中一条记忆已变更或不再可用。解除关联后，此对话仍会忽略原记忆，两条记忆的内容与状态均不变。你可以在“记忆”中分别管理。	どちらかのメモリが変更されたか、利用できなくなりました。関連付けを解除しても元のメモリは除外されたままで、どちらの内容や状態も変わりません。「メモリ」で個別に管理できます。
+Ignoring a note affects future lookups here and in new branches. Earlier messages may still quote it.	忽略记忆后，本对话和后来创建的分支不再检索它。先前的消息里可能仍有引用。	メモを除外すると、このチャットと今後の分岐での検索対象から外れます。以前のメッセージには引用が残ることがあります。
+Editing or disabling this shared note affects all chats that use it.	编辑或停用这条共享记忆，会影响所有使用它的对话。	この共有メモを編集または無効にすると、使用中のすべてのチャットに反映されます。
+Only this chat can use this note.	只有此对话可以使用这条记忆。	このメモを使用できるのは、このチャットだけです。

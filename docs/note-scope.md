@@ -24,7 +24,7 @@ In an existing ordinary chat, choose **Saved notes included** under the reply, t
 
 Review the title and change the body. Saving creates a separate note restricted to this conversation and excludes the original here in one operation. The new note retains the original expiration. Pins and tags stay with the original. The usual memory settings, recipient checks and retrieval limits still apply. No new reply is requested. Earlier messages may still quote the old text. A new local branch inherits the exclusion only.
 
-To go back, open **Review this chat’s correction** on the original, either below the reply or in Memory while viewing the same chat. Confirm **Restore original** to disable the unmodified correction and allow the original here again. This leaves other conversations and earlier replies unchanged.
+To go back, open **Review this chat’s correction** on either the original or the correction below a reply, or in Memory while viewing the same chat. Check the preview of the original. Confirm **Restore original** to disable the unmodified correction and allow the original here again. This leaves other conversations and earlier replies unchanged.
 
 If either entry has changed or is no longer available, a paired restore cannot proceed. Where the original remains visible, **Unlink notes** removes only the local association. It keeps the original excluded and leaves both entries unchanged. Review any remaining correction in Memory before separately allowing the original. Removing or disabling one entry never enables the other.
 

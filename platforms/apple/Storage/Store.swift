@@ -54,6 +54,11 @@ struct NoteCorrectionReview: Identifiable, Sendable {
     let original: Recall
     let id: String
     let restore: Bool
+
+    var originalPreview: String {
+        let text = original.text.prefix(121).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return String(text.prefix(120)) + (original.text.count > 120 ? "…" : "")
+    }
 }
 
 actor LocalStore {
@@ -158,19 +163,20 @@ actor LocalStore {
     }
 
     func noteChoices(in thread: String, includeCorrections: Bool = true) throws
-        -> (ignored: Set<String>, corrections: Set<String>)
+        -> (ignored: Set<String>, corrections: Set<String>, originals: [String: String])
     {
-        guard InitialNote.valid(thread) else { return ([], []) }
+        guard InitialNote.valid(thread) else { return ([], [], [:]) }
         let result = try request(["op": "ignored_notes", "parent": thread, "includeCorrections": includeCorrections])
         guard let ids = result["ids"] as? [String], ids.allSatisfy(InitialNote.valid) else {
             throw VeyFault.database
         }
         let ignored = Set(ids)
-        guard includeCorrections else { return (ignored, []) }
-        guard let links = result["corrections"] as? [String], ignored.isSuperset(of: links) else {
-            throw VeyFault.database
-        }
-        return (ignored, Set(links))
+        guard includeCorrections else { return (ignored, [], [:]) }
+        guard let links = result["corrections"] as? [String], ignored.isSuperset(of: links),
+            let originals = result["originals"] as? [String: String], originals.count == links.count,
+            originals.keys.allSatisfy(InitialNote.valid), Set(originals.values) == Set(links)
+        else { throw VeyFault.database }
+        return (ignored, Set(links), originals)
     }
 
     /// A separate, scoped note and the source exclusion are committed together.
@@ -196,6 +202,17 @@ actor LocalStore {
         let id = status.string("replacement")
         guard InitialNote.valid(id), let restore = status["restore"] as? Bool else { return nil }
         return NoteCorrectionReview(thread: thread, original: original, id: id, restore: restore)
+    }
+
+    /// An ID from the sheet is a locator only. Recheck both records and
+    /// the current link before showing a restore from the newer reply.
+    func reviewOriginal(for correction: Recall, originalID: String, in thread: String) throws -> NoteCorrectionReview? {
+        guard correction.scope == thread, correction.id != originalID,
+            try referencedNote(correction.id, in: thread) == correction,
+            let source = try referencedNote(originalID, in: thread), source.scope.isEmpty,
+            let decision = try reviewCorrection(source, in: thread), decision.id == correction.id
+        else { return nil }
+        return decision
     }
 
     func finishCorrection(_ review: NoteCorrectionReview) throws -> Bool {
