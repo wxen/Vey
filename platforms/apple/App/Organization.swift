@@ -163,15 +163,37 @@ extension Session {
         current.checkpoint = result
         await persist(current)
     }
+    // A title edit or a star toggle can change an export without changing
+    // the thread timestamp. The epoch also distinguishes a return to this chat.
+    struct ExportSource: Equatable {
+        let thread: String
+        let epoch: String
+        let title: String
+        let updated: Int
+        let temporary: Bool
+        let language: String
+        let visible: [Message]
+    }
+
+    var exportSource: ExportSource? {
+        guard !navigationPending else { return nil }
+        return ExportSource(thread: current.id, epoch: composerEpoch, title: current.title, updated: current.updated,
+                            temporary: current.privateMode, language: prefs.language, visible: messages)
+    }
+
     func exported(_ format: String) async throws -> String {
-        let rows = current.privateMode ? messages : try await store.transcript(current.id)
+        try Task.checkCancellation()
+        guard let source = exportSource else { throw CancellationError() }
+        let rows = source.temporary ? source.visible : try await store.transcript(source.thread)
+        try Task.checkCancellation()
+        guard source == exportSource else { throw CancellationError() }
         if format == "json" {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             return String(decoding: try encoder.encode(rows.map(\.portableCopy)), as: UTF8.self)
         }
         let md = format == "md"
-        var text = (md ? "# " : "") + current.title + "\n\n"
+        var text = (md ? "# " : "") + source.title + "\n\n"
         for item in rows {
             let name = item.role == "user" ? L("You") : item.sender ?? "Vey"
             text += (md ? "## " : "") + name + "\n\n" + item.qualifiedText + "\n\n"

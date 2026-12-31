@@ -491,36 +491,172 @@ struct TransferFile: FileDocument {
     }
 }
 
+// One selection owns the preview and all three outgoing actions. A picker
+// round trip (md → json → md) must not re-enable the first Markdown document.
+@MainActor @Observable
+final class ExportPreview {
+    struct Request: Equatable {
+        let source: Session.ExportSource?
+        let format: String
+        let selection: UUID
+    }
+    struct Document: Identifiable {
+        let id: UUID
+        let request: Request
+        let text: String
+        var filename: String { "Vey." + request.format }
+        var type: UTType { UTType(filenameExtension: request.format) ?? .plainText }
+    }
+
+    private(set) var format = "md"
+    private var selection = UUID()
+    private var ticket: UUID?
+    private var ready: Document?
+    private(set) var failed: Request?
+
+    func request(in app: Session) -> Request {
+        Request(source: app.panel == .export ? app.exportSource : nil, format: format, selection: selection)
+    }
+
+    func reset() {
+        selection = UUID()
+        ticket = nil
+        ready = nil
+        failed = nil
+    }
+
+    func select(_ value: String) {
+        guard value != format else { return }
+        format = value
+        reset()
+    }
+
+    func document(in app: Session) -> Document? {
+        guard let ready, ready.request == request(in: app) else { return nil }
+        return ready
+    }
+
+    func load(_ request: Request, in app: Session) async {
+        guard !Task.isCancelled, request == self.request(in: app), ready?.request != request else { return }
+        let id = UUID()
+        ticket = id
+        ready = nil
+        failed = nil
+        guard request.source != nil else { return }
+        do {
+            let text = try await app.exported(request.format)
+            guard !Task.isCancelled, ticket == id, request == self.request(in: app) else { return }
+            ready = Document(id: id, request: request, text: text)
+        } catch {
+            guard !Task.isCancelled, ticket == id, request == self.request(in: app) else { return }
+            failed = request
+            if !(error is CancellationError) { app.fail(error) }
+        }
+    }
+
+    // The system can ask for bytes after the share sheet or file picker opens.
+    // Keep only the ticket here so a retired transfer cannot retain the chat.
+    func transfer(_ document: Document, in app: Session, sharing: Bool = false) -> ChatExportItem {
+        let id = document.id
+        return ChatExportItem(type: sharing ? .utf8PlainText : document.type) { [weak self, weak app] in
+            try Task.checkCancellation()
+            guard let app, let current = self?.document(in: app), current.id == id else { throw CancellationError() }
+            return current.text
+        }
+    }
+}
+
+struct ChatExportItem: Transferable {
+    let type: UTType
+    let read: @MainActor @Sendable () throws -> String
+    private static let markdown = UTType(filenameExtension: "md") ?? .plainText
+
+    @MainActor func copy() {
+        if let text = try? read() { Platform.copy(text) }
+    }
+
+    func bytes() async throws -> Data {
+        let data = Data(try await read().utf8)
+        // A long transcript may finish encoding after a change of selection.
+        _ = try await read()
+        return data
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .utf8PlainText) { try await $0.bytes() }
+            .exportingCondition { $0.type == .utf8PlainText }
+        DataRepresentation(exportedContentType: .plainText) { try await $0.bytes() }
+            .exportingCondition { $0.type == .plainText }
+        DataRepresentation(exportedContentType: .json) { try await $0.bytes() }
+            .exportingCondition { $0.type == .json }
+        DataRepresentation(exportedContentType: markdown) { try await $0.bytes() }
+            .exportingCondition { $0.type == markdown && markdown != .plainText }
+    }
+}
+
 struct ExportPage: View {
     @Environment(Session.self) var app
-    @State private var format = "md"
-    @State private var content = ""
-    @State private var export = false
+    @State private var preview = ExportPreview()
+
     var body: some View {
+        let request = preview.request(in: app)
+        let document = preview.document(in: app)
         VStack(alignment: .leading, spacing: 15) {
-            Picker(L("Format"), selection: $format) {
+            Picker(L("Format"), selection: Binding(get: { preview.format }, set: { preview.select($0) })) {
                 Text("Markdown").tag("md"); Text(L("Plain text")).tag("txt"); Text("JSON").tag("json")
             }
             .pickerStyle(.segmented)
             ScrollView {
-                Text(verbatim: content).font(.system(.callout, design: .monospaced)).textSelection(.enabled).frame(
-                    maxWidth: .infinity, alignment: .leading
-                ).padding(15)
+                if let document {
+                    Text(verbatim: document.text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(15).id(document.id)
+                } else if preview.failed == request {
+                    Button(L("Try again")) { preview.reset() }.padding(15)
+                } else {
+                    ProgressView(L("Preparing…")).padding(15)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(
                 .primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 15))
-            HStack {
-                Button(L("Copy"), systemImage: "doc.on.doc") { Platform.copy(content) }
-                ShareLink(item: content) { Label(L("Share"), systemImage: "square.and.arrow.up") }
-                Spacer()
-                Button(L("Save file")) { export = true }.buttonStyle(.borderedProminent)
+            ExportActions(preview: preview, document: document).id(document?.id)
+        }
+        .padding(20)
+        .task(id: request) { await preview.load(request, in: app) }
+        // A system picker can cover the page while it still owns a valid
+        // transfer. Workspace clears or changes the panel on actual dismissal.
+        .onChange(of: app.panel) { _, panel in if panel != .export { preview.reset() } }
+        .onDisappear { if app.panel != .export { preview.reset() } }
+    }
+}
+
+private struct ExportActions: View {
+    @Environment(Session.self) var app
+    let preview: ExportPreview
+    let document: ExportPreview.Document?
+    @State private var saving = false
+
+    var body: some View {
+        let file = document.map { preview.transfer($0, in: app) }
+        HStack {
+            Button(L("Copy"), systemImage: "doc.on.doc") { file?.copy() }
+            if let document {
+                ShareLink(item: preview.transfer(document, in: app, sharing: true),
+                          preview: SharePreview(Text(verbatim: document.filename))) {
+                    Label(L("Share"), systemImage: "square.and.arrow.up")
+                }
+            } else {
+                Button(L("Share"), systemImage: "square.and.arrow.up") {}
             }
-        }.padding(20).task(id: format) { do { content = try await app.exported(format) } catch { app.fail(error) } }
-            .fileExporter(
-                isPresented: $export, document: TransferFile(content),
-                contentType: UTType(filenameExtension: format) ?? .plainText, defaultFilename: "Vey." + format
-            ) { result in
-                if case .failure(let error) = result { app.fail(error) }
-            }
+            Spacer()
+            Button(L("Save file")) {
+                if let document, preview.document(in: app)?.id == document.id { saving = true }
+            }.buttonStyle(.borderedProminent)
+        }
+        .disabled(document == nil)
+        .fileExporter(isPresented: $saving, item: file, contentTypes: [file?.type ?? .plainText],
+                      defaultFilename: document?.filename) { result in
+            if case .failure(let error) = result, let document, preview.document(in: app)?.id == document.id,
+               !(error is CancellationError) { app.fail(error) }
+        }
     }
 }

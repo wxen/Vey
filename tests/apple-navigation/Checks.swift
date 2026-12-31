@@ -79,6 +79,36 @@ import Foundation
             print("The local notice survived a reload and a branch. Only human-readable exports added it.")
         }
         do {
+            let thread = Conversation(title: "More than one export page")
+            let rows = (0..<425).map { index in
+                Message(role: "assistant", text: "**Entry \(index)**", time: index + 1,
+                        filename: index == 0 ? "first.md" : nil, searchWithoutPage: index == 410 ? true : nil)
+            }
+            try await store.persist(thread, messages: Array(rows.prefix(220)))
+            try await store.persist(thread, messages: Array(rows.dropFirst(220)))
+            let app = session()
+            app.conversations.append(thread)
+            await app.choose(thread)?.value
+            precondition(app.messages.count < rows.count && app.hasOlder)
+            let markdown = try await app.exported("md")
+            let plain = try await app.exported("txt")
+            let json = try await app.exported("json")
+            let decoded = try JSONDecoder().decode([Message].self, from: Data(json.utf8))
+            precondition(decoded == rows.map(\.portableCopy))
+            for text in [markdown, plain] {
+                precondition(text.contains("**Entry 0**\n\n[first.md]") && text.contains("**Entry 424**"))
+                precondition(text.components(separatedBy: rows[410].pageNotice!).count == 2)
+            }
+            precondition(markdown.hasPrefix("# \(thread.title)\n\n## Vey\n\n"))
+            precondition(plain.hasPrefix("\(thread.title)\n\nVey\n\n"))
+            app.current.privateMode = true
+            app.messages = [Message(role: "user", text: "Only in memory")]
+            let temporary = try await app.exported("txt")
+            precondition(temporary == thread.title + "\n\nYou\n\nOnly in memory\n\n")
+            try await store.remove("thread", id: thread.id)
+            print("All 425 stored messages exported in order. A temporary export used only its current in-memory rows.")
+        }
+        do {
             let s = session()
             let entry = Recall(title: "Cartridge", text: "Look for the ochre package.", pinned: true)
             try await store.save(entry, document: false)
