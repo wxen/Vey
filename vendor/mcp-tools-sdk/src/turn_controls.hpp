@@ -95,9 +95,9 @@ struct TurnControls {
         return s;
     }
 
-    // Ignore clearly attributed examples for note cues and "use the web".
-    // Existing offline, tool and direct search restrictions stay independent.
-    static std::string attributed(Text text) {
+    // Network follow-ups can also appear in quoted UI labels. Apply this
+    // extra masking only to network decisions, leaving other controls intact.
+    static std::string attributed(Text text, bool network = false) {
         if (!any(text, {"“", "「", "『", "《", "«", "\""})) return {};
         std::string result(text);
         const std::pair<Text, Text> quotes[] = {
@@ -111,7 +111,13 @@ struct TurnControls {
                 end += close.size();
                 const auto before = Text(result).substr(at > 96 ? at - 96 : 0, std::min<size_t>(at, 96));
                 const auto after = Text(result).substr(end, 96);
-                if (any(before, {"example", "sample", "speaker", "says ", "said ", "dialogue", "line of ", "quote ",
+                const bool mention = network &&
+                    (any(before, {"button ", "label ", "toggle ", "option ", "按钮", "开关", "选项", "ボタン"}) ||
+                     starts(after, {" button", " toggle", " option", " label", "按钮", "选项", "开关",
+                                    "这个按钮", "这个选项", "这个开关", "ボタン", "というボタン", "という項目"}) ||
+                     any(Text(result).substr(at, end - at), {"再联网", "再上网", "再搜", "再查网页", " again",
+                                                            "back online", "more web searches", "further web searches", "もう"}));
+                if (mention || any(before, {"example", "sample", "speaker", "says ", "said ", "dialogue", "line of ", "quote ",
                                 "举例", "例句", "台词", "角色说", "对白", "例文", "登場人物", "台詞"}) ||
                     any(after, {"as an example", "as a quote", "sound too", "sound aloud", "the speaker",
                                "这句台词", "这句对白", "という文", "せりふ", "台詞", "セリフ"}))
@@ -124,6 +130,11 @@ struct TurnControls {
     using Words = std::initializer_list<Text>;
     static bool starts(Text text, Words cues) {
         for (Text cue : cues) if (text.substr(0, cue.size()) == cue) return true;
+        return false;
+    }
+    static bool ends(Text text, Words cues) {
+        for (Text cue : cues)
+            if (text.size() >= cue.size() && text.substr(text.size() - cue.size()) == cue) return true;
         return false;
     }
     static size_t first(Text s, Words terms) {

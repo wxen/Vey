@@ -100,8 +100,9 @@ async function controls(platform,lang) {
       assert(!dialog.textContent.includes(strict.t(key)),key);
   }));
 }
-async function webExclusion(platform,lang) {
-  const text=["Do not use the web. Compare the opening hours.","不要浏览网页，比较开放时间。",
+async function webExclusion(platform,lang,followup=false) {
+  const text=followup?["Summarize. No need to search again.","写成一句简介，别再联网。",
+    "短くまとめて。もう検索しなくていいです。"][lang]:["Do not use the web. Compare the opening hours.","不要浏览网页，比较开放时间。",
     "ウェブを使わずに営業時間を比べて。"][lang];
   const app=fixture(platform,lang,{prefs:{notes:false,olderEvidence:false,searchId:"search",readId:"reader"}});
   const before=JSON.stringify(app.api.scope().preferences);
@@ -315,6 +316,7 @@ async function boundaries() {
     for(let lang=0;lang<3;lang++) {
       await controls(platform,lang);
       await webExclusion(platform,lang);
+      await webExclusion(platform,lang,true);
       await restoredAttachment(platform,lang);
     }
     await delayedRetry(platform);

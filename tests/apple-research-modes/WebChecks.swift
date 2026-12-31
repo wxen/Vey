@@ -498,6 +498,9 @@ extension Integration {
             ("Do not use the web. Compare the opening hours.", "Compare the opening hours."),
             ("不要浏览网页，比较开放时间。", "比较开放时间。"),
             ("ウェブを使わずに営業時間を比べて。", "営業時間を比べて。"),
+            ("Make this shorter. No need to search again.", "Check the schedules again."),
+            ("写成一句简介，别再联网。", "再查一下开放时间。"),
+            ("短くまとめて。もう検索しなくていいです。", "もう一度調べてください。"),
         ] {
             for (question, online) in [(restricted, false), (ordinary, true)] {
                 app.draft = question

@@ -615,8 +615,7 @@ struct ToolHints {
         using Controls = vey_tools_detail::TurnControls;
         using Text = Controls::Text;
         if (!window.has({"web", "网页", "網頁", "ウェブ"})) return false;
-        const auto quoted = Controls::attributed(window.text);
-        const Text text = quoted.empty() ? window.text : Text(quoted);
+        const Text text = window.text;
         if (Controls::any(text, {"不要浏览网页", "别浏览网页", "不要访问网页", "别访问网页",
                                  "不要用网页搜索", "不要使用网页搜索", "不要瀏覽網頁", "別瀏覽網頁",
                                  "ウェブを使わず", "ウェブを使わないで", "ウェブ検索はしないで",
@@ -639,6 +638,74 @@ struct ToolHints {
             }
         }
         return false;
+    }
+
+    enum class Network { unchanged, no_web, offline };
+    // A follow-up can decline another lookup without changing the next
+    // turn's menu. Match a denial immediately before 再, but not a choice
+    // such as 要不要再联网 or a reference to a button.
+    static Network followup(const vey_tools_detail::TurnControls::CueWindow &window) {
+        using Controls = vey_tools_detail::TurnControls;
+        using Text = Controls::Text;
+        const auto text = window.text;
+        for (Text action : {"再联网", "再上网", "再搜索", "再搜了", "再查网页"}) {
+            if (!window.contains(action)) continue;
+            for (size_t at = 0; (at = text.find(action, at)) != Text::npos; at += action.size()) {
+                const auto before = text.substr(0, at), tail = text.substr(at + action.size());
+                if (Controls::ends(before, {"要不要", "用不用", "需不需要"}) ||
+                    Controls::starts(tail, {"按钮", "开关", "选项", "标签", "功能", "吗", "了吗", "么", "了么"}))
+                    continue;
+                for (Text denial : {"别", "不要", "不用", "请勿", "不必", "无需", "不需要", "不许"}) {
+                    if (!Controls::ends(before, {denial})) continue;
+                    if (Controls::ends(before.substr(0, at - denial.size()), {"是否", "是不是", "如果", "假如", "关于"}))
+                        break;
+                    return action == "再联网" || action == "再上网" ? Network::offline : Network::no_web;
+                }
+            }
+        }
+        return Network::unchanged;
+    }
+
+    static Network network_scope(const vey_tools_detail::TurnControls::CueWindow &window) {
+        using Controls = vey_tools_detail::TurnControls;
+        using Text = Controls::Text;
+        const auto text = window.text;
+        const auto instruction = [&](Controls::Words cues) {
+            for (Text cue : cues) {
+                if (!window.contains(cue)) continue;
+                for (size_t at = 0; (at = text.find(cue, at)) != Text::npos; at += cue.size())
+                    if (!Controls::starts(text.substr(at + cue.size()),
+                                          {" button", " option", " label", " toggle", "ボタン", "ですか", "のですか"}))
+                        return true;
+            }
+            return false;
+        };
+        if (window.has({"stay offline", "offline only", "without going online", "do not go online",
+                        "no external calls", "no network requests", "keep this offline",
+                        "不要联网", "请勿联网", "别联网", "禁止联网", "不联网回答", "仅限离线", "只在本机",
+                        "不准联网", "仅限本地", "不要访问外部", "不要访问互联网", "不要访问网络",
+                        "不用联网", "无需联网", "不必联网", "不要上网", "别上网", "不用上网", "不许联网",
+                        "don't go online", "don’t go online", "do not use network services",
+                        "ネットを使わず", "インターネットを使わず", "ネットに繋がず",
+                        "完全离线", "仅用本地", "只用本地", "不访问网络", "不要使用网络", "只用我提供的",
+                        "do not use the internet", "no external tools", "オフラインで", "ネットに接続せず", "通信しないで"}) ||
+            instruction({"don't go back online", "do not go back online", "no need to go back online",
+                         "no need to go online again", "ネットを使わないで", "ネットは使わないで",
+                         "ネットに接続しないで", "ネットには接続しないで", "ネットにつながないで"}))
+            return Network::offline;
+        const auto repeat = followup(window);
+        if (repeat != Network::unchanged) return repeat;
+        if (window.has({"do not search", "do not browse", "don't search", "don't browse",
+                        "without searching", "without browsing", "no web search",
+                        "不必搜索", "别搜索", "不要搜索",
+                        "不要查网页", "不需要搜索", "禁止搜索", "不许搜索", "别查网页",
+                        "don’t browse", "don’t search", "no online search", "ウェブ検索しない",
+                        "不用搜索", "不要检索网页", "検索しないで", "検索せず", "ネット検索不要"}) ||
+            instruction({"no need to search again", "no need to search the web again", "no need to browse again",
+                         "no more web searches", "no further web searches", "もう検索は不要", "もうネット検索は不要",
+                         "もう検索をしないで", "もう検索しなくていい"}) || excludes_web(window))
+            return Network::no_web;
+        return Network::unchanged;
     }
 
     bool inventory = false, no_tools = false, offline = false, no_web = false;
@@ -670,31 +737,22 @@ struct ToolHints {
         current_only = controls.current_only;
         no_memory = no_tools || controls.no_memory;
         no_record = no_tools || controls.no_record;
-        offline = no_tools || current_only || has({"stay offline", "offline only", "without going online", "do not go online",
-                                  "no external calls", "no network requests", "keep this offline",
-                                  "不要联网", "请勿联网", "别联网", "禁止联网", "不联网回答", "仅限离线", "只在本机",
-                                  "不准联网", "仅限本地", "不要访问外部", "不要访问互联网", "不要访问网络",
-                                  "不用联网", "无需联网", "不必联网", "不要上网", "别上网", "不用上网", "不许联网",
-                                  "don't go online", "don’t go online", "do not use network services",
-                                  "ネットを使わず", "インターネットを使わず", "ネットに繋がず",
-                                  "完全离线", "仅用本地", "只用本地", "不访问网络", "不要使用网络", "只用我提供的",
-                                  "do not use the internet", "no external tools", "オフラインで", "ネットに接続せず", "通信しないで"});
-        no_web = offline || has({"do not search", "do not browse", "don't search", "don't browse",
-                                "without searching", "without browsing", "no web search",
-                                "不必搜索", "别搜索", "不要搜索",
-                                "不要查网页", "不需要搜索", "禁止搜索", "不许搜索", "别查网页",
-                                "don’t browse", "don’t search", "no online search", "ウェブ検索しない",
-                                "不用搜索", "不要检索网页", "検索しないで", "検索せず", "ネット検索不要"});
-        if (!no_web && excludes_web(window)) {
-            // A window can end at "web" in "web app" or begin inside a
-            // quoted example. Confirm positive matches against nearby text
-            // before combining the windows. Keep the scan bounded.
-            if (surrounding.empty()) no_web = true;
-            else {
-                const auto extra = Controls::directives(lower(S(surrounding)));
-                no_web = excludes_web(Controls::CueWindow(extra));
-            }
+        if (no_tools || current_only) {
+            offline = no_web = true;
+            return;
         }
+        auto network = network_scope(window);
+        if (network != Network::unchanged) {
+            // A span can begin in a quoted label or split a yes/no question.
+            // Recheck positive matches with the bounded overlap on both sides.
+            const auto extra = surrounding.empty() ? S{} : Controls::directives(lower(S(surrounding)));
+            const auto &context = surrounding.empty() ? q : extra;
+            const auto masked = Controls::attributed(context, true);
+            if (!masked.empty() || !surrounding.empty())
+                network = network_scope(Controls::CueWindow(masked.empty() ? context : masked));
+        }
+        offline = network == Network::offline;
+        no_web = network != Network::unchanged;
     }
     bool permitted(const S &source, const S &name) const {
         if (no_tools) return false;
