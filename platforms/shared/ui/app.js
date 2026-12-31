@@ -670,7 +670,10 @@ function leaveForeground() {
   if(panel.open&&panel.classList.contains("file-review"))closePanel();
   hideSensitiveContext();
 }
-document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveForeground();});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)leaveForeground();
+  else showTextWait(running?.textWait);
+});
 window.addEventListener("pagehide",leaveForeground);
 
 async function reportAI() {
@@ -5516,6 +5519,15 @@ function retireTextWait(task) {
   task.textWait=null;
   if(wait.timer!==undefined)clearTimeout(wait.timer);
 }
+// Retain just the latest observation while hidden. Returning to the same
+// request must neither replay an announcement nor replace a newer phase.
+function showTextWait(wait) {
+  const task=running;
+  if(!wait?.label||wait.timer!==undefined||wait.shown===wait.label||document.hidden||
+     task?.textWait!==wait||task.cancelled||task.revoked||!task.requests.has(wait.id))return;
+  wait.shown=wait.label;
+  wait.status(wait.prefix+t(wait.label));
+}
 function streamEvent(task,worker=false,stage=null) {
   let webOutcome="",showing=true;
   const status=(text,notice=false)=>{
@@ -5530,7 +5542,8 @@ function streamEvent(task,worker=false,stage=null) {
   };
   return ({id,event,value})=>{
     if(task!==running||task.cancelled)return;
-    if(!worker&&(event==="step"||event==="tool"||event==="permission"||event==="webStatus"||event==="reset"))
+    if(!worker&&(event==="step"||event==="tool"||event==="permission"||event==="review"||
+       event==="webStatus"||event==="reset"))
       retireTextWait(task);
     if(stage)researchEvent(task.review,stage,event,value);
     if(event==="prepared"&&!worker&&value?.memoryCount===0)task.usesNotes=false;
@@ -5563,20 +5576,25 @@ function streamEvent(task,worker=false,stage=null) {
       const prefix=value==="continue"&&webOutcome?webOutcome+" · ":"";
       status(prefix?prefix+t("requesting"):
         t(value==="request"?"requesting":value==="tools"?"loadingTools":value==="continue"?"continuing":"preparing"));
-      if(task.timing&&!task.partialText&&(value==="request"||value==="continue"))task.textWait={id,prefix};
+      if(task.timing&&!task.partialText&&(value==="request"||value==="continue"))task.textWait={id,prefix,status};
       webOutcome="";
     }
-    if(event==="responseData"&&value===true) {
+    if((event==="responseData"||event==="responseDataMore")&&value===true) {
       const wait=task.textWait;
-      if(!wait||wait.id!==id||wait.timer!==undefined)return;
-      // Avoid a second announcement on fast streams. The timer records no
-      // duration, makes no request and cannot change an existing web outcome.
-      wait.timer=setTimeout(()=>{
-        if(task.textWait!==wait)return;
-        task.textWait=null;
-        if(task===running&&!task.cancelled&&!task.revoked&&task.requests.has(id)&&!document.hidden)
-          status(wait.prefix+t("waitingText"));
-      },600);
+      if(!wait||wait.id!==id)return;
+      if(event==="responseDataMore") {
+        // Native has observed a later read. A delayed bridge can deliver
+        // both events together, so keep the original fast-reply guard.
+        if(wait.label!=="waitingText")return;
+        wait.label="waitingMore";
+        showTextWait(wait);
+      } else if(!wait.label) {
+        wait.label="waitingText";
+        wait.timer=setTimeout(()=>{
+          wait.timer=undefined;
+          showTextWait(wait);
+        },600);
+      }
       return;
     }
     if(event==="tool") {

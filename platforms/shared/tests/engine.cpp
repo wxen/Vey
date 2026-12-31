@@ -3,6 +3,7 @@
 #include "../native/device-clock.h"
 #include "../native/photo.h"
 #include "../native/reply-links.h"
+#include "../native/reply-wait.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -4554,8 +4555,26 @@ void leadingSpace() {
 
 // A successful read may provide a role, heartbeat or blank prefix well before
 // actual text. No provider fields, header timing or counts enter the new event.
+void replyDataTiming() {
+    using namespace std::chrono_literals;
+    const auto start=std::chrono::steady_clock::time_point{}+63s;
+    ReplyWait wait(true);
+    const auto first=wait.accepted(start,true);
+    assert(first&&std::string_view(first)=="responseData");
+    for(int i=0;i<8000;++i)assert(!wait.accepted(start+i*1ms,true));
+    const auto more=wait.accepted(start+8s,true);
+    assert(more&&std::string_view(more)=="responseDataMore");
+    assert(!wait.active()&&!wait.accepted(start+63s,true));
+
+    ReplyWait excluded(false),immediate(true),transition(true);
+    assert(!excluded.accepted(start,true)&&!excluded.accepted(start+9s,true));
+    assert(!immediate.accepted(start,false)&&!immediate.accepted(start+9s,true));
+    assert(transition.accepted(start,true));
+    assert(!transition.accepted(start+8s,false)&&!transition.accepted(start+9s,true));
+}
+
 void replyDataBeforeText() {
-    for(const std::string mode:{"role","comment","blank","zero-width","now","temporary","private",
+    for(const std::string mode:{"role","comment","blank","zero-width","now","split","temporary","private",
                                "research","cancel","status","json-empty","json-text"}) {
         Mock m;
         auto service=demoService(),q=chat();
@@ -4580,7 +4599,11 @@ void replyDataBeforeText() {
             if(!streaming)return plain(sink,mode=="json-empty"?margin:body);
             assert(sink("")&&count("responseData")==0);
             if(mode=="now")assert(sink(piece(body))&&count("responseData")==0);
-            else {
+            else if(mode=="split") {
+                // This read flushes a partial comment before the visible batch.
+                assert(sink(":")&&sink(std::string(4096,'x')+"\n\n"+piece(body)));
+                assert(count("responseData")==0&&count("delta")==1);
+            } else {
                 if(mode=="comment")assert(sink(": pulse\n\n"));
                 else if(mode=="blank"||mode=="zero-width")assert(sink(piece(margin)));
                 else {
@@ -4599,7 +4622,8 @@ void replyDataBeforeText() {
         const bool empty=mode=="zero-width"||mode=="json-empty";
         const std::string error=empty?"empty":mode=="cancel"?"cancelled":mode=="status"?"http":"";
         const auto reply=m.call(q,error);
-        assert(m.requests.size()==1&&!reply.contains("responseData"));
+        assert(m.requests.size()==1&&!reply.contains("responseData")&&!reply.contains("responseDataMore"));
+        assert(count("responseDataMore")==0);
         for(const auto& e:m.events)if(e.at("event")=="responseData")
             assert(e.at("value").is_boolean()&&e.at("value")==true&&e.size()==3);
         if(error.empty())assert(reply.at("text")==((mode=="blank"?margin:"")+body));
@@ -5864,6 +5888,7 @@ int main() {
     configuredUnavailableProposal();
     unavailableBoundaries();
     leadingSpace();
+    replyDataTiming();
     replyDataBeforeText();
     visibleOutcomes();
     continuationLimits();

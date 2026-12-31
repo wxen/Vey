@@ -354,6 +354,7 @@ void quietStreamRevocation() {
         for(const auto& event:h.events) {
             if(event.at("event")=="prepared")assert(event.at("value").at("toolCount")==4);
             if(event.at("event")=="responseData")++observed;
+            assert(event.at("event")!="responseDataMore");
         }
         assert(observed==1&&h.rounds==1);
         if(mode=="appearance")assert(result.at("value").at("info").at("usage").at("totalTokens")==382);

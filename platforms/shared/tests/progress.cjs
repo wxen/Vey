@@ -549,8 +549,9 @@ async function replyTiming(platform,lang) {
 }
 // Synthetic clock. Fire cancelled callbacks deliberately to test late delivery.
 async function replyDataWait(platform,lang) {
-  for(const mode of ["slow","fast","web","tool","permission","stop","reset","next","hidden","malformed","temporary"]) {
-    const {api,ctx,ids,t,bridge,requests,store,decide}=setup(platform,lang,
+  for(const mode of ["slow","fast","web","tool","permission","review","stop","reset","next","hidden",
+                     "hiddenMore","queued","revoked","malformed","temporary"]) {
+    const {api,ctx,ids,t,bridge,requests,store,decide,events}=setup(platform,lang,
       {prefs:{notes:false,tools:false,confirmEvery:false},thread:{temporary:mode==="temporary"}});
     const queue=[],jobs=[];
     ctx.setTimeout=(callback,ms)=>{
@@ -572,14 +573,25 @@ async function replyDataWait(platform,lang) {
     };
     const job=await begin(),{emit,reply}=job;
     const runLate=()=>{for(const entry of queue)entry.callback();};
+    const hide=value=>{ctx.document.hidden=value;events.visibilitychange();};
+    const changes=[],replace=ids.progress.replaceChildren.bind(ids.progress);
+    ids.progress.replaceChildren=(...items)=>{replace(...items);changes.push(ids.progress.textContent);};
     assert.equal(ids.progress.textContent,t("requesting"));
     assert.notEqual(t("waitingText"),"waitingText");
+    assert.notEqual(t("waitingMore"),"waitingMore");
+    emit("responseDataMore",true); // No earlier observation in this round.
     emit("responseData",1);emit("responseData","true");
     assert.equal(queue.length,0);
     if(mode!=="malformed")for(let i=0;i<40;i++)emit("responseData",true);
     assert.equal(queue.length,mode==="temporary"||mode==="malformed"?0:1);
     assert.equal(ids.progress.textContent,t("requesting"));
-    if(mode==="hidden")ctx.document.hidden=true;
+    if(mode==="hidden"||mode==="hiddenMore")hide(true);
+    if(mode==="fast"||mode==="queued") {
+      emit("responseDataMore",true);
+      assert.equal(ids.progress.textContent,t("requesting"));
+    }
+    if(mode==="revoked")api.scope().running.revoked=true;
+    if(mode==="review")emit("review",true);
     if(mode==="fast")emit("delta","Answer");
     if(mode==="tool")emit("tool","calculate");
     if(mode==="permission"){
@@ -597,25 +609,52 @@ async function replyDataWait(platform,lang) {
     }
     if(mode==="next"||mode==="stop")await api.stopRunning();
     runLate();
-    if(mode==="slow")assert.equal(ids.progress.textContent,t("waitingText"));
+    if(mode==="slow") {
+      assert.equal(ids.progress.textContent,t("waitingText"));
+      const area=ids.stream;
+      Object.assign(area,{clientHeight:300,scrollHeight:1200,scrollTop:140,getBoundingClientRect:()=>({top:0})});
+      for(const row of ids.messages.children)row.getBoundingClientRect=()=>({top:-40,bottom:80});
+    }
     if(mode==="web")assert.equal(ids.progress.textContent,t("searchOne")+" · "+t("waitingText"));
+    if(mode==="queued")assert.deepEqual(changes,[t("waitingMore")]);
+    if(mode==="hidden"){
+      assert.deepEqual(changes,[]);
+      hide(false);
+      assert.deepEqual(changes,[t("waitingText")]);
+    }
+    const before=ids.progress.textContent;
+    emit("responseDataMore",1);emit("responseDataMore","true");
+    assert.equal(ids.progress.textContent,before);
+    for(let i=0;i<40;i++)emit("responseDataMore",true);
+    if(mode==="hiddenMore")assert.deepEqual(changes,[]);
+    hide(false);
+    if(["slow","web","hidden","hiddenMore","queued"].includes(mode)) {
+      const prefix=mode==="web"?t("searchOne")+" · ":"";
+      assert.equal(ids.progress.textContent,prefix+t("waitingMore"));
+      if(mode==="hiddenMore")assert.deepEqual(changes,[t("waitingMore")]);
+      if(mode==="slow"){assert.equal(ids.stream.scrollTop,140);ids.stream.clientHeight=0;}
+    } else assert.equal(ids.progress.textContent,before);
+    const count=changes.length;
+    hide(true);hide(false);runLate();
+    assert.equal(changes.length,count);
     if(mode==="fast")assert.equal(ids.progress.textContent,"");
     if(mode==="tool")assert.equal(ids.progress.textContent,t("calculator"));
     if(mode==="reset")assert.equal(ids.progress.textContent,t("continuing"));
     if(mode==="permission")assert.equal(ids.progress.textContent,t("tools"));
-    if(["temporary","hidden","malformed"].includes(mode))assert.equal(ids.progress.textContent,t("requesting"));
+    if(["temporary","review","revoked","malformed"].includes(mode))assert.equal(ids.progress.textContent,t("requesting"));
     if(mode==="next"||mode==="stop"){
       assert.equal(ids.progress.textContent,t("stopped"));
       reply(null,"cancelled");
     } else {
       if(mode!=="fast")emit("delta","Answer");
+      emit("responseDataMore",true);hide(true);hide(false);
       assert.equal(ids.progress.textContent,"");
       reply({text:"Answer",info:{rounds:1}});
     }
     await job.sending;
     if(mode==="next"){
       const current=await begin();
-      emit("responseData",true);emit("delta","STALE");runLate();
+      emit("responseData",true);emit("responseDataMore",true);emit("delta","STALE");runLate();
       assert.equal(ids.progress.textContent,t("requesting"));
       assert.equal(ids.output.textContent,"");
       current.reply({text:"New",info:{rounds:1}});await current.sending;
@@ -625,7 +664,8 @@ async function replyDataWait(platform,lang) {
     assert.equal(ids.progress.textContent,"");assert(ids.partial.hidden);
     const state=api.scope().state;
     const persisted=JSON.stringify([state,store,requests,api.visibleTurns(state.messages)])+api.markdown(state);
-    assert(!persisted.includes(t("waitingText"))&&!/textWait|responseData|waitingText|STALE/.test(persisted));
+    assert(!persisted.includes(t("waitingText"))&&!persisted.includes(t("waitingMore"))&&
+      !/textWait|responseData|waitingText|waitingMore|STALE/.test(persisted));
   }
 }
 

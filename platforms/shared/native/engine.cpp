@@ -6,6 +6,7 @@
 #include "photo.h"
 #include "public-page.h"
 #include "reply-links.h"
+#include "reply-wait.h"
 #include <ai_providers.h>
 #include <vey/agents.h>
 #include <vey/tools.h>
@@ -4402,7 +4403,7 @@ struct Task {
                 // parse arbitrary later model output as a routing signal.
                 std::string initial;
                 bool firstFrame=round==0;
-                bool awaitingData=reportActivity&&!visible;
+                ReplyWait wait(reportActivity&&!visible);
                 auto push = [&](const void* data, size_t size, int end) {
                     if(firstFrame&&size>modelErrorLimit-initial.size())firstFrame=false;
                     if(firstFrame&&size)initial.append(static_cast<const char*>(data),size);
@@ -4420,14 +4421,6 @@ struct Task {
                         }
                         throw;
                     }
-                    // One local observation per ordinary round. An accepted
-                    // nonempty read may contain only a stream comment or metadata.
-                    // It is not evidence of a token, an answer or a tool result.
-                    if(awaitingData&&size&&!end) {
-                        awaitingData=false;
-                        if(!visible&&!done&&!refused&&!incomplete&&calls.empty())
-                            progress("responseData",true);
-                    }
                     if(!text.empty()||!calls.empty()||initial.find("\n\n")!=std::string::npos)firstFrame=false;
                     if(!firstFrame)initial.clear();
                 };
@@ -4443,17 +4436,21 @@ struct Task {
                         partial.append(data);
                         return true;
                     }
+                    // One read can flush a buffered prefix and also supply
+                    // the first text or tool. Give the whole read priority.
+                    const auto arrival=wait.active()?Clock::now():Clock::time_point{};
                     if(!partial.empty()) {
                         if(data.size()<=fragmentLimit-partial.size()) {
                             partial.append(data);
-                            push(partial.data(),partial.size(),0);
-                            partial.clear();
-                            return true;
-                        }
-                        push(partial.data(),partial.size(),0);
-                        partial.clear();
+                            data=partial;
+                        } else push(partial.data(),partial.size(),0);
                     }
                     push(data.data(),data.size(),0);
+                    partial.clear();
+                    if(wait.active()) {
+                        const bool waiting=!visible&&!done&&!refused&&!incomplete&&calls.empty();
+                        if(const auto event=wait.accepted(arrival,waiting))progress(event,true);
+                    }
                     return true;
                 },false,answeredRead,searchFollowup);
                 push(partial.data(),partial.size(),1);

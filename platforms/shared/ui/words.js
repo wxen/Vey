@@ -752,6 +752,7 @@ const lexicon = {
   loadingTools: ["Checking available tools", "正在获取可用工具", "使用可能なツールを確認中"],
   requesting: ["Waiting for the model", "正在等待模型回复", "モデルの応答待ち"],
   waitingText: ["Data received. Waiting for reply text.", "已收到响应数据，正在等待正文。", "応答データを受信しました。本文を待っています。"],
+  waitingMore: ["More data received. Waiting for reply text.", "又收到了服务返回的数据，正在等待正文。", "追加のデータを受信しました。本文を待っています。"],
   checkingTime: ["Checking local time", "正在查看本机时间", "端末の時刻を確認中"],
   awaitingWebApproval: ["Waiting for your approval", "等待你确认", "承認待ち"],
   searchingWeb: ["Searching the web", "正在搜索网页", "ウェブを検索中"],
