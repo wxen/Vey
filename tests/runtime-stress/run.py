@@ -89,8 +89,13 @@ class Probe:
             self.swift("wire", header, files, [stat, *sdk])
         if agent:
             header = self.bin/"CoreBridge.h"
-            header.write_text(self.source("platforms/apple/VeyBridge.h").read_text() +
-                              '\n#include "Stats.h"\n')
+            # Resolve relative includes from the real bridge, not the temporary
+            # wrapper. Record the nested header in the source manifest as well.
+            bridge = self.source("platforms/apple/VeyBridge.h")
+            self.inc.append("-I" + str(bridge.parent))
+            if "../shared/native/reply-links.h" in bridge.read_text():
+                self.source("platforms/shared/native/reply-links.h")
+            header.write_text('#include "VeyBridge.h"\n#include "Stats.h"\n')
             catalog = self.object("core/src/Catalog.cpp")
             recipe = self.source("tests/apple-research-modes/Sustained.swift").read_text().split("extension Integration")
             assert len(recipe) == 2, "Update Apple fixture boundary"
