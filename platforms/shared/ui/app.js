@@ -3505,6 +3505,46 @@ function restoreReading(mark,reply=null) {
   else area.scrollTop=mark.scroll;
   updateLatest();
 }
+// Bind only rows in the active transcript. A detached row must not keep
+// its conversation alive through the cache.
+const rowBindings=new WeakMap();
+function rowScope() {
+  return JSON.stringify([locale,platform.platform,platform.speech,preferences.metrics,
+    state.temporary,state.localOnly,state.offlineDemo,state.private,state.privateMode,
+    localChat(),service()?.id,config.revision,approvalEpoch]);
+}
+function messageRow(message,position,scope) {
+  const row=turn(message,position);
+  rowBindings.set(row,{owner:state,message,position,scope,role:message.role,text:message.text});
+  return row;
+}
+// A send appends exactly one pending question to an unchanged prefix.
+// Verify the full visible range before touching any element. Keep the
+// existing page limit, including rows explicitly loaded while streaming.
+function appendQuestion(offset,scope) {
+  const list=$("messages"),end=state.messages.length-1;
+  const question=state.messages[end],previous=state.messages[end-1];
+  if(!running||question?.role!=="user"||!question.pending||previous?.role!=="assistant"||
+     !list.firstElementChild||offset>=end)return false;
+  const older=list.firstElementChild.classList.contains("load-older");
+  const start=end-list.childElementCount+Number(older);
+  if(start<0||older!==(start>0)||start>offset||offset-start>2)return false;
+  for(let i=start;i<end;i++) {
+    const node=list.children[i-start+Number(older)],binding=rowBindings.get(node),message=state.messages[i];
+    if(!binding||binding.owner!==state||binding.scope!==scope||binding.message!==message||
+       binding.position!==i||node.dataset.position!==String(i)||binding.text!==message.text||binding.role!==message.role)
+      return false;
+  }
+  if(older)list.firstElementChild.remove();
+  for(let i=start;i<offset;i++)list.firstElementChild.remove();
+  if(offset)list.prepend(olderButton(offset));
+  // Last-reply source links and failure advice expire at the next send.
+  const last=list.lastElementChild;
+  if(previous.failure||last.querySelector(".reply-links"))last.replaceWith(messageRow(previous,end-1,scope));
+  list.append(messageRow(question,end,scope));
+  jumpLatest();
+  return true;
+}
 function olderButton(offset) {
   const thread=state;
   const button=action(t("loadOlder"),()=>{
@@ -3513,7 +3553,8 @@ function olderButton(offset) {
     if(!first)return;
     const before=first.getBoundingClientRect().top;
     const start=Math.max(0,offset-60);
-    const prefix=thread.messages.slice(start,offset).map((m,i)=>turn(m,i+start));
+    const scope=rowScope();
+    const prefix=thread.messages.slice(start,offset).map((m,i)=>messageRow(m,i+start,scope));
     if(start)prefix.unshift(olderButton(start));
     historyOffset=thread.messages.length-start;
     // Keep existing nodes, selection and focused descendants attached.
@@ -3524,9 +3565,12 @@ function olderButton(offset) {
   return button;
 }
 function renderMessages(mode="refresh",saved=null) {
+  const scope=rowScope();
+  const offset=Math.max(0,state.messages.length-historyOffset);
+  if(mode==="tail"&&renderedThread===state.id&&appendQuestion(offset,scope))return;
   if(mode==="reply"&&renderedThread===state.id) {
     const reply=state.messages[state.messages.length-1];
-    const row=turn(reply,state.messages.length-1);
+    const row=messageRow(reply,state.messages.length-1,scope);
     $("messages").append(row);
     // The research shelf has a bounded lifetime. Retire controls whose
     // session receipts have expired without replacing unaffected rows.
@@ -3541,8 +3585,7 @@ function renderMessages(mode="refresh",saved=null) {
   }
   const mark=mode==="tail"||renderedThread!==state.id?null:captureReading();
   renderedThread=state.id;
-  const offset=Math.max(0,state.messages.length-historyOffset);
-  const rows=state.messages.slice(offset).map((m,i)=>turn(m,i+offset));
+  const rows=state.messages.slice(offset).map((m,i)=>messageRow(m,i+offset,scope));
   if(offset)rows.unshift(olderButton(offset));
   replace($("messages"),...rows);
   if(!running)$("partial").hidden=true;
@@ -4891,6 +4934,9 @@ function setupInput() {
   window.addEventListener("resize",updateLatest);
   const draft=$("draft");
   draft.addEventListener("input",()=>{
+    // A taller composer shrinks the transcript before the next stream frame.
+    // Remember whether the user was following before that geometry changes.
+    const height=draft.style.height,follow=state.messages.length&&followTail($("stream"));
     navigationRevision++;
     if(!draft.value)restoredRoute=null;
     clearDictation();
@@ -4898,6 +4944,7 @@ function setupInput() {
     draftClips.clear();
     if(recentRecording){recentRecording=null;renderControls();}
     autoSize();
+    if(follow&&height!==draft.style.height)jumpLatest();
   });
   draft.addEventListener("paste",e=>{
     if(transferText(e.clipboardData?.getData("text/plain"))) {

@@ -8,6 +8,8 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     model:"deepseek-flash",hasKey:true,routeVersion:7};
   const history=Array.from({length:144},(_,i)=>({role:i%2?"assistant":"user",
     text:"Turn "+i+" · A reader can return to this paragraph. あいう 海辺 👩‍🚀",model:"Fixture"}));
+  history[139].text="Name | Cost | Mon | Tue | Wed | Thu | Fri | Sat\n"+"--- | ".repeat(8)+
+    "\nVenus | 11 | A | B | C | D | E | F\nMars | 2 | G | H | I | J | K | L";
   history.at(-1).text=["### **Operators** ###","- **乘方：**2**3 和 3**2","Plain text follows.",
     "3. Third","  - Child","      7. Seventh","2026. Year",
     "| **Formula** | Text | 日 | 月 | 火 | 水 |","| --- | ---: | --- | --- | --- | --- |",
@@ -89,6 +91,51 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert(result.same&&result.delta<=2&&result.selection,label+" "+JSON.stringify(result));
   };
   const latest=page.locator("#latest");
+  // Remember actual elements. Equal text after a teardown would miss the
+  // loss of horizontal scroll, attached controls and native text selection.
+  async function rememberRows() {
+    await page.evaluate(()=>{
+      const rows=document.querySelectorAll("#messages .turn");
+      const table=document.querySelector('#messages [data-position="139"] .table');
+      table.scrollLeft=table.scrollWidth;
+      window.existingRows={first:rows[0],middle:rows[12],last:rows[rows.length-1],table,
+        x:table.scrollLeft,button:table.querySelector(".table-open")};
+    });
+  }
+  async function rowsAfterSend({retained=true,previous=true}={}) {
+    const observed=await page.evaluate(()=>{
+      const {first,middle,last,table,x,button}=window.existingRows;
+      const rows=[...document.querySelectorAll("#messages .turn")];
+      const start=Number(rows[0].dataset.position);
+      return {first:first.isConnected,middle:middle.isConnected,last:last.isConnected,
+        table:table.isConnected&&button.isConnected&&Math.abs(table.scrollLeft-x)<=1,
+        ordered:rows.every((row,i)=>Number(row.dataset.position)===start+i),
+        latest:rows.at(-1).classList.contains("user")};
+    });
+    assert.deepEqual(observed,{first:false,middle:retained,last:previous,table:retained,ordered:true,latest:true});
+    assert((await offset()).tail<=2);
+  }
+  async function temporarySends() {
+    const before=JSON.stringify(records);
+    const name={"en-US":"Temporary chat","zh-CN":"临时对话","ja-JP":"一時チャット"}[locale];
+    await page.locator("#actions .outline").click();
+    await page.locator("#panel").getByRole("button",{name,exact:true}).click();
+    assert.equal(await page.locator("#messages .turn").count(),0);
+    for(let i=0;i<2;i++) {
+      current=null;
+      await page.locator("#draft").fill("Private "+i);
+      await page.locator("#send").click();
+      await page.locator("#confirm .primary").click();
+      for(let k=0;k<50&&!current;k++)await afterPaint();
+      assert(current?.temporary);
+      if(i)assert(await page.evaluate(()=>window.privateRow.isConnected));
+      await tick({event:"delta",value:"Private answer"});
+      await tick({ok:true,value:{text:"Private answer"}});
+      if(!i)await page.evaluate(()=>{window.privateRow=document.querySelector("#messages .turn");});
+    }
+    assert.equal(await page.locator("#messages .turn").count(),4);
+    assert.equal(JSON.stringify(records),before,"a temporary append never enters local records");
+  }
   const output="A line of text with a wide character. 👩‍🚀\n".repeat(100);
   async function liveParagraphs() {
     const live=page.locator("#output"),delta=value=>tick({event:"delta",value});
@@ -143,6 +190,42 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert((await live.textContent()).endsWith(line.repeat(2)));
     await reset();
     assert.equal(await live.textContent(),"");
+  }
+  async function composerResize() {
+    const draft=page.locator("#draft"),stream=page.locator("#stream");
+    const height=()=>stream.evaluate(el=>el.clientHeight);
+    const initial=await height();
+    await draft.press("Shift+Enter");
+    assert(await height()<initial,"the second line reduces the transcript viewport");
+    await tick({event:"delta",value:"Still following.\n"});
+    assert((await offset()).tail<=2,"typing a second line keeps the live tail visible");
+    await draft.fill("");
+    await stream.evaluate(el=>el.scrollTop-=84);
+    const manual=await offset();
+    await draft.press("Shift+Enter");
+    await tick({event:"delta",value:"Keep reading.\n"});
+    assert(Math.abs((await offset()).top-manual.top)<=2,"typing does not undo manual scrolling");
+    await draft.fill("");
+    await latest.click();
+    // Simulate a composer input while the selection belongs to the answer.
+    // Focusing the editor itself would first collapse the browser selection.
+    const selected=await page.evaluate(()=>{
+      const draft=document.getElementById("draft"),area=document.getElementById("stream");
+      draft.blur();
+      const node=document.getElementById("output").lastChild;
+      const selection=getSelection(),range=document.createRange();
+      range.setStart(node,node.length-9);range.setEnd(node,node.length-1);
+      selection.removeAllRanges();selection.addRange(range);
+      const before={top:area.scrollTop,text:selection.toString()};
+      draft.value="\n";draft.dispatchEvent(new Event("input",{bubbles:true}));
+      return before;
+    });
+    await tick({event:"delta",value:"More text.\n"});
+    assert(selected.text&&Math.abs((await offset()).top-selected.top)<=2);
+    assert.equal(await page.evaluate(()=>getSelection().toString()),selected.text);
+    await page.evaluate(()=>getSelection().removeAllRanges());
+    await draft.fill("");await latest.click();
+    assert((await offset()).tail<=2);
   }
   async function inspectFile() {
     const tap=control=>mode==="android"?control.tap():control.click();
@@ -372,7 +455,9 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert.equal(await page.locator("#draft").inputValue(),"Keep this draft");
     await layout();
     await shot("available-sources");
+    await rememberRows();
     await begin("Tell me something");
+    await rowsAfterSend();
     await liveParagraphs();
     await tick({event:"delta",value:output});
     assert((await offset()).tail<=2,"new text follows at the end");
@@ -381,7 +466,9 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await latest.waitFor();
     await tick({event:"delta",value:output});
     await preserved("stream delta");
-    await tick({ok:true,value:{text:output.repeat(2)}});
+    await tick({ok:true,value:{text:output.repeat(2),toolActivity:{offered:2,proposed:1,started:1},
+      webDelivery:{searches:1,pages:0},publicWebResults:[["https://example.com/venues","search"]]}});
+    assert.equal(await page.locator("#messages .reply-links").count(),1);
     await preserved("stream completed");
     await latest.waitFor();
     const count=await page.locator("#messages .turn").count();
@@ -396,20 +483,37 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await latest.click();
     assert((await offset()).tail<=2);
     assert.equal(await latest.isVisible(),false);
+    await rememberRows();
     await begin("Another topic");
+    await rowsAfterSend({previous:false});
+    assert.equal(await page.locator("#messages .reply-links").count(),0,"expired sources are retired on send");
+    await page.evaluate(()=>window.existingRows.button.click());
+    await panel.locator("select").first().selectOption("1");
+    assert.equal(await panel.locator("tbody td").first().innerText(),"Mars");
+    await close();
     await tick({event:"delta",value:output});
     await bookmark();
+    await page.locator("#messages .load-older").evaluate(button=>button.click());
+    await preserved("history page fetched during an active reply");
     await tick({ok:false,error:"network"});
     await preserved("stream failed");
     await latest.click();
+    await rememberRows();
     await begin("This reply will stop");
+    await rowsAfterSend({previous:false});
     await tick({event:"delta",value:output});
     await bookmark();
     await page.locator("#send").evaluate(button=>button.click());
     await tick({ok:false,error:"cancelled"});
     await preserved("stopped stream");
     await latest.click();
+    await rememberRows();
+    await page.evaluate(()=>{
+      const middle=window.existingRows.middle;
+      middle.before(middle.nextElementSibling);
+    });
     await begin("Reading a long live answer");
+    await rowsAfterSend({retained:false,previous:false});
     await tick({event:"delta",value:output});
     const live=await page.evaluate(()=>{
       const area=document.getElementById("stream");
@@ -427,6 +531,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await begin("I will follow this one");
     await tick({event:"step",value:"request"});
     await tick({event:"delta",value:output});
+    await composerResize();
     await tick({ok:true,value:{text:"## Result\n"+output}});
     assert((await offset()).tail<=2,"followed turn remains at the end");
     assert.equal(reads.length,0,"no implicit playback by default");
@@ -514,6 +619,8 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert.equal(records.prefs.readVersion,0);
     assert.equal(calls.filter(x=>x==="chat").length,6);
     assert.equal(reads.length,3,"reopening never replays a reply");
+    await close();
+    await temporarySends();
   }
   return {check,receive};
 };
