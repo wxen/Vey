@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On Android and Windows the existing [answer from search results](docs/web-routing.md) switch can finish an ordinary chat after two complete automatic searches in the same response and one verified DeepSeek Fetch 404. Both search results must have reached the model.
+- During a long streamed reply, [show a later data arrival](docs/chat-diagnostics.md#a-response-can-start-before-text-appears) only after receiving it. Restore a pending Android or Windows notice on return. Show waiting and approval phases in an enabled iOS Live Activity.
+- On Apple devices, [identify unread pages](docs/chat-diagnostics.md#a-local-notice-for-an-unread-page) even after two searches or two failed reads, while preserving the existing source and permission checks.
+- Reduce temporary copies when writing large replies. Keep message order, transaction rollback, search and deletion behavior.
 - Append the previous tool receipt after the current user message on Apple devices. Keep a [longer shared prefix](docs/chat-diagnostics.md#reusing-a-longer-follow-up) on the next turn without saving the receipt in chat history.
 - Mark a [clipped attachment preview](docs/attachments.md#what-the-model-knows-about-a-long-attachment) in ordinary Apple chats when the request has room. Mention document lookup only if available.
 - Preserve [Messages cache counts](docs/chat-diagnostics.md#when-a-relay-reports-two-sets-of-counts) when a service also sends compatibility fields. A later native zero is still a correction.

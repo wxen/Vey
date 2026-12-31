@@ -35,6 +35,8 @@ Apple 端末ではメッセージの操作から[テキストを選択](docs/mes
 
 ## 1.8.0 以降の開発状況
 
+最初の文章が届くまで時間がかかるときは、追加のデータを受け取った時点で[ステータス表示](docs/chat-diagnostics.md#a-response-can-start-before-text-appears)が変わります。残り時間の推測は表示しません。
+
 質問を入力してから添付ファイルを開き、[質問から探す](docs/attachments.md#find-a-passage-from-your-question)を選びます。端末上で最大 3 か所の候補を表示します。日付や例外を確認してから「選択した部分だけ添付」を押してください。すでに抜粋を選んでいる場合は、その範囲だけを検索します。
 
 Apple 版の通常のチャットでは、[長い添付ファイルのプレビュー](docs/attachments.md#what-the-model-knows-about-a-long-attachment)に続きがあることを、入力に余裕があればモデルに伝えます。検索に伴い有料のリクエストが増える場合があります。同じファイルの検索結果が収まらないときは、重複する箇所をまとめられます。

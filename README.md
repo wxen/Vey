@@ -35,6 +35,8 @@ On Apple devices, [select text](docs/message-actions.md) across paragraphs, list
 
 ## In development after 1.8.0
 
+If the first words take a while, [the status line](docs/chat-diagnostics.md#a-response-can-start-before-text-appears) can confirm that more data arrived. It makes no prediction about the time remaining.
+
 Type a question, open the attachment and choose [Find from question](docs/attachments.md#find-a-passage-from-your-question). Vey suggests up to three passages on your device. Check the date and exceptions before choosing **Use selection**. If you already selected an excerpt, suggestions stay inside it.
 
 In ordinary Apple chat, [long attachment previews](docs/attachments.md#what-the-model-knows-about-a-long-attachment) can tell the model that text was omitted. A lookup may add paid requests. The app can combine overlapping passages when results from the same file would exceed the budget.
