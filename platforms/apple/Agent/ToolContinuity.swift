@@ -258,7 +258,7 @@ struct ToolContinuity: Sendable {
         fileprivate var webIndex = WebIndex()
         // A zero page count alone can mean no read, a refusal or a duplicate.
         // Only a verified handler outcome can qualify a completed answer.
-        fileprivate var unreadPage = false
+        fileprivate var unreadPages = 0
 
         // A result can be just a title or URL. Only post-budget source text
         // from every proposed tool qualifies for an answer-failure notice.
@@ -307,7 +307,7 @@ struct ToolContinuity: Sendable {
                 if excerpt && item.automaticPublicRead && !item.approvalMissing { excerptSearches += 1 }
                 if method == "page_read", item.enteredHandler, !item.approvalMissing,
                     item.outcome == .unavailable, item.web == .unread, item.localPageURL == nil {
-                    unreadPage = true
+                    unreadPages += 1
                 }
             }
             if !seen.isEmpty { self.counts?.webDelivery = next }
@@ -446,10 +446,15 @@ struct ToolContinuity: Sendable {
         // Session uses this only while binding the one reply that just finished.
         // Do not publish the live tool log, site, count or failure reason with it.
         var searchWithoutPage: Bool {
-            guard log.unreadPage, !log.accountingLost, let counts = log.counts,
-                counts.offered > 0, counts.proposed == 2, counts.started == 2, counts.unapproved == 0
+            // Account for the whole turn, including searches in the same
+            // assistant message and separate unsuccessful reads. A missing,
+            // skipped or unrelated operation cannot stand in for a failed read.
+            guard !log.accountingLost, let counts = log.counts, counts.offered > 0,
+                counts.started == counts.proposed, counts.unapproved == 0,
+                let delivery = counts.webDelivery, delivery.pages == 0,
+                (1...2).contains(delivery.searches), (1...2).contains(log.unreadPages)
             else { return false }
-            return counts.webDelivery == WebDelivery(searches: 1, pages: 0)
+            return counts.started == delivery.searches + log.unreadPages
         }
 
         func activity(_ chat: Conversation, user: Message, reply: Message) -> Counts? {

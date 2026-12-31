@@ -1214,8 +1214,8 @@ enum Fixture {
             + "\(Network.url(5))?s=private \(Network.url(6))#summary \(Network.url(7))%20more")
         let header = "Source URL\n" + url + "\n\n"
         typealias Web = ToolContinuity.WebDelivery
-        func search(_ content: String, _ count: Int = 1, builtin: Bool = false) -> ToolDelivery {
-            ToolDelivery(id: "s", name: "web_search", content: content, outcome: builtin ? .completed : .found(count),
+        func search(_ content: String, _ count: Int = 1, builtin: Bool = false, id: String = "s") -> ToolDelivery {
+            ToolDelivery(id: id, name: "web_search", content: content, outcome: builtin ? .completed : .found(count),
                          evidence: RequestEvidence(), web: .results(count, shortened: false),
                          automaticPublicRead: true, enteredHandler: true)
         }
@@ -1322,7 +1322,41 @@ enum Fixture {
         try measure([snippet, missing(.duplicate)], one)
         try measure([snippet, missing(.unavailable, handler: false)], one)
         try measure([snippet, missing(.unavailable, progress: nil)], one)
-        try measure([snippet, unread, missing(.unavailable, id: "r2")], one)
+        let secondRead = missing(.unavailable, id: "r2")
+        let secondSearch = search(#"[{"text":"Updated notice"}]"#, id: "s2")
+        let bothSearches = Web(searches: 2, pages: 0)
+        try measure([snippet, unread, secondRead], one, notice: true)
+        try measure([snippet, secondSearch, unread], bothSearches, notice: true)
+        try measure([snippet, secondSearch, unread, secondRead], bothSearches, notice: true)
+        try measure([snippet, secondSearch], bothSearches)
+        try measure([snippet, secondSearch, unread], nil, stale: true)
+        try measure([snippet, search("[]", 0, id: "s2"), unread], one)
+        try measure([snippet, secondSearch, unread, page("Amendment", id: "r2")], Web(searches: 2, pages: 1))
+        try measure([snippet, secondSearch, unread, missing(.unavailable, id: "r2", progress: nil)], bothSearches)
+        try measure([snippet, unread, missing(.declined, id: "r2", handler: false, denied: true)], one)
+        try measure([snippet, unread, secondRead, missing(.unavailable, id: "r3")], one)
+        try measure([snippet, secondSearch, search(#"[{"text":"Another"}]"#, id: "s3"), unread],
+                    Web(searches: 3, pages: 0))
+        let time = ToolDelivery(id: "t", name: "local_time", content: "Clock",
+                                outcome: .completed, evidence: RequestEvidence(), web: nil, enteredHandler: true)
+        try measure([snippet, secondSearch, unread, time], bothSearches)
+        // A real search and read usually arrive in separate model responses.
+        var successive = ToolContinuity.Log()
+        for group in [[snippet, secondSearch], [unread], [secondRead], [page("Revised", id: "r3")]] {
+            let calls: [Object] = group.map { ["id": $0.id, "name": $0.name, "arguments": ["url": url]] }
+            let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
+            var packet = try FollowUpBatch(assistant: assistant, pending: calls, capacity: 40_000, bench: bench)
+            successive.recordResponse(offered: bench.selected.count, proposed: calls.count)
+            for (offset, item) in group.enumerated() {
+                try packet.append(item, at: offset)
+                successive.record(item, bindings: bench.bindings)
+            }
+            let projected = try packet.finish(capacity: 40_000)
+            successive.projectWeb(Array(group.enumerated()), messages: projected.messages, calls: calls,
+                                  bench: bench, fitted: packet)
+            let bound = ToolContinuity.Bound(successive, thread: chat, user: question, reply: reply)
+            precondition(bound?.searchWithoutPage == (group.first?.web == .unread))
+        }
         try measure([snippet, unread, page("Article", id: "r2")], Web(searches: 1, pages: 1))
         try measure([search("[]", 0)], Web())
         try measure([search(#"[{"title":" ","text":"  "}]"#)], Web())
