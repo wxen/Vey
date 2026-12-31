@@ -26,6 +26,9 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
       case "config":return answer({services:[model],proxies:[],revision:17});
       case "read":return answer(records[q.record]??null);
       case "write":records[q.record]=q.value;return answer(true);
+      case "copy":
+        assert.equal(q.text,records["thread-journal"].messages[1].text);
+        return answer(true);
       case "context.preview":return answer({id:model.id,source:model.id,switched:false,estimated:2000,
         input_budget:16384,offset:0,toolScope:{tools:q.tools,mcpId:"",searchId:q.searchId,readId:q.readId}});
       case "web.begin":return answer(7);
@@ -153,6 +156,24 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     const ids=()=>body.locator("tr td:first-child").allTextContents();
     assert.equal((await ids()).length,31);
     assert(!(await panel.innerHTML()).includes("example.invalid"));
+    for(const root of [original,viewport]) {
+      const sizes=await root.evaluate(node=>{
+        const measure=cell=>{
+          const range=document.createRange();
+          range.selectNodeContents(document.createTreeWalker(cell,NodeFilter.SHOW_TEXT).nextNode());
+          return {lines:range.getClientRects().length,width:cell.getBoundingClientRect().width};
+        };
+        const cells=node.querySelector("tbody tr").children;
+        return {short:measure(cells[1]),date:measure(cells[2]),exact:measure(cells[3]),
+          long:measure(cells[4]),overflow:node.closest("#panel,#stream").scrollWidth-node.closest("#panel,#stream").clientWidth};
+      });
+      assert.equal(sizes.overflow,0);
+      assert.equal(sizes.exact.lines,1,"a precise 16-digit integer fits on one line");
+      assert.equal(sizes.date.lines,1,"an ISO date stays together");
+      assert(sizes.short.width<sizes.exact.width,"short numeric columns retain a compact width");
+      assert(sizes.long.lines>1&&sizes.long.width<page.viewportSize().width&&sizes.long.width<320,
+        "a much longer value wraps inside a bounded column");
+    }
     await selects.first().selectOption("1");
     assert.equal((await ids())[0],"Plan 31");
     await afterPaint();await layout();await shot("table");
@@ -210,7 +231,11 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert(!(await history.textContent()).includes("Unsent-"));
     await draft.fill(other);await inspectTable();
     assert.equal(await draft.inputValue(),other);
+    const copy=page.locator("#messages .assistant .turn-actions button").first();
+    await (mode==="android"?copy.tap():copy.click());
+    await page.locator("#toast").waitFor();
     await open("Book");
+    assert(!await page.locator("#toast").isVisible(),"copy feedback cannot cover the restored composer");
     assert.equal(await draft.inputValue(),first);
     await open("Journal");assert.equal(await draft.inputValue(),other);
     await open("Book");await afterPaint();await layout();
@@ -224,7 +249,8 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     const panel=page.locator("#panel"),summary=page.locator("#modes .source-summary");
     records.index.items.push({id:"journal",title:"Journal",updated:1});
     const rows=Array.from({length:31},(_,i)=>"| Plan "+(i+1)+" | "+(31-i)+" | 2026-01-"+
-      String(31-i).padStart(2,"0")+" | A | B | C | D | [Details](https://example.invalid/private) |");
+      String(31-i).padStart(2,"0")+" | "+(i===0?"9007199254740992":"1")+" | "+
+      (i===0?"9".repeat(40):"2")+" | C | D | [Details](https://example.invalid/private) |");
     records["thread-journal"]={id:"journal",title:"Journal",messages:[history[0],{role:"assistant",model:"Fixture",
       text:["| Plan | Cost | Date | East | West | North | South | More |","| "+"--- | ".repeat(8),...rows].join("\n")}]};
     await page.reload();

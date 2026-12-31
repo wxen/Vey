@@ -137,7 +137,10 @@ const errorMap = {
 const reason = e => t(e?.error==="http" && e.status===429 ? "errorRate" :
   (known(errorMap,e?.error) ? errorMap[e.error] : "errorOther")) +
   (Number.isInteger(e?.status)&&e.status>=100&&e.status<600?" "+e.status:"");
-function notify(message) {
+let toastRevision=0,copyNotice=false;
+function notify(message,kind="") {
+  toastRevision++;
+  copyNotice=kind==="copy";
   const el=$("toast");
   el.textContent=message;
   const shown=$("confirm").open ? $("confirm") : $("panel").open ? $("panel") : document.body;
@@ -2047,11 +2050,12 @@ async function deliverText(op,read,live,local,quotes=false) {
   if(local&&!await review("externalCopy","externalCopyNote"))return false;
   if(quotes&&!await review("checkForQuotes","visibleQuotes"))return false;
   if(!live()||((local||quotes)&&read()!==text))return false;
-  try {await rpc(op,{text});}
+  try {
+    if(op==="copy")return await copy(text,live);
+    await rpc(op,{text});
+  }
   catch(error) {if(live())throw error;return false;}
-  if(!live())return false;
-  if(op==="copy")notify(t("copied"));
-  return true;
+  return live();
 }
 async function shareVisible(thread,op,shown=()=>true) {
   if(!thread)throw {error:"vault"};
@@ -2588,6 +2592,15 @@ function finishDeparture(next,leaving) {
   switchThread(next,incoming?.text,incoming?.route);
 }
 function switchThread(next,draft="",route=null) {
+  // Retire visible and in-flight copy receipts. Errors and other notices
+  // keep their normal lifetime, including when a panel closes.
+  toastRevision++;
+  if(copyNotice) {
+    clearTimeout(toastTimeout);
+    $("toast").hidden=true;
+    $("toast").textContent="";
+    copyNotice=false;
+  }
   clearDictation();
   if(state.id!==next.id)recentRecording=null;
   pendingRecording=null;
@@ -3031,7 +3044,13 @@ function render() {
   renderControls();
   renderMessages();
 }
-async function copy(text) {await rpc("copy",{text});notify(t("copied"));}
+async function copy(text,live=()=>true) {
+  const revision=toastRevision;
+  await rpc("copy",{text});
+  if(!live())return false;
+  if(revision===toastRevision)notify(t("copied"),"copy");
+  return true;
+}
 // Protect code and link destinations before looking for paired emphasis.
 // A pending delimiter is plain text until a same-line closer proves otherwise.
 const inlineTokens=/\\[\\*~|\x60\[\]]|\x60\x60[^\n]{1,1024}?\x60\x60|\x60[^\x60\n]{1,1024}\x60|\[[^\]\n]{1,250}\]\(https:\/\/[^\s)\n]{1,2048}\)|\*{2,}|[|\x60\n]/g;
@@ -3108,6 +3127,14 @@ function tableDate(text) {
   const leap=year%4===0&&(year%100!==0||year%400===0);
   return year>0&&day>0&&day<=[0,31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month];
 }
+const tableNumber=/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
+function fitTableValue(value) {
+  const plain=typeof value==="string",text=plain?value:value.textContent;
+  if(text.length<6||(!tableNumber.test(text)&&!tableDate(text)))return value;
+  const span=plain?dom("span",{},text):value;
+  span.className="table-value";
+  return span;
+}
 function tableDecimal(text) {
   const [whole,fraction=""]=text.replace(/^-/,"").split(".");
   let end=fraction.length;
@@ -3130,7 +3157,7 @@ function tableIndex(rows) {
   const kinds=rows[0].map((_,column)=>{
     const values=rows.map(row=>row[column]).filter(Boolean);
     if(!values.length)return "text";
-    if(values.every(v=>/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)))return "number";
+    if(values.every(v=>tableNumber.test(v)))return "number";
     return values.every(tableDate)?"date":"text";
   });
   const data=rows.map((row,index)=>({index,terms:row.map(v=>v.toLowerCase()),
@@ -3164,7 +3191,8 @@ function showReplyTable(table) {
   const reset=action(t("tableReset"),()=>chooseColumn("-1"),"table-reset");
   const status=dom("span",{role:"status"}),empty=muted("none");
   const headers=labels.map((v,i)=>dom("th",{scope:"col","data-kind":kinds[i]},dom("span",{dir:"auto"},v)));
-  const body=dom("tbody"),lines=rows.map(row=>dom("tr",{},row.map((v,i)=>dom("td",{dir:"auto","data-kind":kinds[i]},v))));
+  const body=dom("tbody"),lines=rows.map(row=>dom("tr",{},row.map((v,i)=>
+    dom("td",{dir:"auto","data-kind":kinds[i]},kinds[i]==="date"?v:fitTableValue(v)))));
   const viewport=dom("div",{class:"table-scroll",tabIndex:0,role:"region","aria-label":t("viewTable")},
     dom("table",{},dom("thead",{},dom("tr",{},headers)),body),empty);
   function chooseColumn(value) {
@@ -3274,7 +3302,7 @@ function markdownView(text,live=null) {
           i+=rows.length+1;
           const tr=(row,tag)=>dom("tr",{},row.map((value,j)=>dom(tag,{
             class:rules[j].endsWith(":")?(rules[j][0]===":"?"center":"end"):""
-          },linked(value))));
+          },live&&tag==="td"?fitTableValue(linked(value)):linked(value))));
           const table=dom("table",{},dom("thead",{},tr(head,"th")),dom("tbody",{},rows.map(row=>tr(row,"td"))));
           const view=live&&rows.length>1?dom("button",{type:"button",class:"context-button table-open",
             "aria-haspopup":"dialog",onclick:safe(()=>{

@@ -63,7 +63,7 @@ function setup(platform,lang,seed={}) {
   for(const name of ["words","transfer","transfer-ui"])vm.runInContext(read(name),ctx);
   const src=read("app"),tail=src.lastIndexOf("})();");
   const hooks=[
-    "globalThis.hooks={t,lexicon,reason,receive,turn,details,settings,closePanel,back,initialNotes,contextButton,memories,",
+    "globalThis.hooks={t,lexicon,reason,notify,receive,turn,details,settings,closePanel,back,initialNotes,contextButton,memories,",
     "plugins,services,serviceEditor,tools,registryEditor,repositories,selectModel,startListening,stopListening,setupInput,savedPreferences,behavior,attachImage,",
     "setConfig:value=>{config=JSON.parse(JSON.stringify(value));normalize();renderControls();},",
     "sendMessage,chooseResearch,stopRunning,renderControls,permissionKey,service,depth,editResearch,validTopics,advanced,rpc,boundedHistory,",
@@ -625,6 +625,42 @@ async function outgoingTextRace(platform,lang) {
     check(!confirm.open&&api.scope().state.id==="B","switch retires only the old row review");
     await pending;await button(op,row).click();
     check(!sent().length&&!confirm.open,"detached row cannot use B's permissions");
+  }
+}
+async function copyReceipt(platform,lang) {
+  const text="[Paper](https://example.invalid/paper)\n~~~\nSample\n~~~";
+  for(const kind of ["reply","link","code"]) {
+    const {api,button,ids,t,bridge}=setup(platform,lang);
+    const start=()=>{
+      const message={role:"assistant",text};
+      api.scope().state.messages.push(message);
+      const row=api.turn(message,0);
+      return kind==="link"?row.querySelector(".link"):button("copy",row.querySelector(
+        kind==="code"?".code":".turn-actions"));
+    };
+    const control=start();
+    await control.click();
+    await api.openChat(api.scope().state.id);
+    check(!ids.toast.hidden&&ids.toast.textContent===t("copied"),kind+" success belongs to the current chat");
+    await api.freshChat();
+    check(ids.toast.hidden&&!ids.toast.textContent,"switch hides only the "+kind+" success");
+    let finish;
+    bridge.copy=(_q,done)=>{finish=done;};
+    const pending=start().click();await next();
+    await api.freshChat();finish(true);await pending;
+    check(ids.toast.hidden,"a delayed "+kind+" success cannot appear in another chat");
+    const competing=start().click();await next();
+    api.notify(t("approvalChanged"));finish(true);await competing;
+    check(!ids.toast.hidden&&ids.toast.textContent===t("approvalChanged"),"copy cannot replace a newer route warning");
+    await api.freshChat();
+    check(!ids.toast.hidden&&ids.toast.textContent===t("approvalChanged"),"preserve route warning");
+    bridge.copy=(_q,done)=>done(null,"vault");
+    await start().click();await api.freshChat();
+    check(!ids.toast.hidden&&ids.toast.textContent===api.reason({error:"vault"}),"preserve copy failures");
+    delete bridge.copy;
+    await start().click();
+    api.notify(t("exported"));await api.freshChat();
+    check(!ids.toast.hidden&&ids.toast.textContent===t("exported"),"a later status outlives the copy action");
   }
 }
 async function writeRace() {
@@ -1270,6 +1306,7 @@ async function main() {
     await runFlow(require("./drafts.cjs"),host,lang,check);
     await runFlow(require("./reply-table.cjs"),host,lang,check);
     await runFlow(outgoingTextRace,host,lang);
+    await runFlow(copyReceipt,host,lang);
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);
     await runFlow(replyBudgetFlow,host,lang);

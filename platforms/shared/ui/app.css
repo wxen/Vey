@@ -205,6 +205,10 @@ main.blank #stream { display:flex; flex-direction:column; justify-content:flex-e
 .table .center { text-align:center; }
 .table .end { text-align:end; }
 .table .table-open { position:sticky; left:0; margin:7px 0 3px; }
+/* Give a long amount its own intrinsic width. Ordinary cells retain the
+   normal column minimum. A pinned first column must leave room to read. */
+.table-value { display:inline-block; vertical-align:top; width:max-content; max-width:min(24ch,calc(65vw - 2em)); overflow-wrap:anywhere; }
+.table-scroll td:first-child .table-value { max-width:min(20ch,calc(31vw - 1.6em)); }
 table { border-collapse:collapse; text-align:left; min-width: min(100%,400px); }
 th,td { border:1px solid var(--line); padding:.4em .75em; }
 th { background:var(--tint); }
