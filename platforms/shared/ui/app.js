@@ -5726,16 +5726,32 @@ function historyPosition(lower,word) {
   return -1;
 }
 
-function historyWindow(text,focus,width) {
-  if(text.length<=width)return text;
-  let start=Math.min(text.length-width,Math.max(0,focus-Math.floor(width/4)));
-  let end=start+width;
+function historyWindow(text,focus,width,limit=text.length,fileAt=0) {
+  if(text.length<=width&&limit===text.length)return text;
+  let start=Math.max(0,Math.min(text.length-width,focus-Math.floor(width/4)));
+  let end=Math.min(limit,start+width);
+  // Only trade leading ASCII padding for the last few letters of a word.
+  // Preserve a contiguous source range and the original byte allowance.
+  if(fileAt&&start>=fileAt&&text[start]===" "&&/[A-Za-z]/.test(text[end-1])) {
+    const rest=/^[A-Za-z]{1,8}[.!?](?=$|\s|[A-Z])/.exec(text.slice(end,end+10))?.[0];
+    if(rest) {
+      const pad=/^ */.exec(text.slice(start,start+rest.length))[0].length;
+      if(pad>=rest.length-1){start+=pad;end+=pad;}
+    }
+  }
   if(start && /[\udc00-\udfff]/.test(text[start]))start--;
   if(end<text.length&&/[\udc00-\udfff]/.test(text[end]))end--;
   return (start?"…":"")+text.slice(start,end)+(end<text.length?"…":"");
 }
 
-function historyMatches(messages,raw,budget) {
+function historyMatches(messages,raw,budget,replay) {
+  // Match the original eligible record and verify its saved offsets.
+  // A translated label alone does not establish a file boundary.
+  const fileAt=i=>{
+    const m=replay?.[i];
+    return m?.hasAttachment===true&&!m.importedHistory&&m.role==="user"&&m.text===messages[i].content&&
+      attachmentParts(m,false)?m.fileAt:0;
+  };
   const query=historyQuery(raw);
   const words=historyTerms(query);
   if(!words.length||words.length>48)return [];
@@ -5757,29 +5773,37 @@ function historyMatches(messages,raw,budget) {
       if(subject&&best.has(subject))continue;
       const a=historyPosition(left,subject),b=historyPosition(right,subject);
       if(subject&&a<0&&b<0)continue;
-      let hits=0,uf=a,af=b;
+      let hits=0,uf=a,af=b,last=a;
       for(const cue of cues) {
         const p=historyPosition(left,cue),q=historyPosition(right,cue);
         if(p===-1&&q===-1)continue;
         hits++;
+        if(p>last)last=p;
         if(uf<0)uf=p;
         if(af<0)af=q;
       }
       if(subject?(cues.length&&!hits):hits<2)continue;
       if(hits+1<=(best.get(subject)?.score||0))continue;
-      const before=historyWindow(user,uf,Math.min(width,180));
+      const at=fileAt(i),size=Math.min(width,180);
       const reply=historyWindow(assistant,af,width);
       if(day) {
-        const when=relative(before+" "+reply);
+        const when=relative(historyWindow(user,uf,size)+" "+reply);
         if(when&&!(day&when))continue;
       }
+      // The match is in lowercase text. Some letters expand when folded.
+      // Compare offsets in that same string, then cut the original record.
+      const boundary=at&&left.length!==user.length ? user.slice(0,at).toLowerCase().length : at;
+      const hideFile=at>0&&last<boundary;
+      const fileHit=at>0&&uf>=at&&left.length===user.length;
+      const before=hideFile ? historyWindow(user,Math.min(uf,at-2),size,at-2)
+        : historyWindow(user,uf,size,user.length,fileHit?at:0);
       best.set(subject,{index:i,user:before,assistant:reply,score:hits+1});
     }
     if(ids.length&&best.size===subjects.length)break;
   }
   const unique=new Map();
   for (const row of best.values())unique.set(row.index,row);
-  if(!unique.size&&!ids.length&&words.length<=2&&messages.length>1)
+  if(!unique.size&&!ids.length&&words.length<=2&&messages.length>1&&!fileAt(0))
     unique.set(0,{index:0,user:historyWindow(messages[0].content,0,140),assistant:""});
   return [...unique.values()].map(({index,user,assistant})=>({index,user,assistant}));
 }
@@ -5806,7 +5830,7 @@ function boundedHistory(items,query,budget,recover,replay) {
     bytes+=encoded;
     if(messages[i].role==="user")start=i;
   }
-  const candidates=recover&&(start>0||bytes>budget) ? historyMatches(messages,query,budget):[];
+  const candidates=recover&&(start>0||bytes>budget) ? historyMatches(messages,query,budget,replay):[];
   return {messages:messages.slice(start),historyOffset:start,historyEvidence:candidates,
     recoverHistory:!!recover};
 }
@@ -6091,7 +6115,7 @@ async function sendMessage() {
         (preferences.notes&&context.estimated*5>=context.input_budget*4))&&
         (context.input_budget!==preferences.budget||!history.historyEvidence.length)) {
       const visible=history.historyOffset?visibleTurns(items):history.messages;
-      history.historyEvidence=historyMatches(visible,question||text,context.input_budget);
+      history.historyEvidence=historyMatches(visible,question||text,context.input_budget,replay);
     }
     const visible=currentOnly?[message]:replay;
     const noteTurn=usesNotes===true||visible.some(noteHistory);

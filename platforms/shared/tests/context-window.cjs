@@ -332,9 +332,9 @@ async function attachmentHistory(host) {
   const typed="Review the gate.",prefix=typed+"\n\nAttached text\n\n";
   const file={role:"user",text:prefix+text,hasAttachment:true,typedEnd:typed.length,fileAt:prefix.length};
   const answer={role:"assistant",text:"Previous answer."},question="Which LANTERN73 gate applies?";
-  const send=async(messages,{recover=false,route=false,temporary=false,metrics=false,only=false}={})=>{
+  const send=async(messages,{recover=false,route=false,temporary=false,metrics=false,only=false,ask=question}={})=>{
     const app=fixture(host,1,{messages,temporary,prefs:{budget:24576,olderEvidence:recover,routeLonger:route,notes:false,metrics}});
-    const query=only?"Use only this message. "+question:question;
+    const query=only?"Use only this message. "+ask:ask;
     app.ids.draft.value=query;
     const pending=app.api.sendMessage();await app.decide();await pending;
     const packet=app.requests.find(q=>q.op==="chat"),wire=app.transport[0];
@@ -383,6 +383,48 @@ async function attachmentHistory(host) {
   assert.equal(recovered.info.recovered,1);assert.equal(recovered.info.omitted,2);
   assert(recovered.info.attachmentOmitted&&recovered.body.includes("NEW_GATE")&&!recovered.body.includes("OLD_GATE"));
   assert.equal(recovered.wire.sent.messages[1].content,small.text);
+
+  // A short unmatched query must not recover the first attachment. A
+  // match in the answer alone should still retain the latest answer.
+  const unrelated="UNRELATED_START "+"Unrelated notes. ".repeat(1100);
+  const otherFile={...file,text:prefix+unrelated};
+  const missing=await send([otherFile,answer],{recover:true,ask:"zinc"});
+  assert(!missing.info.recovered&&!missing.body.includes("UNRELATED_START"));
+  assert.deepEqual(missing.packet.historyEvidence,[]);
+  const matched={role:"assistant",text:"LANTERN73 gate MATCHING_ANSWER"};
+  for(const prior of [otherFile,{...otherFile,text:"Attached text\n\n"+unrelated,typedEnd:0,fileAt:15}]) {
+    const row=await send([...pair("LANTERN73 gate","SUPERSEDED"),prior,matched],{recover:true});
+    assert(row.info.recovered===1&&row.body.includes("MATCHING_ANSWER"));
+    assert(!row.body.includes("UNRELATED_START")&&!row.body.includes("SUPERSEDED"));
+    assert.equal(row.packet.historyEvidence[0].index,2);
+    assert.equal(row.packet.historyEvidence[0].user,prior.text.slice(0,prior.fileAt-2)+"…");
+  }
+  const evidence=await send([{...file,text:prefix+"LANTERN73 gate VALID_FILE_TEXT "+unrelated},matched],{recover:true});
+  assert(evidence.body.includes("VALID_FILE_TEXT"));
+  for(const old of [{role:"user",text:prefix+unrelated},{...otherFile,fileAt:prefix.length+1},
+                    {...otherFile,importedHistory:true},{role:"user",text:unrelated}]) {
+    const plain=await send([old,answer],{recover:true,ask:"zinc"});
+    assert(plain.info.recovered===1&&plain.body.includes("UNRELATED_START"));
+  }
+  // Case conversion can add scalar values before the original file boundary.
+  const expanded="İ".repeat(36)+" LANTERN73 gate";
+  const heading=expanded+"\n\nAttached text\n\n";
+  const folded=await send([{...otherFile,text:heading+unrelated,typedEnd:expanded.length,fileAt:heading.length},matched],{recover:true});
+  assert(folded.body.includes("MATCHING_ANSWER")&&!folded.body.includes("UNRELATED_START"));
+  // A completed word can use only the same number of leading spaces.
+  const ending="Exclude weekend freight.",key="LANTERN73 gate ";
+  const clause=key+"x".repeat(136-key.length-ending.length)+" "+ending;
+  for(const lead of [" ".repeat(45),"Residents only.\n".padEnd(45," ")]) {
+    const line={...file,text:prefix+"Other notes. ".repeat(1100)+lead+clause+" Next page."};
+    const row=await send([line,answer],{recover:true});
+    const excerpt=row.packet.historyEvidence[0].user;
+    assert.equal(excerpt.slice(1,-1).length,180);
+    assert(line.text.includes(excerpt.slice(1,-1)));
+    if(lead.trim())assert(excerpt.includes(lead));
+    else assert(excerpt.includes(ending));
+    const unmarked=await send(pair(line.text,answer.text),{recover:true});
+    assert(!unmarked.packet.historyEvidence[0].user.includes(ending));
+  }
   // Invalid positions fail before dispatch. A valid but different policy
   // also needs a fresh approval for the same route.
   const preview=first.app.requests.find(q=>q.op==="context.preview");
