@@ -1,5 +1,7 @@
 # Apple voice boundary tests
 
+The synthetic suite also checks local reading, stop before preparation, a hidden label with no words, automatic cancellation, and fallback to the complete reply. A multi-scalar emoji falls exactly at the original 8,000-character speech service cutoff. The test checks the exact source at that boundary and excludes the local-only notice. No real audio is played.
+
 Run these checks from the Vey root on macOS with Xcode installed. The first command builds and runs the synthetic macOS suite five times. Omit the final argument for one run. The second command type-checks the iOS device target shared by iPhone and iPad. Neither command launches an app, simulator or device.
 
 ```sh

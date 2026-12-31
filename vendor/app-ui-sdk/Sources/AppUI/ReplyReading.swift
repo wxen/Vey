@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 wxen and contributors
+#if canImport(Darwin)
+import Foundation
+
+public extension ReplyMarkdown {
+    /// Project one complete reply to words for a local speech engine.
+    ///
+    /// Links contribute their label. Code stays literal. List numbers and
+    /// table cells keep their order. Keep the source separately for copying.
+    /// Oversized inputs fall back to the original string. A recognized
+    /// empty label or code block must never expand into its hidden source.
+    static func readingText(_ source: String) -> String {
+        guard !source.isEmpty, source.utf8.count <= 65_536 else { return source }
+        guard source.utf8.contains(where: { byte in
+            switch byte {
+            case 35, 38, 42, 43, 45, 60, 91, 92, 95, 96, 124, 126: return true
+            default: return false
+            }
+        }) else { return source }
+
+        var sections: [String] = []
+        func words(_ value: String) -> String { String(inline(value).characters) }
+
+        for (index, part) in fenced(source).enumerated() {
+            if !index.isMultiple(of: 2) {
+                // The first line holds the fence's language tag.
+                let code = part.drop(while: { !$0.isNewline }).dropFirst()
+                if !code.isEmpty { sections.append(code.trimmingCharacters(in: .newlines)) }
+                continue
+            }
+            for block in blocks(part) {
+                switch block {
+                case .prose(let raw):
+                    for line in paragraphs(raw) {
+                        switch line.style {
+                        case .literal:
+                            sections.append(line.text)
+                        case .item(let marker) where marker != "•":
+                            sections.append(marker + " " + words(line.text))
+                        default:
+                            sections.append(words(line.text))
+                        }
+                    }
+                case .table(let table):
+                    for row in table.rows {
+                        sections.append(row.map(words).joined(separator: "\t"))
+                    }
+                }
+            }
+        }
+        let result = sections.joined(separator: "\n")
+        return result.contains(where: { !$0.isWhitespace }) ? result : ""
+    }
+}
+#endif

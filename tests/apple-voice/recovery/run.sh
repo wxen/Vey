@@ -31,7 +31,7 @@ inc=(-Ivendor -Icore/include -Ivendor/agents-sdk/include -Ivendor/mcp-tools-sdk/
 sources=(platforms/apple/Network/Wire.swift platforms/apple/Agent/Native.swift
          platforms/apple/UI/{DictationHUD,DictationSettings,RecordingHistory,RecordedSpeech}.swift
          platforms/apple/Settings/Services.swift platforms/apple/Localization/Language.swift
-         vendor/app-ui-sdk/Sources/AppUI/Theme.swift platforms/apple/Media/*.swift
+         vendor/app-ui-sdk/Sources/AppUI/{Theme,ReplyMarkdown,ReplyReading}.swift platforms/apple/Media/*.swift
          platforms/apple/Voice/{Dictation,DictationTake,RecordingLibrary,AppleSpeech,FluxSpeech,NovaSpeech,VoiceReader}.swift
          tests/apple-voice/boundary/Host.swift tests/apple-voice/replay/Clipboard.swift
          tests/apple-voice/recovery/*.swift)

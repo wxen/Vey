@@ -31,7 +31,7 @@ inc=(-Ivendor -Icore/include -Ivendor/agents-sdk/include -Ivendor/mcp-tools-sdk/
 sources=(platforms/apple/Network/Wire.swift platforms/apple/Agent/{Native,ChatTransport}.swift
          platforms/apple/UI/{AppAccent,RecordingHistory,RecordedSpeech}.swift
          platforms/apple/Settings/Services.swift platforms/apple/Localization/Language.swift
-         vendor/app-ui-sdk/Sources/AppUI/{Theme,Surfaces}.swift
+         vendor/app-ui-sdk/Sources/AppUI/{Theme,Surfaces,ReplyMarkdown,ReplyReading}.swift
          platforms/apple/Media/*.swift platforms/apple/Voice/*.swift
          tests/apple-voice/boundary/Host.swift tests/apple-voice/replay/Clipboard.swift)
 target="$(uname -m)-apple-macosx14.0"

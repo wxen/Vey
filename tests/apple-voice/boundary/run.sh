@@ -31,7 +31,7 @@ includes=(-Ivendor -Icore/include -Ivendor/agents-sdk/include -Ivendor/mcp-tools
           -Ivendor/ai-providers-sdk/include -Ivendor/im-gateway-sdk/include)
 sources=(platforms/apple/Network/Wire.swift platforms/apple/Agent/{Native,ChatTransport}.swift
          platforms/apple/UI/AppAccent.swift platforms/apple/Settings/Services.swift platforms/apple/Localization/Language.swift
-         vendor/app-ui-sdk/Sources/AppUI/{Theme,Surfaces}.swift
+         vendor/app-ui-sdk/Sources/AppUI/{Theme,Surfaces,ReplyMarkdown,ReplyReading}.swift
          platforms/apple/Media/*.swift platforms/apple/Voice/*.swift "$here/Host.swift")
 swift=(-parse-as-library -swift-version 5 -strict-concurrency=complete -warnings-as-errors
        -module-cache-path "$work/modules" -import-objc-header platforms/apple/VeyBridge.h "${includes[@]}")

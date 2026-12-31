@@ -243,9 +243,28 @@ private struct VoiceChecks {
         let prefs = preferences()
         let reader = VoiceReader.shared
         var misses = 0
+        let sample = "### 核对\n请先看**「记录」**和[原文](https://example.org/source)。\n- 长**2 + 宽**2"
+        let local = await VoiceReader.localReading(sample, notice: "Local only")
+        try check(local == "Local only\n\n核对\n请先看「记录」和原文。\n长**2 + 宽**2")
+        let amount = await VoiceReader.localReading("**お知らせ**\n値は10~20です。", notice: nil)
+        try check(amount == "お知らせ\n値は10~20です。")
+        reader.say("[ ](https://example.org/hidden)", messageID: "blank", prefs: prefs, forceLocal: true) { misses += 1 }
+        try await eventually { reader.readingID == nil }
+        try check(ReaderProbe.voices == 0 && ReaderProbe.fetches == 0 && misses == 0)
+        let dense = String(repeating: "[entry](https://example.org/page) **note** ", count: 1_200)
+        reader.say(dense, messageID: "previous", prefs: prefs, forceLocal: true) { misses += 1 }
+        try check(reader.readingID == "previous")
+        reader.say(dense, messageID: "previous", prefs: prefs, forceLocal: true)
+        try check(reader.readingID == nil)
+        reader.say(dense, messageID: "queued", prefs: prefs, forceLocal: true, automatic: true) { misses += 1 }
+        reader.stopAutomatic()
+        await Task.yield()
+        try check(reader.readingID == nil && ReaderProbe.voices == 0 && ReaderProbe.fetches == 0 && misses == 0)
         reader.say("private", messageID: "p", prefs: prefs, forceLocal: true) { misses += 1 }
+        try await eventually { misses == 1 }
         try check(reader.readingID == nil && ReaderProbe.voices == 1 && ReaderProbe.fetches == 0 && misses == 1)
         reader.say("local", messageID: "l", prefs: prefs.forChat(preferred: "local")) { misses += 1 }
+        try await eventually { misses == 2 }
         try check(reader.readingID == nil && ReaderProbe.voices == 2 && ReaderProbe.fetches == 0 && misses == 2)
         reader.say("old", messageID: "a", prefs: prefs) { misses += 1 }
         try check(reader.readingID == "a")
@@ -278,7 +297,11 @@ private struct VoiceChecks {
         reader.say("automatic", messageID: "c", prefs: prefs, automatic: true)
         reader.stopAutomatic()
         try check(reader.readingID == nil)
-        let original = String(repeating: "答", count: 7999) + "Z"
+        let markup = "**摘要** [Link](https://example.org/doc)"
+        let original = markup + String(repeating: "答", count: 7999 - markup.count) + "👩🏽‍💻"
+        let fallback = await VoiceReader.localReading(original + "tail", notice: "Local only")
+        try check(fallback.hasPrefix("Local only\n\n摘要 Link") && fallback.hasSuffix("👩🏽‍💻tail"))
+        try check(!fallback.contains("example.org") && original.count == 8000)
         reader.say(original + "tail", messageID: "d", prefs: prefs, localNotice: "Local only") { misses += 1 }
         try await eventually { ReaderProbe.wait != nil }
         try check(ReaderProbe.received == original)

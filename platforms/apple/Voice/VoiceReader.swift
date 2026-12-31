@@ -81,31 +81,46 @@ final class VoiceReader {
         reading = (messageID, automatic)
         observeInterruption()
         let id = generation
-        // A local notice must not change a billed speech request or its 8,000-character cutoff.
-        func localText() -> String { localNotice.map { $0 + "\n\n" + text } ?? text }
-        guard !forceLocal, !prefs.isLocalTurn, let service = prefs.ordered(.speech).first else {
-            speakLocal(localText(), onUnavailable: onUnavailable)
-            return
-        }
+        let service = forceLocal || prefs.isLocalTurn ? nil : prefs.ordered(.speech).first
         task = Task { [weak self] in
             guard !Task.isCancelled, self?.generation == id else { return }
             defer { if self?.generation == id { self?.task = nil } }
-            do {
-                let route = try prefs.route(service)
-                try Task.checkCancellation()
-                let data = try await MediaEngine.speak(text.prefixString(8000), route: route)
-                try Task.checkCancellation()
-                guard let self, self.generation == id else { return }
-                try self.startPlayer(data)
-            } catch {
-                guard let self, self.generation == id else { return }
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                    self.stop()
+            if let service {
+                do {
+                    let route = try prefs.route(service)
+                    try Task.checkCancellation()
+                    // Preserve the exact provider boundary, including Markdown.
+                    // Removing markup before clipping could disclose a later part of the reply.
+                    let data = try await MediaEngine.speak(text.prefixString(8000), route: route)
+                    try Task.checkCancellation()
+                    guard let self, self.generation == id else { return }
+                    try self.startPlayer(data)
                     return
+                } catch {
+                    guard let self, self.generation == id else { return }
+                    if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                        self.stop()
+                        return
+                    }
                 }
-                self.speakLocal(localText(), onUnavailable: onUnavailable)
             }
+            guard !Task.isCancelled, self?.generation == id else { return }
+            let words = await Self.localReading(text, notice: localNotice)
+            // A second tap, a different reply or a voice interruption can
+            // supersede this job while Markdown is being processed.
+            guard let self, !Task.isCancelled, self.generation == id else { return }
+            guard !words.isEmpty else { self.stop(); return }
+            self.speakLocal(words, onUnavailable: onUnavailable)
         }
+    }
+
+    #if compiler(>=6.2)
+    @concurrent
+    #endif
+    nonisolated static func localReading(_ text: String, notice: String?) async -> String {
+        guard !Task.isCancelled else { return "" }
+        let words = ReplyMarkdown.readingText(text)
+        return notice.map { $0 + "\n\n" + words } ?? words
     }
 
     private func observeInterruption() {
