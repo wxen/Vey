@@ -2059,11 +2059,15 @@ function keepToolActivity(reply,result,request,issue,fetchFinish=false) {
     counts.pageIssue=issue;
   // The final native response, not a transient progress event, attests to
   // delivery. A suspended renderer can miss the earlier status line.
+  const twoSearches=counts.webDelivery?.searches===2&&result.hostedReadIssue==="reader_deepseek_404"&&
+    result.finalToolResults===true&&reply.info.rounds===3&&reply.info.calls===3&&
+    offered>=2&&offered===reply.info.toolCount&&missed===undefined&&!reply.webPartial;
   if(request.finishFromSearch!==false&&request.publicReads===true&&
      Number.isSafeInteger(request.searchFinishRevision)&&request.searchFinishRevision>=0&&
      request.searchId===request.readId&&request.readId!==deviceReader.id&&
      scope?.readId===request.readId&&scope?.searchId===request.searchId&&
-     counts.webDelivery?.searches===1&&counts.webDelivery.pages===0&&started===2&&proposed===2&&
+     (counts.webDelivery?.searches===1||twoSearches)&&counts.webDelivery.pages===0&&
+     started===searches+1&&proposed===started&&
      interruptedReader(result.hostedReadIssue)&&(!issue||issue.reason===result.hostedReadIssue)&&
      (result.hostedReadIssue!=="reader_deepseek_404"||fetchFinish)) {
     counts.pageIssue={reason:result.hostedReadIssue};

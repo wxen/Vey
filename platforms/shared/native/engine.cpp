@@ -1050,6 +1050,7 @@ struct Task {
     int64_t noteRouteVersion=-1;
     Json sustained,settingsReceipt;
     uint64_t finishRevocations=0;
+    size_t finishSearches=0;
     Clock::time_point started=Clock::now(),deadline=Clock::time_point::max();
     int modelRequests=0,toolBatches=0,resumes=0,completedCalls=0;
     size_t startedCalls=0,unapprovedCalls=0;
@@ -1278,7 +1279,7 @@ struct Task {
                     if(webTurn) {
                         check(checkTurn(*answeredRead,cfg),"consent");
                         const auto& t=webTurns.at(webTurn);
-                        check(t.read&&t.search&&!t.workers&&t.searches==1&&t.pages==1,"consent");
+                        check(t.read&&t.search&&!t.workers&&t.searches==finishSearches&&t.pages==1,"consent");
                     } else check(currentReplyRoute(cfg,*answeredRead,webRevision),"consent");
                     live();
                 }
@@ -2658,6 +2659,7 @@ struct Task {
     struct BatchLookups {
         std::set<std::string> completed;
         std::vector<std::string>& shared;
+        size_t directSearches=0;
         static Json receipt() {
             return {{"status","already_returned"},{"message","Shared in this batch. No new data."}};
         }
@@ -3322,7 +3324,8 @@ struct Task {
 
         // Require an unambiguous sequence of successful searches and match
         // the whole trailing batch against the actual Chat Completions body.
-        bool followedByModel(const Json& messages,const Json& wire,size_t proposed,size_t started) const {
+        bool followedByModel(const Json& messages,const Json& wire,size_t proposed,size_t started,
+                             size_t expectedBatch=0) const {
             if(!known||pages||!excerptSearches||excerptSearches!=searches||
                searches!=started||started!=proposed)return false;
             const auto rows=wire.find("messages");
@@ -3336,7 +3339,7 @@ struct Task {
                    row.at("content")!=i->at("content"))return false;
                 ++count;
             }
-            return count>0;
+            return count>0&&(!expectedBatch||count==expectedBatch);
         }
     };
 
@@ -3706,7 +3709,11 @@ struct Task {
         if(shortened||failed)progress("webPartial",true);
         else if(batch&&!lookup.empty()&&!hits.empty()&&std::all_of(hits.begin(),hits.end(),[&](const Json& row) {
             return WebDelivery::content(row,read,true);
-        }))batch->completed.insert(std::move(lookup));
+        })) {
+            batch->completed.insert(std::move(lookup));
+            if(officialSearch&&metadata.status==200&&!metadata.proxyStatus&&metadata.session.empty()&&
+               metadata.modelError.empty()&&metadata.pageMime.empty())++batch->directSearches;
+        }
         return {{"results",std::move(hits)},{"truncated",shortened},{"failedCount",failed}};
     }
 
@@ -4073,7 +4080,7 @@ struct Task {
             !s.contains("binding")&&(!s.contains("legacy")||s.at("legacy")==false)&&
             (officialDeepSeek||((mode=="openai"||mode=="openai-responses")&&officialAPI(s)))&&
             (!webTurn||referenceReader||readId.empty());
-        bool firstSearch=canCloseRead();
+        const bool mayFinish=canCloseRead();
         std::string hostedReadIssue;
         int stalledWebRounds=0;
         std::string pausedText;
@@ -4134,20 +4141,13 @@ struct Task {
             const bool finalToolResults=sentToolList&&round>0&&parameters.value("answerFromResults",false)&&
                 !wire.contains("tools")&&!wire.contains("functions")&&startedCalls>0&&
                 (nonWebResult||(delivery.known&&(delivery.searches||delivery.pages)));
-            if(round==1&&firstSearch) {
-                const auto rows=wire.find("messages");
-                const auto& last=messages.back();
-                firstSearch=!terminal&&delivery.known&&delivery.searches==1&&rows!=wire.end()&&rows->is_array()&&
-                    !rows->empty()&&last.at("role")=="tool"&&last.at("name")=="web_search"&&
-                    rows->back().value("role","")=="tool"&&rows->back().contains("tool_call_id")&&
-                    rows->back().at("tool_call_id")==last.at("tool_call_id")&&
-                    rows->back().contains("content")&&rows->back().at("content")==last.at("content");
-            }
+            if(round==1&&finishSearches&&(terminal||delivery.searches!=finishSearches||
+               !delivery.followedByModel(messages,wire,proposedCalls,startedCalls,finishSearches)))finishSearches=0;
             const Route* answeredRead=hostedReadIssue.empty()?nullptr:&reader;
             if(answeredRead)check(round==2&&terminal&&charged<=static_cast<size_t>(inputLimit)&&
                 !wire.contains("tools")&&!wire.contains("functions")&&toolBatches==2&&
                 wire.contains("messages")&&wire.at("messages").is_array()&&
-                completedCalls==2&&startedCalls==2,"consent");
+                completedCalls==int(finishSearches)+1&&startedCalls==finishSearches+1,"consent");
             if(answeredRead)check(jsonCost(wire.at("messages"))<=static_cast<size_t>(inputLimit),"context");
             // The codec wraps the final per-function menu differently for
             // each provider (Gemini groups it under functionDeclarations).
@@ -4298,10 +4298,13 @@ struct Task {
                             results[key]={{"error","web_limit"},{"message",
                                 "This tool has reached its per-turn limit. Do not retry. Use the available evidence."}};
                         } else {
-                            if(!error.emptyLoss||!firstSearch||!fromResult||round!=1||calls.size()!=1||
+                            if(!error.emptyLoss||!finishSearches||!fromResult||round!=1||calls.size()!=1||
                                finishRevocations!=searchFinishRevocations.load()||
-                               name!="page_read"||!automaticBatch||!onlyToolSpacing(text)||startedCalls!=2||
-                               callsMade!=2||round+1>=maxRequests||!hostedReadIssue.empty())throw;
+                               name!="page_read"||!automaticBatch||!onlyToolSpacing(text)||
+                               startedCalls!=finishSearches+1||callsMade!=int(finishSearches)+1||
+                               round+1>=maxRequests||!hostedReadIssue.empty())throw;
+                            if(finishSearches==2&&(!error.deepSeekFetch404||call.at("arguments")!=args||
+                               args.size()!=1||!args.contains("ref")))throw;
                             // A Fetch status only describes the reading service.
                             // Require the live switch revision from this send's preview.
                             if(error.deepSeekFetch404&&(!officialDeepSeek||!webTurn||!referenceReader||
@@ -4705,17 +4708,22 @@ struct Task {
             });
             stalledWebRounds=stalledWeb?stalledWebRounds+1:0;
             closeWeb=!hostedReadIssue.empty()||tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
-            if(round==0&&firstSearch) {
-                firstSearch=!closeWeb&&calls.size()==1&&calls.front().at("name")=="web_search"&&
-                    startedCalls==1&&automaticBatch&&onlyToolSpacing(text)&&!publicPages.empty();
-                if(firstSearch) {
-                    const auto& batch=results.at(calls.front().at("id").get_ref<const std::string&>());
-                    firstSearch=!batch.contains("error")&&!batch.value("truncated",true)&&
-                        batch.value("failedCount",-1)==0&&batch.contains("results")&&
-                        std::all_of(batch.at("results").begin(),batch.at("results").end(),[](const Json& row) {
-                            return row.contains("text")&&row.at("text").is_string()&&
-                                visibleReply(row.at("text").get_ref<const std::string&>());
-                        });
+            if(round==0&&mayFinish&&!closeWeb&&startedCalls==calls.size()&&automaticBatch&&
+               onlyToolSpacing(text)&&!publicPages.empty()) {
+                if(calls.size()==1&&calls.front().at("name")=="web_search") {
+                    const auto& result=results.at(calls.front().at("id").get_ref<const std::string&>());
+                    if(!result.contains("error")&&!result.value("truncated",true)&&
+                       result.value("failedCount",-1)==0&&result.contains("results")&&
+                       std::all_of(result.at("results").begin(),result.at("results").end(),[](const Json& row) {
+                           return row.contains("text")&&row.at("text").is_string()&&
+                               visibleReply(row.at("text").get_ref<const std::string&>());
+                       }))finishSearches=1;
+                } else if(calls.size()==2&&officialDeepSeek&&webTurn&&referenceReader&&webBatch&&
+                          input.contains("searchFinishRevision")&&batch.directSearches==2&&
+                          batch.completed.size()==2&&coalesced.empty()) {
+                    // Count distinct, complete queries. Overlapping results
+                    // keep the same native ref for the same exact public URL.
+                    finishSearches=2;
                 }
             }
             if(referenceReader&&reviewedSearch) {

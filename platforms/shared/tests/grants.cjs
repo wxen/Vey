@@ -647,16 +647,21 @@ async function finishPreference(platform,lang) {
   } finally {await host.close();}
 }
 
-async function hostedClosure(platform,lang,scenario) {
+async function hostedClosure(platform,lang,scenario,pair=false,alter) {
   const root="https://api.deepseek.com/v1",chat=root+"/chat/completions";
   const service={...config,baseURL:chat,provider:"deepseek",model:"deepseek-v4-flash",apiKey:"deepseek-fixture-only"};
   const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
-  const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{
-    id:name,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
+  const tool=(name,...args)=>result({role:"assistant",content:"",tool_calls:args.map((value,i)=>({
+    id:name+i,type:"function",function:{name,arguments:JSON.stringify(value)}}))},"tool_calls");
   const missing=scenario.startsWith("fetch404");
   const success=scenario==="page",eligible=["automatic","dns","fetch404","fetch404-live"].includes(scenario);
   const closing=success||eligible;
-  const modelReplies=[tool("web_search",{query:"library hours"}),tool("page_read",{ref:"p1"})];
+  const queries=[{query:"library hours"}],hits=[{url:"https://example.com/library",snippet:"Hours by day"}];
+  if(pair) {
+    queries.push({query:"library schedule"});
+    hits.push({url:"https://example.com/schedule",snippet:"Daily schedule"});
+  }
+  const modelReplies=[tool("web_search",...queries),tool("page_read",{ref:pair?"p2":"p1"})];
   if(closing)modelReplies.push(result({role:"assistant",content:"OK"},"stop"));
   const host=await launch(platform,{},service,lang);
   try {
@@ -665,7 +670,7 @@ async function hostedClosure(platform,lang,scenario) {
     await choose();
     const feeds={
       [chat]:modelReplies,
-      [root+"/tools/search"]:{raw:JSON.stringify({type:"text",results:[{url:"https://example.com/library",snippet:"Hours by day"}]})},
+      [root+"/tools/search"]:hits.map(hit=>({raw:JSON.stringify({type:"text",results:[hit]})})),
       [root+"/tools/fetch"]:missing?{status:404}:success?{raw:JSON.stringify({content:"Article text."})}:
         {error:scenario==="dns"?"dns":"timeout"}
     };
@@ -688,6 +693,7 @@ async function hostedClosure(platform,lang,scenario) {
             emit("delta","OK");
             assert.equal(ids.progress.textContent,line);
             assert(ids.progress.classList.contains("excerpt"));
+            if(alter)alter(result);
             done(result,error);
           });
         };
@@ -732,15 +738,25 @@ async function hostedClosure(platform,lang,scenario) {
     if(eligible)assert(Number.isSafeInteger(actual.searchFinishRevision));
     if(scenario==="before-bind")assert.equal(failures,2);
     const trace=await run("fixture.trace");
-    const expected=[chat,root+"/tools/search",chat,root+"/tools/fetch"];
+    const expected=[chat,...queries.map(()=>root+"/tools/search"),chat,root+"/tools/fetch"];
     if(closing)expected.push(chat);
     assert.deepEqual(trace.map(p=>p.url),expected);
-    if(eligible)assert(!trace[4].readerSchema);
+    if(eligible)assert(!trace.at(-1).readerSchema);
     const state=api.scope().state,reply=state.messages.at(-1);
+    if(alter) {
+      // Even genuine live progress cannot repair a mismatched final receipt.
+      const row=api.turn(reply,1),disk=await run("read",{record:"thread-"+state.id});
+      assert(!row.textContent.includes(t("hostedReadFetch404")));
+      assert(!JSON.stringify(disk).includes("searchExcerptsOnly"));
+      assert.equal(spoken[0].text,"OK");
+      await button("diagnostics",row).click();
+      assert(!panel.textContent.includes(t("hostedReadFetch404")));
+      return;
+    }
     if(closing) {
       const row=api.turn(reply,1);
       await button("diagnostics",row).click();
-      assert(panel.textContent.includes(t("searchesWithResults")+"1"));
+      assert(panel.textContent.includes(t("searchesWithResults")+queries.length));
       assert(panel.textContent.includes(t("readsWithText")+(success?"1":"0")));
       assert.equal(panel.textContent.includes(t("hostedReadFetch404")),missing);
       api.closePanel();
@@ -751,7 +767,7 @@ async function hostedClosure(platform,lang,scenario) {
     assert.equal(disk.messages.at(-1).searchExcerptsOnly,eligible?true:undefined);
     assert.equal(disk.messages[0].searchExcerptsOnly,undefined);
     assert.doesNotMatch(JSON.stringify(disk),
-      /searchFinishRevision|finishFromSearch|reader_timeout|reader_dns|reader_deepseek_404|hostedReadIssue|webDelivery|Hours by day|example.com\/library/);
+      /searchFinishRevision|finishFromSearch|reader_timeout|reader_dns|reader_deepseek_404|hostedReadIssue|webDelivery|Hours by day|Daily schedule|example.com\/(library|schedule)/);
     assert(!JSON.stringify(disk).includes(line));
     if(!closing) {assert.equal(spoken.length,0);return;}
     const narration=(eligible?line+"\n\n":"")+"OK";
@@ -1356,6 +1372,11 @@ async function capabilitySettings(platform,lang) {
       for(const mode of ["automatic","dns","off","page","before-bind","before-toggle",
                           "fetch404","fetch404-live","fetch404-off"])
         await hostedClosure(platform,lang,mode);
+      for(const mode of ["fetch404","fetch404-live","fetch404-off"])
+        await hostedClosure(platform,lang,mode,true);
+      if(!lang)for(const alter of [r=>delete r.finalToolResults,r=>delete r.hostedReadIssue,
+        r=>r.toolActivity.started=2,r=>r.webDelivery.pages=1,r=>r.info.rounds=4,r=>r.info.calls=2])
+        await hostedClosure(platform,lang,"fetch404-live",true,alter);
       await deviceReaderRoute(platform,lang);
       await directTrialPair(platform,lang);
       await editModelRoute(platform,lang);
