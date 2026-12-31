@@ -28,7 +28,7 @@ struct AttachmentReviewSheet: View {
                         if missing {
                             Text(L("No matching text")).accessibilityIdentifier("attachment-no-match")
                         } else {
-                            Text(verbatim: String(review.attached.count)).monospacedDigit()
+                            Text(verbatim: app.attachment?.characterLabel ?? "").monospacedDigit()
                                 .accessibilityIdentifier("attachment-size")
                         }
                     }

@@ -1111,6 +1111,20 @@ extension Integration {
         let disclosure = try app.disclosure(.chat)!
         precondition(disclosure.automaticText && disclosure.recipients.count == 3)
         precondition(disclosure.recipients.allSatisfy { $0.address == "api.deepseek.com" })
+        let display = DeliveryReview.grouped(disclosure.recipients)
+        precondition(display.count == 1 && display[0].purposes == disclosure.recipients.map(\.purpose))
+        let base = disclosure.recipients[0]
+        for variation in ["revision", "name", "address", "proxy", "fallback"] {
+            let variant = Recipient(id: "other", name: variation == "name" ? "Renamed" : base.name,
+                                    address: variation == "address" ? "elsewhere.invalid" : base.address,
+                                    purpose: base.purpose, proxy: variation == "proxy" ? "Other" : base.proxy,
+                                    allowsDirect: variation == "fallback" ? !base.allowsDirect : base.allowsDirect,
+                                    revision: variation == "revision" ? "new" : base.revision)
+            let split = DeliveryReview.grouped([base, variant, base])
+            precondition(split.count == 2 && split[0].purposes == [base.purpose])
+        }
+        let stillOriginal = try app.disclosure(.chat)!
+        precondition(disclosure.fingerprint == stillOriginal.fingerprint && stillOriginal.recipients.count == 3)
         var other = Service.preset(.chat, "openai")
         other.baseURL = "https://api.example.org/v1"
         var custom = prefs

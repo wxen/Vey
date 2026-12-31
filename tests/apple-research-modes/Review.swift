@@ -79,6 +79,7 @@ extension Integration {
             guard let second = app.delivery else { fatalError("An excerpt requires its own review") }
             precondition(!second.canRemember && second.attachmentID != first.attachmentID)
             precondition(!second.data.joined().contains("Omitted"))
+            precondition(second.data.contains(L("Attachment excerpt") + " · " + app.attachment!.characterLabel))
             app.dismissDelivery(second.id)
             precondition(app.attachment?.text == keep && app.attachment?.original?.text == raw)
             app.send()

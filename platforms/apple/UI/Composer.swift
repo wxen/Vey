@@ -92,7 +92,8 @@ struct Composer: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: file.original == nil ? "doc.text" : "text.quote")
-                                Text(verbatim: file.name).font(.callout).lineLimit(1)
+                                Text(verbatim: file.name + (file.original == nil ? "" : " · " + file.characterLabel))
+                                    .font(.callout).lineLimit(1)
                                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(minHeight: 36)

@@ -10,6 +10,7 @@ struct Recipient: Identifiable, Sendable {
     let purpose: String
     let proxy: String
     let allowsDirect: Bool
+    let revision: String
 }
 
 extension Preferences {
@@ -55,6 +56,38 @@ struct DeliveryReview: Identifiable {
     let research: ResearchPlan?
     let worker: ResearchWorkerReceipt?
     let contextInfo: String?
+
+    /// A single model can provide chat, search and page reading. Show its
+    /// route once and retain each purpose. The approval still covers the
+    /// original ordered recipients and the original fingerprint.
+    struct Destination: Identifiable {
+        let route: Recipient
+        var purposes: [String]
+        var id: String { route.id }
+    }
+
+    static func grouped(_ recipients: [Recipient]) -> [Destination] {
+        var positions = [[String]: Int](), rows = [Destination]()
+        for receiver in recipients {
+            let identity = [receiver.revision, receiver.name, receiver.address, receiver.proxy,
+                            receiver.allowsDirect ? "fallback" : "fixed"]
+            if let i = positions[identity] {
+                if !rows[i].purposes.contains(receiver.purpose) { rows[i].purposes.append(receiver.purpose) }
+            } else {
+                positions[identity] = rows.count
+                rows.append(Destination(route: receiver, purposes: [receiver.purpose]))
+            }
+        }
+        return rows
+    }
+}
+
+extension Attachment {
+    var characterLabel: String {
+        let count = text?.count ?? 0
+        if count == 1 { return L("1 character") }
+        return L("{n} characters").replacingOccurrences(of: "{n}", with: count.formatted())
+    }
 }
 
 /// Informed permission is tied to the actual destinations, including optional routes.
@@ -118,7 +151,8 @@ extension Session {
             services.append(
                 Recipient(
                     id: item.id + "-" + reason, name: name, address: address, purpose: L(reason),
-                    proxy: profile?.name ?? L("Direct"), allowsDirect: profile != nil && item.directOnProxyAuth))
+                    proxy: profile?.name ?? L("Direct"), allowsDirect: profile != nil && item.directOnProxyAuth,
+                    revision: prefs.chatRevision(item)))
         }
         include(first, kind.title)
         if kind == .chat && prefs.autoFallback {
@@ -194,7 +228,7 @@ extension Session {
             }
         }
         if let attachment {
-            data.append(attachment.name)
+            data.append(attachment.name + (attachment.original == nil ? "" : " · " + attachment.characterLabel))
             keys.append(attachment.image == nil ? "file" : "image")
         }
         if services.isEmpty { return nil }
@@ -325,11 +359,14 @@ struct ApprovalSheet: View {
                     }
                 }
                 Section {
-                    ForEach(review.recipients) { item in
+                    ForEach(DeliveryReview.grouped(review.recipients)) { destination in
+                        let item = destination.route
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.name).font(.headline)
                             Text(verbatim: item.address).font(.callout.monospaced()).textSelection(.enabled)
-                            Text(item.purpose + " · " + item.proxy).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: (destination.purposes + [item.proxy]).joined(separator: " · "))
+                                .font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             if item.allowsDirect {
                                 Text(L("Direct requests can disclose your source IP.")).font(.caption)
                             }
