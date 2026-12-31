@@ -4,6 +4,7 @@ import Foundation
 @main struct Checks {
     static func main() async throws {
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
+        try await conversationWriteChecks(path.appendingPathExtension(uuid()))
         try await catalogChecks(path)
         try await localChatChecks(path)
         try await queueChecks()
@@ -221,6 +222,34 @@ import Foundation
             precondition(tight.objects("messages").last?.string("content") == visible + (enabled ? note : plain))
         }
         print("Verified clipped current file, exact boundary, local tool policy, spare room and immutable history")
+    }
+
+    private static func conversationWriteChecks(_ file: URL) async throws {
+        let store = LocalStore(at: file, origin: "writer")
+        let thread = Conversation(title: "Conversation", instructions: "before\0after", deviceOnly: true)
+        let user = Message(role: "user", text: "First", time: 100)
+        let reply = Message(
+            role: "assistant", text: "e\u{301} / 中文\n\t\\\"🌏", time: 101, notes: ["before\0after"],
+            initialNotes: [InitialNote(id: "note", updated: 99)], searchWithoutPage: false)
+        try await store.persist(thread, messages: [reply, user])
+
+        var edit = thread
+        edit.title = "Discard this edit"
+        var replacement = user
+        replacement.text = "Discard this message"
+        for (text, expected) in [
+            ("a\0b", "bad_field"), (String(repeating: "\n", count: 1_048_576), "record_too_large"),
+        ] {
+            do {
+                try await store.persist(edit, messages: [replacement, Message(role: "assistant", text: text)])
+                preconditionFailure("Invalid final record was accepted")
+            } catch VeyFault.native(let code) { precondition(code == expected) }
+        }
+        let reader = LocalStore(at: file, origin: "reader")
+        let threads = try await reader.threads()
+        let messages = try await reader.timeline(thread.id).page
+        precondition(threads == [thread] && messages == [user, reply])
+        precondition(messages[1].text.utf8.elementsEqual(reply.text.utf8))
     }
 
     static func noiseMatrix(thread: Conversation, task: Object, base: [Message], outputDir: URL, model: Service)

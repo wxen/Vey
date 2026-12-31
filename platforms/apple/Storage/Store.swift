@@ -94,15 +94,21 @@ actor LocalStore {
         }
     }
 
-    func request(_ args: Object) throws -> Object {
+    private func call(_ json: @autoclosure () throws -> String) throws -> Object {
         guard let handle else { throw VeyFault.database }
-        let reply = try Native.unpack(vey_store_call(handle, try Native.json(args)), vey_store_release)
+        return try Native.unpack(vey_store_call(handle, try json()), vey_store_release)
+    }
+    func request(_ args: Object) throws -> Object {
+        let reply = try call(Native.json(args))
         let op = args.string("op")
         let notebookChange = ["change_recall", "correct_note_here", "finish_note_correction"].contains(op)
         if op == "write" || op == "fork" || op == "delete" || (notebookChange && reply.flag("changed")) {
-            NotificationCenter.default.post(name: Notification.Name("vey.localStoreChanged"), object: nil)
+            notifyChange()
         }
         return reply
+    }
+    private func notifyChange() {
+        NotificationCenter.default.post(name: Notification.Name("vey.localStoreChanged"), object: nil)
     }
     private func record<T: Encodable>(_ kind: String, _ id: String, _ parent: String, _ time: Int, _ data: T) throws
         -> Object
@@ -116,12 +122,38 @@ actor LocalStore {
         guard !rows.isEmpty else { return }
         _ = try request(["op": "write", "records": rows])
     }
-    func persist(_ t: Conversation, messages: [Message] = []) throws {
-        var rows = [try record("thread", t.id, "", t.updated, t)]
-        for msg in messages {
-            rows.append(try record("message", msg.id, t.id, msg.time, msg))
+    // Encode the entire write once. Bridging long replies through Foundation
+    // dictionaries duplicates the message body before the native transaction.
+    private struct ConversationWrite: Encodable {
+        let thread: Conversation
+        let messages: [Message]
+        let origin: String
+
+        private enum CodingKeys: CodingKey { case op, records }
+        private struct Row<T: Encodable>: Encodable {
+            let kind, id, parent, origin: String
+            let order: Int
+            let stamp = ClockStamp.now
+            let data: T
         }
-        try write(rows)
+        func encode(to encoder: Encoder) throws {
+            var packet = encoder.container(keyedBy: CodingKeys.self)
+            try packet.encode("write", forKey: .op)
+            var rows = packet.nestedUnkeyedContainer(forKey: .records)
+            try rows.encode(Row(
+                kind: "thread", id: thread.id, parent: "", origin: origin, order: thread.updated, data: thread))
+            for item in messages {
+                try rows.encode(Row(
+                    kind: "message", id: item.id, parent: thread.id, origin: origin, order: item.time, data: item))
+            }
+        }
+    }
+    func persist(_ t: Conversation, messages: [Message] = []) throws {
+        let batch = ConversationWrite(thread: t, messages: messages, origin: origin)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+        _ = try call(String(decoding: encoder.encode(batch), as: UTF8.self))
+        notifyChange()
     }
     func save(_ item: Recall, document: Bool) throws {
         try write([record(document ? "document" : "memory", item.id, "", item.updated, item)])
