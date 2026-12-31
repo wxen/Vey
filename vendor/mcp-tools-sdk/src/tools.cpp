@@ -1484,7 +1484,37 @@ std::vector<Passage> term_matches(const S &text, const Terms &words, const std::
     return found;
 }
 
-J anchored_passages(const J &args, size_t limit) {
+// The JSON reader already validated UTF-8. At most ten matched spans need
+// offsets. Scan once to their last boundary without a full UTF-16 buffer.
+J editor_ranges(const S &text, const std::vector<Passage> &taken, const std::vector<Passage> &matches) {
+    std::map<size_t, size_t> units;
+    for (const auto *list : {&taken, &matches}) {
+        for (const auto &span : *list) {
+            units.emplace(span.begin, 0);
+            units.emplace(span.end, 0);
+        }
+    }
+    size_t byte = 0, offset = 0;
+    for (auto &point : units) {
+        while (byte < point.first) {
+            const auto c = static_cast<unsigned char>(text[byte++]);
+            if ((c & 0xc0) != 0x80) offset += c >= 0xf0 ? 2 : 1;
+        }
+        point.second = offset;
+    }
+    J ranges = J::array();
+    for (size_t i = 0; i < taken.size(); ++i) {
+        J row{{"start", units.at(taken[i].begin)}, {"end", units.at(taken[i].end)}};
+        if (!matches.empty()) {
+            row["match_start"] = units.at(matches.at(i).begin);
+            row["match_end"] = units.at(matches.at(i).end);
+        }
+        ranges.push_back(std::move(row));
+    }
+    return {{"ranges", std::move(ranges)}};
+}
+
+J anchored_passages(const J &args, size_t limit, bool ranges_only, bool include_match) {
     const auto string_field = [&](const char *key) -> const S & {
         static const S empty;
         const auto it = args.find(key);
@@ -1502,9 +1532,10 @@ J anchored_passages(const J &args, size_t limit) {
         const size_t each = (limit + (used ? 0 : 2) - used) / slots;
         return std::min<size_t>(1024, each > 2 ? each - 2 : 0);
     };
-    std::vector<Passage> taken;
+    std::vector<Passage> taken, matches;
     J passages = J::array();
     S out;
+    size_t spent = 0;
     auto middle = [&](size_t i) {
         return i < text.size() && (static_cast<unsigned char>(text[i]) & 0xc0) == 0x80;
     };
@@ -1525,11 +1556,15 @@ J anchored_passages(const J &args, size_t limit) {
         while (middle(start)) ++start;
         auto end = std::min(start + width, right);
         while (middle(end)) --end;
-        auto snippet = text.substr(start, end - start);
-        if (!out.empty()) out += "\n\n";
-        out += snippet;
-        passages.push_back({{"offset", start}, {"text", std::move(snippet)}});
+        if (!ranges_only) {
+            auto snippet = text.substr(start, end - start);
+            if (!out.empty()) out += "\n\n";
+            out += snippet;
+            passages.push_back({{"offset", start}, {"text", std::move(snippet)}});
+        }
+        spent += end - start + (taken.empty() ? 0 : 2);
         taken.push_back({start, end});
+        if (include_match) matches.push_back(match);
     };
 
     if (raw.size() <= room(0, 1)) {
@@ -1538,17 +1573,18 @@ J anchored_passages(const J &args, size_t limit) {
         for (size_t i = 0; i < hits.size(); ++i) {
             size_t right = text.size();
             if (i + 1 < hits.size()) right = (hits[i].end + hits[i + 1].begin) / 2;
-            emit(hits[i], room(out.size(), hits.size() - i), right);
+            emit(hits[i], room(spent, hits.size() - i), right);
         }
     }
-    const auto covered = out.size() - (taken.empty() ? 0 : 2 * (taken.size() - 1));
-    if (covered < text.size() && taken.size() < count && room(out.size(), 1)) {
+    const auto covered = spent - (taken.empty() ? 0 : 2 * (taken.size() - 1));
+    if (covered < text.size() && taken.size() < count && room(spent, 1)) {
         const auto words = terms(query);
         if (!words.empty() && (taken.empty() || words.size() > 1)) {
-            const auto hits = term_matches(text, words, taken, count - taken.size(), room(out.size(), 1));
-            for (auto hit : hits) emit(hit, room(out.size(), 1), text.size());
+            const auto hits = term_matches(text, words, taken, count - taken.size(), room(spent, 1));
+            for (auto hit : hits) emit(hit, room(spent, 1), text.size());
         }
     }
+    if (ranges_only) return editor_ranges(text, taken, matches);
     return {{"text", std::move(out)}, {"passages", std::move(passages)}};
 }
 
@@ -1609,8 +1645,14 @@ J local(const J &j) {
     const size_t limit = bounded(j, "max_bytes", 16384, 128, 1048576);
     if (name == "calculate") return Calculator(field(args, "expression")).evaluate();
     if (name == "page_read") return readable(field(args, "html"), limit);
-    if (name == "document_find")
-        return j.value("anchor_matches", false) ? anchored_passages(args, limit) : find_text(args, limit);
+    if (name == "document_find") {
+        const bool anchored = j.value("anchor_matches", false);
+        const bool ranges = j.value("ranges_only", false);
+        if (ranges && !anchored) reject("option", "Range-only results require anchored passages");
+        const bool match = j.value("include_match", false);
+        if (match && !ranges) reject("option", "Match positions require range-only results");
+        return anchored ? anchored_passages(args, limit, ranges, match) : find_text(args, limit);
+    }
     reject("local_tool", "Unknown local tool");
 }
 
