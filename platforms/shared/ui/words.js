@@ -537,6 +537,7 @@ const lexicon = {
   replySourceList: ["Web sources", "网页资料", "ウェブ資料"],
   replyOtherSources: ["Other sources sent to the model", "发给模型的其他资料", "モデルに送ったその他の資料"],
   replyProvidedSources: ["Sources sent to the model", "发给模型的资料", "モデルに送った資料"],
+  replyLinksLimited: ["Some links in the reply are missing from this list. Check the original reply for all citations.", "部分链接未列入此处。完整引用请查看原回答。", "この一覧に含まれないリンクがあります。引用全体は元の回答でご確認ください。"],
   replyLinkNote: ["Vey shows up to 16 public links for this turn. A matching URL shows what the model received. It does not verify the claim.", "最多显示本轮的 16 个公开链接。网址匹配只说明模型收到了哪些资料，不能证明结论正确。", "今回の公開リンクを最大16件表示します。URL の一致から分かるのはモデルが受け取った資料です。回答の正しさは保証されません。"],
   webDeliveryNote: ["Counts include excerpts sent to the model. A search result alone does not confirm a page was read.", "计数包含发给模型的节选。只有搜索结果时，不能证明已读到网页正文。", "モデルに送った抜粋も含みます。検索結果だけでは本文の取得は確認できません。"],
   callsWithoutApproval: ["Calls skipped without approval", "未获批准而跳过的调用次数", "承認を得られず見送った呼び出し数"],

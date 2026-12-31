@@ -3589,6 +3589,22 @@ void replyLinkRanges() {
     std::string many;
     for(int i=0;i<50;++i)many+=a+std::to_string(i)+"\n";
     assert(collect(many).size()==16);
+    const auto limited=[&](const std::string& text,size_t capacity=16) {
+        vey_reply_link rows[16];
+        int skipped=-1;
+        const auto used=vey_reply_link_ranges(reinterpret_cast<const uint8_t*>(text.data()),text.size(),
+                                               rows,capacity,&skipped);
+        const auto expected=collect(text,capacity);
+        assert(used==expected.size()&&(skipped==0||skipped==1));
+        for(size_t i=0;i<used;++i)
+            assert(expected[i]==text.substr(rows[i].offset,rows[i].length));
+        return skipped;
+    };
+    assert(!limited(a+" "+a,1)&&limited(a+" "+b,1));
+    assert(limited(many)&&!limited(a+" "+std::string(65536,' ')));
+    assert(!limited("["+a+"]("+b+")\n\x60"+c+"?example=1\x60\n~~~\n"+b+"#extra\n~~~"));
+    assert(limited("[record]("+a+") [other]("+b+"?q=x)"));
+    assert(limited(a+" "+b+"#details")&&limited(a+" [long]("+a+std::string(513,'x')+")"));
     const auto allowed=[](const std::string& text) {
         return vey_public_result_path(reinterpret_cast<const uint8_t*>(text.data()),text.size())!=0;
     };

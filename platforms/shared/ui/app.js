@@ -2137,7 +2137,7 @@ function replyTimingCard(message) {
 // only come from the terminal native receipt for an ordinary automatic turn.
 // This in-memory view is never serialized into a chat or future request.
 const linkLabels={page:"pageReceived",excerpt:"replyExcerpt",search:"replySearch",unmatched:"replyUnmatched"};
-function keepReplyLinks(reply,counts,key,rows=[],extra=[]) {
+function keepReplyLinks(reply,counts,key,rows=[],extra=[],limited=false) {
   const web=counts?.webDelivery;
   if(!web||(!web.pages&&!web.searches)||!Array.isArray(rows)||!Array.isArray(extra)||
      !reply.text||reply.text.length>65536||rows.length+extra.length>16||!(rows.length+extra.length))return;
@@ -2161,7 +2161,7 @@ function keepReplyLinks(reply,counts,key,rows=[],extra=[]) {
     if(!add(String.fromCharCode(...bytes.subarray(start,end)),kind,true))return;
   }
   for(const row of extra)if(!Array.isArray(row)||row.length!==2||!add(row[0],row[1],false))return;
-  counts.citations={links,key,text:reply.text};
+  counts.citations={links,key,text:reply.text,limited:limited===true};
 }
 function replyLinksButton(message) {
   const saved=toolActivity.get(message)?.citations;
@@ -2182,6 +2182,7 @@ function replyLinksButton(message) {
           ico("copy",t("copyLink")+" · "+address,()=>{if(live())return copy(address);})),
         dom("p",{dir:"ltr",class:"note"},address)));
     }
+    if(saved.limited)body.unshift(muted("replyLinksLimited"));
     page(title,[...body,muted("replyLinkNote")],null,"reply-link-context");
   })},icon("attach",15),dom("span",{},title+" · "+saved.links.length));
 }
@@ -6311,7 +6312,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
          !request.approvedContext?.switched&&request.sourceService===model.id&&service()===model&&
          permissionKey(model)===authorized&&(result.webLinks||result.publicWebResults))
         keepReplyLinks(reply,counts,authorized,result.webLinks,
-          request.publicReads&&request.reviewWebSources?result.publicWebResults:undefined);
+          request.publicReads&&request.reviewWebSources?result.publicWebResults:undefined,result.webLinksLimited);
       if(completed&&result.finalToolResults===true&&counts?.started>0&&counts.offered===reply.info.toolCount&&
          counts.started<=reply.info.calls&&reply.info.calls<=counts.proposed&&
          reply.info.rounds>=2&&reply.info.rounds<=counts.proposed+1&&!task.direct&&

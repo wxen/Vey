@@ -54,6 +54,7 @@ async function replyLinks(platform,lang) {
       assert.doesNotMatch(JSON.stringify([events,reply.value.info]),/webLinks|PrivateMarker/);
       for(const {event,value} of events)emit(event,value);
       const rows=reply.value.webLinks;
+      assert.equal(reply.value.webLinksLimited,mode==="no-tools"||mode==="no-url"?undefined:true);
       if(mode==="no-url") {
         assert.equal(command.reviewWebSources,true);
         assert.equal(rows,undefined);
@@ -88,6 +89,9 @@ async function replyLinks(platform,lang) {
     await control.click();
     assert.equal(requests.length,before);
     assert(panel.open&&panel.textContent.includes(t("replyLinkNote")));
+    assert.notEqual(t("replyLinksLimited"),"replyLinksLimited");
+    assert.equal(panel.textContent.includes(t("replyLinksLimited")),mode!=="no-url");
+    assert(!JSON.stringify([msg,requests,store]).includes(t("replyLinksLimited")));
     assert.deepEqual(panel.walk().filter(e=>e.kind==="h3").map(e=>e.textContent),
       [t(mode==="short"?"replyExcerpt":"pageReceived"),t("replySearch"),
        ...(mode==="no-url"?[]:[t("replyUnmatched")]),...(mode==="unlisted"?[t("replySearch")]:[])]);

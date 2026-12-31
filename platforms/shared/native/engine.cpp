@@ -3261,13 +3261,14 @@ struct Task {
             const auto& text=reply.at("text").get_ref<const std::string&>();
             if(text.size()>65536)return;
             vey_reply_link ranges[16];
-            const auto n=vey_reply_links(reinterpret_cast<const uint8_t*>(text.data()),text.size(),ranges,16);
+            int omitted=0;
+            const auto n=vey_reply_link_ranges(reinterpret_cast<const uint8_t*>(text.data()),text.size(),ranges,16,&omitted);
             Json links=Json::array();
             std::set<std::string> cited;
             for(size_t i=0;i<n;++i) {
                 const auto& range=ranges[i];
                 const auto address=text.substr(range.offset,range.length);
-                if(!safePage(address))continue;
+                if(!safePage(address)){omitted=1;continue;}
                 const auto it=observed.find(address);
                 const auto kind=it==observed.end()?"unmatched":it->second==Source::page?"page":
                     it->second==Source::excerpt?"excerpt":"search";
@@ -3283,6 +3284,7 @@ struct Task {
                         tier==Source::excerpt?"excerpt":"search"}));
                 }
             }
+            if(omitted&&(!links.empty()||!extra.empty()))reply["webLinksLimited"]=true;
             if(!links.empty())reply["webLinks"]=std::move(links);
             if(!extra.empty())reply["publicWebResults"]=std::move(extra);
         }

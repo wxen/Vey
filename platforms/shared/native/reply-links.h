@@ -27,11 +27,16 @@ static inline int vey_link_punctuation(const uint8_t *p, size_t n) {
 // A bounded subset of bare URLs and Markdown destinations. Do not infer
 // equivalence by stripping a query, fragment, port, escape or trailing slash.
 // Skip code spans, code fences and link labels (which can name another site).
-static inline size_t vey_reply_links(const uint8_t *s, size_t n, vey_reply_link *out, size_t capacity) {
+// An optional omission bit lets the sheet explain a partial list without
+// returning skipped addresses or making them eligible for a network request.
+static inline size_t vey_reply_link_ranges(const uint8_t *s, size_t n, vey_reply_link *out,
+                                           size_t capacity, int *omitted) {
+    if (omitted) *omitted = 0;
     if (!s || !out || !capacity || n > 65536) return 0;
     size_t used = 0, ticks = 0;
     int label = 0;
-    for (size_t i = 0; i < n && used < capacity && used < 16;) {
+    for (size_t i = 0; i < n; ) {
+        if ((used >= capacity || used >= 16) && (!omitted || *omitted)) break;
         if (s[i] == 96 || (s[i] == '~' && n-i >= 3 && s[i+1] == '~' && s[i+2] == '~')) {
             size_t start = i;
             while (i < n && s[i] == s[start]) ++i;
@@ -67,13 +72,22 @@ static inline size_t vey_reply_links(const uint8_t *s, size_t n, vey_reply_link 
             size_t k = 0;
             while (k < used && (out[k].length != length || memcmp(s+out[k].offset, s+i, length))) ++k;
             if (k == used) {
+                if (used >= capacity || used >= 16) {
+                    if (omitted) *omitted = 1;
+                    break;
+                }
                 out[used].offset = i;
                 out[used++].length = length;
             }
+        } else if (omitted && length > 8) {
+            *omitted = 1;
         }
         i = end;
     }
     return used;
+}
+static inline size_t vey_reply_links(const uint8_t *s, size_t n, vey_reply_link *out, size_t capacity) {
+    return vey_reply_link_ranges(s, n, out, capacity, NULL);
 }
 // A result omitted from the answer needs stricter checks before display.
 // The caller must also require the platform's public-read eligibility.

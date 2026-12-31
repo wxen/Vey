@@ -244,7 +244,7 @@ private struct ReplyLinks: View {
     let text: String
 
     var body: some View {
-        let links = app.recentReplyLinks(for: messageID)
+        let (links, limited) = app.recentReplyLinks(for: messageID)
         if !links.isEmpty, app.messages.last?.text.utf8.elementsEqual(text.utf8) == true {
             Button { showing = true } label: {
                 Label(L("Web sources") + " · \(links.count)", systemImage: "link")
@@ -257,6 +257,11 @@ private struct ReplyLinks: View {
             .sheet(isPresented: $showing) {
                 NavigationStack {
                     Form {
+                        if limited {
+                            Text(L("Some links in the reply are missing from this list. Check the original reply for all citations."))
+                                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("reply-links-limited")
+                        }
                         section(links.filter(\.mentioned), title: L("Links in this reply"))
                         section(links.filter { !$0.mentioned },
                                 title: links.contains(where: \.mentioned)
@@ -275,7 +280,7 @@ private struct ReplyLinks: View {
                     }
                 }
                 #if os(macOS)
-                .frame(width: 520, height: min(565, 236 + CGFloat(links.count) * 69))
+                .frame(width: 520, height: min(565, (limited ? 300 : 236) + CGFloat(links.count) * 69))
                 #endif
             }
             .onChange(of: phase) { _, value in if value == .background { showing = false } }

@@ -124,17 +124,19 @@ struct ToolContinuity: Sendable {
             }
         }
 
-        func links(in text: String) -> [ReplyLink] {
+        func links(in text: String, limited: inout Bool) -> [ReplyLink] {
             guard !overflow, !observed.isEmpty, text.utf8.count <= 65_536 else { return [] }
             var used = Set<Data>(), links = [ReplyLink]()
             if text.contains("https://") {
                 let utf8 = Array(text.utf8)
                 var ranges = Array(repeating: vey_reply_link(), count: 16)
-                let count = vey_reply_links(utf8, utf8.count, &ranges, 16)
+                var omitted: CInt = 0
+                let count = vey_reply_link_ranges(utf8, utf8.count, &ranges, 16, &omitted)
+                limited = omitted != 0
                 for item in ranges.prefix(count) {
                     let value = utf8[item.offset..<(item.offset + item.length)]
                     let address = String(decoding: value, as: UTF8.self)
-                    guard PublicReadTrail.publicLink(address) else { continue }
+                    guard PublicReadTrail.publicLink(address) else { limited = true; continue }
                     let key = Data(SHA256.hash(data: Data(value)))
                     used.insert(key)
                     links.append(ReplyLink(address: address, source: observed[key] ?? .unmatched, mentioned: true))
@@ -420,6 +422,7 @@ struct ToolContinuity: Sendable {
         private let user: Stamp, reply: Stamp
         fileprivate let log: Log
         private let links: [ReplyLink]
+        let limitedLinks: Bool
 
         fileprivate static func eligible(_ item: Message, _ role: String) -> Bool {
             item.role == role && item.complete && !item.id.isEmpty && !item.text.isEmpty &&
@@ -437,7 +440,9 @@ struct ToolContinuity: Sendable {
             self.user = Stamp(user)
             self.reply = Stamp(reply)
             var retained = log
-            links = retained.counts?.webDelivery == nil ? [] : retained.webIndex.links(in: reply.text)
+            var limited = false
+            links = retained.counts?.webDelivery == nil ? [] : retained.webIndex.links(in: reply.text, limited: &limited)
+            limitedLinks = limited && !links.isEmpty
             // The log used by the next turn retains no URL or lookup index.
             retained.webIndex = WebIndex()
             self.log = retained

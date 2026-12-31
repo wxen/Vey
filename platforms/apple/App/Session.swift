@@ -875,17 +875,18 @@ final class Session {
         return previousTools?.activity(current, user: messages[messages.count - 2], reply: reply)
     }
 
-    func recentReplyLinks(for replyID: String) -> [ToolContinuity.ReplyLink] {
+    func recentReplyLinks(for replyID: String) -> (links: [ToolContinuity.ReplyLink], limited: Bool) {
         guard !running, !current.privateMode, messages.count >= 2, let reply = messages.last,
             reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected),
             prefs.allowsChatTool("web_search") || prefs.allowsChatTool("page_read")
-        else { return [] }
+        else { return ([], false) }
         let links = previousTools?.replyLinks(current, user: messages[messages.count - 2], reply: reply) ?? []
-        return links.filter { link in
+        let visible = links.filter { link in
             if link.mentioned { return true }
             return prefs.alwaysAllowReadTools && !prefs.confirmEveryTime
                 && prefs.allowsChatTool(link.source == .search ? "web_search" : "page_read")
         }
+        return (visible, !visible.isEmpty && previousTools?.limitedLinks == true)
     }
 
     func recentPageSites(for replyID: String) -> [ToolContinuity.PageSite] {

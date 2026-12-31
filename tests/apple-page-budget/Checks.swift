@@ -1248,6 +1248,8 @@ enum Fixture {
             precondition(observed?.webDelivery == expected)
             if let links {
                 let shown = bound!.replyLinks(chat, user: question, reply: reply)
+                // The fixture also contains three non-comparable destinations.
+                precondition(bound!.limitedLinks == !shown.isEmpty)
                 let result = shown.filter(\.mentioned)
                 precondition(shown.filter { !$0.mentioned }.map(\.address) == others)
                 precondition(result.map(\.source) == links)
@@ -1303,6 +1305,16 @@ enum Fixture {
             let received = bound.replyLinks(chat, user: question, reply: withoutLink)
             precondition(received.count == 1 && !received[0].mentioned && received[0].source == .search)
             precondition(received[0].address == "https://example.org/library")
+            precondition(!bound.limitedLinks)
+            let hidden = "https://example.org/article/" + String(repeating: "b", count: 32)
+            for suffix in ["", " [other](\(hidden))", " [details](\(url)?private=1)"] {
+                let output = Message(role: "assistant", text: "[Source](\(url))" + suffix)
+                let check = ToolContinuity.Bound(log, thread: chat, user: question, reply: output)!
+                let current = check.replyLinks(chat, user: question, reply: output)
+                precondition(check.limitedLinks == !suffix.isEmpty)
+                precondition(current.filter(\.mentioned).map(\.address) == [url])
+                precondition(!current.contains { $0.address == hidden || $0.address.contains("?") })
+            }
         }
         func missing(_ outcome: ToolOutcome, id: String = "r", handler: Bool = true,
                      progress: WebProgress? = .unread, denied: Bool = false) -> ToolDelivery {
