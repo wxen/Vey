@@ -11,6 +11,7 @@ import Foundation
         try await discoveryChecks()
         try await researchChecks(path)
         try await wholeAttachmentChecks(path)
+        try await previewBoundaryChecks(path)
         try await noteChecks(path)
         try planChecks()
         try webEvidenceChecks()
@@ -174,6 +175,52 @@ import Foundation
             }
         }
         print("Whole attachment, reindexing, current file, private chat, checkpoint and earlier request checks passed")
+    }
+
+    static func previewBoundaryChecks(_ path: URL) async throws {
+        let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "fixture")
+        let model = Service.preset(.chat, "deepseek")
+        let question = "Which entrance?"
+        let head = String(repeating: "a", count: 11_999) + "👩🏽‍💻"
+        let visible = question + "\n\n<attachment>\n" + head + "\n</attachment>"
+        let note = "\n[Attachment continues beyond this preview. If available, document_find can search the attached text.]"
+        let plain = "\n[Attachment preview ends here. Later text is omitted.]"
+        for enabled in [true, false] {
+            var prefs = Preferences()
+            prefs.services = [model]
+            prefs.selectedChat = model.id
+            prefs.setChatTool("document_find", enabled: enabled)
+            let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
+            var systems = Set<String>()
+            var costs = [Int]()
+            for suffix in ["", "HIDDEN_DESTINATION"] {
+                let thread = Conversation(title: "Preview", modelID: model.id)
+                let user = Message(role: "user", text: question, filename: "schedule.txt", attachmentExcerpt: head + suffix)
+                try await store.persist(thread, messages: [user])
+                let turn = UserTurn(conversation: thread, history: [user], research: false, image: nil, mime: nil)
+                let (plan, rows, bench) = try await agent.prepare(turn, routes: [model])
+                let expected = visible + (suffix.isEmpty ? "" : enabled ? note : plain)
+                precondition(rows.last?.string("content").utf8.elementsEqual(expected.utf8) == true)
+                precondition(plan.objects("messages").last?.string("content") == expected)
+                precondition(bench.availableTools.contains("document_find") == enabled)
+                precondition(bench.documents.first?.text == head + suffix)
+                let original = try await store.transcript(thread.id)
+                precondition(original == [user])
+                systems.insert(plan.string("system"))
+                costs.append(plan.integer("estimated_tokens"))
+            }
+            precondition(systems.count == 1 && costs[1] > costs[0])
+            var tight: Object = ["estimated_tokens": costs[0], "messages": [["role":"user","content":visible]]]
+            let original = try Native.json(tight)
+            try Agent.markPreviewEnd(&tight, budget: costs[1] - 1, canFind: enabled)
+            let same = try Native.json(tight)
+            precondition(same == original)
+            try Agent.markPreviewEnd(&tight, budget: costs[1], canFind: enabled)
+            precondition(tight.integer("estimated_tokens") == costs[1])
+            try Agent.markPreviewEnd(&tight, budget: 24576, canFind: enabled)
+            precondition(tight.objects("messages").last?.string("content") == visible + (enabled ? note : plain))
+        }
+        print("Verified clipped current file, exact boundary, local tool policy, spare room and immutable history")
     }
 
     static func noiseMatrix(thread: Conversation, task: Object, base: [Message], outputDir: URL, model: Service)

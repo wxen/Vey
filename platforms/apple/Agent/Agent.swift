@@ -105,6 +105,23 @@ struct Agent: Sendable {
     let events: EventSink
     let allow: Permission
 
+    /// Charge the notice only from spare space after model selection and
+    /// compaction. It cannot evict a prior turn, change effort or cause a
+    /// longer-route prompt. This is never part of the saved user message.
+    static func markPreviewEnd(_ prepared: inout Object, budget: Int, canFind: Bool) throws {
+        let note = canFind
+            ? "\n[Attachment continues beyond this preview. If available, document_find can search the attached text.]"
+            : "\n[Attachment preview ends here. Later text is omitted.]"
+        let cost = try ContextPlan.toolAllowance([["role": "user", "content": note]])
+        let used = prepared.integer("estimated_tokens")
+        var rows = prepared.objects("messages")
+        guard used > 0, cost <= budget - used, let last = rows.last, last.string("role") == "user",
+              let text = last["content"] as? String, text.hasSuffix("\n</attachment>") else { return }
+        rows[rows.count - 1]["content"] = text + note
+        prepared["messages"] = rows
+        prepared["estimated_tokens"] = used + cost
+    }
+
     /// Exposed separately for offline regression tests of real prompt inputs.
     func prepare(_ turn: UserTurn, routes: [Service]) async throws -> (Object, [Object], ToolBench) {
         let turn = turn.resolved()
@@ -210,13 +227,15 @@ struct Agent: Sendable {
         }
         var sendable = context.rows.filter { $0.complete && !$0.promptText.isEmpty }
         while sendable.first?.role == "assistant" { sendable.removeFirst() }
-        let history: [Object] = sendable.map {
-            let text =
-                $0.attachmentExcerpt == nil
-                ? $0.text
-                : $0.text + "\n\n<attachment>\n" + ($0.attachmentExcerpt ?? "").prefixString(12000)
-                    + "\n</attachment>"
-            return ["role": $0.role, "content": text]
+        var clippedCurrentFile = false
+        let history: [Object] = sendable.enumerated().map { index, message in
+            guard let file = message.attachmentExcerpt else { return ["role": message.role, "content": message.text] }
+            let preview = file.prefix(12_000)
+            if index == sendable.count - 1, message.id == turn.history.last?.id {
+                clippedCurrentFile = preview.endIndex != file.endIndex
+            }
+            let text = message.text + "\n\n<attachment>\n" + preview + "\n</attachment>"
+            return ["role": message.role, "content": text]
         }
         guard history.last?.string("role") == "user" else { throw VeyFault.malformed }
         // Positions belong to this filtered SDK input, not the stored transcript.
@@ -295,6 +314,10 @@ struct Agent: Sendable {
                 input["checkpoint"] = ""
                 prep = try Native.agent(input)
             }
+        }
+        if clippedCurrentFile, !turn.research, turn.image == nil {
+            try Self.markPreviewEnd(&prep, budget: prefs.contextBudget,
+                                     canFind: bench.availableTools.contains("document_find"))
         }
         let used = prep["used_memories"] as? [String] ?? []
         bench.evidence = researchDraft?.evidence ?? RequestEvidence()
