@@ -79,6 +79,8 @@ struct ToolDelivery: Sendable {
     // A negative answer to this proposal on this device, independent of
     // an unsupported name, provider refusal or OS permission failure.
     var approvalMissing = false
+    // Set only when the local allowance rejects a verified search before dispatch.
+    var blockedSearchAtLimit = false
     // Local metadata only. Never put the lookup key in messages or diagnostics.
     var deliveredWebKey: DeliveredWebKey? = nil
     // Only the local dispatch path can set this. A response body is never proof.

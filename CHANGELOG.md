@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explain when a search provided [no automatically readable link](docs/web-routing.md#correcting-a-reference). On Apple devices, keep a verified unread-page notice when the app blocks another search at the local limit.
+
 - Explain rejected local calculations with a short correction for that kind of error. A malformed expression never runs again by itself.
 - If a model supplies an exact, verified result URL to a reference-only reader, the rejection can identify the corresponding reference for a new proposal. The rejection itself never opens the page.
 - Flag a [partial list of links](docs/reply-sources.md) without displaying any excluded address.

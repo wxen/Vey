@@ -758,6 +758,7 @@ const lexicon = {
   awaitingWebApproval: ["Waiting for your approval", "等待你确认", "承認待ち"],
   searchingWeb: ["Searching the web", "正在搜索网页", "ウェブを検索中"],
   searchEmpty: ["No search results", "未找到搜索结果", "検索結果はありませんでした"],
+  noPageReferences: ["None of these search results has a link Vey can read automatically. No page was requested.", "本轮搜索结果没有可自动读取的链接，未发送读页请求。", "今回の検索結果に自動で読み取れるリンクがないため、ページの取得をリクエストしませんでした。"],
   searchUnusable: ["The search service returned entries, but none provided a usable HTTPS link and excerpt.", "搜索服务返回了条目，但没有一条同时提供可用的 HTTPS 链接和摘要。", "検索結果はありましたが、利用できる HTTPS リンクと抜粋の両方が揃ったものはありませんでした。"],
   searchOne: ["Found 1 result", "找到 1 条搜索结果", "検索結果は 1 件です"],
   searchCount: ["Found {n} results", "找到 {n} 条搜索结果", "検索結果は {n} 件です"],

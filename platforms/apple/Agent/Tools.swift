@@ -61,6 +61,8 @@ actor PublicReadTrail {
     private var resultCounts = [String: Int]()
     private var pageKeys = [String]()
     private var deliveredKeys = 0
+    private var hasSearchRows = false
+    private var deliveredSearchRows = false
     private var issuer: Service?
     private var alternateIssuer = false
     private var privateSource = false
@@ -125,6 +127,8 @@ actor PublicReadTrail {
         privateSource = true
         pageKeys.removeAll()
         deliveredKeys = 0
+        hasSearchRows = false
+        deliveredSearchRows = false
         issuer = nil
     }
 
@@ -146,12 +150,20 @@ actor PublicReadTrail {
         let labeled = try Native.json(rows)
         guard labeled.utf8.count <= 16_000 else { return body }
         pageKeys = pending
+        if rows.contains(where: { !$0.string("url").isEmpty }) { hasSearchRows = true }
         issuer = service
         alternateIssuer = alternate
         return labeled
     }
     var acceptsReferences: Bool { !privateSource }
-    func confirmDelivery() { deliveredKeys = pageKeys.count }
+    func confirmDelivery() {
+        deliveredKeys = pageKeys.count
+        deliveredSearchRows = hasSearchRows
+    }
+    func noDeliveredReference(from service: Service, alternate: Bool) -> Bool {
+        !privateSource && issuer == service && alternateIssuer == alternate
+            && deliveredSearchRows && deliveredKeys == 0 && available(.read)
+    }
     func resolve(_ key: String, from service: Service, alternate: Bool) -> String? {
         guard !privateSource, issuer == service, alternateIssuer == alternate,
             (2...3).contains(key.utf8.count), let n = Int(key.dropFirst()), n >= 1, n <= deliveredKeys,
@@ -743,6 +755,7 @@ struct ToolBench {
         var automaticPublicRead = false
         var enteredHandler = false
         var approvalMissing = false
+        var blockedSearch = false
         var webKey: DeliveredWebKey?
         func result(_ value: String, _ outcome: ToolOutcome) -> ToolDelivery {
             ToolDelivery(
@@ -750,7 +763,7 @@ struct ToolBench {
                 outcome: outcome, evidence: localSources, web: web,
                 localPageURL: source.isEmpty && origin == "page_read" && outcome == .completed ? args.string("url") : nil,
                 automaticPublicRead: automaticPublicRead, enteredHandler: enteredHandler,
-                approvalMissing: approvalMissing,
+                approvalMissing: approvalMissing, blockedSearchAtLimit: blockedSearch,
                 deliveredWebKey: webKey != nil && enteredHandler && !outcome.failed && outcome != .empty
                     && value.utf8.count <= 16_000 ? webKey : nil)
         }
@@ -785,6 +798,12 @@ struct ToolBench {
                     guard args.count == 1, let service = referenceService,
                         let link = await readTrail.resolve(requested, from: service, alternate: alternateAccount)
                     else {
+                        if args.count == 1, !requested.isEmpty, let service = referenceService,
+                           await readTrail.noDeliveredReference(from: service, alternate: alternateAccount) {
+                            await events(.notice(origin + " · " + L("None of these search results has a link Vey can read automatically. No page was requested.")))
+                            return result("No page was requested. None of the search results delivered this turn has a ref. "
+                                + "Treat these results as leads. Do not infer a ref from rank.", .unavailable)
+                        }
                         await events(.notice(origin + " · " + L("The reference did not match a usable search result for this turn. No page was requested.")))
                         if args.count == 1, let address = args["url"] as? String, let service = referenceService,
                             let key = await readTrail.deliveredReference(for: address, from: service, alternate: alternateAccount) {
@@ -851,6 +870,10 @@ struct ToolBench {
                     }
                 }
                 if provider.includesDeepSeekWeb, !(await readTrail.available(action)) {
+                    // This is a local rejection before any approval decision.
+                    // It says nothing about whether the query could be sent.
+                    blockedSearch = action == .search && sameAccount && mayRead && !alternateAccount
+                        && !researchTurn && !valid.flag("partial")
                     throw VeyFault.native("web_turn_limit")
                 }
             }

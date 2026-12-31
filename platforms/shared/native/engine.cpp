@@ -41,6 +41,7 @@ struct Failure {
     int usedOutput=0,higherOutput=0;
     bool searchUnusable=false;
     bool deepSeekFetch404=false;
+    bool noPageReferences=false;
 };
 
 [[noreturn]] void fail(const char* code, int status = 0) {
@@ -3737,6 +3738,26 @@ struct Task {
           catch(const Json::exception&) {return false;}
     }
 
+    // Only explain an already rejected reference. The preceding search was
+    // matched against the model request. Recheck its live turn without a debit.
+    bool noPageReferences(const Route& model,const Route& reader,const Json& args) noexcept {
+        try {
+            if(!referenceReader||reviewedSearch||publishedRefs||!pageRefs.empty()||!publicPages.empty()||
+               lastSearchLinks.empty()||lastSearchLinks.size()>5||!plainRoute(model)||
+               args.size()!=1||!args.contains("ref")||!args.at("ref").is_string())return false;
+            const auto& ref=args.at("ref").get_ref<const std::string&>();
+            if(ref!="p10"&&(ref.size()!=2||ref[0]!='p'||ref[1]<'1'||ref[1]>'9'))return false;
+            auto target=reader;
+            target.pageReference=true;
+            Lock guard(storageMutex);
+            const auto cfg=readConfig(host);
+            if(!currentReplyRoute(cfg,model,webRevision)||!checkTurn(target,cfg))return false;
+            const auto& turn=webTurns.at(webTurn);
+            live();
+            return !turn.workers&&turn.searches==1&&!turn.pages;
+        } catch(...) {return false;}
+    }
+
     void webOutcome(const std::string& name,const Json& result,bool canRead) {
         if(BatchLookups::reused(result))return;
         if(result.contains("error")) {
@@ -4315,7 +4336,11 @@ struct Task {
                         const bool share=canShareLookup&&calls.size()>1&&call.at("arguments")==args;
                         results[key]=webLookup(name=="page_read"?reader:search,route,name,args,temporary,materials,
                                                automaticBatch,fromResult,share?&batch:nullptr,key);
-                    } catch(const Failure& error) {
+                    } catch(Failure& error) {
+                        if(error.code=="web_url"&&name=="page_read"&&officialDeepSeek&&searchFollowup&&
+                           round==1&&startedCalls==1&&calls.size()==1&&onlyToolSpacing(text)&&
+                           call.at("arguments")==args&&noPageReferences(route,reader,args))
+                            error.noPageReferences=true;
                         if(error.searchUnusable) {
                             if(!worker)progress("webStatus",{{"stage","searchUnusable"}});
                             throw;
@@ -5070,6 +5095,7 @@ std::string run(Host& host, std::string_view input) {
         if(e.modelAfterSearch)reply["modelAfterSearch"]=true;
         if(e.searchUnusable)reply["searchUnusable"]=true;
         if(e.deepSeekFetch404)reply["deepSeekFetch404"]=true;
+        if(e.noPageReferences)reply["noPageReferences"]=true;
         if(e.higherOutput>e.usedOutput&&e.usedOutput>0)
             reply["replyBudget"]={{"used",e.usedOutput},{"higher",e.higherOutput}};
     } catch (const Json::exception&) {

@@ -44,6 +44,10 @@ In a reference-only chat, a result can appear first in a list and still have the
 
 In the development version, if the model supplies only the exact public URL of an already delivered and still eligible result, a local rejection can include the correct short reference. Vey opens no page for the rejected call. A new proposal goes through the normal permission and budget checks. The hint does not repeat a URL or grant access to any other page.
 
+A search can also return useful leads with no link the app can read automatically. If the model tries a reference in that case, Vey can explain that it sent no page request. This differs from a reader service returning HTTP 404. The notice cannot establish whether a page exists or whether the links would open in a browser.
+
+On Apple devices, the explanation can accompany the rejected reference after the model receives these results. A later search with a usable reference can still lead to a read. On Android and Windows, a single rejected reference after one verified automatic DeepSeek search can show the explanation on the current error. It disappears when the failure or permission changes. Neither path adds a request or changes a link.
+
 ## When the model checks the same source again
 
 In the current development source, two identical automatic read requests in **one assistant message** can share one observation. The first call gets the evidence. The other gets its own brief receipt. That receipt identifies a shared observation and does not claim that the site confirmed the result twice.

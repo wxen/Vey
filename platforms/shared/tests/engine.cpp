@@ -2520,6 +2520,69 @@ void deepSeekWeb() {
         if(!bad&&!withdrawn)activity(reply,4,3,1+reads);
         end(m,q);
     }
+    // A rejected reference may explain a completed search. Neither the
+    // explanation nor the address can become a tool result or a new request.
+    for(const std::string mode:{"five","empty","mixed","early","invalid","url","extra","withdrawn",
+                                "account","ended","workers","spent","private","temporary","research"}) {
+        Mock m;
+        save(m,root);
+        auto q=make(m,mode=="workers");
+        const bool urlOnly=mode=="private"||mode=="temporary"||mode=="research";
+        if(urlOnly) {
+            q[mode]=true;
+            refresh(m,q);
+            if(mode=="research") {
+                q["approvedMainTools"]=q.at("approvedContext").at("toolScope");
+                q.erase("approvedContext");
+            }
+            m.grant=true;
+        }
+        const auto revision=m.call({{"op","config"}}).at("revision");
+        q.update({{"id","refs"},{"approvedService","model"},{"approvedRevision",revision}});
+        int models=0,lookups=0;
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(!req.modelRequest) {
+                assert(req.url==root+"/v1/tools/search");
+                ++lookups;
+                Json rows=Json::array();
+                if(mode!="empty")for(int n=1;n<=5;++n)
+                    rows.push_back({{"url",mode=="mixed"&&n==5?page:page+"?id="+std::to_string(n)},
+                                    {"snippet","Public lead."},{"ref","p1"}});
+                sink(Json{{"type","text"},{"results",rows}}.dump());
+                return Response{200,0,{},{}};
+            }
+            assert(req.body.find("noPageReferences")==std::string::npos);
+            if(++models==1&&mode!="early")return search(sink);
+            if(mode!="early") {
+                const auto content=Json::parse(req.body).at("messages").back().at("content").get<std::string>();
+                const auto rows=Json::parse(content).at("results");
+                assert(rows.size()==(mode=="empty"?0:5));
+                for(const auto& row:rows)assert(row.contains("ref")==(mode=="mixed"&&row.at("url")==page));
+            }
+            if(mode=="withdrawn")m.data["data-prefs"]=R"({"model":"model","modelVersion":1,"confirmEvery":true})";
+            if(mode=="account") {
+                auto cfg=Json::parse(m.data.at("services"));
+                cfg["services"][0]["apiKey"]="changed";
+                m.data["services"]=cfg.dump();
+            }
+            if(mode=="ended")end(m,q);
+            Json args{{"ref",mode=="invalid"?"p01":"p2"}};
+            if(mode=="url")args={{"url",page}};
+            if(mode=="extra")args["url"]=page;
+            return callTool(sink,"page_read",args,"read");
+        };
+        for(int pass=0;pass<(mode=="spent"?2:1);++pass) {
+            models=lookups=0;
+            const bool schema=urlOnly||mode=="url"||mode=="extra";
+            Json expected{{"id","refs"},{"ok",false},{"error",schema?"tool":"web_url"},{"status",0}};
+            if(mode=="five"||(mode=="spent"&&!pass))expected["noPageReferences"]=true;
+            assert(Json::parse(run(m,q.dump()))==expected);
+            assert(lookups==(mode!="early")&&models==lookups+1);
+            assert(prompts(m)==(mode=="private"||mode=="temporary"));
+        }
+        for(const auto& event:m.events)assert(event.dump().find("?id=")==std::string::npos);
+        end(m,q);
+    }
     // URL-only branches never publish labels. Test the wire after a public
     // result too, so no later operation silently changes the advertised type.
     for(const std::string mode:{"user-url","literal","manual","strict","temporary","research","zero-workers","attachment",

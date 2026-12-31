@@ -261,6 +261,7 @@ struct ToolContinuity: Sendable {
         // A zero page count alone can mean no read, a refusal or a duplicate.
         // Only a verified handler outcome can qualify a completed answer.
         fileprivate var unreadPages = 0
+        fileprivate var blockedSearches = 0
 
         // A result can be just a title or URL. Only post-budget source text
         // from every proposed tool qualifies for an answer-failure notice.
@@ -307,6 +308,11 @@ struct ToolContinuity: Sendable {
                     return
                 }
                 if excerpt && item.automaticPublicRead && !item.approvalMissing { excerptSearches += 1 }
+                if method == "web_search", item.blockedSearchAtLimit, !item.enteredHandler,
+                   item.outcome == .unavailable, !item.approvalMissing, item.web == nil,
+                   bench.searchSource.service?.includesDeepSeekWeb == true {
+                    blockedSearches += 1
+                }
                 if method == "page_read", item.enteredHandler, !item.approvalMissing,
                     item.outcome == .unavailable, item.web == .unread, item.localPageURL == nil {
                     unreadPages += 1
@@ -454,9 +460,11 @@ struct ToolContinuity: Sendable {
             // Account for the whole turn, including searches in the same
             // assistant message and separate unsuccessful reads. A missing,
             // skipped or unrelated operation cannot stand in for a failed read.
+            // A verified local search cap cannot erase an earlier failed read.
             guard !log.accountingLost, let counts = log.counts, counts.offered > 0,
-                counts.started == counts.proposed, counts.unapproved == 0,
+                counts.unapproved == 0, counts.started + log.blockedSearches == counts.proposed,
                 let delivery = counts.webDelivery, delivery.pages == 0,
+                log.blockedSearches == 0 || (delivery.searches == 2 && counts.proposed <= 8),
                 (1...2).contains(delivery.searches), (1...2).contains(log.unreadPages)
             else { return false }
             return counts.started == delivery.searches + log.unreadPages

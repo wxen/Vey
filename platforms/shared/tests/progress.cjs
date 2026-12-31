@@ -235,11 +235,16 @@ async function unusableSearch(platform,lang) {
   const first=tool("one","web_search",{query:"library hours"});
   const good={url:link,snippet:"PrivateMarker"},bad={url:"http://example.com/RejectedMarker",snippet:"RejectedMarker"};
   const rejected=search([bad,{url:other,title:"RejectedMarker"}]);
+  // This is a successful search. Its excerpt reaches the model, but the
+  // returned address cannot acquire a reference for automatic reading.
+  const noRefs=[first,search([{...good,url:link+"?id=PrivateMarker"}]),
+    {...tool("read","page_read",{ref:"p1"}),excerpts:1}];
   // These simulated responses contain unexpected body metadata. They can
   // support a Fetch diagnostic but cannot authorize a new model request.
   const rejectedRead=(status,extra={})=>[first,search([good]),tool("read","page_read",{ref:"p1"}),
     {to:"read",status,errorBody:"RejectedMarker",...extra}];
   const cases={
+    noRefs,oldRefs:noRefs,malformedRefs:noRefs,stopRefs:noRefs,staleRefs:noRefs,
     fetch404:rejectedRead(404),win404:rejectedRead(404,{transportError:"network"}),
     oldFetch:rejectedRead(404),malformedFetch:rejectedRead(404),stopFetch:rejectedRead(404),
     wrongOrigin:rejectedRead(404,{proxyStatus:200}),failedTLS:rejectedRead(404,{transportError:"tls"}),
@@ -293,6 +298,15 @@ async function unusableSearch(platform,lang) {
         assert.doesNotMatch(JSON.stringify([ordinary.reply,ordinary.events]),hidden);
         assert.deepEqual(ordinary.reply.value,rest);
       }
+      assert.equal(reply.noPageReferences,packets===noRefs?true:undefined,mode);
+      if(packets===noRefs) {
+        assert.deepEqual(reply,{id:q.id,ok:false,error:"web_url",status:0,noPageReferences:true});
+        assert.doesNotMatch(JSON.stringify(events),/noPageReferences|permission|reading/);
+        if(mode==="oldRefs")delete reply.noPageReferences;
+        if(mode==="malformedRefs")reply.noPageReferences=1;
+        if(mode==="staleRefs")api.scope().config.revision++;
+        if(mode==="stopRefs")void api.stopRunning();
+      }
       assert.equal(reply.deepSeekFetch404,confirmed?true:undefined,mode);
       if(status) {
         assert.deepEqual(reply,{id:q.id,ok:false,error:"http",status,...(confirmed?{deepSeekFetch404:true}:{})});
@@ -310,7 +324,7 @@ async function unusableSearch(platform,lang) {
         assert.deepEqual(last,{stage:"searchUnusable"});
         assert.equal(ids.progress.textContent,note);
       } else if(mode==="mixed"||mode==="empty")assert.deepEqual(last,{stage:"results",count:mode==="mixed"?1:0});
-      else if(mode==="model404")assert.deepEqual(last,{stage:"results",count:1});
+      else if(mode==="model404"||packets===noRefs)assert.deepEqual(last,{stage:"results",count:1});
       else assert.deepEqual(last,packets.at(-1).to==="read"?{stage:"reading",count:1}:{stage:"searching"});
       if(mode==="missing")delete reply.searchUnusable;
       if(mode==="malformed")reply.searchUnusable=1;
@@ -332,6 +346,23 @@ async function unusableSearch(platform,lang) {
     assert.equal(ids.messages.textContent.includes(note),marked&&!!cases[mode],mode);
     const detailed=mode==="fetch404"||mode==="win404";
     assert.equal(ids.messages.textContent.includes(fetchNote),detailed,mode);
+    const explanation=t("noPageReferences");
+    assert.equal(explanation,api.lexicon.noPageReferences[lang]);
+    assert.equal(ids.messages.textContent.includes(explanation),mode==="noRefs",mode);
+    assert(!saved.includes(explanation)&&!saved.includes("noPageReferences"));
+    if(packets===noRefs) {
+      assert.equal(message.failure.error,mode==="stopRefs"?"cancelled":"web_url");
+      assert.equal(ids.messages.textContent.includes(api.reason(message.failure)),mode!=="noRefs");
+      assert.equal(api.visibleTurns(state.messages).length,0);
+      if(mode==="noRefs") {
+        api.scope().preferences.confirmEvery=true;
+        assert(!api.turn(message,1).textContent.includes(explanation));
+        api.scope().preferences.confirmEvery=false;
+        message.failure={...message.failure};
+        assert(!api.turn(message,1).textContent.includes(explanation));
+      }
+      continue;
+    }
     if(status) {
       assert.equal(message.failure.error,mode==="stopFetch"?"cancelled":"http",mode);
       if(mode!=="stopFetch") {

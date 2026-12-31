@@ -1352,6 +1352,38 @@ enum Fixture {
         let time = ToolDelivery(id: "t", name: "local_time", content: "Clock",
                                 outcome: .completed, evidence: RequestEvidence(), web: nil, enteredHandler: true)
         try measure([snippet, secondSearch, unread, time], bothSearches)
+        // Failure wording is not evidence that the host blocked a search.
+        // Only the typed local rejection can account for a skipped proposal.
+        var official = Service.preset(.chat, "deepseek")
+        official.keyID = "fixture-search"
+        var standard = Preferences()
+        standard.services = [official]
+        standard.selectedChat = official.id
+        var capped = ToolBench(prefs: standard, store: store, memories: [], documents: [],
+            events: { _ in }, allow: { _ in preconditionFailure("Local search cap") }, exchangeID: uuid())
+        capped.chat = official
+        try await capped.setup(question.text, research: false)
+        let route = try capped.readTrail.bounded(standard.route(official), .search)
+        for _ in 0..<2 { try await route.beforeResume?() }
+        let refused = try await capped.run(["id": "s3", "name": "web_search", "arguments": ["query": "New schedule"]])
+        precondition(refused.blockedSearchAtLimit && !refused.approvalMissing && !refused.enteredHandler)
+        precondition(refused.web == nil && refused.message.count == 4)
+        let verified = [snippet, secondSearch, unread, refused]
+        try measure(verified, bothSearches, using: capped, notice: true)
+        try measure(verified + [secondRead], bothSearches, using: capped, notice: true)
+        try measure(verified, bothSearches)
+        try measure(verified, nil, using: capped, stale: true)
+        try measure([snippet, unread, refused], one, using: capped)
+        try measure([snippet, secondSearch, refused], bothSearches, using: capped)
+        try measure(verified + [time], bothSearches, using: capped)
+        try measure(verified + [page("Correction", id: "r2")], Web(searches: 2, pages: 1), using: capped)
+        var unproven = refused
+        unproven.blockedSearchAtLimit = false
+        try measure([snippet, secondSearch, unread, unproven], bothSearches, using: capped)
+        var missingApproval = refused
+        missingApproval.approvalMissing = true
+        try measure([snippet, secondSearch, unread, missingApproval], bothSearches, using: capped)
+        try measure(verified + [missing(.declined, id: "r2", handler: false, denied: true)], bothSearches, using: capped)
         // A real search and read usually arrive in separate model responses.
         var successive = ToolContinuity.Log()
         for group in [[snippet, secondSearch], [unread], [secondRead], [page("Revised", id: "r3")]] {

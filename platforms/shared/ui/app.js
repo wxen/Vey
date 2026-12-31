@@ -3607,8 +3607,12 @@ function turn(message,position,point=null) {
       message.failure.error==="web_failed"&&message.failure.status===0;
     const fetch404=saved?.fetch404===true&&saved.failure===message.failure&&state.messages[position]===message&&
       message.failure.error==="http"&&message.failure.status===404;
+    const noRefs=saved?.noPageReferences===true&&saved.failure===message.failure&&message.role==="assistant"&&
+      !message.text&&message.failure.error==="web_url"&&message.failure.status===0&&
+      state.messages[position]===message&&position===state.messages.length-1&&
+      !state.temporary&&!state.private&&!state.privateMode&&!localChat()&&service()&&saved.key===permissionKey(service());
     content.append(dom("div",{class:"failure"},fetch404?t("deepSeekFetch404"):
-      unusable?t("searchUnusable"):reason(message.failure)));
+      noRefs?t("noPageReferences"):unusable?t("searchUnusable"):reason(message.failure)));
     const budget=replyBudgets.get(message);
     if(budget&&budget.failure===message.failure&&message.failure.error==="output_limit"&&!message.text&&
        state.messages[position]===message&&position===state.messages.length-1&&
@@ -6215,7 +6219,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const noteRevision=memoryRevision;
   clearResearch();
   let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false,searchUnusable=false,budgetAdvice=null;
-  let fetch404=false;
+  let fetch404=false,noPageReferences=false;
   $("partial").hidden=false;
   $("output").textContent="";
   $("progress").textContent=t("preparing");
@@ -6276,6 +6280,11 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
         running===task&&state===thread&&service()===model&&permissionKey(model)===authorized;
       searchUnusable=unusableSearch(e)&&officialDeepSeek(model)&&request.searchId===model.id&&
         running===task&&state===thread&&service()===model&&permissionKey(model)===authorized;
+      noPageReferences=e?.ok===false&&e.error==="web_url"&&e.status===0&&e.noPageReferences===true&&
+        !plan&&!task.cancelled&&!task.revoked&&!task.direct&&!task.partialText&&canKeepActivity(request)&&
+        running===task&&state===thread&&thread.messages.at(-1)===message&&request.publicReads===true&&
+        !request.mcpId&&!request.approvedContext?.switched&&request.sourceService===model.id&&
+        request.searchId===model.id&&request.readId===model.id&&deepSeekWeb()===model&&permissionKey(model)===authorized;
       modelAfterSearch=e?.modelAfterSearch===true&&e.ok===false&&e.error==="http"&&
         Number.isInteger(e.status)&&e.status>=500&&e.status<=599&&!plan&&!task.cancelled&&!task.revoked&&
         !task.direct&&!task.pageIssue&&!task.partialText&&running===task&&state===thread&&canKeepActivity(request)&&
@@ -6333,6 +6342,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       replyBudgets.set(reply,{...budgetAdvice,failure:reply.failure});
     if(fetch404&&reply.failure.error==="http"&&reply.failure.status===404)
       searchFailures.set(reply,{failure:reply.failure,fetch404:true});
+    if(noPageReferences&&reply.failure.error==="web_url")
+      searchFailures.set(reply,{failure:reply.failure,noPageReferences:true,key:authorized});
     if(searchUnusable&&reply.failure.error==="web_failed")
       searchFailures.set(reply,{failure:reply.failure,unusable:true});
     if(modelAfterSearch)searchFailures.set(reply,{failure:reply.failure,status:reply.failure.status,
