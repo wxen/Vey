@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Share repeated automatic [web lookups](docs/web-routing.md#when-the-model-checks-the-same-source-again) in one assistant message. Recheck a source when the model requests a fresh observation in a later message. Preserve both call receipts and existing limits.
+- On Apple, [correct a saved note](docs/note-scope.md) in one conversation. Review the correction before returning to the original.
+- On Android and Windows, preserve existing message rows while sending in a long chat. Keep following the live answer when the composer grows, and respect scrolling and text selection.
+
 ## 1.8.0 Preview · Build 23
 
 - Review extracted text and attach a selection on all five clients. Keep the unsent original available for local restoration. Group identical Apple destinations without changing route approval.
