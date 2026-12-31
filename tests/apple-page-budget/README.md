@@ -1,8 +1,8 @@
-# Web results near the input limit
+# Web and attachment results near the input limit
 
 On a Mac with Xcode, run `bash tests/apple-page-budget/run.sh` from the checkout. This exercises the production agent, page reader and provider codecs with an in-memory network fixture. The fixture rejects all credential access and never contacts a service.
 
-The controller charges the actual serialized messages and the schema menu. It can shorten a successful built-in page in an all-public web batch. It keeps the source locator, both ends of the page and an explicit marker. Short sources, search records, unknown formats, errors, non-web methods and earlier turns must survive intact. If even the minimum useful web data cannot fit, the request stops before a known-impossible operation. The contents of a remote result are not evidence that the method was a local page reader.
+The controller charges the actual serialized messages and the schema menu. It can shorten a successful built-in page in an all-public web batch. It keeps the source locator, both ends of the page and an explicit marker. Short sources, unknown formats, errors and earlier turns must survive intact. If even the minimum useful web data cannot fit, the request stops before a known-impossible operation. The contents of a remote result are not evidence that the method was a local page reader.
 
 The 48 ordinary cases cross two protocols with buffered or streamed responses, zero, two or three research workers, and four input profiles. Twelve tiny budgets must stop without a paid lookup. The other 36 reach synthesis with intact source and result associations. An additional 16 refusal cases include one declined batch followed by a correction opportunity, equivalent requests in one batch, two unsuccessful rounds and an invalid request for a new operation in the final response. The last case must not dispatch. A sweep of 209 capacities checks the encoded length, UTF-8 boundaries and source sharing.
 
@@ -31,3 +31,11 @@ Use the ordinary chat path with an in-memory search service and a model error on
 ## Hosted search coverage
 
 Short, intact rows can belong to an incomplete batch. The fixture covers provider-level and single-row upstream truncation with buffered and split streaming responses, each followed by an ordinary request or a final answer-only request. It checks that the flag applies to the set, that no unchanged row gains an individual shortening claim, and that the same ordered URLs reach the model. Under a tighter follow-up budget, all five rows retain their references, dates and titles, and the envelope remains marked. The extra 29 UTF-8 bytes count against the existing limit. Invalid Boolean substitutes and unexpected wrapper fields are rejected.
+
+## Current attachment near the input limit
+
+A synthetic catalogue places English, Chinese and Japanese opening dates and their corrections beyond the initial attachment prefix. The mock model requests three exhibits and one missing entry. With a smaller budget, the final request must retain both dates for each exhibit, mark shortened passages and preserve the empty result in order. Both response modes check the projected DeepSeek user message and Responses call IDs. A further request for a calculation must stay unexecuted.
+
+The tests also cover an exact fit, too little room for a useful excerpt and overflow with a different attachment, a mixed batch or a remote binding named `document_find`.
+
+Two more queries match the same exhibition at overlapping source positions. The tight request can carry both date clauses once, with a reference in the second receipt. The stricter case also shortens their surroundings. The exact-fit case preserves both original replies. A mismatched receipt cannot participate in either projection.

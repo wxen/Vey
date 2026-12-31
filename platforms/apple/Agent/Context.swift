@@ -306,9 +306,162 @@ struct ContextPlan: Sendable {
 }
 
 /// A pending assistant response and its ordered results form an indivisible
-/// provider exchange. Only new public page text and search snippets can be reduced.
+/// provider exchange. Only the new batch can be reduced, using its local provenance.
 /// The caller has already charged previous messages, schemas and wire-only data.
 struct FollowUpBatch {
+    /// A batch of local reads of the same explicitly attached text. Keep
+    /// this out of remote, mixed and saved-library batches, even when an
+    /// external method has the same name as the built-in lookup.
+    private struct Attachment {
+        let file: Recall
+        let queries: [String]
+
+        init?(_ id: String?, pending: [Object], bench: ToolBench) {
+            guard let id, !id.isEmpty, !bench.privateMode, !bench.researchTurn, !bench.prefs.useDocuments,
+                  bench.attachmentCount == 1, bench.documents.count == 1,
+                  let source = bench.documents.first, source.id == id,
+                  source.text.utf8.count <= 48 * 1024, source.title.utf8.count <= 1024,
+                  pending.count <= 24, pending.allSatisfy({ call in
+                      let args = call.object("arguments")
+                      return call.string("name") == "document_find" && bench.canBegin(call)
+                          && args.count == 1 && (1...1024).contains(args.string("query").utf8.count)
+                  }) else { return nil }
+            file = source
+            queries = pending.map { $0.object("arguments").string("query") }
+        }
+
+        struct Passage {
+            let span: NSRange
+            let hit: NSRange
+
+            // Split only at whole characters, keeping every match. The SDK
+            // can match scalars inside a grapheme. Keep that passage whole.
+            func excerpt(_ source: NSString, radius: Int) -> (text: String, shortened: Bool) {
+                let text = source.substring(with: span)
+                let local = NSRange(location: hit.location - span.location, length: hit.length)
+                guard let match = Range(local, in: text) else { return (text, false) }
+                let a = text[..<match.lowerBound].suffix(radius).startIndex
+                let b = text[match.upperBound...].prefix(radius).endIndex
+                if a == text.startIndex && b == text.endIndex { return (text, false) }
+                let before = a == text.startIndex ? "" : "…"
+                let after = b == text.endIndex ? "" : "…"
+                return (before + text[a..<b] + after, true)
+            }
+        }
+        typealias Lookup = (index: Int, passages: [Passage])
+
+        /// Never bridge a gap or collapse identical text at different offsets.
+        /// Merged spans keep the entire region from the first hit to the last.
+        private func groups(_ spans: [Passage]) -> [Passage] {
+            var groups = [Passage]()
+            for item in spans.sorted(by: { $0.span.location < $1.span.location }) {
+                if let last = groups.last, item.span.location < NSMaxRange(last.span) {
+                    groups[groups.count - 1] = Passage(span: NSUnionRange(last.span, item.span),
+                                                       hit: NSUnionRange(last.hit, item.hit))
+                } else { groups.append(item) }
+            }
+            return groups
+        }
+
+        /// Only on overflow, ask the in-process matcher for offsets in the
+        /// immutable source. All returned passages must reconstruct
+        /// the exact receipt before any shortening is allowed.
+        func fit(_ batch: [Object], capacity: Int) throws -> (messages: [Object], charge: Int, shortened: Bool) {
+            let header = "[\(file.title)]\n"
+            let source = file.text as NSString
+            var hits = [Lookup]()
+            for (offset, query) in queries.enumerated() {
+                try Task.checkCancellation()
+                let index = offset + 1
+                let raw = batch[index].string("content")
+                if raw == "No matching passages." { continue }
+                let result = try Native.tools([
+                    "op": "local", "name": "document_find", "anchor_matches": true,
+                    "ranges_only": true, "include_match": true, "max_bytes": 3000,
+                    "arguments": ["query": query, "text": file.text, "limit": 3] as Object,
+                ])
+                let rows = result.objects("ranges")
+                guard (1...3).contains(rows.count) else { throw VeyFault.native("context_followup") }
+                var pieces = [Passage]()
+                // Keyword hits may be ranked in a different order from the file.
+                var spans = [NSRange]()
+                for row in rows {
+                    let a = row.integer("start"), b = row.integer("end")
+                    let p = row.integer("match_start"), q = row.integer("match_end")
+                    guard 0 <= a, a <= p, p < q, q <= b, b <= source.length else {
+                        throw VeyFault.native("context_followup")
+                    }
+                    let span = NSRange(location: a, length: b - a)
+                    guard spans.allSatisfy({ NSIntersectionRange(span, $0).length == 0 }) else {
+                        throw VeyFault.native("context_followup")
+                    }
+                    spans.append(span)
+                    pieces.append(Passage(span: span, hit: NSRange(location: p, length: q - p)))
+                }
+                let rebuilt = header + pieces.map { source.substring(with: $0.span) }.joined(separator: "\n\n")
+                guard raw.utf8.elementsEqual(rebuilt.utf8) else { throw VeyFault.native("context_followup") }
+                hits.append((index, pieces))
+            }
+            let spans = hits.flatMap(\.passages)
+            let merged = groups(spans)
+            let sharing = merged.count < spans.count
+            // IDs, source labels, empty results and call order are immutable.
+            // Later receipts can point back to an overlapping passage, never
+            // to a lookup in another assistant response.
+            func project(_ radius: Int) throws -> (messages: [Object], charge: Int, shortened: Bool)? {
+                try Task.checkCancellation()
+                var trial = batch, included = Set<Int>()
+                var shortened = false
+                for item in hits {
+                    var parts = [String]()
+                    var cropped = false
+                    let candidates = sharing ? merged : item.passages
+                    for (number, piece) in candidates.enumerated() {
+                        if sharing {
+                            guard item.passages.contains(where: {
+                                NSIntersectionRange($0.span, piece.span).length > 0
+                            }) else { continue }
+                            if !included.insert(number).inserted {
+                                parts.append("[See file passage \(number + 1) above]")
+                                continue
+                            }
+                        }
+                        let excerpt = piece.excerpt(source, radius: radius)
+                        let label = sharing ? "[File passage \(number + 1)]\n" : ""
+                        parts.append(label + excerpt.text)
+                        cropped = cropped || excerpt.shortened
+                    }
+                    let marker = cropped ? "[Passages shortened around matches]\n" : ""
+                    let content = header + marker + parts.joined(separator: "\n\n")
+                    if !sharing && content.utf8.count >= batch[item.index].string("content").utf8.count { continue }
+                    guard !parts.isEmpty, content.utf8.count <= 16_000 else { return nil }
+                    trial[item.index]["content"] = content
+                    shortened = shortened || cropped
+                }
+                let charge = try ContextPlan.toolAllowance(trial)
+                return charge <= capacity ? (trial, charge, shortened) : nil
+            }
+            // Prefer lossless combination. Otherwise spend space evenly on
+            // context, with a minimum of 48 available characters per side.
+            if sharing, let whole = try project(1024) { return whole }
+            var lower = 48, upper = 1023
+            var best: ([Object], Int, Bool)?
+            while lower <= upper {
+                let radius = (lower + upper) / 2
+                if let value = try project(radius) {
+                    best = value
+                    lower = radius + 1
+                } else { upper = radius - 1 }
+            }
+            guard let best else { throw VeyFault.native("context_followup") }
+            return best
+        }
+    }
+
+    private var attachment: Attachment?
+    private(set) var shortenedDocument = false
+    private(set) var combinedDocument = false
+
     private struct Page {
         let index: Int
         let body: String
@@ -429,11 +582,12 @@ struct FollowUpBatch {
     }
 
     init(assistant: Object, pending: [Object], capacity: Int, bench: ToolBench,
-         reservePageExcerpts: Bool = false) throws {
+         reservePageExcerpts: Bool = false, currentAttachment: String? = nil) throws {
         guard !pending.isEmpty, pending.count <= 128, capacity <= ContextSize.maximumInput else {
             throw VeyFault.malformed
         }
         reservedCapacity = capacity
+        attachment = Attachment(currentAttachment, pending: pending, bench: bench)
         // A familiar name does not give a remote method the semantics of
         // the built-in reader. Mixed or unknown batches must fit unchanged.
         publicBatch = pending.allSatisfy { call in
@@ -489,6 +643,10 @@ struct FollowUpBatch {
               batch[index].string("tool_call_id") == value.id,
               batch[index].string("name") == value.name else { throw VeyFault.malformed }
         received += 1
+        if attachment != nil && (!value.enteredHandler || value.approvalMissing ||
+            !(value.outcome == .matches(1) || (value.outcome == .empty && value.content == "No matching passages."))) {
+            attachment = nil
+        }
         batch[index] = value.message
         structuredSearch = structuredSearch && value.automaticPublicRead
         bytes += minimums[offset]
@@ -505,7 +663,9 @@ struct FollowUpBatch {
             bytes -= whole
         }
         // A result cannot buy permission or headroom for a later action.
-        guard bytes >= 0 || (structuredSearch && received == minimums.count && !searches.isEmpty) else {
+        // Remaining calls in the attachment batch can only read the same
+        // in-memory text. No permission, third party or new lookup scope.
+        guard bytes >= 0 || attachment != nil || (structuredSearch && received == minimums.count && !searches.isEmpty) else {
             throw VeyFault.native("context_followup")
         }
     }
@@ -548,6 +708,12 @@ struct FollowUpBatch {
         bytes += 2 * (capacity - reservedCapacity)
         let full = try ContextPlan.toolAllowance(batch)
         if full <= capacity { return (batch, full, false) }
+        if let attachment {
+            let result = try attachment.fit(batch, capacity: capacity)
+            shortenedDocument = result.shortened
+            combinedDocument = !result.shortened
+            return result
+        }
         if bytes < 0, structuredSearch, !searches.isEmpty { try fitSearches() }
         guard bytes >= 0 else { throw VeyFault.native("context_followup") }
         // Spend remaining bytes evenly. A short source returns its unused

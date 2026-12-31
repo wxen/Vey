@@ -727,10 +727,14 @@ struct Agent: Sendable {
                     let mayFinish = publicOnly && hasPublicSearch && evidence.memories.isEmpty
                         && evidence.documents.isEmpty && messages.dropLast().last?.string("role") == "tool"
                     let reserve = mayFinish ? await bench.automaticPages(pending, excluding: priorPages) : false
+                    let currentFile = primary && !longerUsed && index == 0 && !turn.research
+                        && (canClose || directResponses) && turn.history.last?.attachmentExcerpt?.isEmpty == false
+                        ? turn.history.last?.id : nil
                     var batch: FollowUpBatch
                     do {
                         batch = try FollowUpBatch(assistant: messages[priorCount], pending: pending,
-                                                  capacity: allowance, bench: bench, reservePageExcerpts: reserve)
+                                                  capacity: allowance, bench: bench, reservePageExcerpts: reserve,
+                                                  currentAttachment: currentFile)
                     } catch VeyFault.native("context_followup") where reserve {
                         // No call in this proposal has started. Retain every earlier
                         // exchange and consume the existing answer-only round.
@@ -808,6 +812,13 @@ struct Agent: Sendable {
                     if batch.shortenedSearchCount > 0 {
                         web = .results(batch.shortenedSearchCount, shortened: true)
                         await events(.notice(L("Some search excerpts were shortened.")))
+                    }
+                    if batch.shortenedDocument || batch.combinedDocument {
+                        closeNow = true
+                        let notice = batch.shortenedDocument
+                            ? L("Document passages were shortened around matches to fit this reply.")
+                            : L("Overlapping passages from this attachment were combined.")
+                        await events(.notice(notice))
                     }
                     if batch.shortenedPage {
                         web = .page(shortened: true)
