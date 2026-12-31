@@ -356,27 +356,26 @@ struct DepthPicker: View {
 /// Keep stream observations in the current row. Existing messages do not
 /// depend on each text update and stable paragraphs keep their identity.
 private struct ReplyPreview: View {
-    @Environment(Session.self) private var app
     let reply: ReplyStream
     var body: some View {
         let settled = reply.blocks
         if !settled.isEmpty || !reply.tail.isEmpty {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(settled) { item in
-                    ReplyFragment(index: item.id, value: item.value, continuedCode: item.continuedCode).equatable()
-                        .padding(.top, gap(item.id, item.continuedCode, settled))
+                    ReplyFragment(index: item.id, value: item.value, continuedCode: item.continuedCode,
+                                  seam: seam(item.id, item.value, item.continuedCode, settled)).equatable()
                 }
                 if !reply.tail.isEmpty {
-                    ReplyFragment(index: settled.count, value: reply.tail, continuedCode: reply.continuedCode).equatable()
-                        .padding(.top, gap(settled.count, reply.continuedCode, settled))
+                    ReplyFragment(index: settled.count, value: reply.tail, continuedCode: reply.continuedCode,
+                                  seam: seam(settled.count, reply.tail, reply.continuedCode, settled)).equatable()
                 }
             }
         }
     }
 
-    private func gap(_ index: Int, _ code: Bool, _ blocks: [ReplyStream.Block]) -> CGFloat {
-        guard index > 0, !code else { return 0 }
-        return blocks[index - 1].value.hasSuffix("\n\n") ? 12 : app.prefs.theme.lineGap
+    private func seam(_ index: Int, _ value: String, _ code: Bool, _ blocks: [ReplyStream.Block]) -> ReplyMarkdown.Seam {
+        guard index > 0, !code else { return .start }
+        return ReplyMarkdown.Seam.after(blocks[index - 1].value, next: value)
     }
 }
 
@@ -384,7 +383,10 @@ private struct ReplyFragment: View, Equatable {
     let index: Int
     let value: String
     let continuedCode: Bool
-    var body: some View { RichText(value: value, streaming: true, continuedCode: continuedCode, streamIndex: index) }
+    let seam: ReplyMarkdown.Seam
+    var body: some View {
+        RichText(value: value, streaming: true, continuedCode: continuedCode, streamIndex: index, seam: seam)
+    }
 }
 
 /// One view-local wake-up, independent of token delivery. A quick answer,

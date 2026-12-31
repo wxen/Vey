@@ -337,13 +337,14 @@ struct RichText: View {
     var streaming = false
     var continuedCode = false
     var streamIndex: Int? = nil
+    var seam = ReplyMarkdown.Seam.start
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 17
     var body: some View {
         let parts = streaming ? value.components(separatedBy: "```") : ReplyMarkdown.fenced(value)
         VStack(alignment: .leading, spacing: 12) {
             ForEach(parts.indices, id: \.self) { i in
                 if (i % 2 == 0) != continuedCode {
-                    content(parts[i].trimmingCharacters(in: .newlines))
+                    content(parts[i].trimmingCharacters(in: .newlines), seam: i == 0 ? seam : .start)
                 } else {
                     let rows = parts[i].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
                     let continuation = continuedCode && i == 0
@@ -374,8 +375,10 @@ struct RichText: View {
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, seam != .start && parts.count > 1 && parts[0].trimmingCharacters(in: .newlines).isEmpty
+                 ? (seam == .paragraph ? 12 : app.prefs.theme.lineGap) : 0)
     }
-    @ViewBuilder private func content(_ text: String) -> some View {
+    @ViewBuilder private func content(_ text: String, seam: ReplyMarkdown.Seam) -> some View {
         if !text.isEmpty {
             let size = app.prefs.theme.textSize * Double(scale) / 17.0
             if !streaming {
@@ -383,7 +386,7 @@ struct RichText: View {
                             gap: app.prefs.theme.lineGap, radius: app.prefs.theme.radius).equatable()
             } else {
                 ReplyProse(text: text, size: size, design: app.prefs.theme.design,
-                           gap: app.prefs.theme.lineGap, streaming: true).equatable()
+                           gap: app.prefs.theme.lineGap, streaming: true, seam: seam).equatable()
             }
         }
     }
@@ -402,6 +405,19 @@ enum ReplyMarkdown {
     }
     enum Block { case prose(String), table(Table) }
 
+    // The buffer can split either side of a newline or inside a physical line.
+    enum Seam: Equatable {
+        case start, withinLine, line, paragraph
+
+        static func after(_ previous: String, next: String) -> Self {
+            let ends = previous.last?.isNewline == true
+            let starts = next.first?.isNewline == true
+            if (ends && (starts || previous.dropLast().last?.isNewline == true))
+                || (starts && next.dropFirst().first?.isNewline == true) { return .paragraph }
+            return ends || starts ? .line : .withinLine
+        }
+    }
+
     struct Paragraph: Equatable {
         enum Style: Equatable {
             case body
@@ -417,7 +433,7 @@ enum ReplyMarkdown {
     // A heading ends at the first physical line break, even when a model
     // puts the body or a list immediately below it. Keep ordinary soft
     // breaks together to preserve selection and inline Markdown.
-    static func paragraphs(_ text: String, streaming: Bool = false) -> [Paragraph] {
+    static func paragraphs(_ text: String, streaming: Bool = false, seam: Seam = .start) -> [Paragraph] {
         let limit = streaming ? 12_000 : 65_536
         func literal(_ value: String) -> Paragraph {
             Paragraph(style: .literal, text: value, separated: true)
@@ -445,7 +461,8 @@ enum ReplyMarkdown {
             if line.allSatisfy({ $0 == " " || $0 == "\t" }) {
                 flush()
                 separated = true
-            } else if let (style, label) = blockLine(line) {
+            } else if (seam != .withinLine || line.startIndex != text.startIndex),
+                      let (style, label) = blockLine(line) {
                 flush()
                 result.append(Paragraph(style: style, text: String(label), separated: separated))
                 separated = false
@@ -795,9 +812,10 @@ private struct ReplyProse: View, Equatable {
     let design: Font.Design
     let gap: Double
     let streaming: Bool
+    var seam = ReplyMarkdown.Seam.start
 
     var body: some View {
-        let paragraphs = ReplyMarkdown.paragraphs(text, streaming: streaming)
+        let paragraphs = ReplyMarkdown.paragraphs(text, streaming: streaming, seam: seam)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(paragraphs.indices, id: \.self) { index in
                 let part = paragraphs[index]
@@ -813,9 +831,12 @@ private struct ReplyProse: View, Equatable {
     }
 
     private func spacing(before part: ReplyMarkdown.Paragraph, at index: Int) -> CGFloat {
-        guard index > 0 else { return 0 }
+        if index == 0 {
+            if seam == .start { return 0 }
+            if seam == .withinLine { return gap }
+        }
         if case .heading = part.style { return 16 }
-        if part.separated { return 12 }
+        if part.separated || (index == 0 && seam == .paragraph) { return 12 }
         if case .item = part.style { return 5 }
         return 7
     }

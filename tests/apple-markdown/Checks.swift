@@ -63,6 +63,17 @@ import SwiftUI
         let limited=M.paragraphs(withBody)
         precondition(limited.count<=258 && limited.last!.text.hasSuffix("tail"))
         print("Scoped titles, markers, CRLF, ordered and unordered items, soft breaks and live prefixes passed.")
+        for text in ["# tag", "+ charge", "- item", "1. figure", "* 4"] {
+            let live = M.paragraphs(text + "\n## New heading\n- Item", streaming: true, seam: .withinLine)
+            precondition(live.map(\.style) == [.body, .heading(2), .item("•")])
+            precondition(live.first?.text == text)
+        }
+        precondition(M.Seam.after("previous", next: "# tag") == .withinLine)
+        precondition(M.Seam.after("previous", next: "\n# title") == .line)
+        precondition(M.Seam.after("previous\r\n", next: "# title") == .line)
+        precondition(M.Seam.after("previous\n", next: "\n# title") == .paragraph)
+        precondition(M.Seam.after("previous\n\n", next: "# title") == .paragraph)
+        precondition(M.Seam.after("previous", next: "\r\n\r\n# title") == .paragraph)
         let powers = M.inline("**结果：**2**3 + 4**2 = 24；８**２ = 64。 **说明**")
         precondition(visible(powers) == "结果：2**3 + 4**2 = 24；８**２ = 64。 说明")
         precondition(spans(powers,.stronglyEmphasized) == "结果：说明")

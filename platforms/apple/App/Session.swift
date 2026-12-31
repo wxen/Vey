@@ -244,6 +244,28 @@ final class ReplyStream {
         }
     }
 
+    // Every fragment is parsed as a fresh line. Prefer a word or sentence
+    // boundary in prose, keeping recent inline markup with the next packet.
+    // A letter cannot turn into a list marker or heading when more text arrives.
+    private static func proseBreak(in text: String) -> String.Index? {
+        // Search at most 512 bytes. Only keep extra context near delimiters
+        // so long stretches of plain text can still fill a complete block.
+        let bytes = text.utf8
+        let lower = bytes.index(bytes.endIndex, offsetBy: -512)
+        let markers = "#*+-[\\]_`~".utf8
+        let keep = bytes.suffix(96).contains(where: markers.contains)
+        let upper = keep ? bytes.index(bytes.endIndex, offsetBy: -96) : bytes.endIndex
+        var fallback: String.Index?
+        for index in text.indices.reversed() {
+            if index < lower { break }
+            guard index <= upper, text[index].isLetter else { continue }
+            let previous = text[text.index(before: index)]
+            if previous.isWhitespace || "。！？；".contains(previous) { return index }
+            if fallback == nil && previous.isLetter { fallback = index }
+        }
+        return fallback
+    }
+
     // Seal stable paragraphs. Bound layout work even for a single huge
     // paragraph or open code fence. The final message uses the original text.
     private func push(_ piece: String) {
@@ -259,8 +281,12 @@ final class ReplyStream {
         } else if active.utf8.count > 1024 {
             let start = active.dropLast()
             let line = start.lastIndex(where: { $0.isNewline })
-            let gap = line ?? start.lastIndex(where: { $0.isWhitespace })
-            if let gap, active[gap...].utf8.count <= 1024 {
+            if let line, active[line...].utf8.count <= 1024 {
+                split = active.index(after: line)
+            } else if !continuedCode, !active.contains("```"), let safe = Self.proseBreak(in: active) {
+                split = safe
+            } else if line == nil, let gap = start.lastIndex(where: { $0.isWhitespace }),
+                      active[gap...].utf8.count <= 1024 {
                 split = active.index(after: gap)
             } else {
                 // One trailing grapheme can itself exceed the tail budget.

@@ -8,6 +8,8 @@ Use the same bounded paragraph layout in the active stream and the completed rep
 
 The focused parser checks all growing prefixes of a heading followed by a list. They also cover CRLF and CR, numeric ranges, multiplication and exponent notation, CJK emphasis, links, fenced examples and fallback rendering. An unusually large prose fragment falls back to selectable literal text. An active fragment has a 12,000-byte rich-text budget and completed prose a 65,536-byte budget. Tables and code blocks have separate limits.
 
+A long answer can straddle a display block. A mid-line boundary never creates a Markdown heading or list item. The [streaming tests](../apple-reply-stream/run.sh) exercise the production buffer and its 1 KiB tail target, including pauses in the middle of a link, operator, label or heading. A genuine newline restores block recognition. Completed replies use the original text, so very long inline spans split between display blocks may still settle on completion.
+
 ## Inline appearance
 
 Emphasis in prose, headings and tables uses the selected typeface at semibold weight. A thin underline distinguishes live citations from ordinary text even with a monochrome accent. The tests check that link targets, inline code, italics, strong emphasis ranges and visible words survive styling.
