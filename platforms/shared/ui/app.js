@@ -1973,14 +1973,34 @@ function toolActivityCard(message) {
 function hasPrivateContext(message) {
   return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
 }
-async function shareVisible(thread,op) {
-  if(!thread)throw {error:"vault"};
-  if((thread.localOnly||thread.offlineDemo)&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t(op)))return false;
-  const sensitive=thread.messages.some(m=>m?.initialContext?.notes?.length ||
-    m?.info?.memories?.length || m?.info?.recovered);
-  if(sensitive&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t(op)))return false;
-  await rpc(op,{text:markdown(thread)});
+// A pending history read can switch threads while an existing copy or
+// share question is on screen. Cancel only that question, never a send.
+let textPrompt=null;
+async function deliverText(op,read,live,local,quotes=false) {
+  if(!live())return false;
+  const text=read();
+  const review=async(title,note)=>{
+    const prompt={live,install:()=>{textPrompt=prompt;}};
+    try {return await ask(t(title),[muted(note)],t(op),t("cancel"),false,prompt)&&live();}
+    finally {if(textPrompt===prompt)textPrompt=null;}
+  };
+  if(local&&!await review("externalCopy","externalCopyNote"))return false;
+  if(quotes&&!await review("checkForQuotes","visibleQuotes"))return false;
+  if(!live()||((local||quotes)&&read()!==text))return false;
+  try {await rpc(op,{text});}
+  catch(error) {if(live())throw error;return false;}
+  if(!live())return false;
+  if(op==="copy")notify(t("copied"));
   return true;
+}
+async function shareVisible(thread,op,shown=()=>true) {
+  if(!thread)throw {error:"vault"};
+  const owner=state,{title,messages,temporary,localOnly,offlineDemo}=thread,length=messages.length;
+  const live=()=>shown()&&state===owner&&thread.title===title&&thread.messages===messages&&
+    messages.length===length&&thread.temporary===temporary&&thread.localOnly===localOnly&&thread.offlineDemo===offlineDemo;
+  const sensitive=messages.some(m=>m?.initialContext?.notes?.length ||
+    m?.info?.memories?.length || m?.info?.recovered);
+  return deliverText(op,()=>markdown(thread),live,localOnly||offlineDemo,sensitive);
 }
 
 // This one device-local choice covers only the selected model generation.
@@ -2583,13 +2603,23 @@ function markdown(thread) {
     "\n\n"+qualifiedText(m)+(m.failure?"\n\n["+reason(m.failure)+"]":"")).join("\n\n");
 }
 function chatMenu(entry) {
-  const current=entry.id===state.id;
+  const owner=state,scope=owner.temporary,{id,title}=entry,current=id===owner.id;
   const temporary=!!entry.temporary;
   const here=()=>chatMenu(entry);
   const options=[];
+  // Only the latest choice in this particular menu owns a pending read.
+  // A late native result must not close or notify a replacement panel.
+  let choice=0;
   const withText=async op=>{
-    const thread=current?state:await readThread(entry.id);
-    if(!await shareVisible(thread,op))return;
+    const ticket=++choice;
+    const live=()=>ticket===choice&&panel.open&&revision===panelRevision&&state===owner&&
+      owner.temporary===scope&&entry.id===id&&entry.title===title&&(current?owner.id===id:index.items.includes(entry));
+    if(!live())return;
+    let thread;
+    try {thread=current?owner:await readThread(id);}
+    catch(error) {if(live())throw error;return;}
+    if(!live()||(thread&&(thread.title!==title||!!thread.temporary!==temporary)))return;
+    if(!await shareVisible(thread,op,live)||!live())return;
     if(op==="export")notify(t("exported"));
     closePanel();
   };
@@ -2606,6 +2636,7 @@ function chatMenu(entry) {
         closePanel();renderControls();
       })],here);
     }),item("pin",t(entry.pinned?"unpin":"pin"),async()=>{
+      choice++;
       const saved=index.items.find(x=>x.id===entry.id);
       if(saved) saved.pinned=!saved.pinned;
       await saveIndex();closePanel();renderHistory();
@@ -2614,6 +2645,7 @@ function chatMenu(entry) {
   if(platform.platform==="android") options.push(item("share",t("share"),()=>withText("share")));
   options.push(item("download",t("export"),()=>withText("export")));
   if (!temporary) options.push(item("trash",t("delete"),async()=>{
+    choice++;
     if((running||savingChatNotes)&&current)throw {error:"busy"};
     if(!await ask(entry.title,[muted("deleteNote")],t("delete"),t("cancel"),true))return;
     index.items=index.items.filter(x=>x.id!==entry.id);
@@ -2624,7 +2656,8 @@ function chatMenu(entry) {
     if(current)switchThread(newState(false,!!state.offlineDemo));
     else {closePanel();renderHistory();}
   },"",false,"danger"));
-  page(entry.title,[group(...options)]);
+  page(title,[group(...options)]);
+  const revision=panelRevision;
 }
 
 // A calculator owns its own transcript in the panel. Never swap the active
@@ -2751,6 +2784,7 @@ async function calculator(id="") {
 
 function renderControls() {
   if(!initialized)return;
+  if(textPrompt&&!textPrompt.live())textPrompt.cancel?.();
   if(recordingView&&(!ordinaryAudio()||recordingView.thread!==state))hideRecordings();
   if(!archiveAudio()||pendingRecording&&pendingRecording.thread!==state) {
     pendingRecording=null;
@@ -3098,10 +3132,11 @@ function turn(message,position) {
   if(message.webPartial===true)content.append(muted("webPartial"));
   if(issue&&!excerpt)content.append(dom("p",{class:"muted"},pageIssueText(issue)));
   const controls=dom("div",{class:"turn-actions"});
-  if(message.text) controls.append(ico("copy",t("copy"),async()=>{
-    if(state.offlineDemo&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("copy")))return;
-    await copy(message.text);
-  }));
+  const owner=state,source=message.text,{temporary,localOnly,offlineDemo}=owner;
+  const live=()=>state===owner&&owner.messages[position]===message&&message.text===source&&
+    owner.temporary===temporary&&owner.localOnly===localOnly&&owner.offlineDemo===offlineDemo;
+  if(source)controls.append(ico("copy",t("copy"),()=>
+    deliverText("copy",()=>source,live,offlineDemo)));
   if(user)controls.append(ico("new",t("edit"),()=>branch(position,true)));
   else if(message.text) {
     if(!localChat()&&platform.speech!==false)controls.append(readAloudButton(message));
@@ -3109,11 +3144,8 @@ function turn(message,position) {
   }
   if(!message.failure)controls.append(ico("branch",t("branch"),()=>branch(position)));
   if(!user && position>0)controls.append(ico("retry",t("retry"),()=>branch(position-1,true,true)));
-  if(platform.platform==="android"&&message.text)controls.append(ico("share",t("share"),async()=>{
-    if(state.localOnly&&!await ask(t("externalCopy"),[muted("externalCopyNote")],t("share")))return;
-    if(state.messages.some(hasPrivateContext)&&!await ask(t("checkForQuotes"),[muted("visibleQuotes")],t("share")))return;
-    await rpc("share",{text:qualifiedText(message)});
-  }));
+  if(platform.platform==="android"&&source)controls.append(ico("share",t("share"),()=>
+    deliverText("share",()=>qualifiedText(message),live,localOnly,owner.messages.some(hasPrivateContext))));
   if(platform.platform==="android"&&message.role==="assistant"&&message.text) {
     controls.classList.toggle("with-report",true);
     controls.append(ico("flag",t("reportAI"),reportAI));

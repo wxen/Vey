@@ -519,6 +519,112 @@ async function navigationRace(platform) {
       ids.draft.value===(["fresh","current"].includes(action)?"":"New draft"),"late read after "+action);
   }
 }
+// Pause the same renderer callbacks as the native vault and the system
+// picker. All clipboard, share and export requests stay in the host double.
+async function outgoingTextRace(platform,lang) {
+  async function fixture(demo=false) {
+    const app=setup(platform,lang,{thread:{offlineDemo:demo,localOnly:demo,
+      messages:[{role:"user",text:"A question"},{role:"assistant",text:"A answer",info:{recovered:demo?0:1}}]}});
+    const {api,ids,bridge,store,requests,button}=app,reads=[];
+    for(const id of ["B","C"]) {
+      api.scope().index.items.push({id,title:"Saved "+id});
+      store["thread-"+id]={id,title:"Saved "+id,messages:[{role:"user",text:"Only "+id}]};
+    }
+    await api.persist();
+    bridge.read=(q,done)=>{
+      const saved=clone(store[q.record]);
+      if(q.record==="thread-B")reads.push(error=>done(saved,error));
+      else done(saved);
+    };
+    bridge.erase=(q,done)=>{delete store[q.record];done(true);};
+    const select=id=>button("more",ids.history.walk().find(e=>
+      e.classList.contains("side-row")&&e.textContent==="Saved "+id)).click();
+    const sent=()=>requests.filter(q=>["share","export","copy"].includes(q.op));
+    return {...app,select,reads,sent};
+  }
+  for(const op of platform==="android"?["share","export"]:["export"]) {
+    for(const action of ["close","switch","temporary","rename","delete","another","late-error"]) {
+      const {api,button,select,reads,sent,decide,panel,confirm,store,ids,t}=await fixture();
+      await select("B");
+      const pending=button(op).click();await next();
+      check(reads.length===1,"delayed saved chat "+op);
+      if(action==="delete") {
+        const deletion=button("delete").click();
+        await decide("delete");await deletion;
+        check(!store["thread-B"],"deleted before read returned");
+      } else if(action==="rename")await button("rename").click();
+      else {
+        api.back();
+        if(action==="switch")await api.openChat("C");
+        if(action==="temporary")await api.freshChat(true);
+        if(action==="another") {await select("C");await button(op).click();}
+        if(action==="late-error")api.settings();
+      }
+      reads[0](action==="late-error"?"vault":"");await pending;
+      check(!confirm.open&&sent().length===(action==="another"?1:0),"retire old "+op+" after "+action);
+      if(action==="another")check(sent()[0].text===api.markdown(store["thread-C"]),"only C leaves");
+      if(action==="rename"||action==="late-error")check(panel.open&&
+        panel.attrs["aria-label"]===t(action==="rename"?"rename":"settings")&&!ids.toast?.textContent,
+        "an obsolete receipt cannot affect another panel");
+    }
+    {
+      const {api,button,select,reads,sent,bridge,panel,store,t}=await fixture();
+      let finish;
+      bridge[op]=(_q,done)=>{finish=done;};
+      await select("B");
+      const first=button("export").click(),second=button(op).click();await next();
+      reads[0]();await first;
+      check(!sent().length,"only the latest menu choice may complete");
+      reads[1]();await next();
+      check(sent().length===1&&sent()[0].op===op&&sent()[0].text===api.markdown(store["thread-B"]),
+        "intended saved chat and operation");
+      api.back();api.settings();
+      finish(true);await second;
+      check(panel.open&&panel.attrs["aria-label"]===t("settings"),"late success leaves settings open");
+    }
+    {
+      const {api,button,bridge,ids,sent,confirm,decide}=await fixture();
+      let release;
+      bridge["context.preview"]=(q,done)=>done({id:q.serviceId,source:q.serviceId,switched:false,
+        estimated:20,input_budget:16384,toolScope:{tools:false,searchId:"",readId:"",mcpId:""}});
+      bridge.chat=(_q,done)=>{release=()=>done({text:"Arrived during review",info:{}});};
+      ids.draft.value="Next question";
+      const turn=api.sendMessage();await decide("send");await next();
+      await button("more",ids.bar).click();
+      const pending=button(op).click();await next();
+      check(confirm.open,"existing review shown");
+      release();await turn;
+      check(!confirm.open&&!sent().length,"a new reply retires the old review");
+      await pending;
+      const retry=button(op).click();await decide(op);await retry;
+      check(sent().length===1&&sent()[0].text===api.markdown(api.scope().state),"new review covers the new reply");
+    }
+  }
+  for(const change of ["title","body","temporary"]) {
+    const {api,button,ids,decide,sent}=await fixture();
+    await button("more",ids.bar).click();
+    const exporting=button("export").click(),thread=api.scope().state;
+    await decide("export",()=>{
+      if(change==="title")thread.title="Edited";
+      else if(change==="body")thread.messages[1].text="Edited";
+      else thread.temporary=true;
+    });
+    await exporting;
+    check(!sent().length,"a review cannot authorize different "+change+" with the same message count");
+  }
+  if(platform==="android")for(const [op,demo] of [["copy",true],["share",true],["share",false]]) {
+    const {api,button,sent,confirm,reads,t}=await fixture(demo);
+    const original=api.scope().state;
+    const row=api.turn(original.messages[1],1);
+    const opening=api.openChat("B");await next();
+    const pending=button(op,row).click();await next();
+    check(confirm.open&&confirm.attrs["aria-label"]===t(demo?"externalCopy":"checkForQuotes"),"existing row review");
+    reads[0]();await opening;
+    check(!confirm.open&&api.scope().state.id==="B","switch retires only the old row review");
+    await pending;await button(op,row).click();
+    check(!sent().length&&!confirm.open,"detached row cannot use B's permissions");
+  }
+}
 async function writeRace() {
   const {api,bridge,button,panel,events}=setup("android",1,{notes:[seedNote()]});
   const msg={role:"assistant",text:"Visible",initialContext:{version:1,notes:[{id:noteId}]}};
@@ -1159,6 +1265,7 @@ async function main() {
     await runFlow(noteTitleLimits,host);
   }
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
+    await runFlow(outgoingTextRace,host,lang);
     await runFlow(assignmentFlow,host,lang);
     await runFlow(effortFlow,host,lang);
     await runFlow(replyBudgetFlow,host,lang);

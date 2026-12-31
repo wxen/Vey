@@ -68,7 +68,9 @@ async function verify(host,locale) {
   const source=["**结论：**见下表","Name | Code | Link","---|:---:|---:",
     "A \\| B | `x|y` | **[site](https://example.invalid/10~20?q=2**3)**",
     "C | ``a|b`` | \\*\\*Value\\*\\*","### 後記","本文"].join("\r\n");
-  const reply=api.turn({role:"assistant",text:source},1),table=reply.querySelector("table");
+  const answer={role:"assistant",text:source};
+  api.scope().state.messages.push({role:"user",text:"Show a table"},answer);
+  const reply=api.turn(answer,1),table=reply.querySelector("table");
   assert(table);
   const cells=table.walk().filter(n=>n.kind==="td");
   assert.deepEqual(cells.map(n=>n.textContent),["A | B","x|y","site","C","a|b","**Value**"]);
