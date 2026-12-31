@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep delayed chat exports bound to the selected conversation, format and preview. Retire stale copy and share prompts before handing text to the system. Ignore obsolete completion events after a menu changes.
+- Select a continuous range of text across reply blocks on iPhone, iPad and Mac. Choose plain text or the original Markdown. Copy only the selection when present.
+
 - Use link labels, visible prose, original list numbers and code bodies for local reading. Skip hidden destinations on recognized links. Exact copy, sharing and model requests keep their sources.
 - Move Apple reply formatting to the pinned AppUI package. Prepare local readings away from the UI thread and discard a result if playback was stopped or replaced. Preserve the configured speech service's original request boundary.
 

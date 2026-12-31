@@ -19,6 +19,8 @@ A [reply heading](tests/apple-markdown/README.md) now ends at the next line. Lis
 
 [Local reading](docs/voice.md#reading-formatted-replies) uses the words in the reply, including link labels and literal code. Copy still gives you the original Markdown. When an answer cites entries 3 and 7, both numbers stay visible and are read in order.
 
+On Apple devices, [select text](docs/message-actions.md) across paragraphs, lists and tables, or switch to the original Markdown. Chat exports now retire stale reads when you change conversations or formats.
+
 ## Vey 1.7.0 Preview
 
 If dictation misses a word, replay the recording and try again. If a streamed reply pauses, the next words keep their place. In ordinary chat, a model can now link directly to the sources it used.
