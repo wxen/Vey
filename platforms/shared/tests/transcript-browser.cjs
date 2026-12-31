@@ -339,6 +339,33 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await close();await click(remove);
     assert.equal(await draft.inputValue(),typed);
     assert.deepEqual(calls.slice(before),["open","open"]);
+    const matchLabel={"en-US":"Find from question","zh-CN":"用问题定位","ja-JP":"質問から探す"}[locale];
+    const textByLocale={"en-US":["Opening hours for the Garden","Saturday entry requires a booking."],
+      "zh-CN":["花园开放时间","周六需提前预约。"],"ja-JP":["庭園の開園時間","土曜日は予約が必要です。"]}[locale];
+    const [topic,revision]=textByLocale;
+    const original="📄 "+topic+"\r\n"+"…\r\n".repeat(1100)+"Earlier note · G-307\r\n"+
+      "Page 2\r\n".repeat(850)+"G-307   "+revision+"\r\n";
+    fileText=original;
+    await draft.fill("G-307");await open();await click(matchLabel);
+    await panel.locator(".file-suggestion").waitFor();
+    await afterPaint();
+    assert((await selected()).includes("Earlier note"));
+    await tap(panel.locator(".file-find .ico").last());
+    await afterPaint();
+    assert((await selected()).includes(revision),"a different suggestion can include a later change");
+    assert.equal(await draft.inputValue(),"G-307");
+    assert(await bottom()<100,"reveal a late match inside a tall passage");
+    await layout();await shot("find-by-question");
+    await close();await click(view);
+    assert.equal(await selected(),"","closing does not attach a suggestion");
+    await click(matchLabel);await panel.locator(".file-suggestion").waitFor();
+    await tap(panel.locator(".file-find .ico").last());await afterPaint();
+    const passage=await selected();
+    await click(use);await click(view);await afterPaint();
+    assert.equal(await selected(),passage);
+    assert(await bottom()<100,"return to the matched sentence when the chosen passage is reopened");
+    await close();await click(remove);
+    assert.deepEqual(calls.slice(before),["open","open","open"]);
     await draft.fill("");
   }
   async function inspectTable() {

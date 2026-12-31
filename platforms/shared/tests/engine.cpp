@@ -5814,7 +5814,44 @@ static void deviceReaderLimits() {
     std::cout<<"Direct reader disabled routes, revocation, cancellation and two distinct page slots passed.\n";
 }
 
+void attachmentLocations() {
+    Mock m;
+    const Json q{{"op","attachment.locate"},{"text","🌲東京\r\n記録"},{"query","東京"}};
+    const auto whole=m.call(q);
+    assert(whole==Json::array({{{"start",0},{"end",8},{"matchStart",2},{"matchEnd",4}}}));
+    auto req=q;
+    req["query"]="no occurrence";
+    assert(m.call(req).empty());
+    req["query"]="A-037";
+    const auto left=std::string("🌲東京\r\n")+std::string(2200,'x')+" ";
+    req["text"]=left+"A-037\nRevised"+std::string(2500,' ')+"A-037\nLater";
+    auto locations=m.call(req);
+    assert(locations.size()==2);
+    assert(locations[0].at("start")<2207&&locations[0].at("end")>2212);
+    assert(locations[0].at("matchStart")==2207&&locations[0].at("matchEnd")==2212);
+    assert(locations[1].at("end")==2207+13+2500+11);
+    assert(locations.dump().find("A-037")==std::string::npos);
+    req["text"]=std::string(256*1024-5,' ')+"A-037";
+    assert(m.call(req).at(0).at("end")==256*1024);
+    req["text"]=std::string(256*1024+1,'x');
+    m.call(req,"large");
+    req=q;
+    req["query"]=std::string(1024,'x');
+    assert(m.call(req).empty());
+    req["query"]=std::string(1025,'x');
+    m.call(req,"large");
+    for(const Json& change:std::vector<Json>{{{"query"," \n\t"}},{{"text",std::string("abc\0d",5)}},
+            {{"scope","not-a-notebook"}},{{"documentID","other"}},{{"text",Json::array()}},{{"query",nullptr}}}) {
+        req=q;
+        req.update(change);
+        m.call(req,"file");
+    }
+    assert(m.data.empty()&&m.events.empty()&&m.requests.empty());
+    std::cout<<"Question-based attachment selection returned local UTF-16 ranges only.\n";
+}
+
 int main() {
+    attachmentLocations();
     deviceReaderLimits();
     deviceReaderContracts();
     streamingUsageContracts();

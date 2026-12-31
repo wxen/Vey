@@ -95,6 +95,11 @@ function setup(platform,lang,seed={}) {
       case "read":reply(store[q.record]??null);break;
       case "write":store[q.record]=q.value;reply(true);break;
       case "effort.preview":reply({standard:{}});break;
+      case "attachment.locate":{
+        const r=outbound(q);
+        check(!r.calls&&!r.discovery&&!r.events.length,"local attachment lookup stays off the network");
+        reply(r.reply.value);break;
+      }
       case "context.preview":reply(outbound({...q,revision:3}).reply.value);break;
       case "chat":{
         const r=outbound(q);transport.push(r);

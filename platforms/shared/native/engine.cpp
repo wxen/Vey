@@ -4807,8 +4807,43 @@ struct Task {
         return {{"text",std::move(output)},{"summary",summary}};
     }
 
+    // Locate text in the currently reviewed copy. This is an editor action,
+    // independent of the model, the notebook, the catalog and any service.
+    Json locateAttachment(Json& input) {
+        check(input.size()==4&&input.contains("text")&&input.at("text").is_string()&&
+              input.contains("query")&&input.at("query").is_string(),"file");
+        const auto& text=input.at("text").get_ref<const std::string&>();
+        const auto& query=input.at("query").get_ref<const std::string&>();
+        check(!text.empty()&&text.size()<=256*1024&&query.size()<=1024,"large");
+        check(visibleReply(query)&&text.find('\0')==text.npos&&query.find('\0')==query.npos,"file");
+        live();
+        Json request{{"op","local"},{"name","document_find"},{"max_bytes",3000},
+                     {"anchor_matches",true},{"ranges_only",true},{"include_match",true},{"arguments",{{"limit",3}}}};
+        auto& args=request.at("arguments");
+        args["text"]=std::move(input.at("text"));
+        args["query"]=std::move(input.at("query"));
+        auto result=tool(request);
+        live();
+        // A previous SDK may return snippets for an unknown option. Do not
+        // return them, even in an error. The renderer needs positions only.
+        const auto& rows=result.at("ranges");
+        check(rows.is_array()&&rows.size()<=3,"file");
+        Json out=Json::array();
+        for(const auto& row:rows) {
+            const auto& start=row.at("start");
+            const auto& end=row.at("end");
+            const auto& at=row.at("match_start");
+            const auto& to=row.at("match_end");
+            check(start.is_number_unsigned()&&end.is_number_unsigned()&&at.is_number_unsigned()&&to.is_number_unsigned()&&
+                  start<=at&&at<to&&to<=end&&end<=args.at("text").get_ref<const std::string&>().size(),"file");
+            out.push_back({{"start",start},{"end",end},{"matchStart",at},{"matchEnd",to}});
+        }
+        return out;
+    }
+
     Json handle(Json& input) {
         auto op = field(input,"op",40);
+        if(op=="attachment.locate")return locateAttachment(input);
         if(op=="demo.preview"||op=="demo.chat")return demo(input,op=="demo.preview");
         if(op=="calculate"&&host.offlineCalculator()) {
             // A separate local operation. No service lookup, discovery, model or tool dispatch.

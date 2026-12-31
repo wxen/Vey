@@ -49,6 +49,79 @@ module.exports=async function attachmentReview(platform,lang,check,research) {
     return {...app,pick,attach,review,read,range,use,remove,clean};
   };
   {
+    const app=make(),{api,panel,ids,t,button,requests,transport,store,attach,review,read,use,decide}=app;
+    const body="👩‍💼 夏季记录\r\n"+"行程记录\r\n".repeat(310)+"A-037\r\n修订后仅预约团体。\r\n"+
+      "Other\n".repeat(460)+"A-037\r\n停止开放。";
+    ids.draft.value="A-037";
+    await attach(before+body+"\r\nOMIT50_END");
+    await use(await review(),body);
+    const area=await review(),initial=read(area);
+    await button("findFromQuestion").click();
+    const hits=requests.filter(x=>x.op==="attachment.locate");
+    check(hits.length===1&&hits[0].query==="A-037"&&hits[0].text===normalized(body)&&
+      !JSON.stringify(hits).includes("OMIT50"),"local range search only uses what is attached");
+    const first=read(area);
+    check(first.includes("修订后")&&first!==initial&&panel.textContent.includes(t("suggestedPassage")),
+      "the first suggested range is correctly based in the original");
+    await button("fileNext").click();
+    check(read(area).includes("停止开放")&&area.selectionEnd<=normalized(before+body).length,"second suggestion is in bounds");
+    await button("filePrevious").click();
+    check(read(area)===first&&!transport.length&&!Object.keys(store).length,"cycling makes no request or write");
+    api.closePanel();
+    check(read(await review())===initial,"closing without explicit confirmation never edits an attachment");
+    await button("findFromQuestion").click();
+    await button("useSelection").click();
+    check(ids.draft.value==="A-037"&&!transport.length,"the user still controls sending");
+    const send=api.sendMessage();await decide();await send;
+    const sent=transport[0].sent.messages.at(-1).content;
+    check(sent.includes("A-037\r\n修订后")&&!sent.includes("停止开放")&&!sent.includes("OMIT50"),
+      "only the accepted range crosses the model boundary with original line endings");
+  }
+  {
+    const {api,panel,ids,t,button,bridge,requests,attach,review,read,range}=make();
+    await attach("👩‍🔬A\r\nNext e\u0301.");
+    ids.draft.value="  ";
+    await review();
+    check(!panel.querySelector(".file-locate"),"no extra control in a file-only draft");
+    api.closePanel();
+    ids.draft.value="田".repeat(342);
+    await review();await button("findFromQuestion").click();
+    check(!requests.some(q=>q.op==="attachment.locate")&&panel.textContent.includes(t("fileShorterQuery")),
+      "a long multi-byte question cannot be silently clipped");
+    api.closePanel();
+    ids.draft.value="Next";
+    const area=await review(),locate=button("findFromQuestion");
+    let done;
+    bridge["attachment.locate"]=(_q,finish)=>{done=finish;};
+    const start=async()=>{
+      const op=locate.click();await tick();
+      check(locate.disabled&&done,"local lookup has a bounded in-flight action");
+      return {op};
+    };
+    let {op}=await start();
+    range(area,6,10);done([{start:0,end:5}]);await op;
+    check(read(area)==="\nNex","manual selection wins a late response");
+    ({op}=await start());ids.draft.value="Changed";done([{start:0,end:5}]);await op;
+    check(read(area)==="\nNex","changed draft ignores late locations");
+    ids.draft.value="Next";
+    ({op}=await start());done([{start:1,end:14,matchStart:7,matchEnd:11}]);await op;
+    check(read(area)==="A\nNext e\u0301","graphemes stay intact after trimming");
+    const kept=read(area);
+    const search=panel.querySelector("input");
+    search.value="Next";search.dispatchEvent({type:"input"});await button("fileNext").click();
+    check(read(area)==="Next"&&kept!==read(area),"exact search still works after suggestions");
+    for(const bad of [null,[],[{start:0,end:11,matchStart:5,matchEnd:12}],
+                      [{start:0,end:11,matchStart:7,matchEnd:6}],[{start:-1,end:3}],[{start:1,end:99}],[{start:0,end:10},{start:7,end:9}],
+                      [{start:2,end:4}],[{start:1.5,end:10}],[{start:0,end:2},{start:2,end:3},{start:3,end:4},{start:4,end:5}]]) {
+      ({op}=await start());done(bad);await op;
+      check(read(area)==="Next"&&panel.textContent.includes(t("noSuggestedPassage")),"invalid or unusable suggestions keep the range");
+    }
+    ({op}=await start());api.closePanel();const next=await review();
+    done([{start:0,end:5}]);await op;
+    check(!read(next)&&!area.value,"closed sheet cannot take selection from a newer one");
+    api.closePanel();
+  }
+  {
     const app=make(),{api,ids,t,attach,review,panel,button,decide,range,read,use,clean,requests,store,transport}=app;
     await attach();
     check(!ids.attachment.hidden&&ids.draft.value===question&&!ids.attachment.textContent.includes("OMIT50_"),

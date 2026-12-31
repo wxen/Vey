@@ -4511,7 +4511,7 @@ function fileSlice(text,start,end) {
   // Avoid retaining the full backing string through a short, saved slice.
   return new TextDecoder("utf-8",{ignoreBOM:true}).decode(new TextEncoder().encode(text.slice(start,end)));
 }
-function wholeFileCharacters(text,start,end) {
+function fileCharacterBoundary(text) {
   const segments=typeof Intl.Segmenter==="function"&&new Intl.Segmenter().segment(text);
   const boundary=i=>{
     if(!i||i===text.length)return true;
@@ -4525,7 +4525,35 @@ function wholeFileCharacters(text,start,end) {
     }
     return text[i-1]!=="\u200d"&&!/^[\udc00-\udfff\u200d\p{M}\p{Emoji_Modifier}\u{e0020}-\u{e007f}]/u.test(text.slice(i,i+2));
   };
+  return boundary;
+}
+function wholeFileCharacters(text,start,end) {
+  const boundary=fileCharacterBoundary(text);
   return boundary(start)&&boundary(end);
+}
+// Native ranges are UTF-16 positions in the reviewed string. WebView text
+// controls use LF. Trim a cut grapheme inward without crossing the selection.
+function attachmentMatches(value,ranges,start,end) {
+  if(!Array.isArray(ranges)||ranges.length>3||start<0||end>value.length||end<=start)return [];
+  const result=[],boundary=fileCharacterBoundary(value);
+  for(const item of ranges) {
+    if(!Number.isSafeInteger(item?.start)||!Number.isSafeInteger(item?.end)||item.start<0||
+       item.end<=item.start||item.end>end-start||item.end-item.start>1024)return [];
+    if(!Number.isSafeInteger(item.matchStart)||!Number.isSafeInteger(item.matchEnd)||
+       item.matchStart<item.start||item.matchStart>=item.matchEnd||item.matchEnd>item.end)return [];
+    let a=start+item.start,b=start+item.end;
+    // Very long combining sequences can make a whole snippet unusable.
+    // Never extend the candidate into text the user did not attach.
+    for(let i=0;i<32&&a<b&&!boundary(a);i++)a++;
+    for(let i=0;i<32&&a<b&&!boundary(b);i++)b--;
+    if(a>=b||!boundary(a)||!boundary(b)||!value.slice(a,b).trim())continue;
+    if(result.some(([left,right])=>a<right&&left<b))return [];
+    let focus=Math.max(a,start+item.matchStart);
+    if(focus>=b||start+item.matchEnd<=a)continue;
+    for(let i=0;i<32&&focus>a&&!boundary(focus);i++)focus--;
+    if(boundary(focus))result.push([a,b,focus]);
+  }
+  return result;
 }
 function reviewFile() {
   const version=fileRevision,original=()=>fileSource?.text??selectedFile;
@@ -4549,23 +4577,65 @@ function reviewFile() {
     const text=original();
     if(value!==text.replace(/\r\n?/g,"\n"))throw {error:"consent"};
     if(!start&&end===value.length)return commit(text);
-    commit(fileSlice(text,start,end),{text,start,end});
+    const at=suggestions?.[index]?.[2];
+    const focus=at>=start&&at<end?at:start;
+    commit(fileSlice(text,start,end),{text,start,end,focus});
   },"primary");
   const restore=fileSource?action(t("restoreFullText"),()=>commit(original()),"secondary"):null;
   const changed=()=>{apply.disabled=area.selectionStart>=area.selectionEnd;};
   for(const event of ["select","selectionchange","keyup","pointerup"])area.addEventListener(event,changed);
-  const select=(start,end)=>{
-    // Chromium reveals a caret on focus, but leaves an off-screen range
-    // where it was. Reveal its start before extending the selection.
+  const select=(start,end,focus=start)=>{
+    // Reveal the hit first. A contextual passage can be taller than the
+    // viewport, especially in documents with many short lines.
     if(document.activeElement===area)area.blur();
-    area.setSelectionRange(start,start);
+    area.setSelectionRange(focus,focus);
     area.focus();
     area.setSelectionRange(start,end);
     changed();
   };
   let hits=null,cursor=-1;
+  let suggestions=null,index=-1,request=0;
+  const thread=state,initialDraft=$("draft").value;
+  const question=initialDraft.trim();
+  const validDraft=()=>live()&&thread===state&&initialDraft===$("draft").value&&!listening&&!document.hidden;
+  const locate=question?action(t("findFromQuestion"),async()=>{
+    if(!validDraft()||locate.disabled)return;
+    if(suggestions?.length){jump(1);return;}
+    if(exceedsBytes(question,1024)||/[\0\ud800-\udfff]/u.test(question)||transferText(question)) {
+      status.textContent=t("fileShorterQuery");return;
+    }
+    const text=selectedFile.replace(/\r\n?/g,"\n");
+    const base=fileSource?.start??0,end=fileSource?.end??area.value.length;
+    if(!text||area.value.slice(base,end)!==text)throw {error:"consent"};
+    const ticket=++request,left=area.selectionStart,right=area.selectionEnd,term=find.value;
+    const current=()=>ticket===request&&validDraft()&&find.value===term&&
+      left===area.selectionStart&&right===area.selectionEnd&&area.value.slice(base,end)===text;
+    locate.disabled=true;
+    try {
+      const ranges=await rpc("attachment.locate",{text,query:question});
+      if(!current())return;
+      const matches=attachmentMatches(area.value,ranges,base,end);
+      if(!matches.length){status.textContent=t("noSuggestedPassage");return;}
+      find.value="";hits=null;cursor=-1;
+      suggestions=matches;index=-1;
+      previous.disabled=next.disabled=matches.length<2;
+      jump(1);
+    } catch(error) {if(current())throw error;}
+    finally {if(live())locate.disabled=false;}
+  },"secondary file-locate","search"):null;
+  const hint=dom("div",{class:"file-suggestion",hidden:true},t("checkSuggestedPassage"));
+  for(const event of ["pointerdown","keydown","beforeinput"])area.addEventListener(event,()=>{request++;});
   function jump(step) {
-    if(!live()||!find.value||find.value.length>512)return;
+    if(!live())return;
+    if(suggestions?.length&&!find.value) {
+      if(!validDraft())return;
+      index=index<0?(step>0?0:suggestions.length-1):(index+step+suggestions.length)%suggestions.length;
+      hint.hidden=false;
+      status.textContent=t("suggestedPassage")+" · "+tokenCount(index+1)+" / "+tokenCount(suggestions.length);
+      select(...suggestions[index]);
+      return;
+    }
+    if(!find.value||find.value.length>512)return;
     if(!hits) {
       const pattern=new RegExp(find.value.replace(/[.*+?^$(){}|[\]\\]/g,"\\$&"),"giu");
       const value=area.value,offsets=new Uint32Array(Math.floor(value.length/find.value.length));
@@ -4581,6 +4651,7 @@ function reviewFile() {
   const previous=ico("back",t("filePrevious"),()=>jump(-1)),next=ico("right",t("fileNext"),()=>jump(1));
   previous.disabled=next.disabled=true;
   find.addEventListener("input",()=>{
+    request++;suggestions=null;index=-1;hint.hidden=true;
     cursor=-1;hits=null;status.textContent="";
     area.setSelectionRange(0,0);changed();
     previous.disabled=next.disabled=!find.value;
@@ -4589,10 +4660,10 @@ function reviewFile() {
     if(e.key==="Enter"&&!e.isComposing){e.preventDefault();jump(e.shiftKey?-1:1);}
   });
   page(t("reviewAttachment"),[dom("div",{class:"file-find"},find,previous,next),
-    dom("div",{class:"file-meta"},dom("span",{},fileSummary()),status),area,
+    dom("div",{class:"file-meta"},dom("span",{},fileSummary()),locate,status),hint,area,
     dom("div",{class:"file-use"},restore,apply)],null,"file-review");
   const revision=panelRevision;
-  if(fileSource)select(fileSource.start,fileSource.end);
+  if(fileSource)select(fileSource.start,fileSource.end,fileSource.focus);
   else {area.setSelectionRange(0,0);changed();}
 }
 // Track only ranges in this draft, never transcripts in recording metadata.

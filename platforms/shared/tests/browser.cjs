@@ -50,6 +50,12 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
   });
   await page.exposeFunction("nativeForTest",async raw=>{
     const data=JSON.parse(raw);
+    // Use the real in-memory C++ host for this local-only projection.
+    if(transcript&&data.op==="attachment.locate") {
+      assert.equal(data.query,"G-307");
+      assert(!data.text.includes("OmittedFile50"));
+      proc.stdin.write(raw+"\n");return;
+    }
     if(transcript)return transcript.receive(data);
     if(data.op==="chat")sent++;
     let value=true;
