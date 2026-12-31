@@ -704,7 +704,12 @@ struct Agent: Sendable {
                     let correction = max(0, wireCharge - assistantCharge)
                     let needsMenu = round + 1 < maxRounds || canClose || (sustained != nil && route.provider == "anthropic")
                     let allowance = remaining - inputCount - correction - (needsMenu ? schemaCost : 0)
-                    publicOnly = publicOnly && answer.text.isEmpty && !answer.refused && started.isEmpty
+                    // Some gateways pad tool-only rounds. Keep the original text in the
+                    // charged history. Only spaces, LF and paired CRLF may qualify here.
+                    let onlyToolSpacing = answer.text.isEmpty || (publicOnly && !bench.externalContext
+                        && bench.attachmentCount == 0
+                        && answer.text.allSatisfy { $0 == " " || $0 == "\n" || $0 == "\r\n" })
+                    publicOnly = publicOnly && onlyToolSpacing && !answer.refused && started.isEmpty
                     let mayFinish = publicOnly && hasPublicSearch && evidence.memories.isEmpty
                         && evidence.documents.isEmpty && messages.dropLast().last?.string("role") == "tool"
                     let reserve = mayFinish ? await bench.automaticPages(pending, excluding: priorPages) : false
@@ -762,7 +767,7 @@ struct Agent: Sendable {
                         outcomes.append(result.outcome)
                         web = result.web
                     }
-                    if !answer.text.isEmpty { try await publish("\n\n") }
+                    if ReplyVisibility.hasText(answer.text) { try await publish("\n\n") }
                     if bench.referenceOnly, await bench.refreshReader() {
                         schemaCost = try ContextPlan.toolAllowance(bench.selected)
                     }

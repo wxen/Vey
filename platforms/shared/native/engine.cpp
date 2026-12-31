@@ -3948,6 +3948,17 @@ struct Task {
                 settingsReceipt.at("searchVersion")==routeVersion(search)&&
                 settingsReceipt.at("readVersion")==routeVersion(reader);
         };
+        // A gateway can pad a tool call before, beside or after its arguments.
+        // Check the full assistant text and retain every byte in the transcript.
+        // Format controls and lone carriage returns do not authorize a follow-up.
+        const auto onlyToolSpacing=[](std::string_view text) {
+            while(!text.empty()) {
+                if(text.front()==' '||text.front()=='\n')text.remove_prefix(1);
+                else if(text.substr(0,2)=="\r\n")text.remove_prefix(2);
+                else return false;
+            }
+            return true;
+        };
         bool firstSearch=canCloseRead();
         std::string hostedReadIssue;
         int stalledWebRounds=0;
@@ -4173,7 +4184,7 @@ struct Task {
                         } else {
                             if(!error.emptyLoss||!firstSearch||!fromResult||round!=1||calls.size()!=1||
                                finishRevocations!=searchFinishRevocations.load()||
-                               name!="page_read"||!automaticBatch||!text.empty()||startedCalls!=2||
+                               name!="page_read"||!automaticBatch||!onlyToolSpacing(text)||startedCalls!=2||
                                callsMade!=2||round+1>=maxRequests||!hostedReadIssue.empty())throw;
                             live();
                             results[key]=pageProblem("page_unreadable","No page text was returned. A search snippet "
@@ -4572,7 +4583,7 @@ struct Task {
             closeWeb=!hostedReadIssue.empty()||tightWeb||stalledWebRounds>=2||(stalledWeb&&stalledCalls.size()<calls.size());
             if(round==0&&firstSearch) {
                 firstSearch=!closeWeb&&calls.size()==1&&calls.front().at("name")=="web_search"&&
-                    startedCalls==1&&automaticBatch&&text.empty()&&!publicPages.empty();
+                    startedCalls==1&&automaticBatch&&onlyToolSpacing(text)&&!publicPages.empty();
                 if(firstSearch) {
                     const auto& batch=results.at(calls.front().at("id").get_ref<const std::string&>());
                     firstSearch=!batch.contains("error")&&!batch.value("truncated",true)&&

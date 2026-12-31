@@ -3595,15 +3595,16 @@ void separateLookups() {
 void finishFromSearch() {
     const std::string url="https://example.com/library",question="Find the library hours.";
     const std::string snippet="Check the public hours.";
-    for(bool deep:{false,true})for(const std::string mode:{"dns","timeout","implicit","off","malformed","declined",
-            "withdraw","toggle","after","changed","partial","network","tls","http","invalid","cancel","success",
-            "no-search","no-proof","normal-off","terminal-fault","before-send","during-review"}) {
+    enum class Frame { whole, before, beside, after };
+    auto scenario=[&](bool deep,const std::string& mode,Frame frame,const std::string& searchText,
+                      const std::string& readText,bool eligible) {
+        const bool streaming=frame!=Frame::whole;
         Mock m;
         const bool success=mode=="success"||mode=="normal-off";
-        const bool recover=mode=="dns"||mode=="timeout"||mode=="implicit"||mode=="terminal-fault";
+        const bool recover=eligible&&(mode=="dns"||mode=="timeout"||mode=="implicit"||mode=="terminal-fault");
         const bool finish=success||recover;
         auto model=demoService();
-        model.update({{"model",deep?"deepseek-v4-flash":"gpt-4o-mini"},{"stream",false},
+        model.update({{"model",deep?"deepseek-v4-flash":"gpt-4o-mini"},{"stream",streaming},
                       {"provider",deep?"deepseek":"openai"},{"baseURL",deep?"https://api.deepseek.com":"https://api.openai.com/v1"}});
         auto cfg=m.call({{"op","service.save"},{"value",model}});
         if(!deep)cfg=m.call({{"op","service.save"},{"value",{{"id","trial"},{"name","Fixture"},{"provider","tavily"},
@@ -3656,12 +3657,45 @@ void finishFromSearch() {
             if(req.modelRequest) {
                 const auto packet=Json::parse(req.body);
                 ++attempts;
-                if(attempts==1)return callTool(sink,"web_search",{{"query","library hours"}},"lookup");
+                // Feed the adapter unmodified text, including a separate frame
+                // following a complete tool object but preceding the stop.
+                auto propose=[&](const char* name,const Json& args,const char* id,const std::string& text) {
+                    const bool cut=mode=="cut"&&attempts==2;
+                    return callTool([&](std::string_view data) {
+                        auto body=Json::parse(data);
+                        auto& choice=body.at("choices")[0];
+                        auto& message=choice.at("message");
+                        if(cut)choice["finish_reason"]="length";
+                        if(!streaming) {
+                            message["content"]=text;
+                            return sink(body.dump());
+                        }
+                        auto send=[&](Json delta,Json stop) {
+                            Json chunk={{"delta",delta},{"index",0},{"finish_reason",stop}};
+                            return sink("data: "+Json{{"choices",Json::array({chunk})}}.dump()+"\n\n");
+                        };
+                        auto content=Json{{"content",text}};
+                        if(frame==Frame::before)assert(send(content,nullptr));
+                        message["tool_calls"][0]["index"]=0;
+                        if(frame==Frame::beside)message["content"]=text;
+                        assert(send(message,nullptr));
+                        if(frame==Frame::after)assert(send(content,nullptr));
+                        assert(send(Json::object(),choice.at("finish_reason")));
+                        return sink("data: [DONE]\n\n");
+                    },name,args,id);
+                };
+                if(attempts==1)return propose("web_search",{{"query","library hours"}},"lookup",searchText);
                 if(attempts==2) {
                     assert(req.body.find(snippet)!=std::string::npos);
                     if(mode=="no-search")return plain(sink,"OK");
                     const Json args=deep?Json{{"ref","p1"}}:Json{{"url",url}};
-                    return callTool(sink,"page_read",args,"read");
+                    if(!searchText.empty()) {
+                        const auto& rows=packet.at("messages");
+                        assert(std::any_of(rows.begin(),rows.end(),[&](const Json& row) {
+                            return row.at("role")=="assistant"&&row.at("content")==searchText;
+                        }));
+                    }
+                    return propose("page_read",args,"read",readText);
                 }
                 assert(attempts==3&&finish&&req.body.find(snippet)!=std::string::npos);
                 if(!success) {
@@ -3670,7 +3704,7 @@ void finishFromSearch() {
                     assert(req.body.find("reader_dns")==std::string::npos&&req.body.find("reader_timeout")==std::string::npos);
                 } else assert(req.body.find("Actual page content")!=std::string::npos);
                 if(mode=="terminal-fault")return Response{0,0,"timeout",{}};
-                return plain(sink,"OK");
+                return streaming?stream(sink):plain(sink,"OK");
             }
             if(req.url==(deep?"https://api.deepseek.com/v1/tools/search":"https://api.tavily.com/search")) {
                 assert(++lookups==1);
@@ -3699,21 +3733,41 @@ void finishFromSearch() {
         std::string code;
         if((!finish&&mode!="no-search")||mode=="terminal-fault") {
             code=mode=="after"||mode=="changed"||mode=="during-review"?"consent":mode=="invalid"?"web_failed":
-                 mode=="cancel"?"cancelled":mode=="http"||mode=="tls"||mode=="network"?mode:"timeout";
+                 mode=="cancel"?"cancelled":mode=="cut"?"output_limit":
+                 mode=="http"||mode=="tls"||mode=="network"||mode=="dns"?mode:"timeout";
         }
         auto answer=m.call(q,code);
         if(deep)m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
-        assert(lookups==1&&pages==(mode=="no-search"?0:1)&&attempts==(finish?3:2));
+        assert(lookups==1&&pages==(mode=="no-search"||mode=="cut"?0:1)&&attempts==(finish?3:2));
         assert(signals==((mode=="before-send"||mode=="during-review")?1:0));
         for(const auto& event:m.events)assert(event.at("event")!="permission");
         if(code.empty()) {
-            assert(answer.at("text")=="OK");
+            assert(answer.at("text")==(streaming?"Good 晚上":"OK"));
             webReceipt(answer,1,success?1:0);
             assert(answer.contains("hostedReadIssue")==recover);
             if(recover)assert(answer.at("hostedReadIssue")== (mode=="dns"?"reader_dns":"reader_timeout"));
         }
+    };
+    for(bool deep:{false,true}) {
+        for(const std::string mode:{"dns","timeout","implicit","off","malformed","declined",
+            "withdraw","toggle","after","changed","partial","network","tls","http","invalid","cancel","success",
+            "no-search","no-proof","normal-off","terminal-fault","before-send","during-review"})
+            scenario(deep,mode,Frame::whole,"","",true);
+        for(auto frame:{Frame::whole,Frame::before,Frame::beside,Frame::after}) {
+            scenario(deep,"dns",frame," \n","",true);
+            scenario(deep,"timeout",frame,"","\r\n ",true);
+            scenario(deep,"timeout",frame,"I found a source."," ",false);
+            scenario(deep,"timeout",frame," ","![image](attachment.png)",false);
+            scenario(deep,"timeout",frame,"\u200B"," ",false);
+            scenario(deep,"timeout",frame," ","\r",false);
+            scenario(deep,"cut",frame," ","\n",false);
+        }
+        for(auto mark:{"\t","\v","\x01","\x7f","\u00a0","\u3000"})
+            scenario(deep,"timeout",Frame::after," ",mark,false);
+        for(auto mode:{"off","withdraw","declined","no-proof","partial","changed","cancel","http","tls"})
+            scenario(deep,mode,Frame::before," ","\n",false);
     }
-    std::cout<<"Hosted read completion and withdrawal checked in 46 offline scenarios.\n";
+    std::cout<<"Hosted read completion, tool spacing and withdrawal checks passed.\n";
 }
 
 void webInterruptions() {

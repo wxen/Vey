@@ -264,6 +264,8 @@ private actor Network {
             }
         } else if branch.hasPrefix("space-") {
             if phase == 0 && branch != "space-none" {
+                if branch == "space-search-pad" { text = " \r\n" }
+                if branch == "space-control" { text = "\u{0001}" }
                 for n in 1...2 {
                     calls.append(try tool("q\(n)", "web_search", ["query": "Transit dates \(n)"]))
                 }
@@ -272,6 +274,9 @@ private actor Network {
                 calls.append(try tool("private", "web_search", ["query": "Verification code 123456"]))
             } else if phase == (branch == "space-none" ? 0 : 2) {
                 if branch == "space-text" { text = "Already visible." }
+                if branch == "space-page-pad" { text = " \n " }
+                if branch == "space-format" { text = "\u{200B}" }
+                if branch == "space-cr" { text = "\r" }
                 calls.append(try tool("proposed", "page_read", ["url": Self.url(1)]))
                 if branch == "space-mixed" {
                     calls.append(try tool("math", "calculate", ["expression": "1+2"]))
@@ -485,7 +490,8 @@ enum Fixture {
     static func pageReserve(_ store: LocalStore) async throws {
         let note = L("Page reading did not start because too little context remained. Answering from earlier results.")
         for stream in [false, true] {
-            for kind in ["space-small", "space-room", "space-text", "space-mixed", "space-none", "space-retry"] {
+            for kind in ["space-small", "space-room", "space-text", "space-mixed", "space-none", "space-retry",
+                         "space-search-pad", "space-page-pad", "space-format", "space-control", "space-cr"] {
                 var model = Service.preset(.chat, "deepseek")
                 model.stream = stream
                 var source = Service.preset(.search, "tavily")
@@ -504,8 +510,9 @@ enum Fixture {
                 let log = Network.shared
                 await log.reset(3, 2257, kind)
                 let agent = Agent(prefs: prefs, store: store, events: { await log.notice($0) }, allow: { await log.grant($0) })
-                let skipped = kind == "space-small" || kind == "space-retry"
-                let stopped = ["space-text", "space-mixed", "space-none"].contains(kind)
+                let skipped = ["space-small", "space-retry", "space-search-pad", "space-page-pad"].contains(kind)
+                let stopped = ["space-text", "space-mixed", "space-none", "space-format", "space-control",
+                               "space-cr"].contains(kind)
                 do {
                     try await agent.run(turn)
                     precondition(!stopped && kind != "space-retry")
@@ -525,6 +532,10 @@ enum Fixture {
                 }
                 precondition(requests.count == 7 && text == (kind == "space-retry" ? "" : "Synthesis."))
                 let packets = try requests.suffix(4).map { try Native.object($0) }
+                if kind == "space-search-pad" {
+                    let history = packets[1].objects("messages")
+                    precondition(history.contains { $0.string("role") == "assistant" && $0.string("content") == " \r\n" })
+                }
                 let before = packets[2].objects("messages").filter { $0.string("role") == "tool" }
                 let menu = try Native.json(packets[0].objects("tools"))
                 for packet in packets.prefix(3) {
