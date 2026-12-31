@@ -161,9 +161,16 @@ struct Timeline: Sendable {
     var more: Bool
 }
 struct HistoryHit: Identifiable, Sendable {
-    var id: String
-    var threadID: String
-    var text: String
+    let id, threadID, title, prefix, match, suffix: String
+    var text: String { prefix + match + suffix }
+}
+struct HistoryCursor: Equatable, Sendable {
+    let id: String
+    let order: Int
+}
+struct HistoryPage: Sendable {
+    let hits: [HistoryHit]
+    let next: HistoryCursor?
 }
 
 struct Stored: Codable, Sendable {

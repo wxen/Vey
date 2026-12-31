@@ -4,79 +4,123 @@ import UniformTypeIdentifiers
 struct LibraryPage: View {
     @Environment(Session.self) var app
     @State private var query = ""
-    @State private var found = [HistoryHit]()
     @State private var onlyFavorites = false
-    @State private var starred = [(String, Message)]()
-    @State private var loading = false
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var matches: [Conversation] {
-        app.conversations.filter {
-            query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-                || $0.tags.joined().localizedCaseInsensitiveContains(query)
+        let key = term
+        return app.conversations.filter {
+            key.isEmpty || $0.title.localizedCaseInsensitiveContains(key)
+                || $0.tags.contains { $0.localizedCaseInsensitiveContains(key) }
         }
     }
     var body: some View {
         List {
             Section {
                 TextField(L("Search titles and messages"), text: $query)
+                    .accessibilityIdentifier("saved-message-query")
                 Toggle(L("Starred messages"), isOn: $onlyFavorites)
                 Destination(.documents)
                 Destination(.memory)
             }
-            if onlyFavorites {
-                Section(L("Starred messages")) {
-                    ForEach(
-                        starred.filter { query.isEmpty || $0.1.text.localizedCaseInsensitiveContains(query) },
-                        id: \.1.id
-                    ) { pair in
-                        if let t = app.conversations.first(where: { $0.id == pair.0 }) {
-                            link(t, pair.1.id, pair.1.text)
-                        }
-                    }
-                }
-            } else {
-                if !found.isEmpty {
-                    Section(L("Messages")) {
-                        ForEach(found) { hit in
-                            if let t = app.conversations.first(where: { $0.id == hit.threadID }) {
-                                link(t, hit.id, hit.text)
-                            }
-                        }
-                    }
-                }
+            if onlyFavorites || !term.isEmpty {
+                let filter = HistoryFilter(term: term, starred: onlyFavorites)
+                HistoryResults(filter: filter).id(filter)
+            }
+            if !onlyFavorites {
                 Section(L("Chats")) {
-                    ForEach(matches) { t in link(t, nil, t.tags.joined(separator: " · ")) }
+                    ForEach(matches) { t in
+                        LibraryLink(chat: t, messageID: nil, preview: Text(t.tags.joined(separator: " · ")))
+                    }
                 }
             }
-            if loading { ProgressView() }
-        }
-        .task(id: query) {
-            guard !query.isEmpty else { found = []; return }
-            do {
-                try await Task.sleep(nanoseconds: 210_000_000)
-                let result = try await app.store.search(query)
-                try Task.checkCancellation(); found = result
-            } catch {}
-        }
-        .task(id: onlyFavorites) {
-            guard onlyFavorites else { return }
-            loading = true; starred = []
-            defer { loading = false }
-            do {
-                for t in app.conversations {
-                    try Task.checkCancellation()
-                    let messages = try await app.store.transcript(t.id)
-                    starred += messages.filter(\.starred).map { (t.id, $0) }
-                }
-            } catch { app.fail(error) }
         }
     }
-    func link(_ chat: Conversation, _ messageID: String?, _ preview: String) -> some View {
+}
+
+private struct HistoryFilter: Hashable {
+    let term: String
+    let starred: Bool
+}
+
+/// The view identity includes the query and star filter. Changing either
+/// retires all previous excerpts and cancels the pending page.
+private struct HistoryResults: View {
+    @Environment(Session.self) private var app
+    let filter: HistoryFilter
+    @State private var hits = [HistoryHit]()
+    @State private var next: HistoryCursor?
+    @State private var step = 0
+    @State private var loading = true
+    @State private var problem: String?
+
+    private func preview(_ hit: HistoryHit) -> Text {
+        func line(_ value: String) -> String {
+            value.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+                .replacingOccurrences(of: "\t", with: " ")
+        }
+        var text = AttributedString(line(hit.prefix))
+        var match = AttributedString(line(hit.match))
+        match.foregroundColor = .primary
+        match.backgroundColor = Color.primary.opacity(0.08)
+        match.underlineStyle = .single
+        text += match
+        text += AttributedString(line(hit.suffix))
+        return Text(text)
+    }
+    var body: some View {
+        Section(L(filter.starred ? "Starred messages" : "Messages")) {
+            ForEach(hits) { hit in
+                // Navigation reopens the real thread and rechecks its state.
+                let thread = Conversation(id: hit.threadID, title: hit.title)
+                LibraryLink(chat: thread, messageID: hit.id, preview: preview(hit))
+            }
+            if loading {
+                ProgressView().accessibilityLabel(L("Searching saved messages"))
+            } else if let problem {
+                Text(problem).foregroundStyle(.secondary)
+                if filter.term.utf8.count <= 1024 {
+                    Button(L("Try again")) { loading = true; step += 1 }
+                }
+            } else if next != nil {
+                Button(L("Search earlier messages")) { loading = true; step += 1 }
+                    .accessibilityIdentifier("saved-message-more")
+            } else if hits.isEmpty {
+                Text(L("No matching entries")).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: step) {
+            guard loading else { return }
+            do {
+                problem = nil
+                if !filter.term.isEmpty && step == 0 { try await Task.sleep(for: .milliseconds(210)) }
+                let page = try await app.store.historyPage(filter.term, starred: filter.starred, after: next)
+                try Task.checkCancellation()
+                var used = Set(hits.map(\.id))
+                hits += page.hits.filter { used.insert($0.id).inserted }
+                next = page.next
+            } catch {
+                guard !Task.isCancelled else { return }
+                problem = filter.term.utf8.count > 1024 ? L("Try a shorter search phrase.") : describe(error)
+            }
+            loading = false
+        }
+    }
+}
+
+private struct LibraryLink: View {
+    @Environment(Session.self) private var app
+    let chat: Conversation
+    let messageID: String?
+    let preview: Text
+    var body: some View {
         Button {
             app.openFromLibrary(chat, message: messageID)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(chat.title).lineLimit(1).font(.headline)
-                if !preview.isEmpty { Text(preview).lineLimit(3).foregroundStyle(.secondary) }
+                Text(chat.title.isEmpty ? L("Untitled") : chat.title).lineLimit(1).font(.headline)
+                if messageID != nil || !chat.tags.isEmpty {
+                    preview.lineLimit(3).foregroundStyle(.secondary).privacySensitive()
+                }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }

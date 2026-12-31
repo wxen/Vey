@@ -35,6 +35,12 @@ On Apple devices, [select text](docs/message-actions.md) across paragraphs, list
 
 ## In development after 1.8.0
 
+[Find an earlier message](docs/history-search.md) by a phrase from the middle of a long reply. View the matching words in context. The search runs on this device.
+
+On Apple devices you can [include a correction with a text file](docs/note-scope.md#include-a-correction-with-one-text-file) for one reply. The reviewed note stays separate from your message.
+
+When the model has seen a page and then asks twice for it in the same message, Vey can [check again once](docs/web-routing.md#a-pair-immediately-after-a-successful-read) within the current DeepSeek allowance. This can incur a new read and, on Android or Windows, one additional model request.
+
 If the first words take a while, [the status line](docs/chat-diagnostics.md#a-response-can-start-before-text-appears) can confirm that more data arrived. It makes no prediction about the time remaining.
 
 Type a question, open the attachment and choose [Find from question](docs/attachments.md#find-a-passage-from-your-question). Vey suggests up to three passages on your device. Check the date and exceptions before choosing **Use selection**. If you already selected an excerpt, suggestions stay inside it.

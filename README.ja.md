@@ -35,6 +35,12 @@ Apple 端末ではメッセージの操作から[テキストを選択](docs/mes
 
 ## 1.8.0 以降の開発状況
 
+長い返信の途中にある言葉から[以前のメッセージを検索](docs/history-search.md)できます。端末内で検索し、該当箇所の前後を表示します。
+
+Apple デバイスでは、テキストファイルの送信時に[このチャットでの修正を今回の回答にだけ含める](docs/note-scope.md#include-a-correction-with-one-text-file)ことができます。修正した内容はメッセージ本文とは別に渡されます。
+
+ページを一度読んだモデルが次のメッセージで同じページを二度求めた場合、DeepSeek の残りの回数内で[一度読み直す](docs/web-routing.md#a-pair-immediately-after-a-successful-read)ことができます。読み直しに料金がかかることがあり、Android と Windows ではモデルへのリクエストも一回増える場合があります。
+
 最初の文章が届くまで時間がかかるときは、追加のデータを受け取った時点で[ステータス表示](docs/chat-diagnostics.md#a-response-can-start-before-text-appears)が変わります。残り時間の推測は表示しません。
 
 質問を入力してから添付ファイルを開き、[質問から探す](docs/attachments.md#find-a-passage-from-your-question)を選びます。端末上で最大 3 か所の候補を表示します。日付や例外を確認してから「選択した部分だけ添付」を押してください。すでに抜粋を選んでいる場合は、その範囲だけを検索します。

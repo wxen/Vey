@@ -2,6 +2,7 @@
 #include <sqlite3.h>
 #include <nlohmann/json.hpp>
 #include <cassert>
+#include <set>
 #include <iostream>
 #include <string>
 #include <cstdio>
@@ -848,8 +849,127 @@ void verify_large_writes(const std::string &path) {
     vey_store_close(s);
 }
 
+void verify_message_hits() {
+    auto *s=vey_store_open(":memory:");
+    assert(s);
+    J thread={{"kind","thread"},{"id","T"},{"origin","one"},{"stamp",1},
+              {"data",{{"id","T"},{"title","Archive 🏔️"},{"privateMode",false},{"checkpoint","PRIVATE_NOTE"}}}};
+    auto rows=J::array({thread});
+    const std::string phrase="TimE🕒 変更 票";
+    const auto body=std::string(4094,'a')+phrase+std::string(8100,'c');
+    auto item=row("focus",900,"one",body);
+    item["data"].update({{"id","focus"},{"role","assistant"},{"starred",true},{"notes",{"PRIVATE_NOTE"}},
+                         {"attachmentExcerpt","PRIVATE_FILE"},{"usage","PRIVATE_METER"}});
+    rows.push_back(item);
+    for(int i=0;i<63;++i)rows.push_back(row("tie-"+std::to_string(i),500,"one","time🕒 変更 票"));
+    auto other=row("orphan",1300,"one",phrase);other["parent"]="absent";rows.push_back(other);
+    other["parent"]="hidden";other["id"]="secret";rows.push_back(other);
+    auto hidden=thread;hidden["id"]="hidden";hidden["data"]["id"]="hidden";hidden["data"]["privateMode"]=true;
+    rows.push_back(hidden);
+    auto gone=row("gone",901,"one",phrase);gone["deleted"]=true;rows.push_back(gone);
+    auto marked=row("marked",902,"one","prefix %_🧭 suffix");marked["data"]["starred"]=1;rows.push_back(marked);
+    rows.push_back(row("huge",903,"one",std::string(1000000,'a')+"aaAab"));
+    call(s,{{"op","write"},{"records",rows}});
+    J find={{"op","message_hits"},{"query","time🕒 変更 票"}};
+    auto page=call(s,find);
+    assert(page.at("more")==true&&page.at("records").size()==60);
+    auto first=page.at("records").front();
+    assert(first.at("match")==phrase&&first.at("id")=="focus"&&first.at("parent")=="T");
+    assert(first.at("title")=="Archive 🏔️"&&first.at("prefix")=="…"+std::string(20,'a'));
+    assert(first.at("suffix")==std::string(140,'c')+"…");
+    assert(page.dump().find("PRIVATE_")==std::string::npos&&page.dump().size()<30000);
+    std::set<std::string> ids;
+    for(const auto &record:page["records"])assert(ids.insert(record.at("id")).second);
+    find["before"]=page["before"];
+    // A new reply between pages cannot push a previous hit onto this page.
+    call(s,{{"op","write"},{"records",J::array({row("updated",2500,"one",phrase)})}});
+    auto tail=call(s,find);
+    assert(tail.at("more")==false&&tail.at("records").size()==4);
+    for(const auto &record:tail["records"])assert(ids.insert(record.at("id")).second);
+    assert(ids.size()==64);
+    assert(!ids.count("updated")&&!ids.count("gone")&&!ids.count("orphan")&&!ids.count("secret"));
+    for(const auto &invalid:{J{{"id",""},{"order",0}},J{{"order",-1},{"id","ok"}},J(true)}) {
+        find["before"]=invalid;call(s,find,false);
+    }
+    find.erase("before");
+    for(auto query:{"PRIVATE_FILE","PRIVATE_NOTE","PRIVATE_METER","Archive 🏔️"}) {
+        find["query"]=query;assert(call(s,find).at("records").empty());
+    }
+    find["query"]="%_🧭";
+    assert(call(s,find).at("records").front().at("id")=="marked");
+    find["query"]=std::string(1023,'a')+"b";
+    assert(call(s,find).at("records").front().at("id")=="huge");
+    find["query"]=std::string(1025,'x');call(s,find,false);
+    find["query"]="";call(s,find,false);
+    find["starred"]=true;
+    auto starred=call(s,find);
+    assert(starred.at("records").size()==1&&starred.at("records").front().at("id")=="focus");
+    assert(starred.dump().size()<900&&starred.dump().find("PRIVATE_")==std::string::npos);
+    find["query"]="TIME";
+    auto localized=call(s,find);
+    assert(localized.at("records").size()==1&&localized.at("records").front().at("starredText")==body);
+    assert(localized.dump().find("PRIVATE_")==std::string::npos);
+    call(s,{{"op","delete"},{"kind","thread"},{"id","T"},{"stamp",3000},{"origin","one"}});
+    assert(call(s,find).at("records").empty());
+    vey_store_close(s);
+}
+
+void verify_reopening(const std::string& path) {
+    auto *first=vey_store_open(path.c_str());
+    assert(first);
+    call(first,{{"op","write"},{"records",J::array({row("saved",5,"origin","First value")})}});
+    vey_store_close(first);
+    sqlite3 *observer=nullptr;
+    assert(sqlite3_open(path.c_str(),&observer)==SQLITE_OK);
+    auto read=[&](const char *command) {
+        sqlite3_stmt *statement=nullptr;
+        assert(sqlite3_prepare_v2(observer,command,-1,&statement,nullptr)==SQLITE_OK);
+        assert(sqlite3_step(statement)==SQLITE_ROW);
+        const auto value=sqlite3_column_int(statement,0);
+        sqlite3_finalize(statement);
+        return value;
+    };
+    auto run=[&](const char *command) {
+        assert(sqlite3_exec(observer,command,nullptr,nullptr,nullptr)==SQLITE_OK);
+    };
+    assert(read("PRAGMA user_version")==1);
+    const int stamp=read("PRAGMA data_version");
+    for(int i=0;i<3;++i) {
+        auto *reader=vey_store_open(path.c_str());
+        assert(reader);
+        vey_store_close(reader);
+        assert(read("PRAGMA data_version")==stamp);
+    }
+    // A concurrent writer does not prevent a new connection from reading
+    // an already initialized WAL store. Only committed rows are visible.
+    run("BEGIN IMMEDIATE; UPDATE records SET stamp=7 WHERE id='saved';");
+    auto *reader=vey_store_open(path.c_str());
+    assert(reader);
+    const J query={{"op","list"},{"kind","message"},{"id","saved"}};
+    assert(call(reader,query).at("records").front().at("stamp")==5);
+    run("COMMIT");
+    assert(call(reader,query).at("records").front().at("stamp")==7);
+    vey_store_close(reader);
+    // Idempotent additions for older version-one stores must still run.
+    run("DROP INDEX ledger_dates");
+    reader=vey_store_open(path.c_str());
+    assert(reader);
+    vey_store_close(reader);
+    assert(read("SELECT count(*) FROM sqlite_master WHERE name='ledger_dates' AND type='index'")==1);
+    run("PRAGMA user_version=0");
+    reader=vey_store_open(path.c_str());
+    assert(reader);
+    vey_store_close(reader);
+    assert(read("PRAGMA user_version")==1);
+    run("PRAGMA user_version=2");
+    assert(!vey_store_open(path.c_str())&&read("PRAGMA user_version")==2);
+    assert(sqlite3_close(observer)==SQLITE_OK);
+}
+
 int main(int argc,char **argv){
     assert(argc==2);
+    verify_message_hits();
+    verify_reopening(std::string(argv[1])+".open");
     verify_large_writes(std::string(argv[1])+".large");
     verify_recall_slots();
     verify_recall_byte_limit();

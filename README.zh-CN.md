@@ -35,6 +35,12 @@ Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions
 
 ## 1.8.0 之后的开发进展
 
+记得长回答中间的一句话，也能在本机[找到原消息](docs/history-search.md)，直接看匹配处的前后文。
+
+在 Apple 设备上，发送文字附件时可以[只为本次回答带上对话中的更正](docs/note-scope.md#include-a-correction-with-one-text-file)。更正内容与消息正文分开。
+
+模型读过一个网页，下一条消息又同时两次要求重读时，Vey 可以在本轮 DeepSeek 额度内[重新读取一次](docs/web-routing.md#a-pair-immediately-after-a-successful-read)。重读可能计费，安卓和 Windows 还可能增加一次模型请求。
+
 等待较久时，[状态行](docs/chat-diagnostics.md#a-response-can-start-before-text-appears)会在确实收到后续数据后更新。它只说明发生了什么，不估算还要等多久。
 
 先写下问题，再点开附件选[用问题定位](docs/attachments.md#find-a-passage-from-your-question)。Vey 会在本机找出最多三处相关段落。核对日期和例外条款后，点「仅附上选中内容」。如果之前已截取片段，定位范围就限于这段文字。

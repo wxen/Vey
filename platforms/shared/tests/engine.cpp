@@ -6144,7 +6144,89 @@ void attachmentLocations() {
     std::cout<<"Question-based attachment selection returned local UTF-16 ranges only.\n";
 }
 
+void savedMessageSearch() {
+    Mock host;
+    const std::string key="data-thread-morning";
+    Json q{{"op","history.find"},{"record","thread-morning"},{"query","rain"}};
+    const auto message=[](std::string text) {return Json{{"role","user"},{"text",std::move(text)}};};
+    auto old=message("RAiN in the park");
+    old["info"]={{"recipient","syntheticSecret"}};
+    Json rows=Json::array({old});
+    for(int i=0;i<480;i++)rows.push_back(message("Unrelated"));
+    std::string pad;
+    for(int i=0;i<800;i++)pad+="🌉港";
+    rows.push_back({{"role","assistant"},{"text","syntheticSecret"+pad+"RAin 東京新票价🚉"+pad+"syntheticSecret"}});
+    for(const auto label:{"B","C","D"})rows.push_back(message(label+std::string(" Rain check")));
+    for(const auto flag:{"temporary","private","deleted","pending","partial","unsaved","incomplete",
+                         "refused","cancelled","streaming","declined","truncated"}) {
+        auto hidden=message("Rain syntheticSecret");hidden[flag]=true;rows.push_back(hidden);
+    }
+    rows.push_back({{"role","tool"},{"text","Rain syntheticSecret"}});
+    rows.push_back({{"role","assistant"},{"text","Rain syntheticSecret"},{"failure",{{"error","vault"}}}});
+    rows.push_back({{"role","user"},{"text","Rain syntheticSecret"},{"tool_call_id","x"}});
+    rows.push_back(message("eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwidHlwIjoidmV5LXRyYW5zZmVyK2p3ZSJ9..Rain syntheticSecret"));
+    Json thread{{"id","morning"},{"messages",rows},{"title","Rain syntheticSecret"},
+                {"_veyCorrections",Json::array({"Rain syntheticSecret"})}};
+    host.data[key]=thread.dump();
+    const auto snapshot=host.data;
+    auto recent=host.call(q);
+    assert(recent.at("more")==true&&recent.at("hits").size()==3);
+    assert(recent.at("hits").at(0).at("position")==484);
+    q["before"]=recent.at("hits").at(2).at("position");
+    auto earlier=host.call(q);
+    assert(earlier.at("more")==false&&earlier.at("hits").size()==2);
+    auto& target=earlier.at("hits").at(0);
+    assert(target.at("position")==481&&target.at("match")=="RAin"&&target.at("role")=="assistant");
+    assert(target.at("prefix").get<std::string>().find("…")==0&&target.dump().size()<950);
+    assert(earlier.at("hits").at(1).at("position")==0&&earlier.at("hits").at(1).at("match")=="RAiN");
+    for(const auto term:{"東京","新票价","价🚉","syntheticSecret in text","riäin"}) {
+        q["query"]=term;
+        auto result=host.call(q);
+        const auto expected=term==std::string("riäin")||term==std::string("syntheticSecret in text")?0u:1u;
+        assert(result.at("hits").size()==expected);
+        if(expected)assert(result.at("hits").front().at("match")==term);
+    }
+    assert(host.requests.empty()&&host.events.empty()&&host.data==snapshot);
+    q["query"]="rain";
+    for(const auto& before: {Json(10000),Json(-1),Json(1.5),Json(false)}) {
+        q["before"]=before;
+        host.call(q,"invalid");
+    }
+    q.erase("before");
+    auto bad=q;
+    bad["recipient"]="unused";host.call(bad,"invalid");
+    for(const auto record:{"memory","prefs","index","thread-../outside","thread-","invalid"}) {
+        bad=q;bad["record"]=record;host.call(bad,"invalid");
+    }
+    for(const auto& term:{std::string(""),std::string("   "),std::string("x\ny"),std::string(257,'x')}) {
+        bad=q;bad["query"]=term;host.call(bad,"invalid");
+    }
+    assert(snapshot==host.data);
+    for(const auto flag:{"private","temporary","privateMode","deleted","calculator","offlineDemo"}) {
+        auto hidden=thread;hidden[flag]=true;host.data[key]=hidden.dump();host.call(q,"vault");
+    }
+    for(const auto& invalid:{std::string(""),std::string("{"),std::string("[]"),
+        std::string(R"({"id":"other","messages":[]})"),std::string(R"({"id":"morning","messages":[{}]})")}) {
+        host.data[key]=invalid;host.call(q,"vault");
+    }
+    for(const auto raw:{
+          R"({"id":"morning","messages":[{"text":"Rain syntheticSecret","role":"assistant"}],"private":true})",
+          R"({"id":"morning","messages":[{"text":"Rain syntheticSecret","role":"user"}],"messages":[]})",
+          R"({"id":"morning","messages":[{"role":"user","text":"Rain syntheticSecret","text":"later"}]})",
+          R"({"id":"morning","messages":[{"text":"Rain syntheticSecret","role":"assistant"}]} trailing)"}) {
+        host.data[key]=raw;host.call(q,"vault");
+    }
+    host.data[key]=R"({"labels":[{"text":"Rain syntheticSecret"}],"messages":[{"role":"user",
+        "meta":{"text":"Rain syntheticSecret"},"text":"Earlier rain","pending":true},
+        {"role":"assistant","text":"Rain","sibling":[{"role":"user","text":"Rain syntheticSecret"}]}],
+        "id":"morning"})";
+    auto nested=host.call(q);
+    assert(nested.at("hits").size()==1&&nested.at("hits").front().at("position")==1);
+    assert(host.requests.empty()&&host.events.empty());
+}
+
 int main() {
+    savedMessageSearch();
     attachmentLocations();
     deviceReaderLimits();
     deviceReaderContracts();

@@ -420,6 +420,7 @@ let panelBack=null, transfers=null, panelRevision=0, stopServiceCheck=null;
 const panel=$("panel"), confirmation=$("confirm");
 function closePanel() {
   if(transfers?.writing)return;
+  cancelSavedSearch();
   clearFileReview();
   leaveRecordings();
   panelRevision++;
@@ -433,6 +434,7 @@ function closePanel() {
 }
 function page(title,body,up=null,kind="") {
   if(transfers?.writing)return;
+  cancelSavedSearch();
   clearFileReview();
   if(listening?.android)clearDictation();
   leaveRecordings();
@@ -1942,7 +1944,8 @@ function openNoteContext(message) {
 function hideSensitiveContext() {
   if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")))back();
   if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")&&
-                   !panel.classList.contains("reply-link-context")&&!panel.classList.contains("reply-table-view")))return;
+                   !panel.classList.contains("reply-link-context")&&!panel.classList.contains("reply-table-view")&&
+                   !panel.classList.contains("saved-search")))return;
   if(confirmation.open)back();
   closePanel();
 }
@@ -2647,6 +2650,114 @@ function repositories(up) {
     ...list,heading("customCatalogs"),...custom,action(t("addRepo"),()=>registryEditor({},here),"primary stretch","plus")],up);
 }
 
+// Explicit local search never sends the composer or an entire chat through
+// the bridge. Keep one vault read in flight and at most one page of excerpts.
+const savedSearchRequests=new Set();
+function cancelSavedSearch() {
+  for(const target of savedSearchRequests)rpc("cancel",{target}).catch(()=>{});
+  savedSearchRequests.clear();
+}
+const searchableChat=chat=>chat&&!chat.private&&!chat.privateMode&&!chat.temporary&&
+  !chat.calculator&&!chat.offlineDemo&&!chat.deleted;
+async function findSavedMessages() {
+  const query=searchTerm.trim(),owner=state,items=index.items;
+  if(!query||!searchableChat(owner)||panel.open||confirmation.open||document.hidden)return;
+  if(navigationBusy()){notify(t("errorBusy"));return;}
+  if(exceedsBytes(query,256)||transferText(query)){notify(t("shorterSearch"));return;}
+  const seen=new Set(),chats=[];
+  for(const chat of items)if(searchableChat(chat)&&chat.id&&!seen.has(chat.id)) {
+    chats.push(chat);seen.add(chat.id);
+  }
+  if(!chats.length)return;
+  const status=dom("p",{role:"status"}),body=dom("section"),paging=dom("div",{class:"button-row"});
+  page(t("searchSaved"),[dom("div",{class:"search-phrase",dir:"auto"},query),status,body,paging],null,"saved-search");
+  const revision=panelRevision,count=items.length;
+  const live=()=>{
+    if(!panel.open||panelRevision!==revision)return false;
+    if(state===owner&&searchableChat(owner)&&!document.hidden&&searchTerm.trim()===query&&
+       index.items===items&&items.length===count)return true;
+    closePanel();return false;
+  };
+  const pageSize=24;
+  let busy=false,generation=0;
+  const read=async(entry,before)=>{
+    const result=await rpc("history.find",{record:"thread-"+entry.id,query,before},null,savedSearchRequests);
+    if(!Array.isArray(result?.hits)||result.hits.length>3||typeof result.more!=="boolean"||
+       result.hits.some(hit=>!Number.isSafeInteger(hit.position)||hit.position<0||(before!==undefined&&hit.position>=before)||
+         !["assistant","user"].includes(hit.role)||typeof hit.prefix!=="string"||typeof hit.suffix!=="string"||
+         typeof hit.match!=="string"||hit.match.toLowerCase()!==query.toLowerCase()))
+      throw {error:"vault"};
+    return result;
+  };
+  function reveal(entry,result,previous=false) {
+    const step=generation,usable=()=>live()&&step===generation&&items.includes(entry);
+    const area=dom("details",{}),first=result.hits[0];
+    const mark=text=>dom("mark",{},text);
+    const lead=[...first.prefix],tail=[...first.suffix];
+    const heading=dom("summary",{},dom("bdi",{},entry.title||t("newChat")),
+      dom("span",{dir:"auto"},lead.length>18?"…":"",lead.slice(-18).join(""),mark(first.match),
+        tail.slice(0,38).join(""),tail.length>38?"…":""));
+    const excerpt=hit=>dom("div",{class:"hit-text",dir:"auto"},
+      dom("small",{},t(hit.role==="user"?"you":"savedReply")+" · "+t("messageNumber").replace("{n}",hit.position+1)),
+      hit.prefix,mark(hit.match),hit.suffix);
+    const controls=dom("div",{class:"button-row"});
+    const move=(key,before)=>action(t(key),async()=>{
+      if(busy||!usable()||area.parentNode!==body)return;
+      busy=true;
+      try {
+        const older=await read(entry,before);
+        if(!usable()||area.parentNode!==body)return;
+        if(!older.hits.length)throw {error:"vault"};
+        const next=reveal(entry,older,before!==undefined);
+        next.open=true;
+        area.replaceWith(next);
+        next.querySelector("summary").focus();
+      } catch(error) {if(usable()&&area.parentNode===body)throw error;}
+      finally {busy=false;}
+    });
+    if(previous)controls.append(move("newestHits"));
+    if(result.more)controls.append(move("olderHits",result.hits.at(-1).position));
+    controls.append(action(t("openSavedChat"),async()=>{
+      if(usable()&&area.parentNode===body)await openChat(entry.id);
+    },"primary"));
+    area.append(heading,...result.hits.map(excerpt),controls);
+    return area;
+  }
+  async function scan(start) {
+    if(busy||!live())return;
+    busy=true;
+    generation++;
+    replace(body);replace(paging);
+    const end=Math.min(chats.length,start+pageSize);
+    status.textContent=t("searchDevice");
+    let skipped=false;
+    const groups=[];
+    try {
+      await pendingWrites;
+      for(let i=start;i<end;i++) {
+        if(!live())return;
+        const entry=chats[i];
+        if(!items.includes(entry)) {closePanel();return;}
+        try {
+          const result=await read(entry);
+          if(!live())return;
+          if(!items.includes(entry)){closePanel();return;}
+          if(result.hits.length)groups.push(reveal(entry,result));
+        } catch {skipped=true;}
+      }
+      if(!live())return;
+      status.textContent=t("searchedPage").replace("{start}",end?start+1:0).replace("{end}",end)
+        .replace("{total}",chats.length)+(skipped?" · "+t("savedSearchSkipped"):"");
+      if(groups.length)body.append(...groups);
+      else if(!skipped)body.append(muted("none"));
+      if(start)paging.append(action(t("previousChats"),()=>scan(start-pageSize)));
+      if(end<chats.length)paging.append(action(t("nextChats"),()=>scan(end),"primary"));
+      panel.querySelector(".panel-body").scrollTop=0;
+    } finally {busy=false;}
+  }
+  await scan(0);
+}
+
 let initialShare="", historyOffset=60;
 function sidebar(open) {
   if (media.matches) {
@@ -2664,6 +2775,11 @@ function sidebar(open) {
 function renderSidebar() {
   const filter=input(searchTerm,t("search"),{type:"search","aria-label":t("search")});
   filter.addEventListener("input",()=>{searchTerm=filter.value;renderHistory();});
+  filter.addEventListener("keydown",safe(async e=>{
+    if(e.key!=="Enter"||e.isComposing||e.keyCode===229)return;
+    e.preventDefault();
+    await findSavedMessages();
+  }));
   const fresh=action(t("newChat"),()=>freshChat(),"side-new","new");
   if (platform.platform==="windows") fresh.append(dom("kbd",{"aria-hidden":"true"},"Ctrl N"));
   replace($("sidebar"),dom("div",{class:"side-top"},wordmark(),
@@ -2677,6 +2793,7 @@ function renderSidebar() {
 }
 function sidebarIfNarrow() { if(media.matches)sidebar(false); }
 function renderHistory() {
+  if(panel.open&&panel.classList.contains("saved-search"))closePanel();
   const list=$("history");
   if(!list)return;
   const query=searchTerm.trim().toLowerCase();
@@ -2689,6 +2806,8 @@ function renderHistory() {
     groups[key].push(entry);
   }
   const rows=[];
+  if(query&&searchableChat(state)&&index.items.some(searchableChat))
+    rows.push(action(t("searchSaved"),findSavedMessages,"find-saved","search"));
   for(const [key,entries] of Object.entries(groups)) {
     if(!entries.length) continue;
     rows.push(dom("div",{class:"group"},t(key)));

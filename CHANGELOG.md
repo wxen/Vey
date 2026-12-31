@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Find saved messages](docs/history-search.md) beyond recent previews. Show the matching phrase and its surroundings. Search phone and desktop history locally and page through starred messages on Apple devices.
+
 - On Apple devices, [include a verified correction](docs/note-scope.md#include-a-correction-with-one-text-file) in a single text-file reply from the existing review. The draft, saved notes and automatic matching rules stay unchanged.
 
 - Allow one [fresh page read](docs/web-routing.md#when-the-model-checks-the-same-source-again) when an ordinary DeepSeek reply asks twice for the same page immediately after a successful read. Keep both call IDs and the existing budget.

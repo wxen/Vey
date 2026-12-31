@@ -95,7 +95,55 @@ import Foundation
         try await store.remove("thread",id:chat.id)
         print("Explicit correction, changed revision, independent notes, cancellation and restore passed.")
     }
+    static func messageHits() async throws {
+        let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".hits"), origin: "search")
+        let thread = Conversation(title: "Old conversation")
+        var messages = [Message]()
+        for i in 0..<618 {
+            let end = i == 2 ? "🚏 運行 票 MixedMatch" : "other"
+            let payload = i == 0 ? "別の答え" : "Message \(i)"
+            messages.append(Message(role: i.isMultiple(of: 2) ? "user" : "assistant",
+                text: payload + String(repeating: "例", count: 70) + end, time: 7000 + i,
+                attachmentExcerpt: "FILE_ONLY", starred: i.isMultiple(of: 7)))
+        }
+        for start in stride(from: 0, to: messages.count, by: 100) {
+            try await store.persist(thread, messages: Array(messages[start...].prefix(100)))
+        }
+        let page = try await store.historyPage("🚏 運行 票 mixedmatch", starred: false, after: nil)
+        precondition(page.hits.count == 1 && page.hits[0].id == messages[2].id && page.next == nil)
+        precondition(page.hits[0].title == thread.title && page.hits[0].match == "🚏 運行 票 MixedMatch")
+        let rows = try await store.search("FILE_ONLY")
+        precondition(rows.isEmpty)
+        let stars = try await store.historyPage("", starred: true, after: nil)
+        precondition(stars.hits.count == 60 && stars.next != nil)
+        let older = try await store.historyPage("", starred: true, after: stars.next)
+        precondition((stars.hits + older.hits).map(\.id) == messages.reversed().filter(\.starred).map(\.id))
+        let localized = Message(role: "user", text: String(repeating: "Z", count: 420) + "Québec 🧭", time: 9000,
+                                starred: true)
+        try await store.persist(thread, messages: [localized])
+        let accent = try await store.historyPage("QUE\u{301}BEC", starred: true, after: nil)
+        precondition(accent.hits.count == 1 && accent.hits[0].match == "Québec")
+        let canceled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.historyPage("例", starred: false, after: nil)
+        }
+        do { _ = try await canceled.value; preconditionFailure("Expected canceled search") }
+        catch is CancellationError {}
+        let session = Session(store)
+        session.panel = .library
+        let hit = page.hits[0]
+        session.openFromLibrary(Conversation(id: hit.threadID, title: hit.title), message: hit.id)
+        session.navigationPanelDismissed()
+        for _ in 0..<1000 where session.focusedMessage != hit.id { try await Task.sleep(for: .milliseconds(2)) }
+        precondition(session.current.id == thread.id && session.focusedMessage == hit.id)
+        precondition(session.messages.contains(where: { $0.id == hit.id }))
+        try await store.remove("thread", id: thread.id)
+        let removed = try await store.search("MixedMatch")
+        precondition(removed.isEmpty)
+        print("Local snippets, unseen chats, paginated stars, Unicode, cancellation and navigation passed.")
+    }
     static func main() async throws {
+        try await messageHits()
         let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1]), origin: "navigation")
         let a = Conversation(title: "A", modelID: "model-a")
         let b = Conversation(title: "B", modelID: "model-b")

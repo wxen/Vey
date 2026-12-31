@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "vey_store.h"
+#include "vey_history_match.hpp"
 #include <agents-sdk/include/vey/record_keys.hpp>
 #include <nlohmann/json.hpp>
 #include <sqlite3.h>
@@ -66,6 +67,12 @@ public:
         const auto p = reinterpret_cast<const char *>(sqlite3_column_text(stmt,i));
         return p ? std::string(p,sqlite3_column_bytes(stmt,i)) : "";
     }
+    // Consume the view before advancing, converting or finalizing the statement.
+    std::string_view textView(int i) {
+        const auto p=reinterpret_cast<const char *>(sqlite3_column_text(stmt,i));
+        return p ? std::string_view(p,sqlite3_column_bytes(stmt,i)) : std::string_view{};
+    }
+    bool isNull(int i) const { return sqlite3_column_type(stmt,i)==SQLITE_NULL; }
     i64 integer(int i) { return sqlite3_column_int64(stmt,i); }
     int size(int i) { return sqlite3_column_bytes(stmt,i); }
 };
@@ -762,8 +769,83 @@ J recall_candidates(sqlite3 *db, const J &r) {
     return {{"ok",true},{"records",std::move(records)},{"scanned",scanned},{"limited",limited},
             {"eligible",eligible},{"bytes",size}};
 }
+// Search the message body only. A full saved message can include an
+// attachment, receipts and usage data that have no place in the library.
+J message_hits(sqlite3 *db,const J& r) {
+    const bool starred=r.value("starred",false);
+    const auto query=field(r,"query",1024,!starred);
+    const vey::history::Phrase phrase(query);
+    const size_t limit=std::clamp(r.value("limit",60),1,60);
+    std::string select="SELECT id,parent,sort_key,";
+    select+=starred?"length(CAST(payload AS BLOB)),CASE WHEN json_type(payload,'$.starred')='true' THEN body END":"0,body";
+    select+=" FROM records WHERE kind='message' AND deleted=0";
+    if(r.contains("before"))select+=" AND (sort_key,id)<(?1,?2)";
+    select+=" ORDER BY sort_key DESC,id DESC";
+    Query page(db,select);
+    if(r.contains("before")) {
+        const auto &previous=r.at("before");
+        const auto &order=previous.at("order");
+        require(order.is_number_integer()&&order>=0&&order<9007199254740992LL,"bad_order");
+        page.number(1,order.get<i64>()).bind(2,identifier(previous,"id"));
+    }
+    J items=J::array();
+    std::unordered_map<std::string,std::string> titles;
+    std::string last;
+    i64 order=0;
+    size_t visited=0,bytes=0,returned=0;
+    bool more=false;
+    // Return control to the host regularly so a changed query can retire a
+    // scan and the store can serve a new message between pages.
+    while(page.next()) {
+        if(items.size()>=limit||visited>=512||bytes>=4*1024*1024||returned>=1024*1024) {
+            more=true;
+            break;
+        }
+        ++visited;
+        last=page.string(0);
+        order=page.integer(2);
+        if(starred)bytes+=size_t(page.integer(3));
+        if(page.isNull(4))continue;
+        const auto text=page.textView(4);
+        if(!starred)bytes+=text.size();
+        const auto pos=starred?size_t(0):phrase.find(text,[]{});
+        if(pos==text.npos)continue;
+        const auto parent=page.string(1);
+        if(!titles.count(parent)) {
+            Query owner(db,"SELECT substr(body,1,160) FROM records WHERE kind='thread' AND id=?1 AND deleted=0 "
+                           "AND json_type(payload,'$.privateMode')='false' AND json_extract(payload,'$.id')=id");
+            owner.bind(1,parent);
+            if(!owner.next())continue;
+            titles.emplace(parent,owner.string(0));
+        }
+        J hit={{"id",last},{"parent",parent},{"title",titles.at(parent)}};
+        if(starred&&!query.empty()) {
+            // Retain the existing locale-aware Foundation search for
+            // favorites. Pass only a starred body, never its other fields.
+            hit["starredText"]=std::string(text);
+            returned+=text.size();
+        } else {
+            const auto end=pos+(starred?0:phrase.size());
+            size_t first=pos;
+            for(size_t n=0;n<20&&first;++n) {
+                --first;
+                while(first&&(static_cast<unsigned char>(text[first])&0xc0)==0x80)--first;
+            }
+            const auto tail=end+first_chars(text.substr(end),starred?210:140);
+            hit["prefix"]=(first?"…":"")+std::string(text.substr(first,pos-first));
+            hit["match"]=std::string(text.substr(pos,end-pos));
+            hit["suffix"]=std::string(text.substr(end,tail-end))+(tail<text.size()?"…":"");
+        }
+        items.push_back(std::move(hit));
+    }
+    J result={{"ok",true},{"records",std::move(items)},{"more",more}};
+    if(more)result["before"]={{"id",last},{"order",order}};
+    return result;
+}
+
 J operate(sqlite3 *db,const J&r,const std::string &op){
     J result={{"ok",true}};
+    if(op=="message_hits")return message_hits(db,r);
     if(op=="earlier")return shortlist(db,r);
     if(op=="recall") {
         // The bounded scan and the payload reads need the same snapshot.
@@ -948,7 +1030,11 @@ extern "C" vey_store *vey_store_open(const char *path) {
             CREATE TRIGGER IF NOT EXISTS forget_note_threads AFTER UPDATE OF deleted ON records
                 WHEN NEW.deleted=1 AND NEW.kind='memory'
                 BEGIN DELETE FROM ignored_notes WHERE note=NEW.id; END;
-            PRAGMA user_version=1;)SQL");
+            )SQL");
+        // Assigning even the current version asks SQLite to write. Keep
+        // schema additions above, but let another connection read during
+        // a write transaction on an already initialized database.
+        if(version.integer(0)!=1)sql(s->db,"PRAGMA user_version=1");
         return s.release();
     } catch (...) {return nullptr;}
 }

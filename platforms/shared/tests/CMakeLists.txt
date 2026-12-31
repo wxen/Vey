@@ -90,7 +90,7 @@ endif()
 # The JS drivers exercise the actual app renderer and native executable,
 # with synthetic storage and transport. No browser or account is required.
 find_program(NODE node REQUIRED)
-foreach(suite IN ITEMS catalog revocation controls context context-window web history orchestration grants progress message-cache numeric-markdown turn-controls read-aloud dictation recordings android-dictation windows-recordings)
+foreach(suite IN ITEMS catalog revocation controls context context-window web history saved-search orchestration grants progress message-cache numeric-markdown turn-controls read-aloud dictation recordings android-dictation windows-recordings)
     set(params "")
     if(suite STREQUAL "context-window" OR suite STREQUAL "history")
         set(params "--large")

@@ -18,6 +18,14 @@ The key editor sends a replacement secret to the host and clears the field after
 
 The operating system and the user's network can still impose their own routing. These applications never change system proxy settings. Proxy concurrency and rolling rate limits apply within one process. Counters are persisted on the device. Transfer estimates cover request bodies and accepted response bytes. Resetting the service, changing devices or restarting the process does not provide a provider-level quota guarantee.
 
+## Search earlier messages
+
+In the development version after 1.8.0, enter a phrase in **Search chats**. Titles and previews still filter as you type. Choose **Search saved messages** or press Enter to search older message text on this device. Expand a chat to see the matching excerpt, author and position. **Open chat** opens the conversation at its normal position. Searching leaves your draft intact.
+
+The list checks up to 24 saved chats per page. You can search the next group and view older matches within a chat. The reader finds the first occurrence in each matching message, folds ASCII letter case and otherwise compares literal text. The phrase limit is 256 UTF-8 bytes. The search covers saved message bodies, including file text already present in a message. It excludes temporary conversations, demo and calculator sessions, unsent drafts, failed or incomplete messages and separate notebook records.
+
+The [native reader](native/saved-messages.h) processes one protected record at a time and returns at most three short excerpts per request. Results stay in the open search panel. No model, external service or persistent search index is involved. [Renderer checks](tests/saved-search.cjs) cover stale reads, draft restoration and cancellation.
+
 ## Sending data to a model
 
 With a new profile, ordinary text and related chat history go straight to the model selected in Settings. An existing saved **Confirm every message** preference is respected. Open **Settings → Sharing with AI services** to require confirmation for every send and lookup. A manually selected model or web route is tied to its current service, credential, proxy and fallback revisions. Editing one of those bindings requires review until the destination is explicitly reselected. A one-time approval never changes these global preferences.

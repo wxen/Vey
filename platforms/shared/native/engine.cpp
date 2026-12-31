@@ -7,6 +7,7 @@
 #include "public-page.h"
 #include "reply-links.h"
 #include "reply-wait.h"
+#include "../../../core/include/vey_history_match.hpp"
 #include <ai_providers.h>
 #include <vey/agents.h>
 #include <vey/tools.h>
@@ -414,6 +415,7 @@ std::string recordName(const Json& input) {
     return "data-" + name;
 }
 #include "chat-notes.h"
+#include "saved-messages.h"
 Json readConfig(Host& host) {
     auto raw = host.read("services");
     if (raw.empty()) return {{"services", Json::array()}, {"proxies", Json::array()}};
@@ -5016,8 +5018,29 @@ struct Task {
         return out;
     }
 
+    // Snapshot one protected thread per worker request. Release the vault
+    // before parsing and leave all ordinary read and write ledgers untouched.
+    Json findMessages(const Json& input) {
+        const auto name=recordName(input),query=field(input,"query",256);
+        const bool earlier=input.contains("before");
+        check(input.size()==4+size_t(earlier)&&name.rfind("data-thread-",0)==0&&chat_notes::content(query,256));
+        if(earlier)check(input.at("before").is_number_unsigned()&&input.at("before")<10*1024*1024);
+        Bytes raw;
+        {
+            Lock lock(storageMutex);
+            live();
+            raw=host.read(name);
+        }
+        live();
+        SavedMessages search(name.substr(12),query,input.value("before",std::string::npos),work->cancelled);
+        auto result=search.find(raw);
+        live();
+        return result;
+    }
+
     Json handle(Json& input) {
         auto op = field(input,"op",40);
+        if(op=="history.find")return findMessages(input);
         if(op=="attachment.locate")return locateAttachment(input);
         if(op=="demo.preview"||op=="demo.chat")return demo(input,op=="demo.preview");
         if(op=="calculate"&&host.offlineCalculator()) {

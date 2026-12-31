@@ -64,6 +64,8 @@ class Probe:
     def build(self, sections):
         print("Building", self.name, sorted(sections), flush=True)
         agent = bool(sections.intersection({"history", "limits", "sustained"}))
+        if (self.src/"core/include/vey_history_match.hpp").is_file():
+            self.source("core/include/vey_history_match.hpp")
         stat = self.object(HERE/"Stats.cpp")
         if agent or "store" in sections:
             store = self.object("core/src/Store.cpp")
@@ -71,6 +73,8 @@ class Probe:
             sdk = [self.object("vendor/"+p) for p in ("agents-sdk/src/agents.cpp",
                    "ai-providers-sdk/src/ai_providers.cpp", "mcp-tools-sdk/src/tools.cpp")]
         if "shared" in sections:
+            if (self.src/"platforms/shared/native/saved-messages.h").is_file():
+                self.source("platforms/shared/native/saved-messages.h")
             engine = self.object("platforms/shared/native/engine.cpp")
             recipe = self.source("platforms/shared/tests/sustained.cpp").read_text().split("int main(){")
             assert len(recipe) == 2, "Update shared fixture boundary"

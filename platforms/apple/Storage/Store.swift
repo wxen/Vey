@@ -343,14 +343,48 @@ actor LocalStore {
         }
         return answer
     }
-    func search(_ q: String) throws -> [HistoryHit] {
-        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        let rows = try request(["op": "search", "kind": "message", "query": String(q.prefix(220)), "limit": 60])
-        return rows.objects("records").map {
-            HistoryHit(
-                id: $0.string("id"), threadID: $0.string("parent"),
-                text: String($0.object("data").string("text").prefix(210)))
-        }
+    func historyPage(_ raw: String, starred: Bool, after: HistoryCursor?) async throws -> HistoryPage {
+        let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty || starred else { return HistoryPage(hits: [], next: nil) }
+        guard term.utf8.count <= 1024, !term.utf8.contains(0) else { throw VeyFault.config }
+        var cursor = after
+        var hits = [HistoryHit]()
+        repeat {
+            try Task.checkCancellation()
+            var input: Object = ["op": "message_hits", "query": term, "starred": starred, "limit": 60 - hits.count]
+            if let cursor { input["before"] = ["id": cursor.id, "order": cursor.order] as Object }
+            let result = try request(input)
+            for row in result.objects("records") {
+                try Task.checkCancellation()
+                let first: String, match: String, last: String
+                if let text = row["starredText"] as? String {
+                    guard let range = text.range(of: term, options: .caseInsensitive, locale: .current) else { continue }
+                    let start = text.index(range.lowerBound, offsetBy: -20, limitedBy: text.startIndex) ?? text.startIndex
+                    let end = text.index(range.upperBound, offsetBy: 140, limitedBy: text.endIndex) ?? text.endIndex
+                    first = (start > text.startIndex ? "…" : "") + text[start..<range.lowerBound]
+                    match = String(text[range])
+                    last = text[range.upperBound..<end] + (end < text.endIndex ? "…" : "")
+                } else {
+                    first = row.string("prefix")
+                    match = row.string("match")
+                    last = row.string("suffix")
+                }
+                hits.append(HistoryHit(id: row.string("id"), threadID: row.string("parent"),
+                    title: row.string("title"), prefix: first, match: match, suffix: last))
+            }
+            guard result.flag("more") else { cursor = nil; break }
+            let next = result.object("before")
+            let value = HistoryCursor(id: next.string("id"), order: next.integer("order"))
+            guard !value.id.isEmpty, value != cursor else { throw VeyFault.database }
+            cursor = value
+            await Task.yield()
+        } while hits.count < 60
+        try Task.checkCancellation()
+        return HistoryPage(hits: hits, next: cursor)
+    }
+
+    func search(_ q: String) async throws -> [HistoryHit] {
+        try await historyPage(q, starred: false, after: nil).hits
     }
     func claim(_ call: String) throws -> Bool {
         try request(["op": "claim", "id": call, "stamp": ClockStamp.now]).flag("granted")
