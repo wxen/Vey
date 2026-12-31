@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.8.0 Preview · Build 23
 
 - Review extracted text and attach a selection on all five clients. Keep the unsent original available for local restoration. Group identical Apple destinations without changing route approval.
 - Use exact match locations and non-overlapping windows for Apple document tools and local research excerpts. Preserve document and permission scope.

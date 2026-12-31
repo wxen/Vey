@@ -13,7 +13,7 @@ Vey is a local-first AI chat app for iPhone, iPad, Mac, Windows and Android. Con
 
 Mac and iPad (10th generation), captured on real devices in English. Android examples show a [local calculator conversation](docs/screenshots/android-en-chat.png) and the [tools available in that chat](docs/screenshots/android-en-tools.png). The example model is simulated.
 
-## Changes since the 1.7.0 preview
+## Vey 1.8.0 Preview
 
 Select [part of a text attachment](docs/attachments.md) before sending. Find a decision deep in a document, include its conditions and check the excerpt before it leaves your device.
 
@@ -31,7 +31,7 @@ A [reply heading](tests/apple-markdown/README.md) now ends at the next line. Lis
 
 On Apple devices, [select text](docs/message-actions.md) across paragraphs, lists and tables, or switch to the original Markdown. Chat exports now retire stale reads when you change conversations or formats.
 
-## Vey 1.7.0 Preview
+## Previous preview · Vey 1.7.0
 
 If dictation misses a word, replay the recording and try again. If a streamed reply pauses, the next words keep their place. In ordinary chat, a model can now link directly to the sources it used.
 
