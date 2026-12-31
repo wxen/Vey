@@ -18,7 +18,11 @@ struct Fixture final:Host {
     uint64_t ticket=0;
     unsigned offers=0,rounds=0;
     std::function<Response(const Sink&)> stream;
-    Bytes read(const std::string& key)override{return records[key];}
+    std::function<void()> onConfigRead;
+    Bytes read(const std::string& key)override{
+        if(key=="services"&&onConfigRead)onConfigRead();
+        return records[key];
+    }
     void write(const std::string& key,const Bytes& bytes)override{records[key]=bytes;}
     void erase(const std::string& key)override{records.erase(key);}
     void emit(const Json& event)override{
@@ -203,8 +207,13 @@ void stagedAndroid(){
         };
         h.stream=[&](const Sink& sink){
             for(auto part:{"a","b","c","d"})h.text(sink,part);
-            h.text(sink,std::string(4096,'z'));
-            assert(h.ticket);
+            assert(h.shown=="abcd"&&!h.ticket);
+            // A slow worker can take the normal 16 ms flush while encoding
+            // this large fixture. Require a real pending span before staging.
+            const std::string tail(4096,'z');
+            for(int i=0;i<8&&!h.ticket;i++)h.text(sink,tail);
+            const auto prior=h.shown;
+            assert(h.ticket&&h.sent==prior+tail);
             std::this_thread::sleep_for(20ms);
             const auto key=h.ticket;
             auto forbidden=[](std::string_view){std::abort();return true;};
@@ -223,7 +232,7 @@ void stagedAndroid(){
                 assert(result==DeltaStatus::stale&&commit(key)==DeltaStatus::stale);
                 if(test=="refused")assert(encoded.empty());
             }else{
-                assert(result==DeltaStatus::staged&&h.shown=="abcd");
+                assert(result==DeltaStatus::staged&&h.shown==prior);
                 if(test=="new-input")h.text(sink,"new");
                 if(test=="cancel")cancel("reply");
                 if(test=="revoke"){
@@ -280,6 +289,79 @@ void excluded(){
             return Fixture::finish(sink);
         };
         assert(h.complete().at("ok")==true);
+    }
+}
+void approvedMenu(Fixture& h) {
+    const Json reader{{"id","reader"},{"name","Fixture reader"},{"provider","tavily"},
+        {"baseURL","https://api.tavily.com"},{"keyless",true},{"apiKey",""}};
+    const Json save{{"op","service.save"},{"id","setup"},{"value",reader}};
+    const auto config=Json::parse(run(h,save.dump()));
+    assert(config.at("ok")==true);
+    const auto revision=config.at("value").at("revision");
+    h.chat.update({{"approvedRevision",revision},{"tools",true},{"depth","high"},
+                   {"searchId","reader"},{"readId","reader"}});
+    auto preview=h.chat;
+    preview.update({{"op","context.preview"},{"id","preview"},{"revision",revision}});
+    const auto result=Json::parse(run(h,preview.dump()));
+    assert(result.at("ok")==true);
+    h.chat["approvedContext"]=result.at("value");
+    h.chat["capabilityRevision"]=result.at("value").at("toolScope").at("capabilityRevision");
+}
+void stopDuringAuthorization() {
+    Fixture h;
+    approvedMenu(h);
+    bool stopped=false;
+    h.onConfigRead=[&] {
+        // Stop can run independently while the worker reads protected settings
+        // after publishing "request". No request should reach the transport.
+        if(h.events.empty()||h.events.back().at("event")!="step"||
+           h.events.back().at("value")!="request")return;
+        cancel("reply");
+        stopped=true;
+    };
+    const auto result=Json::parse(run(h,h.chat.dump()));
+    assert(stopped&&h.rounds==0&&result.at("error")=="cancelled");
+    assert(h.shown.empty()&&h.offers==0);
+}
+void quietStreamRevocation() {
+    for(const std::string mode:{"heartbeat","partial","appearance"}) {
+        Fixture h;
+        approvedMenu(h);
+        h.stream=[&](const Sink& sink) {
+            assert(sink(": waiting\r\n\r\n"));
+            assert(h.events.back().at("event")=="responseData");
+            if(mode=="partial")assert(sink("data: {"));
+            const Json prefs=mode=="appearance"?Json{{"theme","dark"}}:Json{{"tools",false}};
+            const Json change{{"id","change"},{"op","write"},{"record","prefs"},{"value",prefs}};
+            assert(Json::parse(run(h,change.dump())).at("ok")==true);
+            if(mode!="appearance") {
+                // Either read can otherwise leave the SDK waiting indefinitely
+                // for visible text or the next complete frame.
+                assert(!sink(mode=="partial"?"\"choices\":[":": waiting\n\n"));
+                assert(!sink("data: [DONE]\n\n"));
+            } else {
+                for(int i=0;i<100;++i)assert(sink(": waiting\n\n"));
+                h.text(sink,"  晚上 👩🏽‍💻 e\u0301",true);
+                assert(h.shown==h.sent);
+                assert(sink("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"));
+                assert(sink("data: {\"choices\":[],\"usage\":{\"total_tokens\":382}}\n\n"));
+                assert(sink("data: [DONE]\n\n"));
+            }
+            return Response{200,0,{},{}};
+        };
+        const auto result=h.complete();
+        int observed=0;
+        for(const auto& event:h.events) {
+            if(event.at("event")=="prepared")assert(event.at("value").at("toolCount")==4);
+            if(event.at("event")=="responseData")++observed;
+        }
+        assert(observed==1&&h.rounds==1);
+        if(mode=="appearance")assert(result.at("value").at("info").at("usage").at("totalTokens")==382);
+        else {
+            assert(h.shown.empty()&&!h.ticket&&result.at("error")=="consent");
+            const auto replay=Json::parse(run(h,h.chat.dump()));
+            assert(replay.at("error")=="consent"&&h.rounds==1);
+        }
     }
 }
 void cancellation(){
@@ -388,6 +470,8 @@ int main(){
     rejectedRead();
     excluded();
     cancellation();
+    stopDuringAuthorization();
+    quietStreamRevocation();
     screened();
     slowConsumer();
     tool();

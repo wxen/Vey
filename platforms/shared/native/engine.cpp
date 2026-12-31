@@ -1209,9 +1209,11 @@ struct Task {
             }
         };
         auto sink = [&](std::string_view bytes) {
-            if (work->cancelled || failure) return false;
+            if (failure) return false;
             try {
-                if(!sustained.is_null())live();
+                // Heartbeats and partial SSE lines may be the only traffic for
+                // a long time. Honor revocation before buffering another read.
+                live();
                 received += bytes.size();
                 check(received <= limit, "large");
                 if(receive(bytes))return true;
@@ -1273,22 +1275,20 @@ struct Task {
                 req.timeoutMillis=static_cast<int>(std::min<int64_t>(left,req.modelRequest?7200000:300000));
                 if(req.modelRequest)++modelRequests;
             }
-            // Count a tool only after approval and the last live/budget
-            // checks. A direct retry is still the same tool invocation.
-            if(toolCall) {
-                ++startedCalls;
-                toolCall=false;
-            }
             if(req.publicPage) {
                 check(!deviceModel.empty()&&page::permitted(req),"consent");
                 req.timeoutMillis=std::min(req.timeoutMillis,page::timeoutMillis);
             }
             if(replyRevision>=0)validateReplyRoute(route);
-            // The service and shared-budget checks above read protected
-            // settings. A concurrent opt-out is independent of that lock.
-            if(answeredRead) {
-                live();
-                check(finishRevocations==searchFinishRevocations.load(),"consent");
+            // Stop can arrive while the route and shared budgets are checked
+            // under the storage lock. Recheck every handoff, including retries.
+            live();
+            if(answeredRead)check(finishRevocations==searchFinishRevocations.load(),"consent");
+            // Count a tool only after approval and the last live/budget
+            // checks. A direct retry is still the same tool invocation.
+            if(toolCall) {
+                ++startedCalls;
+                toolCall=false;
             }
             auto response=host.request(req,sink,work->cancelled);
             if(response.status<200||response.status>=300||response.proxyStatus>=300||!response.error.empty())
@@ -4646,7 +4646,7 @@ struct Task {
             op=="proxy.delete" || op=="service.delete") return update(host,input,op);
         if (op=="read" || op=="write" || op=="erase") {
             auto name = recordName(input);
-            Lock guard(storageMutex);
+            std::unique_lock<std::mutex> guard(storageMutex);
             const auto before=memoryRevision.load();
             const bool notes=name=="data-memory",prefs=name=="data-prefs";
             auto receipt=[&](Json value) {
@@ -4655,6 +4655,9 @@ struct Task {
             };
             if(op=="read") {
                 auto raw=host.read(name);
+                // A thread or index read owns its snapshot. Only notes and
+                // preferences need a revision from the same critical section.
+                if(!notes&&!prefs)guard.unlock();
                 return receipt(raw.empty()?Json():decode(raw,"vault"));
             }
             // Record a withdrawal before storage. A write failure cannot
