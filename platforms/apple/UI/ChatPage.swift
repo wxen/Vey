@@ -394,12 +394,15 @@ private struct ReplyFragment: View, Equatable {
 private struct ReplyWaitText: View {
     let phase: String
     let arrival: ContinuousClock.Instant?
+    let moreData: Bool
     @Environment(\.scenePhase) private var scene
     @State private var shown: ContinuousClock.Instant?
 
     var body: some View {
         if let arrival, scene == .active {
-            Text(shown == arrival ? L("Data received. Waiting for reply text.") : phase)
+            let status = moreData ? L("More data received. Waiting for reply text.")
+                                  : L("Data received. Waiting for reply text.")
+            Text(shown == arrival || moreData ? status : phase)
                 .task(id: arrival) {
                     do { try await Task.sleep(until: arrival.advanced(by: .milliseconds(600)), clock: .continuous) }
                     catch { return }
@@ -450,7 +453,7 @@ struct TranscriptView<Blank: View>: View {
                                 HStack(spacing: 9) {
                                     ProgressView().controlSize(.small)
                                     ReplyWaitText(phase: app.phase.isEmpty ? L("Working on your request") : app.phase,
-                                                  arrival: app.responseDataAt)
+                                                  arrival: app.responseDataAt, moreData: app.moreResponseData)
                                         .font(.callout).foregroundStyle(.secondary).lineLimit(3)
                                 }.accessibilityElement(children: .combine)
                             }

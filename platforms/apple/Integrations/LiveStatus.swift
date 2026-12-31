@@ -8,7 +8,7 @@ import Foundation
 #if !os(iOS)
     // The desktop app has the same lifecycle calls and no ActivityKit extension.
     enum VeyLivePhase: String, CaseIterable, Sendable {
-        case preparing, connecting, researching, tools, responding, media
+        case preparing, connecting, waiting, approval, researching, tools, responding, media
         case finished, stopped, failed
         var terminal: Bool { self == .finished || self == .stopped || self == .failed }
     }

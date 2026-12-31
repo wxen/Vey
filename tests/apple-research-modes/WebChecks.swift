@@ -355,12 +355,18 @@ extension Integration {
         app.updateActivity(.responseData)
         let firstData = app.responseDataAt
         app.updateActivity(.responseData)
+        precondition(!app.moreResponseData)
+        app.updateActivity(.responseDataMore)
+        precondition(app.moreResponseData)
         app.updateActivity(.delta("  "))
         precondition(firstData != nil && app.responseDataAt == firstData)
         app.updateActivity(.delta("reply"))
         app.updateActivity(.responseData)
-        precondition(app.responseDataAt == nil && app.phase.isEmpty)
+        app.updateActivity(.responseDataMore)
+        precondition(app.responseDataAt == nil && !app.moreResponseData && app.phase.isEmpty)
         app.updateActivity(.route("fixture"))
+        app.updateActivity(.responseDataMore)
+        precondition(!app.moreResponseData)
         app.current.privateMode = true
         app.updateActivity(.responseData)
         precondition(app.responseDataAt == nil)
@@ -400,9 +406,16 @@ extension Integration {
         for i in 0..<20 {
             let first = Decision(name:"web_search",destination:"first",preview:"A")
             let second = Decision(name:"page_read",destination:"second",preview:"B")
+            app.updateActivity(.route("fixture"))
+            app.updateActivity(.responseData)
+            app.updateActivity(.responseDataMore)
+            precondition(app.moreResponseData)
             let a = Task { await app.ask(first) }
             for _ in 0..<100 where app.decision?.id != first.id { await Task.yield() }
             precondition(app.decision?.id == first.id)
+            app.updateActivity(.responseData)
+            app.updateActivity(.responseDataMore)
+            precondition(app.responseDataAt == nil && !app.moreResponseData)
             if i % 2 == 0 { a.cancel() }
             else { app.resolve(first.id, allowed:false) }
             let outcome = await a.value

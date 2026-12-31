@@ -19,11 +19,12 @@ keys = set()
 for locale in ["en", "zh-Hans", "ja"]:
     table = base / "Widgets" / (locale + ".lproj") / "Localizable.strings"
     localized = json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-", str(table)]))
-    assert len(localized) == 20 and all(localized.values())
+    assert len(localized) == 22 and all(localized.values())
+    assert {"Waiting for reply text", "Needs your approval"} <= localized.keys()
     if keys:
         assert keys == set(localized)
     keys = set(localized)
-print("All three widget locales have the same twenty keys.")
+print("All three widget locales have the same twenty-two keys.")
 PY
 
 for variant in public internal; do

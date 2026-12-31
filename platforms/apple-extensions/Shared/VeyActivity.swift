@@ -28,7 +28,7 @@ enum VeyWidgetAction: String, CaseIterable, Sendable {
     import ActivityKit
 
     enum VeyLivePhase: String, Codable, Sendable, Hashable, CaseIterable {
-        case preparing, connecting, researching, tools, responding, media
+        case preparing, connecting, waiting, approval, researching, tools, responding, media
         case finished, stopped, failed
 
         var terminal: Bool { self == .finished || self == .stopped || self == .failed }

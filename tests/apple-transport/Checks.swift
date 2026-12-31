@@ -38,6 +38,31 @@ private func check(_ ok: Bool, _ name: String) {
             messages: [["role": "user", "content": text]], tools: [], effort: "none", stream: stream,
             reuseConnection: reuse, onHeaders: progress)
     }
+    private static func waitingReads() {
+        let start = ContinuousClock.Instant.now
+        var gate = ReplyDataGate()
+        check(gate.observe(pending: true, received: false, at: start) == nil, "ignore empty reads")
+        check(gate.observe(pending: true, received: true, at: start) == .first, "first quiet read")
+        for ms in 0..<8000 {
+            let instant = start.advanced(by: .milliseconds(ms))
+            check(gate.observe(pending: true, received: true, at: instant) == nil, "no early update")
+        }
+        let threshold = start.advanced(by: .seconds(8))
+        check(gate.observe(pending: true, received: false, at: threshold) == nil, "no data on timer")
+        check(gate.observe(pending: true, received: true, at: threshold) == .later, "additional read")
+        check(gate.finished && gate.observe(pending: true, received: true, at: threshold.advanced(by: .seconds(60))) == nil,
+              "only one additional update")
+        for before in [false, true] {
+            var interrupted = ReplyDataGate()
+            if before { _ = interrupted.observe(pending: true, received: true, at: start) }
+            check(interrupted.observe(pending: false, received: true, at: threshold) == nil,
+                  "content or terminal event takes precedence")
+            check(interrupted.finished && interrupted.observe(pending: true, received: true, at: threshold) == nil,
+                  "retired hint cannot return")
+        }
+        print("Data milestones require an eligible later read and stop at visible content or a tool")
+    }
+
     private static func timing(_ port: String) async throws {
         let route = origin(port)
         let log = Ledger()
@@ -46,7 +71,8 @@ private func check(_ ok: Bool, _ name: String) {
             Exchange(), route: route, service: Service(), system: "synthetic",
             messages: [["role":"user","content":"stages"]], tools: [], effort: "none", stream: true,
             reuseConnection: true, onHeaders: { log.add("headers") },
-            onDataBeforeContent: { log.add("data") }, onDelta: { log.add("delta"); result += $0 })
+            onDataBeforeContent: { log.add($0 == .first ? "data" : "later") },
+            onDelta: { log.add("delta"); result += $0 })
         let t = answer.timing
         let first = t.attempts[0]
         check(answer.done && answer.text == "visible" && result == "visible", "only public text delivered")
@@ -481,6 +507,7 @@ private func check(_ ok: Bool, _ name: String) {
     static func execute() async throws {
         guard CommandLine.arguments.count==2, let port=UInt16(CommandLine.arguments[1]),port>0 else {fatalError("local port")}
         try usage()
+        waitingReads()
         try await timing(String(port))
         try await scope(String(port))
         try await concurrency(String(port))

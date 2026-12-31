@@ -36,6 +36,8 @@ extension VeyLivePhase {
         switch self {
         case .preparing: "ellipsis.bubble"
         case .connecting: "antenna.radiowaves.left.and.right"
+        case .waiting: "clock"
+        case .approval: "hand.tap"
         case .researching: "doc.text.magnifyingglass"
         case .tools: "wrench.and.screwdriver"
         case .responding: "text.alignleft"
@@ -50,6 +52,8 @@ extension VeyLivePhase {
         switch self {
         case .preparing: "Preparing"
         case .connecting: "Connecting"
+        case .waiting: "Waiting for reply text"
+        case .approval: "Needs your approval"
         case .researching: "Researching"
         case .tools: "Using a tool"
         case .responding: "Writing a reply"

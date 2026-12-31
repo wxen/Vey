@@ -597,10 +597,10 @@ struct Agent: Sendable {
                                     await events(.detail(L("Response headers")))
                                 }
                             },
-                            onDataBeforeContent: {
+                            onDataBeforeContent: { signal in
                                 // Later tool rounds already have their own progress.
                                 if isFirst && !turn.research && !turn.conversation.privateMode {
-                                    await events(.responseData)
+                                    await events(signal == .first ? .responseData : .responseDataMore)
                                 }
                             },
                             displayPaced: true, onTiming: { pendingTiming = $0 },

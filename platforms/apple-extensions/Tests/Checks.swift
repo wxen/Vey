@@ -102,6 +102,17 @@ struct WidgetChecks {
         precondition(recorder.events.last == "end-failed-true")
         status.reset()
         precondition(recorder.events.count == 9)
+        status.start(id: "reading", privateMode: false)
+        status.update(id: "reading", phase: .waiting)
+        try await pause()
+        status.update(id: "reading", phase: .approval)
+        try await pause()
+        status.update(id: "reading", phase: .preparing)
+        try await pause()
+        status.finish(id: "reading", phase: .stopped)
+        status.update(id: "reading", phase: .waiting)
+        try await pause()
+        precondition(recorder.events.suffix(4) == ["begin-waiting", "update-approval", "update-preparing", "end-stopped-true"])
         print("Fixed routes and activity lifecycle passed for \(VeyWidgetAction.title)")
     }
 }

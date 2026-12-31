@@ -232,6 +232,7 @@ Plugin repositories	插件仓库	プラグインリポジトリ
 Plugins	插件	プラグイン
 Preparing your request	正在准备请求	リクエストを準備中
 Working on your request	正在处理请求	リクエストを処理中
+More data received. Waiting for reply text.	已收到后续数据，正在等待正文。	追加のデータを受信しました。本文を待っています。
 Data received. Waiting for reply text.	已收到响应数据，正在等待正文。	応答データを受信しました。本文を待っています。
 Preview	预览	プレビュー
 Preview blocks external resources, navigation, device access and persistent website storage. Only run code you trust.	预览会阻止外部资源、页面跳转和设备访问，也不会持久保存网站数据。请只运行可信代码。	プレビューでは外部リソース、画面遷移、端末へのアクセス、サイトデータの永続保存を制限します。信頼できるコードだけを実行してください。

@@ -45,7 +45,7 @@ enum TurnEvent: Sendable {
     case media(String, String)
     /// A streamed read succeeded before either text or a complete call.
     /// This carries no payload and conveys no information about model internals.
-    case responseData
+    case responseData, responseDataMore
     case web(WebProgress)
     case review(ActivityReview), caption(String, String)
     case initialNotes([InitialNote]), incomplete, refused(String)

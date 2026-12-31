@@ -264,6 +264,28 @@ struct TextDeliveryBuffer {
     }
 }
 
+/// Reads describe a transfer, never a model's internal state. The second
+/// notice needs another real read after the interval. A stalled stream
+/// cannot manufacture it by waiting, and a fast reply retires the gate.
+struct ReplyDataGate {
+    enum Signal: Sendable { case first, later }
+    private var next: ContinuousClock.Instant?
+    private(set) var finished = false
+
+    mutating func observe(pending: Bool, received: Bool, at now: ContinuousClock.Instant = .now) -> Signal? {
+        guard !finished else { return nil }
+        guard pending else { finished = true; return nil }
+        guard received else { return nil }
+        if let next {
+            guard now >= next else { return nil }
+            finished = true
+            return .later
+        }
+        next = now.advanced(by: .seconds(8))
+        return .first
+    }
+}
+
 enum ChatTransport {
     static func directResponses(_ provider: String, root: String) -> Bool {
         provider == "openai-responses" && root == "https://api.openai.com/v1"
@@ -295,7 +317,7 @@ enum ChatTransport {
         validate: (@Sendable () async throws -> Void)? = nil,
         accountForEmpty: Bool = false, reuseConnection: Bool = false, messageCache: String? = nil,
         onHeaders: (@Sendable () async -> Void)? = nil,
-        onDataBeforeContent: (@Sendable () async -> Void)? = nil,
+        onDataBeforeContent: (@Sendable (ReplyDataGate.Signal) async -> Void)? = nil,
         displayPaced: Bool = false, onTiming: ((ChatTiming) -> Void)? = nil,
         onDelta: (String) async throws -> Void = { _ in }, onCall: (Object) async -> Void = { _ in }
     ) async throws -> Answer {
@@ -385,7 +407,7 @@ enum ChatTransport {
             let callLimit = sustainedSeconds == nil ? 32 : 128
             var buffered = Data(), output = TextDeliveryBuffer(displayPaced: displayPaced)
             var firstEvent = FirstEvent()
-            var pendingDataHint = onDataBeforeContent
+            var hints = ReplyDataGate()
             func drain(_ batch: Object, force: Bool) async throws {
                 if timing.firstToolMS == nil && !batch.objects("calls").isEmpty { timing.firstToolMS = timing.now() }
                 answer.add(batch)
@@ -411,12 +433,12 @@ enum ChatTransport {
                     try await drain(batch, force: false)
                     // A role, heartbeat or incomplete frame is evidence of
                     // data transfer only. Never delay a printable first batch.
-                    if let notify = pendingDataHint {
-                        pendingDataHint = nil
-                        if timing.firstTextMS == nil, timing.firstToolMS == nil,
-                           !answer.done, !answer.incomplete, !answer.refused {
+                    if let notify = onDataBeforeContent, !hints.finished {
+                        let waiting = timing.firstTextMS == nil && timing.firstToolMS == nil
+                            && !answer.done && !answer.incomplete && !answer.refused
+                        if let signal = hints.observe(pending: waiting, received: !bytes.isEmpty) {
                             try Task.checkCancellation()
-                            await notify()
+                            await notify(signal)
                         }
                     }
                 }

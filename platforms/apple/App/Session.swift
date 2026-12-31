@@ -458,7 +458,10 @@ final class Session {
     @ObservationIgnored private var pendingReview: ResearchReview?
     var attachment: Attachment?
     var error: String?
-    private(set) var responseDataAt: ContinuousClock.Instant?
+    private(set) var responseDataAt: ContinuousClock.Instant? {
+        didSet { if responseDataAt == nil && moreResponseData { moreResponseData = false } }
+    }
+    private(set) var moreResponseData = false
     var phase = "" {
         didSet { if responseDataAt != nil { responseDataAt = nil } }
     }
@@ -729,10 +732,18 @@ final class Session {
                 activity.clear()
                 phase = ""
             }
-        case .responseData:
-            guard running, !current.privateMode, mode == .chat, responseDataAt == nil,
+        case .responseData, .responseDataMore:
+            guard running, !current.privateMode, mode == .chat, decision == nil,
                   phase == L("Working on your request") else { return }
-            responseDataAt = .now
+            if case .responseData = event {
+                guard responseDataAt == nil else { return }
+                responseDataAt = .now
+                #if os(iOS)
+                    if prefs.liveProgress { LiveStatus.shared.update(id: token, phase: .waiting) }
+                #endif
+            } else if responseDataAt != nil && !moreResponseData {
+                moreResponseData = true
+            }
         case .route:
             activity.clear()
             if responseDataAt != nil { responseDataAt = nil }
@@ -746,7 +757,13 @@ final class Session {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { pending in
                 if Task.isCancelled { pending.resume(returning: false); return }
+                if responseDataAt != nil { responseDataAt = nil }
                 resume = pending; decision = approval
+                #if os(iOS)
+                    if prefs.liveProgress && !current.privateMode && mode == .chat {
+                        LiveStatus.shared.update(id: token, phase: .approval)
+                    }
+                #endif
             }
         } onCancel: { [weak self] in
             Task { @MainActor in self?.resolve(approval.id, allowed: false) }
@@ -757,6 +774,11 @@ final class Session {
         guard decision?.id == id, let pending = resume else { return }
         decision = nil
         resume = nil
+        #if os(iOS)
+            if running && run?.isCancelled != true && prefs.liveProgress && !current.privateMode && mode == .chat {
+                LiveStatus.shared.update(id: token, phase: .preparing)
+            }
+        #endif
         pending.resume(returning: allowed)
     }
     private func resetTurn() {
@@ -880,7 +902,7 @@ final class Session {
         }
         if run?.isCancelled == true || Task.isCancelled {
             switch event {
-            case .phase, .web, .review, .caption, .route, .responseData, .delta: return
+            case .phase, .web, .review, .caption, .route, .responseData, .responseDataMore, .delta: return
             default: break
             }
         }
@@ -908,7 +930,7 @@ final class Session {
         updateActivity(event)
         switch event {
         case .phase, .review: record(phase)
-        case .web, .caption, .responseData: break
+        case .web, .caption, .responseData, .responseDataMore: break
         case .delta(let value): streamed.append(value)
         case .notice(let value): notices.append(value); record(value)
         case .route(let value):
