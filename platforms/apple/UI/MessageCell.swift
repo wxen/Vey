@@ -20,7 +20,8 @@ struct MessageCell: View {
             if !outgoing && app.prefs.theme.showToolActivity && !message.notes.isEmpty {
                 DisclosureGroup(L("Activity"), isExpanded: $showingActivity) {
                     ForEach(message.notes.indices, id: \.self) { i in
-                        Text(message.notes[i]).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(verbatim: displayedActivity(message.notes[i]))
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if showingActivity {
                         let sites = app.recentPageSites(for: message.id)

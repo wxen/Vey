@@ -320,6 +320,16 @@ struct VoiceSettings: View {
     }
 }
 
+// Translate a known built-in identifier only at the point of display.
+// Preserve the original event, provider diagnostics and remote method names.
+func displayedActivity(_ notice: String) -> String {
+    let edge = notice.prefix(32)
+    guard let part = edge.range(of: " · "),
+          let tool = ChatTool.choices.first(where: { $0.id == edge[..<part.lowerBound] }),
+          tool.id != "mcp" else { return notice }
+    return L(tool.label) + notice[part.lowerBound...]
+}
+
 private struct ChatTool: Identifiable {
     let id: String
     let label: String

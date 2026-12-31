@@ -453,7 +453,8 @@ struct TranscriptView<Blank: View>: View {
                                 }.accessibilityElement(children: .combine)
                             }
                             if app.prefs.theme.showToolActivity, let latest = app.notices.last {
-                                Text(latest).font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim: displayedActivity(latest))
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         .onGeometryChange(for: Int.self, of: { Int($0.size.height.rounded(.up)) }) { _ in
