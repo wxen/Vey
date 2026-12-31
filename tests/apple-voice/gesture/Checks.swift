@@ -23,6 +23,7 @@ final class Dictation {
     var recording = true
     var transcribing = false
     var releasePending = false
+    var interruptedWhileHolding = false
     var limited = false
     var fileMode = false
     var partial = ""
@@ -95,17 +96,31 @@ enum Checks {
         // Both keyboard positions refer to the very same window-space touch.
         for keyboard in stride(from: CGFloat(315), through: 0, by: -5) {
             let height = 880 - keyboard
-            let bottom = DictationOverlay.bottom(height: height, composerTop: height - 95, fingerY: point.y)
-            precondition(bottom <= point.y - 40 && bottom <= height - 105)
+            let region = DictationOverlay.placement(height: height, composerTop: height - 95, fingerY: point.y)
+            precondition(!region.belowFinger && region.top == 0)
+            precondition(region.height <= point.y - 40 && region.height <= height - 105)
             precondition(!hold.move(to: point))
             precondition(hold.release(at: point, valid: true, preparing: false) == .finish)
         }
-        precondition(DictationOverlay.bottom(height: 240, composerTop: 150, fingerY: nil) == 140)
-        precondition(DictationOverlay.bottom(height: 160, composerTop: -15, fingerY: 100) == 42)
-        for height in 0...1024 {
-            let bottom = DictationOverlay.bottom(
-                height: CGFloat(height), composerTop: CGFloat(height) - 98, fingerY: .zero)
-            precondition(bottom >= 0 && bottom <= CGFloat(height))
+        precondition(DictationOverlay.placement(height: 240, composerTop: 150, fingerY: nil).height == 140)
+        precondition(DictationOverlay.placement(height: 160, composerTop: -15, fingerY: 100).height == 42)
+        // A slide to the top used to leave the release action under the finger.
+        // Exercise tiny landscape viewports and larger accessibility sizes too.
+        for minimum: CGFloat in [42, 65, 96] {
+            for height in stride(from: CGFloat(0), through: 1024, by: 4) {
+                for y in stride(from: CGFloat(-12), through: height + 12, by: 3) {
+                    let region = DictationOverlay.placement(
+                        height: height, composerTop: height - 98, fingerY: y, compactHeight: minimum)
+                    let end = region.top + region.height
+                    precondition(region.top >= 0 && region.height >= 0 && end <= height)
+                    if height >= minimum + 4 { precondition(region.height >= minimum) }
+                    if y >= minimum + 40 {
+                        precondition(!region.belowFinger && end <= y - 40)
+                    } else if height - 4 >= y + 40 + minimum {
+                        precondition(region.belowFinger && region.top >= y + 40)
+                    }
+                }
+            }
         }
     }
 
@@ -119,6 +134,8 @@ enum Checks {
         mic.preparing = true
         mic.transcribing = true
         precondition(status.title == "Preparing…" && status.guidance == "Release to cancel")
+        precondition(discard.title == "Preparing…" && discard.guidance == "Release to cancel")
+        precondition(discard.detail.isEmpty)
         precondition(manual.guidance.isEmpty)
         mic.transcribing = false
         mic.preparing = false
@@ -128,9 +145,9 @@ enum Checks {
         precondition(status.title == "No audio input")
         mic.meter.stalled = false
         mic.meter.seconds = 2.7
-        precondition(status.title == "Quiet input")
+        precondition(status.title == "Recording · Quiet input")
         mic.meter.level = 0.5
-        precondition(status.title == "Listening…" && status.detail.isEmpty)
+        precondition(status.title == "Recording…" && status.detail.isEmpty)
         mic.meter.stalled = true
         precondition(status.title == "No audio input")
         mic.meter.stalled = false
@@ -150,9 +167,20 @@ enum Checks {
         mic.meter.liveState = nil
         mic.partial = "今日の予定を"
         precondition(status.detail == mic.partial)
+        mic.meter.seconds = 49.99
+        precondition(!status.nearingLimit)
+        mic.meter.seconds = 50
+        precondition(status.nearingLimit && status.detail == mic.partial)
+        mic.meter.stalled = true
+        precondition(!status.nearingLimit)
+        mic.meter.stalled = false
         mic.releasePending = true
-        precondition(status.title == "Release to keep")
+        precondition(!status.nearingLimit && status.title == "Recording stopped")
+        precondition(status.guidance == "Release to keep · Slide up to discard")
+        mic.interruptedWhileHolding = true
+        precondition(status.title == "Recording interrupted." && status.detail == mic.partial)
         precondition(discard.title == "Release to discard" && discard.detail == "Slide back to keep")
+        mic.interruptedWhileHolding = false
         mic.limited = true
         precondition(status.title == "Paused at 55 seconds")
         mic.recording = false

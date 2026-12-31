@@ -77,32 +77,50 @@ enum DictationOverlay: PreferenceKey {
         if let next = nextValue() { value = next }
     }
 
-    static func bottom(height: CGFloat, composerTop: CGFloat, fingerY: CGFloat?) -> CGFloat {
+    struct Placement {
+        let top: CGFloat
+        let height: CGFloat
+        let belowFinger: Bool
+    }
+
+    static func placement(
+        height: CGFloat, composerTop: CGFloat, fingerY: CGFloat?, compactHeight: CGFloat = 42
+    ) -> Placement {
         let limit = max(0, height - 4)
+        let minimum = min(limit, compactHeight)
         let aboveComposer = composerTop - 10
         let aboveFinger = fingerY.map { $0 - 40 } ?? limit
-        // When a very tall draft fills a landscape window the compact status
-        // can overlap the draft, but it must stay inside the visible window.
-        return min(limit, max(42, min(aboveComposer, aboveFinger)))
+        // At the top edge, clamping the status above a raised finger would
+        // hide the discard decision behind the finger. Use the free side.
+        if let fingerY, aboveFinger < minimum, limit - fingerY - 40 > aboveFinger {
+            let top = min(limit - minimum, max(0, fingerY + 40))
+            let bottom = min(limit, max(top + minimum, aboveComposer))
+            return Placement(top: top, height: bottom - top, belowFinger: true)
+        }
+        let bottom = min(limit, max(minimum, min(aboveComposer, aboveFinger)))
+        return Placement(top: 0, height: bottom, belowFinger: false)
     }
 }
 
 struct DictationHUD: View {
     let presentation: DictationOverlay.Presentation
     let reduceMotion: Bool
+    @ScaledMetric(relativeTo: .subheadline) private var lineHeight: CGFloat = 20
 
     var body: some View {
         GeometryReader { proxy in
             let bounds = proxy[presentation.bounds]
             let fingerY = presentation.finger.map { $0.y - proxy.frame(in: .global).minY }
-            let bottom = DictationOverlay.bottom(
-                height: proxy.size.height, composerTop: bounds.minY, fingerY: fingerY)
+            let region = DictationOverlay.placement(
+                height: proxy.size.height, composerTop: bounds.minY, fingerY: fingerY,
+                compactHeight: max(42, lineHeight + 22))
             DictationStatus(
                 mic: presentation.mic, holding: presentation.finger != nil, discard: presentation.discard,
                 reduceMotion: reduceMotion
             )
             .frame(maxWidth: min(386, max(0, proxy.size.width - 24)))
-            .frame(width: proxy.size.width, height: bottom, alignment: .bottom)
+            .frame(width: proxy.size.width, height: region.height, alignment: region.belowFinger ? .top : .bottom)
+            .offset(y: region.top)
         }
     }
 }
@@ -128,8 +146,8 @@ enum DictationSignal: Equatable {
         switch self {
         case .waiting: L("Waiting for audio…")
         case .stalled: L("No audio input")
-        case .quiet: L("Quiet input")
-        case .listening: L("Listening…")
+        case .quiet: L("Recording · Quiet input")
+        case .listening: L("Recording…")
         }
     }
 
@@ -154,29 +172,34 @@ struct DictationStatus: View {
     @State private var quietSince: Double?
 
     private var capturing: Bool { mic.recording && !mic.releasePending }
+    private var discarding: Bool { discard && !mic.preparing }
+    private var receiving: Bool { capturing && mic.meter.hasFrames && !mic.meter.stalled }
+    var nearingLimit: Bool { receiving && mic.meter.seconds >= 50 }
     private var signal: DictationSignal {
         DictationSignal(hasFrames: mic.meter.hasFrames, stalled: mic.meter.stalled, level: mic.meter.level)
     }
     var title: String {
-        if discard { return L("Release to discard") }
+        if discarding { return L("Release to discard") }
         if mic.preparing { return L("Preparing…") }
         if mic.transcribing { return L("Transcribing…") }
-        if mic.releasePending { return mic.limited ? L("Paused at 55 seconds") : L("Release to keep") }
+        if mic.interruptedWhileHolding { return L("Recording interrupted.") }
+        if mic.releasePending { return mic.limited ? L("Paused at 55 seconds") : L("Recording stopped") }
         // Brief gaps between syllables should not flash a low-input warning.
         if signal == .quiet, let quietSince, mic.meter.seconds - quietSince < 0.45 {
-            return L("Listening…")
+            return L("Recording…")
         }
         return signal.label
     }
     private var symbol: String {
-        if discard { return "trash.fill" }
+        if discarding { return "trash.fill" }
         if mic.preparing { return "mic" }
         if mic.transcribing { return "text.bubble" }
         if mic.releasePending { return "pause.fill" }
-        return signal == .stalled ? "mic.slash" : "mic.fill"
+        return signal == .stalled ? "mic.slash" : receiving ? "mic.fill" : "mic"
     }
     private var warning: Bool {
-        discard || mic.meter.writeFailed || mic.meter.liveState == .disconnected || (capturing && signal == .stalled)
+        discarding || mic.interruptedWhileHolding || mic.meter.writeFailed
+            || (capturing && (mic.meter.liveState == .disconnected || signal == .stalled))
     }
     private var ink: Color {
         if warning {
@@ -186,28 +209,28 @@ struct DictationStatus: View {
         return .primary
     }
     var detail: String {
-        if discard { return L("Slide back to keep") }
+        if mic.preparing { return "" }
+        if discarding { return L("Slide back to keep") }
         if mic.meter.writeFailed { return L("Recording may be incomplete") }
-        if mic.meter.liveState == .disconnected && capturing && mic.meter.hasFrames && !mic.meter.stalled {
+        if mic.meter.liveState == .disconnected && receiving {
             return L("Live transcription stopped. Audio is still being recorded on this device.")
         }
-        if mic.meter.liveState == .connecting && capturing && mic.meter.hasFrames && !mic.meter.stalled {
+        if mic.meter.liveState == .connecting && receiving {
             return L("Recording locally while connecting…")
         }
         if !mic.partial.isEmpty { return mic.partial }
         if mic.limited && mic.transcribing { return L("Paused at 55 seconds") }
-        if mic.fileMode && !mic.transcribing { return L("Text appears after you finish") }
+        if mic.fileMode && receiving { return L("Text appears after you finish") }
         return ""
     }
     var guidance: String {
-        guard holding, !discard else { return "" }
+        guard holding, !discarding else { return "" }
         if mic.preparing { return L("Release to cancel") }
-        if mic.releasePending && !mic.limited { return L("Slide up to discard") }
         return L("Release to keep · Slide up to discard")
     }
 
     var body: some View {
-        let time = DictationSignal.elapsed(mic.meter.seconds)
+        let time = DictationSignal.elapsed(mic.meter.seconds) + (nearingLimit ? " / 0:55" : "")
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 6) {
@@ -222,14 +245,14 @@ struct DictationStatus: View {
                 }
             }
             .padding(.vertical, 12).fixedSize(horizontal: false, vertical: true)
-            summary(time).padding(.vertical, 8)
+            summary(time, compact: true).padding(.vertical, 8)
         }
         .padding(.horizontal, 15)
         .foregroundStyle(Color.primary)
         .background(.background, in: shape)
         .overlay { shape.strokeBorder(warning ? ink : Color.primary.opacity(0.14), lineWidth: warning ? 1.5 : 1) }
         .shadow(color: .black.opacity(scheme == .dark ? 0.32 : 0.14), radius: 12, y: 4)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: discard)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: discarding)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityValue(
@@ -249,27 +272,60 @@ struct DictationStatus: View {
             }
         }
         .onChange(of: mic.startedPulse) { _, _ in
-            if voiceOver { AccessibilityNotification.Announcement(L("Listening…")).post() }
+            if voiceOver && receiving { AccessibilityNotification.Announcement(title).post() }
+        }
+        .onChange(of: nearingLimit) { _, near in
+            if voiceOver && near {
+                AccessibilityNotification.Announcement(L("Recording stops at 55 seconds.")).post()
+            }
         }
         .onChange(of: mic.stoppedPulse) { _, _ in
             if voiceOver && mic.transcribing { AccessibilityNotification.Announcement(L("Transcribing…")).post() }
         }
     }
 
-    private func summary(_ time: String) -> some View {
+    private func summary(_ time: String, compact: Bool = false) -> some View {
+        // On narrow screens or at large text sizes the timer and meter can
+        // wrap together. In a single row, prioritize the release decision.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 9) {
+                statusLabel
+                Spacer(minLength: 0)
+                readings(time)
+            }
+            if compact {
+                statusLabel
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    statusLabel
+                    readings(time)
+                }
+            }
+        }
+    }
+
+    private var statusLabel: some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol).font(.body.weight(.semibold))
-                .foregroundStyle(capturing && !warning ? Color.red : ink)
-                .frame(minWidth: 17)
+            if mic.transcribing && !reduceMotion {
+                ProgressView().controlSize(.small).frame(minWidth: 17)
+            } else {
+                Image(systemName: symbol).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(receiving && !warning ? Color.red : ink)
+                    .frame(minWidth: 17)
+            }
             Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
                 .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
-            Spacer(minLength: 0)
+        }
+    }
+
+    private func readings(_ time: String) -> some View {
+        HStack(spacing: 9) {
             if capturing {
                 DictationLevels(
                     level: signal == .stalled ? 0 : mic.meter.level,
                     peak: signal == .stalled ? 0 : mic.meter.peak
                 )
-                .frame(maxWidth: 70, minHeight: 20, maxHeight: 20)
+                .frame(minWidth: 36, maxWidth: 70, minHeight: 20, maxHeight: 20)
             }
             Text(verbatim: time).font(.subheadline.monospacedDigit().weight(.semibold)).fixedSize()
         }

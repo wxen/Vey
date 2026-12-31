@@ -164,6 +164,7 @@ final class Dictation {
     private(set) var streaming = false
     private(set) var fileMode = false
     private(set) var releasePending = false
+    var interruptedWhileHolding: Bool { releasePending && heldProblem != nil }
     private(set) var limited = false
     private(set) var startedPulse: UInt64 = 0
     private(set) var stoppedPulse: UInt64 = 0

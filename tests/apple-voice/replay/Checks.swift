@@ -351,6 +351,73 @@ private enum ReplayChecks {
         check(try await library.file(for: clip) == clip.url)
     }
 
+    static func compareRetries(_ library: RecordingLibrary, _ clip: VoiceClip) async throws {
+        let app = session()
+        app.current.privateMode = true
+        func review() -> RecordedSpeech {
+            let editor = RecordedSpeech(clip: clip, scope: RecordingScope(app), app: app,
+                                        library: library, preview: "partial")
+            editor.open()
+            return editor
+        }
+        var speech = review()
+        Recognition.status = .authorized
+        func answer(_ words: String) async throws {
+            let count = Recognition.tasks.count
+            let prior = speech.showingPrevious
+            speech.retry(language: "zh-HK")
+            try await eventually { Recognition.tasks.count == count + 1 }
+            speech.showPrevious(!prior)
+            speech.edit("late edit")
+            check(speech.showingPrevious == prior)
+            Recognition.tasks[count].reply?(.init(isFinal: true, formattedString: words), nil)
+            try await eventually { !speech.busy }
+        }
+
+        check(speech.unconfirmed && speech.previousLabel == nil)
+        try await answer("first")
+        check(speech.transcript == "first" && !speech.unconfirmed && speech.previousLabel == L("Previous text"))
+        speech.edit("corrected")
+        speech.showPrevious(true)
+        check(speech.unconfirmed && speech.transcript == "partial")
+        try await answer("same language")
+        speech.showPrevious(true)
+        check(!speech.unconfirmed && speech.transcript == "corrected")
+        try await answer("corrected")
+        try await answer("different language")
+        speech.showPrevious(true)
+        check(speech.previousLabel == L("My edits") && speech.transcript == "corrected")
+        speech.close()
+
+        speech = review()
+        try await answer("first")
+        speech.showPrevious(true)
+        speech.edit("手工校正")
+        speech.showPrevious(false)
+        check(speech.transcript == "first" && !speech.unconfirmed)
+        try await answer("second")
+        try await answer("third")
+        check(speech.previousLabel == L("My edits") && speech.transcript == "third")
+        speech.showPrevious(true)
+        try await answer("  ")
+        check(speech.unconfirmed && speech.transcript == "手工校正" && speech.message != nil)
+        speech.showPrevious(false)
+        check(speech.transcript == "third")
+        speech.edit("latest correction")
+        try await answer("fourth")
+        speech.showPrevious(true)
+        check(!speech.unconfirmed && speech.transcript == "latest correction")
+        check(app.draft.isEmpty && FileService.requests == 0)
+        speech.use({ take, text in
+            check(take == clip)
+            app.draft = text
+            return true
+        }) {}
+        try await eventually { !speech.busy }
+        check(app.draft == "latest correction" && speech.previousLabel == nil && speech.transcript == nil)
+        check(!speech.showingPrevious && !speech.current && !speech.unconfirmed)
+    }
+
     static func remote(_ library: RecordingLibrary, _ clip: VoiceClip) async throws {
         let app = session()
         let speech = open(app, clip, library)
@@ -401,6 +468,11 @@ private enum ReplayChecks {
         FileService.delayed = nil
         try await eventually { FileService.completed == FileService.requests }
         check(speech.transcript == "new" && app.draft.isEmpty)
+        let uploads = FileService.uploads
+        speech.showPrevious(true)
+        check(speech.transcript == "kept edit" && speech.previousLabel == L("My edits"))
+        speech.showPrevious(false)
+        check(speech.transcript == "new" && FileService.uploads == uploads)
         FileService.hold = true
         speech.retry(language: "zh-HK", destination: target)
         try await eventually { FileService.delayed != nil }
@@ -411,7 +483,7 @@ private enum ReplayChecks {
         try await eventually { !speech.busy }
         check(speech.transcript == "new" && !speech.current)
         app.voiceBoundary.revoke()
-        check(speech.transcript == nil && app.draft.isEmpty)
+        check(speech.transcript == nil && speech.previousLabel == nil && app.draft.isEmpty)
         check(try await library.file(for: clip) == clip.url)
     }
 
@@ -472,6 +544,7 @@ private enum ReplayChecks {
         try scope(clip, temporary: temporary)
         try await playback(library, clip)
         try await local(library, temporary)
+        try await compareRetries(library, temporary)
         try await remote(library, clip)
         try await deletion(library, clip)
         try await library.endTemporary()

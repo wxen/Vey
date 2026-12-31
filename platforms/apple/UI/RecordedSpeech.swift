@@ -233,13 +233,25 @@ final class RecordedSpeech {
     private(set) var elapsed = 0.0
     private(set) var available = true
     private(set) var message: String?
-    private(set) var transcript: String?
+    private struct Version {
+        var text: String
+        var unconfirmed = false
+        var edited = false
+    }
+    private var latest: Version?
+    private var previous: Version?
+    private(set) var showingPrevious = false
+    private var displayed: Version? { showingPrevious ? previous : latest }
+    var transcript: String? { displayed?.text }
+    var unconfirmed: Bool { displayed?.unconfirmed == true }
+    var previousLabel: String? {
+        guard let previous else { return nil }
+        return previous.edited ? L("My edits") : L("Previous text")
+    }
     private static let textLimit = 256 * 1024
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var player: RecordingOutput?
     @ObservationIgnored private var active = false
-
-    private(set) var unconfirmed = false
 
     init(clip: VoiceClip, scope: RecordingScope, app: Session, library: RecordingLibrary = .shared,
          preview: String = "") {
@@ -250,8 +262,7 @@ final class RecordedSpeech {
         // A provisional caption belongs only to the recent clip. It never
         // enters the recording library, network payload or composer by itself.
         if scope.allows(clip), !preview.isEmpty, preview.utf8.count <= Self.textLimit {
-            transcript = preview
-            unconfirmed = true
+            latest = Version(text: preview, unconfirmed: true)
         }
     }
 
@@ -284,9 +295,14 @@ final class RecordedSpeech {
         active = false
         app.voiceBoundary.remove(self)
         stop()
-        transcript = nil
-        unconfirmed = false
+        clearText()
         message = nil
+    }
+
+    private func clearText() {
+        latest = nil
+        previous = nil
+        showingPrevious = false
     }
 
     func stop() {
@@ -304,7 +320,7 @@ final class RecordedSpeech {
             guard !Task.isCancelled, current, phase != .deleting else { return }
             stop()
             available = false
-            transcript = nil
+            clearText()
             message = L("This recording is no longer available.")
         }
     }
@@ -419,8 +435,7 @@ final class RecordedSpeech {
                 guard value.utf8.count <= Self.textLimit else { throw NetworkFault.tooLarge }
                 let result = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !result.isEmpty else { throw VeyFault.native("speech_empty") }
-                self.transcript = result
-                self.unconfirmed = false
+                self.showResult(result)
             } catch {
                 guard !Task.isCancelled, self.current, !(error is CancellationError) else { return }
                 self.message = Self.failure(error)
@@ -440,13 +455,33 @@ final class RecordedSpeech {
         }
     }
 
+    // Keep one alternative in this review only. Prefer corrections, even
+    // when the user switched to the other version before trying again.
+    private func showResult(_ result: String) {
+        let versions = [displayed, showingPrevious ? latest : previous].compactMap { $0 }
+        let matches = { (version: Version) in version.text.utf8.elementsEqual(result.utf8) }
+        let alternatives = versions.filter {
+            !matches($0) && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        previous = alternatives.first(where: \.edited) ?? alternatives.first
+        latest = Version(text: result, edited: versions.contains { $0.edited && matches($0) })
+        showingPrevious = false
+    }
+
+    func showPrevious(_ selected: Bool) {
+        guard current, !busy, previous != nil else { return }
+        showingPrevious = selected
+    }
+
     func edit(_ text: String) {
-        guard current, !busy, transcript != nil else { return }
+        guard current, !busy, var version = displayed, !version.text.utf8.elementsEqual(text.utf8) else { return }
         guard text.utf8.count <= Self.textLimit else {
             message = L("This file or response exceeds the size limit.")
             return
         }
-        transcript = text
+        version.text = text
+        version.edited = true
+        if showingPrevious { previous = version } else { latest = version }
         message = nil
     }
 
@@ -484,7 +519,7 @@ final class RecordedSpeech {
                 let url = try await library.file(for: clip)
                 try await library.discard(url)
                 available = false
-                transcript = nil
+                clearText()
                 removed(clip)
             } catch {
                 phase = .idle

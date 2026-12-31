@@ -294,13 +294,27 @@ private struct RecordingLabel: View {
     }
 
     private var editor: some View {
-        Section {
+        let showingPrevious = speech.showingPrevious
+        return Section {
+            if let previous = speech.previousLabel {
+                Picker(L("Transcript"), selection: Binding(
+                    get: { speech.showingPrevious }, set: { speech.showPrevious($0) }
+                )) {
+                    Text(previous).tag(true)
+                    Text(L("Retry result")).tag(false)
+                }
+                .pickerStyle(.segmented)
+                .disabled(speech.busy)
+                .accessibilityIdentifier("recording-transcript-version")
+            }
             if speech.unconfirmed {
                 Label(L("Partial text. Check it before using it."), systemImage: "info.circle")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("partial-dictation-warning")
             }
-            TextEditor(text: Binding(get: { speech.transcript ?? "" }, set: { speech.edit($0) }))
+            TextEditor(text: Binding(get: { speech.transcript ?? "" }, set: { text in
+                if showingPrevious == speech.showingPrevious { speech.edit(text) }
+            }))
                 .frame(minHeight: 100, maxHeight: 230)
                 .disabled(speech.busy)
                 .accessibilityLabel(L("Transcript"))

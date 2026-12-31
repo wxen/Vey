@@ -66,6 +66,10 @@ extension RecoveryChecks {
                 source.send(failed ? .failed(VeyFault.unavailable) : .complete("recognized"))
                 source.send(.complete("duplicate"))
                 try check(f.mic.releasePending && f.mic.recording && f.boundary.dictating)
+                let status = DictationStatus(mic: f.mic, holding: true, discard: false, reduceMotion: true)
+                try check(f.mic.interruptedWhileHolding == failed)
+                try check(status.title == (failed ? L("Recording interrupted.") : L("Recording stopped")))
+                try check(status.guidance == L("Release to keep · Slide up to discard"))
                 try check(f.results.isEmpty && f.mic.recent == nil && f.mic.failure == nil)
                 try check(try await f.library.recordings().isEmpty)
                 if discard {
@@ -78,6 +82,7 @@ extension RecoveryChecks {
                     try check(f.results == (failed ? [] : ["recognized"]))
                     try check(f.mic.recoveryMessage == (failed ? describe(VeyFault.unavailable) : nil))
                 }
+                try check(!f.mic.interruptedWhileHolding)
             }
         }
     }

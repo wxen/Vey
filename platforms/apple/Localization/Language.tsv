@@ -828,6 +828,10 @@ Dismiss keyboard	收起键盘	キーボードを閉じる
 Waiting for audio…	等待声音输入…	音声入力を待っています…
 No audio input	没有收到声音	音声入力なし
 Quiet input	音量较低	音量が小さめです
+Recording…	正在录音…	録音中…
+Recording · Quiet input	正在录音 · 音量较低	録音中・音量が小さめです
+Recording stopped	录音已停止	録音が停止しました
+Recording stops at 55 seconds.	录音将在 55 秒时停止。	録音は 55 秒で停止します。
 Paused at 55 seconds	已录满 55 秒，暂停录音	55 秒で録音を一時停止
 Slide back to keep	下滑返回可保留	下に戻すと保持
 Recording may be incomplete	录音可能不完整	録音が一部欠けている可能性があります
@@ -857,6 +861,9 @@ The service chooses the language. The selection above applies to system recognit
 This service will receive the recording and may charge for this request.	此服务将收到这段录音，并可能收取本次转写费用。	録音がこのサービスに送信され、今回の文字起こしに料金がかかる場合があります。
 To upload a recording, select a file transcription service. Flux only accepts live audio.	如需上传录音，请选择支持文件转写的服务。Flux 仅支持实时语音。	録音を送信するには、ファイルの文字起こしに対応するサービスを選んでください。Flux はリアルタイム音声専用です。
 Transcript	转写文本	文字起こし結果
+Previous text	上次文本	前のテキスト
+My edits	我的修改	編集した内容
+Retry result	重试结果	再試行の結果
 Try again	重试	もう一度試す
 Upload and retry	上传并重新转写	録音を送信して再度文字起こし
 Use in draft	用于草稿	下書きに使う
