@@ -272,7 +272,7 @@ async function pageWithHost(browser,group,locale,mode,w,h,theme="light") {
       await page.locator("#confirm .recipient").waitFor();
       assert.equal(sent,previous+1);
       await button("Cancel",page.locator("#confirm")).click();
-      await page.locator("#attachment button").click();
+      await page.locator("#attachment .text-attachment .ico").click();
       await page.locator("#footnote .destination").click();
       await button("Stop automatic sending and lookups",panel).click();
       await close();

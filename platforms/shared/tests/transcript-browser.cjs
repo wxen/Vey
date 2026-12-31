@@ -16,14 +16,16 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     index:{items:[{id:"book",title:"Book",updated:1}],last:"book"},
     "thread-book":{id:"book",title:"Book",historyRoute:{id:"model",version:7},messages:history}};
   const calls=[],reads=[],stops=[];
-  let current=null;
+  let current=null,fileText="";
   async function receive(q) {
     assert(!JSON.stringify(q).includes("Unsent-"),"draft text must stay in the renderer");
+    assert(!JSON.stringify(q).includes("OmittedFile50"),"unselected text cannot leave the renderer");
     calls.push(q.op);
     const answer=value=>emit(JSON.stringify({id:q.id,ok:true,value}));
     switch(q.op) {
       case "ready":return answer({platform:mode,locale,dictation:true,speech:true});
       case "config":return answer({services:[model],proxies:[],revision:17});
+      case "open":return answer(fileText);
       case "read":return answer(records[q.record]??null);
       case "write":records[q.record]=q.value;return answer(true);
       case "copy":
@@ -142,6 +144,50 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await reset();
     assert.equal(await live.textContent(),"");
   }
+  async function inspectFile() {
+    const tap=control=>mode==="android"?control.tap():control.click();
+    const labels={"en-US":["Review attachment","Use selection","Restore full text","Attachment excerpt","Remove attachment"],
+      "zh-CN":["查看附件","仅附上选中内容","恢复全部文字","附件节选","移除附件"],
+      "ja-JP":["添付を確認","選択した部分だけ添付","全文に戻す","添付の抜粋","添付を削除"]}[locale];
+    const [view,use,restore,excerpt,remove]=labels;
+    const click=name=>tap(page.getByRole("button",{name,exact:true}));
+    const panel=page.locator("#panel"),file=panel.locator("textarea"),draft=page.locator("#draft");
+    const chip=page.locator("#attachment"),selected=()=>file.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+    const open=async()=>{
+      await tap(page.locator("#actions .outline"));await tap(panel.locator(".row").first());
+      await chip.waitFor();await click(view);await file.waitFor();
+    };
+    const before=calls.length,text="First 👩‍🔬 é\n資料 50",typed="Unsent-file-question";
+    fileText="OmittedFile50 <img src=x>\r\n"+text.replace("\n","\r\n")+"\r\nOmittedFile50 end";
+    await draft.fill(typed);await open();
+    assert(await file.evaluate(el=>el.readOnly));
+    assert(!(await panel.innerHTML()).includes("OmittedFile50"));
+    await file.evaluate((el,text)=>{
+      const at=el.value.indexOf(text);el.focus();el.setSelectionRange(at,at+text.length);
+    },text);
+    await afterPaint();assert.equal(await selected(),text);
+    await click(use);await panel.waitFor({state:"hidden"});
+    assert((await chip.innerText()).includes(excerpt));
+    await layout();await click(view);await afterPaint();
+    assert.equal(await selected(),text);
+    await layout();await shot("attachment-excerpt");
+    await click(restore);await panel.waitFor({state:"hidden"});
+    assert(!(await chip.innerText()).includes(excerpt));
+    await click(remove);assert(!await chip.isVisible());
+    const old="OmittedFile50",end="Needle [*]";
+    fileText=old+"\r\n"+"Entry 01\r\n".repeat(24000)+end;
+    await open();
+    await panel.locator("input").fill("needle [*]");
+    await tap(panel.locator(".file-find .ico").last());await afterPaint();
+    const bottom=()=>file.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop);
+    assert.equal(await selected(),end);assert(await bottom()<90,"show the actual match in a large file");
+    await click(use);await click(view);await afterPaint();
+    assert.equal(await selected(),end);assert(await bottom()<90,"show the saved range on return");
+    await close();await click(remove);
+    assert.equal(await draft.inputValue(),typed);
+    assert.deepEqual(calls.slice(before),["open","open"]);
+    await draft.fill("");
+  }
   async function inspectTable() {
     const tap=control=>mode==="android"?control.tap():control.click();
     const panel=page.locator("#panel"),open=page.locator("#messages .table-open");
@@ -256,6 +302,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await page.reload();
     await summary.waitFor();
     await switchDrafts();
+    await inspectFile();
     assert(await summary.locator(".ellipsis").evaluate(e=>e.scrollWidth<=e.clientWidth+1),
       "available search and page labels fit at this width");
     assert.equal(await page.locator("#messages .turn").count(),60);

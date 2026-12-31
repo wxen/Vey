@@ -411,6 +411,7 @@ let panelBack=null, transfers=null, panelRevision=0, stopServiceCheck=null;
 const panel=$("panel"), confirmation=$("confirm");
 function closePanel() {
   if(transfers?.writing)return;
+  clearFileReview();
   leaveRecordings();
   panelRevision++;
   stopServiceCheck?.();
@@ -423,6 +424,7 @@ function closePanel() {
 }
 function page(title,body,up=null,kind="") {
   if(transfers?.writing)return;
+  clearFileReview();
   if(listening?.android)clearDictation();
   leaveRecordings();
   panelRevision++;
@@ -655,6 +657,8 @@ function leaveForeground() {
   clearDictation();
   stopSpeaking();
   transfers?.hide();
+  // Closing the private text view must not decide an unrelated tool prompt.
+  if(panel.open&&panel.classList.contains("file-review"))closePanel();
   hideSensitiveContext();
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveForeground();});
@@ -2579,9 +2583,9 @@ let navigationRevision=0;
 const navigationBusy=()=>running||listening||composingDraft||confirming||picking||transfers?.writing||savingChatNotes;
 function beginNavigation() {
   const revision=++navigationRevision,thread=state,panelAtStart=panelRevision;
-  const draft=$("draft").value,file=selectedFile,image=selectedImage;
+  const draft=$("draft").value,file=fileRevision,image=selectedImage;
   return ()=>revision===navigationRevision&&state===thread&&panelAtStart===panelRevision&&
-    !navigationBusy()&&$("draft").value===draft&&selectedFile===file&&selectedImage===image;
+    !navigationBusy()&&$("draft").value===draft&&fileRevision===file&&selectedImage===image;
 }
 async function planDeparture(current,destination) {
   if(navigationBusy()){notify(t("errorBusy"));return;}
@@ -2625,7 +2629,7 @@ function switchThread(next,draft="",route=null) {
   state=next;
   closePanel();
   sidebarIfNarrow();
-  selectedFile="";
+  setTextFile();
   if(selectedImage)discardImage();
   historyOffset=60;
   restoredRoute=route;
@@ -2689,6 +2693,7 @@ async function branch(position,edit=false,send=false) {
   // Older routed records have no reliable split point. Keep the original
   // conversation and current draft intact instead of guessing what to send.
   if(attached&&!parts){notify(t("textReattach"));return;}
+  if(transferText(parts?.file)){notify(t("transferWrongPicker"));return;}
   if(($("draft").value.trim()||selectedFile||selectedImage)&&
      !await ask(t("draftLost"),[],t("yes"),t("cancel"),false,{live:current}))return;
   if(!current())return;
@@ -2708,7 +2713,7 @@ async function branch(position,edit=false,send=false) {
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
   switchThread(copy,parts?parts.draft:edit?edited.text:"");
-  if(parts){selectedFile=parts.file;renderControls();}
+  if(parts){setTextFile(parts.file);renderControls();}
   const active=beginNavigation();
   await persist(copy);
   if(!active())return;
@@ -2997,8 +3002,7 @@ function renderControls() {
   }
   replace($("modes"),...modes);
   $("attachment").hidden=!selectedFile&&!selectedImage&&!picking;
-  replace($("attachment"),selectedFile?chip(t("attachment")+" · "+(demo?[...selectedFile].length:selectedFile.length)+" "+t("characters"),"attach",
-      ()=>{selectedFile="";renderControls();}):null);
+  replace($("attachment"),selectedFile?fileControls():null);
   if(selectedImage)$("attachment").append(photoPreview(selectedImage,true));
   if(picking)$("attachment").append(muted("loading"));
   const draft=$("draft");
@@ -3661,7 +3665,7 @@ function disclosure(model,plan=null,context=null,ordinary=false) {
   if(!scopeForTurn?.currentOnly&&preferences.instructions.trim())scope.push(t("instructions"));
   if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.notes&&eligibleNotes().length)scope.push(t("sendMemory"));
   if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
-  if(selectedFile)scope.push(t("attachment")+" · "+selectedFile.length+" "+t("characters"));
+  if(selectedFile)scope.push(fileSummary());
   if((scopeForTurn?.tools??(options.calculate||options.clock))||routes.length>1||search||reader)scope.push(t("toolData"));
   return [muted(model.localOnly?"localRisk":"sendNotice"),...details,...contextReview(model,context),
     reader===deviceReader?muted("deviceReaderNote"):null,
@@ -4133,16 +4137,156 @@ function addMenu() {
     item("settings",t("settings"),settings)];
   page(t("more"),[group(...list)]);
 }
-async function attach() {
-  closePanel();
-  const thread=state;
-  const text=await rpc("open",thread.offlineDemo?{offlineDemo:true}:{});
-  if(thread!==state)throw {error:"consent"};
-  if (!text) return;
-  if(transferText(text))throw {error:"transferWrongPicker"};
+// selectedFile is the entire attachment visible to the send path. Only a
+// pending excerpt has a separate, short-lived source to restore or reselect.
+let fileRevision=0,fileRequest=null,fileSource=null,fileCharacters=0;
+function setTextFile(text="",source=null) {
+  fileRevision++;
+  fileRequest=null;
+  fileSource=source;
   selectedFile=text;
-  renderControls();
-  $("draft").focus();
+  fileCharacters=0;
+  for(const _ of text)fileCharacters++;
+}
+function fileSummary() {
+  return t(fileSource?"attachmentExcerpt":"attachment")+" · "+tokenCount(fileCharacters)+" "+t("characters");
+}
+function fileControls() {
+  const revision=fileRevision,summary=fileSummary();
+  return dom("div",{class:"text-attachment"},
+    dom("button",{type:"button",class:"control",title:t("reviewAttachment"),"aria-label":t("reviewAttachment"),
+      "aria-description":summary,"aria-haspopup":"dialog",onclick:safe(()=>{
+        if(revision===fileRevision&&!fileRequest&&!confirming&&!listening&&!panel.open&&!confirmation.open)
+          reviewFile();
+      })},icon("attach",15),label(summary),icon("right",14)),
+    ico("close",t("removeAttachment"),()=>{
+      if(revision!==fileRevision||confirming||confirmation.open)return;
+      if(panel.open&&panel.classList.contains("file-review"))closePanel();
+      setTextFile();renderControls();
+    }));
+}
+async function attach() {
+  if(confirming||picking)throw {error:"busy"};
+  closePanel();
+  navigationRevision++;
+  const thread=state,ticket=fileRequest={};
+  const current=()=>ticket===fileRequest&&thread===state;
+  autoSize();
+  try {
+    const text=await rpc("open",thread.offlineDemo?{offlineDemo:true}:{}).catch(error=>{
+      if(current())throw error;
+    });
+    if(!current()||!text)return;
+    if(transferText(text))throw {error:"transferWrongPicker"};
+    if(typeof text!=="string"||/[\0\ud800-\udfff]/u.test(text))throw {error:"file"};
+    if(exceedsBytes(text,256*1024))throw {error:"large"};
+    setTextFile(text);
+    renderControls();
+    $("draft").focus();
+  } finally {
+    if(ticket===fileRequest){fileRequest=null;autoSize();}
+  }
+}
+function clearFileReview() {
+  if(!panel.classList.contains("file-review"))return;
+  for(const tag of ["textarea","input"]) {
+    const field=panel.querySelector(tag);
+    if(field)field.value="";
+  }
+}
+// Textarea offsets are UTF-16 with LF newlines. Convert only on acceptance,
+// retaining every original CRLF, lone CR, space and supplementary character.
+function fileSlice(text,start,end) {
+  for(let at=text.indexOf("\r\n");at>=0&&at<end;at=text.indexOf("\r\n",at+2)) {
+    if(at<start)start++;
+    end++;
+  }
+  // Avoid retaining the full backing string through a short, saved slice.
+  return new TextDecoder("utf-8",{ignoreBOM:true}).decode(new TextEncoder().encode(text.slice(start,end)));
+}
+function wholeFileCharacters(text,start,end) {
+  const segments=typeof Intl.Segmenter==="function"&&new Intl.Segmenter().segment(text);
+  const boundary=i=>{
+    if(!i||i===text.length)return true;
+    if(segments?.containing)return segments.containing(i)?.index===i;
+    // Older WebViews have no grapheme iterator. Never split UTF-16 pairs,
+    // combining marks, emoji modifiers, flags or a joined emoji.
+    if(/^\p{Regional_Indicator}/u.test(text.slice(i,i+2))) {
+      let count=0;
+      for(let j=i-2;j>=0&&/^\p{Regional_Indicator}$/u.test(text.slice(j,j+2));j-=2)count++;
+      if(count%2)return false;
+    }
+    return text[i-1]!=="\u200d"&&!/^[\udc00-\udfff\u200d\p{M}\p{Emoji_Modifier}\u{e0020}-\u{e007f}]/u.test(text.slice(i,i+2));
+  };
+  return boundary(start)&&boundary(end);
+}
+function reviewFile() {
+  const version=fileRevision,original=()=>fileSource?.text??selectedFile;
+  const live=()=>panel.open&&revision===panelRevision&&version===fileRevision&&!fileRequest&&!confirming;
+  const area=dom("textarea",{class:"file-text",readOnly:true,spellcheck:false,autocomplete:"off",dir:"auto",
+    value:original().replace(/\r\n?/g,"\n"),"aria-label":t("reviewAttachment")});
+  const find=input("",t("findAttachment"),{type:"search",class:"text-field",maxLength:512,"aria-label":t("findAttachment")});
+  const status=dom("span",{role:"status",class:"file-status"});
+  const commit=(text,source)=>{
+    if(!live())return;
+    if(transferText(text))throw {error:"transferWrongPicker"};
+    setTextFile(text,source);
+    closePanel();renderControls();
+  };
+  const apply=action(t("useSelection"),()=>{
+    if(!live())return;
+    const {value,selectionStart:start,selectionEnd:end}=area;
+    if(!(end>start)||!value.slice(start,end).trim()||!wholeFileCharacters(value,start,end)){
+      status.textContent=t("fileWholeCharacter");return;
+    }
+    const text=original();
+    if(value!==text.replace(/\r\n?/g,"\n"))throw {error:"consent"};
+    if(!start&&end===value.length)return commit(text);
+    commit(fileSlice(text,start,end),{text,start,end});
+  },"primary");
+  const restore=fileSource?action(t("restoreFullText"),()=>commit(original()),"secondary"):null;
+  const changed=()=>{apply.disabled=area.selectionStart>=area.selectionEnd;};
+  for(const event of ["select","selectionchange","keyup","pointerup"])area.addEventListener(event,changed);
+  const select=(start,end)=>{
+    // Chromium reveals a caret on focus, but leaves an off-screen range
+    // where it was. Reveal its start before extending the selection.
+    if(document.activeElement===area)area.blur();
+    area.setSelectionRange(start,start);
+    area.focus();
+    area.setSelectionRange(start,end);
+    changed();
+  };
+  let hits=null,cursor=-1;
+  function jump(step) {
+    if(!live()||!find.value||find.value.length>512)return;
+    if(!hits) {
+      const pattern=new RegExp(find.value.replace(/[.*+?^$(){}|[\]\\]/g,"\\$&"),"giu");
+      const value=area.value,offsets=new Uint32Array(Math.floor(value.length/find.value.length));
+      let count=0,match;
+      while((match=pattern.exec(value)))offsets[count++]=match.index;
+      hits=offsets.subarray(0,count);
+    }
+    if(!hits.length){status.textContent=t("none");return;}
+    cursor=cursor<0?(step>0?0:hits.length-1):(cursor+step+hits.length)%hits.length;
+    status.textContent=tokenCount(cursor+1)+" / "+tokenCount(hits.length);
+    select(hits[cursor],hits[cursor]+find.value.length);
+  }
+  const previous=ico("back",t("filePrevious"),()=>jump(-1)),next=ico("right",t("fileNext"),()=>jump(1));
+  previous.disabled=next.disabled=true;
+  find.addEventListener("input",()=>{
+    cursor=-1;hits=null;status.textContent="";
+    area.setSelectionRange(0,0);changed();
+    previous.disabled=next.disabled=!find.value;
+  });
+  find.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.isComposing){e.preventDefault();jump(e.shiftKey?-1:1);}
+  });
+  page(t("reviewAttachment"),[dom("div",{class:"file-find"},find,previous,next),
+    dom("div",{class:"file-meta"},dom("span",{},fileSummary()),status),area,
+    dom("div",{class:"file-use"},restore,apply)],null,"file-review");
+  const revision=panelRevision;
+  if(fileSource)select(fileSource.start,fileSource.end);
+  else {area.setSelectionRange(0,0);changed();}
 }
 // Track only ranges in this draft, never transcripts in recording metadata.
 // Edits invalidate them. A reviewed retry can replace its own insertion.
@@ -4737,7 +4881,7 @@ function autoSize() {
     draft.style.height=draft.scrollHeight+"px";
   }
   const send=$("send");
-  if(send)send.disabled=!running&&(!!listening||picking||confirming||savingChatNotes||(!draft.value.trim()&&!selectedFile&&!selectedImage));
+  if(send)send.disabled=!running&&(!!listening||picking||!!fileRequest||confirming||savingChatNotes||(!draft.value.trim()&&!selectedFile&&!selectedImage));
 }
 function setupInput() {
   const latest=$("latest");
@@ -5378,7 +5522,7 @@ async function runResearch(task,request,plan) {
 // Offline examples only accept the visible draft, a local text selection and
 // counts from completed replies in this thread. No endpoint or service ID.
 async function sendDemo() {
-  const thread=state,content=$("draft").value,file=selectedFile,lang=languages[locale];
+  const thread=state,content=$("draft").value,file=selectedFile,version=fileRevision,lang=languages[locale];
   if(platform.platform!=="android"||!thread.localOnly||selectedImage||research)throw {error:"local_conversation"};
   const text=content,counts=thread.messages.flatMap(m=>
     m.role==="assistant"&&!m.failure&&Number.isSafeInteger(m.demoCount)?[m.demoCount]:[]);
@@ -5390,7 +5534,7 @@ async function sendDemo() {
   if(!thread.temporary&&exceedsBytes(JSON.stringify({...thread,title,
     messages:[...thread.messages,{...message,pending:true}]}),recordLimit))throw {error:"context_record"};
   const current=()=>state===thread&&thread.offlineDemo&&thread.localOnly&&languages[locale]===lang&&
-    $("draft").value===content&&selectedFile===file&&!selectedImage&&!research;
+    $("draft").value===content&&fileRevision===version&&!selectedImage&&!research;
   confirming=true;
   autoSize();
   try {
@@ -5408,7 +5552,7 @@ async function sendDemo() {
 }
 async function sendMessage() {
   const question=$("draft").value.trim()||(!selectedFile&&selectedImage?t("imagePrompt"):"");
-  if(navigationBusy()||(!question&&!selectedFile))return;
+  if(navigationBusy()||fileRequest||(panel.open&&panel.classList.contains("file-review"))||(!question&&!selectedFile))return;
   if(transferText(question)||transferText(selectedFile)||(!state.offlineDemo&&transferText(preferences.instructions))) {
     notify(t("transferWrongPicker"));return;
   }
@@ -5420,7 +5564,7 @@ async function sendMessage() {
   if(selectedImage&&(!usableChatModel(primary)||primary.localOnly||!primary.images||!visionProvider(primary.provider)))
     throw {error:"unsupported_image"};
   if(selectedImage&&research){notify(t("imageResearch"));return;}
-  const thread=state,content=$("draft").value,file=selectedFile,image=selectedImage;
+  const thread=state,content=$("draft").value,file=selectedFile,version=fileRevision,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
   const mode=research,scope=permissionKey(primary);
   const finishStamp=preferences.finishFromSearch===true?finishRevocations:-1;
@@ -5433,7 +5577,7 @@ async function sendMessage() {
   if(image)message.photo={width:image.width,height:image.height,bytes:image.bytes};
   const revision=config.revision||0;
   const current=()=>state===thread&&research===mode&&service()?.id===primary.id&&permissionKey(primary)===scope&&
-    $("draft").value===content&&selectedFile===file&&selectedImage===image;
+    $("draft").value===content&&fileRevision===version&&selectedImage===image;
   const title=state.title||readableTitle(question||t("attachment"));
   let model=primary,plan=null,request,skipNotes=false,bindHistory=true;
   confirming=true;
@@ -5605,7 +5749,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   draftClips.clear();
   restoredRoute=null;
   $("draft").value="";
-  selectedFile="";
+  setTextFile();
   const allowedNotes=!demo&&!skipNotes&&preferences.notes&&!thread.temporary?eligibleNotes():[];
   const noteRevision=memoryRevision;
   clearResearch();

@@ -42,6 +42,7 @@ class Element {
   addEventListener(type,fn){this.events[type]=fn;}
   dispatchEvent(e){return (this["on"+e.type] || this.events[e.type])?.(e);}
   setAttribute(key,value){this.attrs[key]=String(value);}
+  setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end;}
   get textContent(){return this.children.map(x=>x?.textContent??String(x??"")).join("");}
   set textContent(x){this.replaceChildren(x);}
   querySelector(q){return this.walk().find(e=>q.startsWith(".")?e.classList.contains(q.slice(1)):e.kind===q);}
@@ -1305,6 +1306,7 @@ async function main() {
   for(const host of ["android","windows"])for(let lang=0;lang<3;lang++) {
     await runFlow(require("./drafts.cjs"),host,lang,check);
     await runFlow(require("./reply-table.cjs"),host,lang,check);
+    await runFlow(require("./attachment-review.cjs"),host,lang,check,{wirePlanner,choose,decision});
     await runFlow(outgoingTextRace,host,lang);
     await runFlow(copyReceipt,host,lang);
     await runFlow(assignmentFlow,host,lang);
