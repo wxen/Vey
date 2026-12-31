@@ -164,11 +164,21 @@ private struct SharedSubject {
     }
 }
 
+/// Created only by the current attachment review. Never part of a saved
+/// prompt, automatic memory input or reusable permission.
+struct ReplyCorrection: Sendable {
+    let reply: String
+    let reference: InitialNote
+    let note: Recall
+    let service: Service
+}
+
 typealias EvidenceValidation = @Sendable () async throws -> Void
 
 /// In-memory provenance for records already quoted in the request or used by a worker.
 /// Keep both revisions if a tool read a changed record during this turn.
 struct RequestEvidence: Sendable {
+    var correction: ReplyCorrection?
     var memories = [Recall]()
     var documents = [Recall]()
 
@@ -184,7 +194,25 @@ struct RequestEvidence: Sendable {
 }
 
 extension LocalStore {
+    // A prior receipt may name the original or the local correction.
+    // Only the unmodified pair can be offered for one reply.
+    func correction(for reference: InitialNote, in thread: String) throws -> Recall? {
+        guard InitialNote.valid(reference.id), InitialNote.valid(thread) else { return nil }
+        let choices = try noteChoices(in: thread)
+        guard let link = choices.originals.first(where: { $0.key == reference.id || $0.value == reference.id }),
+              let note = try referencedNote(link.key, in: thread),
+              let pair = try reviewOriginal(for: note, originalID: link.value, in: thread), pair.restore,
+              reference.updated == (note.id == reference.id ? note.updated : pair.original.updated)
+        else { return nil }
+        return note
+    }
+
     fileprivate func validateEvidence(_ snapshot: RequestEvidence, in thread: String) throws {
+        if let chosen = snapshot.correction {
+            guard snapshot.memories.contains(chosen.note),
+                  try correction(for: chosen.reference, in: thread) == chosen.note
+            else { throw VeyFault.native("memory_changed") }
+        }
         for (kind, items) in [("memory", snapshot.memories), ("document", snapshot.documents)] {
             for item in items {
                 try Task.checkCancellation()

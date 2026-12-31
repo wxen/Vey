@@ -373,3 +373,177 @@ extension Integration {
         print("First tool menu, proposals, starts, denials, zero vs missing and ephemeral message binding passed.")
     }
 }
+
+extension Integration {
+    @MainActor static func correctionInclusion() async throws {
+        let app = Session()
+        var model = Service.preset(.chat, "deepseek")
+        model.keyID = "fixture-web-key"
+        model.stream = false
+        var settings = Preferences()
+        settings.services = [model]
+        settings.selectedChat = model.id
+        settings.useMemory = true
+        settings.builtInSearch = false
+        settings.contextBudget = 4096
+        let chat = Conversation(title:"Price list", modelID:model.id, chatRecipientRevision:settings.chatRevision(model))
+        let old = Recall(title:"Local label", text:"Juniper pricing included the retired discount.")
+        let ref = InitialNote(id:old.id, updated:old.updated)
+        let history = [Message(role:"user", text:"How does Juniper pricing work?", time:1),
+                       Message(role:"assistant", text:"Earlier details.", time:2, initialNotes:[ref])]
+        let question = "Draft the Juniper pricing panel in this style. Can we promise a discount?"
+        let file = Attachment(name:"Template.txt", text:"Ref: FY2026. Catchy title. Short description.")
+        let change = "Juniper pricing now uses fixed rates. No discount applies."
+        let store = app.store
+        try await store.persist(chat, messages:history)
+        try await store.save(old, document:false)
+        func check(_ ok: Bool, line: UInt = #line) {
+            precondition(ok, "Correction review failed at \(line)")
+        }
+        func save(_ text: String) async throws {
+            let saved = try await store.correctNoteHere(old, in:chat.id, reply:history[1].id,
+                title:"Private correction label", text:text)
+            check(saved)
+        }
+        func present() -> DeliveryReview {
+            app.prefs = settings
+            app.current = chat
+            app.messages = history
+            app.attachment = file
+            app.draft = question
+            app.submitDraft()
+            guard let sheet = app.delivery else { preconditionFailure("Attachment needs review") }
+            check(app.pendingPrompt == nil && !sheet.canRemember && !sheet.changedRecipient)
+            return sheet
+        }
+        let initial = present()
+        check(await app.correctionChoice(initial) == nil)
+        app.dismissDelivery(initial.id)
+        try await save(change)
+        let sheet = present()
+        let first = await app.correctionChoice(sheet)!
+        let note = first.value.note
+        check(note.scope == chat.id && note.text == change && !note.pinned)
+        let local = InitialNote(id:note.id, updated:note.updated)
+        check(try await store.correction(for:local, in:chat.id) == note)
+        check(try await store.correction(for:local, in:"unrelated") == nil)
+        app.dismissDelivery(sheet.id)
+        check(app.draft == question && app.attachment?.id == file.id)
+        for mode in ["sheet","same-text","file","chat","temporary","reply","disabled","route","service","role","imported"] {
+            let current = present()
+            let active = await app.correctionChoice(current)!
+            switch mode {
+            case "same-text": app.draft += " "; app.draft = question
+            case "file": app.attachment = Attachment(name:file.name, text:file.text)
+            case "chat": app.current.id = uuid()
+            case "temporary": app.current.privateMode = true
+            case "reply": app.messages[1].id = uuid()
+            case "disabled": app.prefs.useMemory = false
+            case "route": app.current.reviewNextModel = true
+            case "service": app.prefs.services[0].keyID = "changed"
+            case "role": app.messages[1].role = "user"
+            case "imported": app.messages[1].importedHistory = true
+            default: break
+            }
+            app.approve(current, remember:true, including:mode == "sheet" ? first : active)
+            check(app.pendingPrompt == nil && app.delivery == nil && app.lastCorrection == nil)
+            check(app.draft == question && app.attachment?.text == file.text && app.prefs.approvals.isEmpty)
+        }
+        func pending(including selected: Bool) async -> UserTurn {
+            let sheet = present()
+            let choice = await app.correctionChoice(sheet)!
+            app.approve(sheet, remember:true, including:selected ? choice : nil)
+            let item = app.pendingPrompt!
+            check(app.prefs.approvals.isEmpty && (app.lastCorrection != nil) == selected)
+            check(item.user.text == question && item.user.attachmentExcerpt == file.text)
+            check(item.user.initialNotes == nil && app.messages == history && app.draft == question)
+            let turn = UserTurn(conversation:item.thread, history:history + [item.user], research:false,
+                                image:nil, mime:nil, staged:true, correction:app.lastCorrection)
+            app.lastCorrection = nil
+            check(app.discardPending(item.id))
+            return turn
+        }
+        let normal = await pending(including:false)
+        let chosen = await pending(including:true)
+        let host = Agent(prefs:settings, store:store, events:{ _ in }, allow:{ _ in false })
+        let plain = try await host.prepare(normal, routes:[model])
+        let selected = try await host.prepare(chosen, routes:[model])
+        check(plain.2.evidence.memories.isEmpty && selected.2.evidence.memories == [note])
+        let validate = selected.2.evidence.validation(in:store, thread:chat.id)!
+        try await validate()
+        for turn in [normal,chosen,normal] {
+            await Fixture.shared.reset(["stop"])
+            try await host.run(turn, commit:{})
+            let (bodies,_) = await Fixture.shared.result()
+            check(bodies.count == 1)
+            let request = try Native.object(bodies[0])
+            let sent = request.objects("messages").last!.string("content")
+            check(sent.hasSuffix(turn.history.last!.promptText))
+            check(sent.contains(change) == (turn.correction != nil))
+            check(!sent.contains(old.text) && !sent.contains(note.title) && !sent.contains(note.id))
+        }
+        check(try await store.referencedNote(note.id, in:chat.id) == note)
+        check(try await store.transcript(chat.id) == history)
+        // A missing context slot cannot silently drop the choice, replace a
+        // prior selection, or commit a user's draft to start an incomplete send.
+        func denied(_ turn: UserTurn, prefs: Preferences, reason: String) async throws {
+            await Fixture.shared.reset([])
+            do {
+                try await Agent(prefs:prefs,store:store,events:{ _ in },allow:{ _ in false })
+                    .run(turn,commit:{ preconditionFailure("Unexpected commit") })
+                preconditionFailure("Request unexpectedly accepted")
+            } catch VeyFault.native(let key) { check(key == reason) }
+            let (sent,_) = await Fixture.shared.result()
+            check(sent.isEmpty)
+        }
+        var disabled = settings
+        disabled.disabledChatTools = ["memory_search"]
+        try await denied(chosen,prefs:disabled,reason:"memory_changed")
+        var other = settings
+        other.services[0].keyID = "different"
+        try await denied(chosen,prefs:other,reason:"memory_changed")
+        // Do not push a previously chosen source out to make room.
+        var pins = [Recall]()
+        for i in 1...4 {
+            let pin = Recall(text:"Pinned fact \(i)", pinned:true, scope:chat.id)
+            try await store.save(pin,document:false)
+            pins.append(pin)
+        }
+        let crowded = try await host.prepare(normal, routes:[model])
+        check(crowded.2.evidence.memories.count == 4)
+        try await denied(chosen,prefs:settings,reason:"correction_budget")
+        for pin in pins { try await store.remove("memory",id:pin.id) }
+        // Automatic extraction receives just the user's original words.
+        var enabled = settings
+        enabled.autoRemember = true
+        enabled.memoryModel = model.id
+        app.prefs = enabled
+        app.conversations = [chat]
+        app.messages = chosen.history + [Message(role:"assistant",text:"Synthetic reply.",initialNotes:[local])]
+        await Fixture.shared.reset(["note: NONE "])
+        await app.maintain(chat,approved:enabled)
+        let (extraction,_) = await Fixture.shared.result()
+        check(extraction.count == 1)
+        let extracted = try Native.object(extraction[0]).objects("messages").last!.string("content")
+        check(extracted == question && !extracted.contains(change))
+        let pair = try await store.reviewCorrection(old, in:chat.id)!
+        check(try await store.finishCorrection(pair))
+        do { try await validate(); preconditionFailure("Stale handoff") } catch VeyFault.native("memory_changed") {}
+        try await denied(chosen,prefs:settings,reason:"memory_changed")
+        try await save(change + String(repeating:" Additional context.",count:350))
+        let large = await pending(including:true)
+        try await denied(large,prefs:settings,reason:"correction_budget")
+        // Changing the global source invalidates the relationship even if
+        // the local correction and its visibility are unchanged.
+        var edited = old
+        edited.text += " Later revision."
+        check(try await store.changeRecall(old,document:false,to:edited))
+        check(try await store.correction(for:ref,in:chat.id) == nil)
+        try await denied(large,prefs:settings,reason:"memory_changed")
+        check(app.draft == question && app.attachment?.id == file.id)
+        check(try await store.transcript(chat.id) == history)
+        for key in [old.id,note.id,large.correction!.note.id] { try await store.remove("memory",id:key) }
+        try await store.remove("thread",id:chat.id)
+        print("One reviewed file turn used the chosen correction. Stale choices and a full budget preserved the draft.")
+    }
+}

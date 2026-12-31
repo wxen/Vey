@@ -998,7 +998,7 @@ final class Session {
         send()
     }
 
-    func send(approved: String? = nil) {
+    func send(approved: String? = nil, correction: ReplyCorrection? = nil) {
         guard maySend, delivery == nil else { return }
         #if VEY_INTERNAL
             presetHintThread = nil
@@ -1040,6 +1040,12 @@ final class Session {
         }
         let review: DeliveryReview?
         do { review = try disclosure(for: input) } catch { fail(error); return }
+        if let correction {
+            guard action == .chat, let review, !review.changedRecipient, review.fingerprint == approved,
+                  snapshot.useMemory, selected == correction.service, !current.privateMode,
+                  current.id == correction.note.scope, attach?.text?.isEmpty == false, attach?.image == nil
+            else { fail(VeyFault.native("memory_changed")); return }
+        }
         if let review, approved != review.fingerprint,
             review.needsConfirmation(strict: prefs.confirmEveryTime,
                                      nextModel: action.kind == .chat && current.reviewNextModel == true,
@@ -1121,7 +1127,7 @@ final class Session {
                     var turn = UserTurn(
                         conversation: context, history: visible, research: action == .research,
                         image: attach?.image, mime: attach?.mime, researchPlan: selectedPlan, staged: staged,
-                        verifyBackup: verifyBackup)
+                        verifyBackup: verifyBackup, correction: correction)
                     if action == .chat, !thread.privateMode, input.policy?.currentOnly != true, attach == nil {
                         turn.toolContinuity = ToolContinuity(
                             previous: self.previousTools, reportCounts: input.policy?.noRecord == false

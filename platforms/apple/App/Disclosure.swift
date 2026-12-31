@@ -307,8 +307,46 @@ extension Session {
         if delivery?.id == id { delivery = nil }
     }
 
-    func approve(_ review: DeliveryReview, remember: Bool) {
+    struct CorrectionChoice {
+        let sheet: String
+        let source: NavigationSource
+        let value: ReplyCorrection
+    }
+
+    private func correctionSource(_ review: DeliveryReview) -> (Message, InitialNote, Service)? {
+        guard delivery?.id == review.id, !review.changedRecipient, !review.privateMode, !review.local,
+              review.action == .chat, review.attachmentID != nil, attachment?.image == nil,
+              attachment?.text?.isEmpty == false, !navigationPending, !voiceBoundary.dictating,
+              let model = selected, !localChatOnly, let reply = messages.last, reply.role == "assistant",
+              reply.complete, reply.importedHistory != true, let notes = reply.initialNotes, notes.count == 1,
+              stillMatches(review), deliveryInput(.chat, question: deliveryQuestion).settings.useMemory
+        else { return nil }
+        return (reply, notes[0], model)
+    }
+
+    func correctionChoice(_ review: DeliveryReview) async -> CorrectionChoice? {
+        guard let (reply, reference, model) = correctionSource(review) else { return nil }
+        let anchor = navigationSource
+        guard let note = try? await store.correction(for: reference, in: review.turnID),
+              !Task.isCancelled, anchor == navigationSource, correctionSource(review)?.0 == reply
+        else { return nil }
+        return CorrectionChoice(sheet: review.id, source: anchor,
+            value: ReplyCorrection(reply: reply.id, reference: reference, note: note, service: model))
+    }
+
+    func approve(_ review: DeliveryReview, remember: Bool, including choice: CorrectionChoice? = nil) {
         guard delivery?.id == review.id else { return }
+        if let choice {
+            defer { if delivery?.id == review.id { delivery = nil } }
+            guard reviewingLibrary == nil, choice.sheet == review.id, choice.source == navigationSource,
+                  let (reply, reference, model) = correctionSource(review), reply.id == choice.value.reply,
+                  reference == choice.value.reference, model == choice.value.service,
+                  choice.value.note.available(in: current.id), choice.value.note.scope == current.id
+            else { fail(VeyFault.native("memory_changed")); return }
+            delivery = nil
+            send(approved: review.fingerprint, correction: choice.value)
+            return
+        }
         delivery = nil
         guard reviewingLibrary == nil, stillMatches(review) else { return }
         if let plan = review.research, let documents = plan.documents {
@@ -350,6 +388,9 @@ struct ApprovalSheet: View {
     @Environment(Session.self) var app
     let review: DeliveryReview
     @State private var remember = false
+    @State private var correction: Session.CorrectionChoice?
+    @State private var includedSheet: String?
+    @Environment(\.scenePhase) private var scene
     var body: some View {
         NavigationStack {
             Form {
@@ -381,6 +422,20 @@ struct ApprovalSheet: View {
                         Text(L("The services listed here may process and retain what you send. Their own privacy policies and fees apply."))
                     }
                 }
+                if let correction, correction.sheet == review.id, correction.source == app.navigationSource {
+                    Section {
+                        DisclosureGroup(L("This chat’s correction")) {
+                            Text(verbatim: correction.value.note.text)
+                                .font(.callout).textSelection(.enabled).privacySensitive()
+                        }
+                        Toggle(L("Include the correction for this reply"), isOn: Binding(
+                            get: { includedSheet == review.id },
+                            set: { includedSheet = $0 ? review.id : nil }
+                        )).accessibilityIdentifier("include-reply-correction")
+                    } footer: {
+                        Text(L("This choice keeps the current chat model and account for one reply. Your message stays unchanged."))
+                    }
+                }
                 if let info = review.contextInfo {
                     Section(L("Context window")) {
                         Text(verbatim: info).font(.callout).accessibilityIdentifier("context-review")
@@ -408,13 +463,28 @@ struct ApprovalSheet: View {
                 }
             }.formStyle(.grouped)
                 .navigationTitle(L("Review"))
+                .task(id: review.id) { correction = await app.correctionChoice(review) }
+                .onChange(of: app.navigationSource) { _, source in
+                    if let correction, source != correction.source { app.dismissDelivery(review.id) }
+                }
+                .onChange(of: app.notebookRevision) { _, _ in
+                    if correction != nil { app.dismissDelivery(review.id) }
+                }
+                .onChange(of: app.prefs.useMemory) { _, enabled in
+                    if !enabled, correction != nil { app.dismissDelivery(review.id) }
+                }
+                .onChange(of: scene) { _, phase in
+                    if phase == .background, correction != nil { app.dismissDelivery(review.id) }
+                }
                 #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { app.dismissDelivery(review.id) } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(L("Allow and send")) { app.approve(review, remember: remember) }
+                        Button(L("Allow and send")) {
+                            app.approve(review, remember: remember, including: includedSheet == review.id ? correction : nil)
+                        }
                             .accessibilityIdentifier("approve-transfer")
                     }
                 }

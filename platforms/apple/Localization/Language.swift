@@ -60,6 +60,8 @@ func describe(_ error: Error) -> String {
     case .native("quota"): return L("The model service has no remaining credit. Check billing or choose another account.")
     case .native("keychain_signature"):
         return L("This build lacks Keychain access. Install a signed copy of Vey.")
+    case .native("correction_budget"):
+        return L("The correction could not fit alongside the other context. Check the saved notes or shorten your message or attachment.")
     case .native("memory_changed"):
         return L("A note or document changed while preparing this request. Review your sources before sending again.")
     case .native("configured_limit"):

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Apple devices, [include a verified correction](docs/note-scope.md#include-a-correction-with-one-text-file) in a single text-file reply from the existing review. The draft, saved notes and automatic matching rules stay unchanged.
+
 - Allow one [fresh page read](docs/web-routing.md#when-the-model-checks-the-same-source-again) when an ordinary DeepSeek reply asks twice for the same page immediately after a successful read. Keep both call IDs and the existing budget.
 - Reject incomplete JSON input with trailing zero bytes before accepting tool arguments.
 

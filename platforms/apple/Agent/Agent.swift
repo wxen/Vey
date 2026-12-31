@@ -13,6 +13,7 @@ struct UserTurn: Sendable {
     // A normal send names one model. A different provider is a distinct disclosure.
     var verifyBackup = false
     var toolContinuity: ToolContinuity?
+    var correction: ReplyCorrection?
     // Ephemeral UI handoff. Leave the original thrown error and recovery policy intact.
     var searchAnswerFailure: (@MainActor @Sendable (Int) -> Void)?
     var exhaustedReply: (@MainActor @Sendable (ReplyBudgetAdvice) -> Void)?
@@ -196,6 +197,16 @@ struct Agent: Sendable {
                     .notice(L("The local search reached its size limit. Some older records may be missing.")))
             }
         }
+        if let chosen = turn.correction {
+            guard !turn.research, turn.image == nil, !turn.conversation.privateMode, !first.isLocalChat,
+                  first == chosen.service, prefs.useMemory, !policy.noMemory, chosen.note.scope == scope,
+                  let latest = context.rows.last, latest == turn.history.last, latest.importedHistory != true,
+                  latest.attachmentExcerpt?.isEmpty == false,
+                  let prior = context.rows.dropLast().last, prior.role == "assistant", prior.complete,
+                  prior.id == chosen.reply, prior.initialNotes == [chosen.reference], prior.importedHistory != true,
+                  try await store.correction(for: chosen.reference, in: scope) == chosen.note
+            else { throw VeyFault.native("memory_changed") }
+        }
         let memories = notes.items
         var attachments = [Recall]()
         for msg in context.rows.suffix(12) {
@@ -315,6 +326,24 @@ struct Agent: Sendable {
                 prep = try Native.agent(input)
             }
         }
+        // Explicit inclusion must fit alongside all earlier selections and
+        // retained turns. Restrict the second local pass to those sources.
+        if let chosen = turn.correction {
+            let kept = Set(prep["used_memories"] as? [String] ?? [])
+            if !kept.contains(chosen.note.id) {
+                var local = try Encode.object(chosen.note)
+                local["pinned"] = true
+                var explicit = input
+                explicit["memories"] = input.objects("memories").filter { kept.contains($0.string("id")) } + [local]
+                let candidate = try Native.agent(explicit)
+                let retained = Set(prep["notes"] as? [String] ?? [])
+                guard candidate.integer("omitted_messages") == prep.integer("omitted_messages"),
+                      retained.isSubset(of: candidate["notes"] as? [String] ?? []),
+                      Set(candidate["used_memories"] as? [String] ?? []) == kept.union([chosen.note.id])
+                else { throw VeyFault.native("correction_budget") }
+                prep = candidate
+            }
+        }
         if clippedCurrentFile, !turn.research, turn.image == nil {
             try Self.markPreviewEnd(&prep, budget: prefs.contextBudget,
                                      canFind: bench.availableTools.contains("document_find"))
@@ -322,10 +351,15 @@ struct Agent: Sendable {
         let used = prep["used_memories"] as? [String] ?? []
         bench.evidence = researchDraft?.evidence ?? RequestEvidence()
         bench.evidence.memories = memories.filter { used.contains($0.id) }
+        if let chosen = turn.correction {
+            bench.evidence.correction = chosen
+            if !bench.evidence.memories.contains(chosen.note) { bench.evidence.memories.append(chosen.note) }
+        }
         try await bench.evidence.validation(in: store, thread: scope)?()
         let globalIDs = used.filter { $0 != HistoryNotes.checkpointID && $0 != HistoryNotes.passageID }
         let initialNotes = InitialNote.selection(
-            globalIDs, from: memories, thread: scope, privateMode: turn.conversation.privateMode)
+            globalIDs, from: turn.correction == nil ? memories : bench.evidence.memories,
+            thread: scope, privateMode: turn.conversation.privateMode)
         if !initialNotes.isEmpty {
             await events(.initialNotes(initialNotes))
             await events(.notice("\(initialNotes.count) · " + L("Saved notes included")))
@@ -439,6 +473,8 @@ struct Agent: Sendable {
         var routes = prefs.ordered(.chat, preferred: preferred)
         // Never treat a local handler as an implicit backup for an external chat.
         if routes.first?.isLocalChat != true { routes.removeAll(where: \.isLocalChat) }
+        // The correction was reviewed for one model only.
+        if turn.correction != nil { routes = Array(routes.prefix(1)) }
         let (prep, base, preparedBench) = try await prepare(turn, routes: routes)
         let required = prep.integer("estimated_tokens")
         let overhead = try ContextPlan.toolAllowance(preparedBench.selected)
@@ -933,7 +969,7 @@ struct Agent: Sendable {
                     try await publish(L("The provider declined the request."))
                     return
                 }
-                if bench.singleResearchReply { throw error }
+                if turn.correction != nil || bench.singleResearchReply { throw error }
                 let next = ChatTransport.next(
                     error, hasKey: !alternate && service.alternateKeyID != nil,
                     hasProvider: prefs.autoFallback && index + 1 < routes.count, started: hasStarted)

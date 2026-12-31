@@ -443,6 +443,7 @@ actor Fixture {
     }
 
     static func main() async throws {
+        try await correctionInclusion()
         try localReceipts()
         try await activityReceipts()
         try await pageNoticeWindow()

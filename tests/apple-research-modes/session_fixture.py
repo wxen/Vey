@@ -26,6 +26,7 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var originalSelection: String?
     var previousTools: ToolContinuity.Bound?
     var lastPlan: ResearchPlan?
+    var lastCorrection: ReplyCorrection?
     init() { prefs = Preferences(); draft = "Offline fixture" }
     func resetTurn() { token = uuid(); pendingPrompt = nil; draftChangedBeforeSend = false }
     var decision: Decision?
@@ -43,6 +44,7 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
 '''+section('    func record(_ text: String) {','    private func resetTurn()')+section('    var mode = Composition.chat','    var researchReviews')+section('    var chatPreferences:','    init()')+section('    func chooseModel(','    func accept(')+section('    private func appendPrompt(','        let visible = messages')+'''
         _ = (runID, thread, snapshot, verifyBackup)
         lastPlan = selectedPlan
+        lastCorrection = correction
     }
 }
 

@@ -28,6 +28,14 @@ To go back, open **Review this chat’s correction** on either the original or t
 
 If either entry has changed or is no longer available, a paired restore cannot proceed. Where the original remains visible, **Unlink notes** removes only the local association. It keeps the original excluded and leaves both entries unchanged. Review any remaining correction in Memory before separately allowing the original. Removing or disabling one entry never enables the other.
 
+### Include a correction with one text file
+
+A file can contain an order number or a date that affects automatic note matching. When the preceding completed reply has one note reference and that note has an active correction for this chat, an ordinary text file review can offer **This chat’s correction**. Expand it to read the current text. To include it for this reply, turn on **Include the correction for this reply** before choosing **Allow and send**. Leaving it off keeps the usual matching rules. The switch starts off on each review.
+
+This requires enabled memory, the same chat and model account, and an unchanged pair of notes. It is unavailable in temporary chats, on device-only models, in research and for image requests. A selected correction goes to the reviewed chat model as context. Vey will not switch accounts or chat models for that reply. The note can influence the visible answer. Its title, relationship and pin stay local. Your draft, attachment and automatic note extraction input are unchanged.
+
+If the correction cannot fit alongside the other selected notes and retained conversation, the send stops with the draft and file intact. Review the notes or reduce the attachment. You can also leave the switch off on the next review. See the [approval and handoff checks](../tests/apple-research-modes/Receipts.swift).
+
 ## Correct a note in this chat only on Android and Windows
 
 Use **Notes for this reply → Correct for this chat only** on an eligible shared note. Change its body and save. The local copy and the exclusion are part of the same protected conversation record. Both changes must fit before either can take effect. The original remains available elsewhere. A branch inherits the exclusion and starts without the replacement. A temporary chat, a same-device model chat and a reply without a verifiable saved source cannot create this association.

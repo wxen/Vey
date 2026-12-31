@@ -979,6 +979,10 @@ Next match	下一处匹配	次の一致箇所
 {n} characters	{n} 个字符	{n} 文字
 Correct for this chat only	仅在此对话更正	このチャットだけ修正
 Review this chat’s correction	查看此对话的更正	このチャットの修正を確認
+This chat’s correction	本对话的更正	このチャットの訂正
+Include the correction for this reply	本次回答带上更正	今回の回答に訂正を含める
+This choice keeps the current chat model and account for one reply. Your message stays unchanged.	本次回答将只用当前对话模型和账号。更正不会写入你的消息。	今回の回答には現在のチャットモデルとアカウントだけを使用します。メッセージ本文は変更しません。
+The correction could not fit alongside the other context. Check the saved notes or shorten your message or attachment.	更正和其他上下文无法同时载入。请检查已保存的笔记，或缩短消息和附件。	訂正を含めると他の内容が収まりません。保存済みのメモを確認するか、メッセージや添付を短くしてください。
 This chat will ignore the original and can use a separate note with the same expiration. The original stays unchanged in other chats.	此对话将忽略原记忆，改用一条到期时间相同的独立记忆。其他对话中的原记忆不变。	このチャットでは元のメモリを除外し、同じ有効期限の別のメモリを使えるようにします。他のチャットの元のメモリは変わりません。
 Earlier replies may still quote the original. New branches inherit only the exclusion.	先前的回复可能仍引用原文。新分支只继承对原记忆的忽略设置。	過去の応答には元の内容が残る場合があります。新しい分岐には除外設定だけが引き継がれます。
 Pins and tags stay with the original note.	置顶和标签只保留在原记忆上。	ピン留めとタグは元のメモリだけに残ります。
