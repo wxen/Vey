@@ -4,14 +4,19 @@
 #include <nlohmann/json.hpp>
 #include <sqlite3.h>
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <functional>
 #include <cstdlib>
 #include <limits>
 #include <mutex>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 using J = nlohmann::json;
@@ -35,6 +40,7 @@ public:
         auto p=static_cast<const char *>(sqlite3_column_blob(stmt,i));
         return p ? std::string_view(p,size(i)) : std::string_view();
     }
+    void reset(){require(sqlite3_reset(stmt)==SQLITE_OK,"reset");}
     Query &bind(int at,const std::string &s) {
         require(sqlite3_bind_text(stmt,at,s.c_str(),int(s.size()),SQLITE_TRANSIENT)==SQLITE_OK,"bind");
         return *this;
@@ -401,6 +407,138 @@ J shortlist(sqlite3 *db,const J &r){
     return {{"ok",true},{"records",std::move(result)},{"scanned",rows},{"limited",limited||clamped>0},
             {"read_bytes",bytes},{"extended",extended},{"clamped",clamped}};
 }
+// The SDK sends its short list of terms, including fragments of keys. A tag
+// containing only one of those fragments is not a match for the full key.
+std::vector<std::string_view> label_terms(const std::vector<std::string> &terms,
+                                          const vey::record_keys::Keys &keys) {
+    std::vector<std::string_view> words(terms.begin(),terms.end());
+    for(std::string_view key:keys) {
+        words.erase(std::remove(words.begin(),words.end(),key),words.end());
+        while(!key.empty()) {
+            const auto end=key.find_first_of("-_");
+            const auto part=key.substr(0,end);
+            words.erase(std::remove(words.begin(),words.end(),part),words.end());
+            if(end==key.npos)break;
+            key.remove_prefix(end+1);
+        }
+    }
+    return words;
+}
+
+bool matching_label(std::string_view value,size_t limit,const vey::record_keys::Keys &keys,
+                    const std::vector<std::string_view> &words) {
+    const auto text=value.substr(0,limit);
+    if(vey::record_keys::locate(text,keys,text.size()<value.size())!=text.npos)return true;
+    for(const auto word:words) {
+        for(auto i=text.find(word);i!=text.npos;i=text.find(word,i+1)) {
+            // The topic operation already split CJK words into bigrams.
+            if(static_cast<unsigned char>(word.front())>=0xe0)return true;
+            if(i && vey::record_keys::part(text[i-1]))continue;
+            const auto end=i+word.size();
+            if(end==value.size() || !vey::record_keys::part(value[end]))return true;
+        }
+    }
+    return false;
+}
+
+struct Hit {
+    int score, row;
+    std::string id;
+    bool before(const Hit &other) const {
+        return score!=other.score ? score>other.score : row<other.row;
+    }
+};
+
+void retain_hit(std::vector<Hit> &best,size_t cap,Hit item) {
+    if(best.size()==cap && !item.before(best.back()))return;
+    const auto pos=std::find_if(best.begin(),best.end(),[&](const Hit &h){return item.before(h);});
+    best.insert(pos,std::move(item));
+    if(best.size()>cap)best.pop_back();
+}
+
+// At most 8192 scan positions. A pin plus 24 body and label hits scores 200.
+// No text or ID from a discarded row is retained on the ordinary path.
+struct NoteRank {
+    size_t hash;
+    uint16_t row;
+    uint8_t score;
+    std::pair<bool,bool> priority;
+    bool repeated=false;
+};
+
+bool mark_competing_copies(std::vector<NoteRank> &notes,const Hit &last) {
+    std::sort(notes.begin(),notes.end(),[](const auto &a,const auto &b){return a.hash<b.hash;});
+    bool compete=false;
+    for(size_t i=1;i<notes.size();++i) {
+        if(notes[i].hash!=notes[i-1].hash)continue;
+        for(auto *n:{&notes[i-1],&notes[i]}) {
+            n->repeated=true;
+            if(n->score>last.score || (n->score==last.score && n->row<=last.row))compete=true;
+        }
+    }
+    if(compete)std::sort(notes.begin(),notes.end(),[](const auto &a,const auto &b){return a.row<b.row;});
+    return compete;
+}
+
+// A late source can displace a copy even when its coarse score is lower.
+// Revisit only the admitted scan positions in the same SQLite snapshot.
+// Reuse their eligibility and scores without a second parse of the payloads.
+void select_distinct_notes(sqlite3 *db,const std::string &selection,const std::string &scope,
+               const std::vector<NoteRank> &notes,size_t cap,std::vector<Hit> &best) {
+    struct Group {
+        Hit winner;
+        std::pair<bool,bool> priority;
+        int sample=-1;
+    };
+    // A hash only identifies possible copies. Check exact, case-sensitive
+    // bytes and cache at most 96 confirmed notebook-sized repeats.
+    std::unordered_multimap<size_t,Group> groups;
+    std::vector<std::string> samples;
+    std::vector<Hit> copies;
+    Query original(db,"SELECT body FROM records WHERE kind='memory' AND id=?");
+    Query read(db,"SELECT id,body "+selection);
+    read.bind(1,"memory").bind(2,scope);
+    best.clear();
+    int row=0;
+    for(const auto &rank:notes) {
+        while(row<rank.row) {require(read.next(),"storage");++row;}
+        if(!rank.repeated) {
+            if(best.size()<cap || rank.score>best.back().score)
+                retain_hit(best,cap,{rank.score,row,read.string(0)});
+            continue;
+        }
+        Hit item{rank.score,row,read.string(0)};
+        auto [it,end]=groups.equal_range(rank.hash);
+        for(;it!=end;++it) {
+            auto &group=it->second;
+            const auto body=read.view(1);
+            if(group.sample>=0) {
+                if(samples[group.sample]!=body)continue;
+            } else {
+                original.reset();
+                original.bind(1,group.winner.id);
+                if(!original.next() || original.view(0)!=body)continue;
+                if(samples.size()<cap && body.size()<=8192) {
+                    group.sample=int(samples.size());
+                    samples.emplace_back(body);
+                }
+            }
+            if(rank.priority>group.priority || (rank.priority==group.priority && item.id<group.winner.id)) {
+                group.priority=rank.priority;
+                std::swap(item,group.winner);
+            }
+            retain_hit(copies,cap,std::move(item));
+            break;
+        }
+        if(it==end)groups.emplace(rank.hash,Group{std::move(item),rank.priority});
+    }
+    for(auto &entry:groups)retain_hit(best,cap,std::move(entry.second.winner));
+    for(auto &item:copies) {
+        if(best.size()==cap)break;
+        best.push_back(std::move(item));
+    }
+}
+
 // Select candidates before the Swift bridge builds a model request. Keep a
 // bounded, best-first list of IDs. The UI page and the model input are separate.
 // The host uses Foundation's reference date for Codable Date values.
@@ -419,20 +557,24 @@ J recall_candidates(sqlite3 *db, const J &r) {
         if (term.size() < 2 || term.size() > 96 || term.find('\0') != term.npos) continue;
         if (std::find(terms.begin(), terms.end(), term) == terms.end()) terms.push_back(std::move(term));
     }
-    const size_t cap = type == "memory" ? 96 : 16;
+    const bool memory = type == "memory";
+    const size_t cap = memory ? 96 : 16;
     const auto keys = required_keys(terms);
     constexpr int max_read = 16 * 1024 * 1024;
     constexpr int max_output = 1536 * 1024;
-    struct Hit { int score; std::string id; };
+    const auto words = memory ? label_terms(terms,keys) : std::vector<std::string_view>{};
+    std::vector<NoteRank> pool;
+    int matchedBytes=0;
     std::vector<Hit> best;
     best.reserve(cap + 1);
     // A skipped pin must not consume a scan slot, a shortlist slot or the
     // tool eligibility count. Document IDs live in a separate namespace.
-    std::string command="SELECT id,payload FROM records WHERE kind=? AND deleted=0 ";
-    if(type=="memory")command+="AND id NOT IN (SELECT note FROM ignored_notes WHERE thread=?) ";
-    Query scan(db,command+"ORDER BY sort_key DESC,id DESC LIMIT 8193");
+    std::string command="FROM records WHERE kind=? AND deleted=0 ";
+    if(memory)command+="AND id NOT IN (SELECT note FROM ignored_notes WHERE thread=?) ";
+    command+="ORDER BY sort_key DESC,id DESC LIMIT 8193";
+    Query scan(db,"SELECT id,payload "+command);
     scan.bind(1, type);
-    if(type=="memory")scan.bind(2,scope);
+    if(memory)scan.bind(2,scope);
     bool limited = false;
     int scanned = 0, bytes = 0, eligible = 0;
     while (scan.next()) {
@@ -452,26 +594,42 @@ J recall_candidates(sqlite3 *db, const J &r) {
         ++eligible;
         const auto text = fold(row.value("text", ""));
         auto labels = fold(row.value("title", ""));
+        bool match=memory && !keys.empty() && matching_label(labels,1024,keys,{});
         if (row.contains("tags") && row["tags"].is_array()) {
+            size_t checked=0;
             for (const auto &tag : row["tags"]) {
-                if (labels.size() > 4096) break;
-                if (tag.is_string()) labels += " " + fold(tag.get<std::string>());
+                const bool compare=memory && !match && checked++<64;
+                if (labels.size()>4096 && !compare)break;
+                if (!tag.is_string())continue;
+                const auto label=fold(tag.get<std::string>());
+                if(compare)match=matching_label(label,256,keys,words);
+                if(labels.size()<=4096)labels += " " + label;
             }
         }
         // The agent SDK applies its own scope, term frequency and precision
         // policy next. A pin applies to memories only, never to unrelated files.
-        int score = type == "memory" && row.value("pinned", false) ? 128 : 0;
+        const bool pinned=memory && row.value("pinned", false);
+        int score = pinned ? 128 : 0;
         if(!score && !keys.empty() && vey::record_keys::locate(text,keys)==text.npos
             && vey::record_keys::locate(labels,keys)==labels.npos) continue;
         for (const auto &term : terms) {
             if (text.find(term) != text.npos) score += 2;
             if (labels.find(term) != labels.npos) ++score;
         }
-        if (score == 0 || (best.size() == cap && score <= best.back().score)) continue;
-        const auto pos = std::find_if(best.begin(), best.end(), [score](const Hit &h){return score > h.score;});
-        best.insert(pos, {score, id});
-        if (best.size() > cap) best.pop_back();
+        if (!score || (memory && text.empty())) continue;
+        if(memory) {
+            const auto &body=row.at("text").get_ref<const std::string &>();
+            pool.push_back({std::hash<std::string_view>{}(body),uint16_t(scanned),uint8_t(score),{pinned,match}});
+            matchedBytes+=length;
+        }
+        if(best.size()<cap || score>best.back().score)retain_hit(best,cap,{score,scanned,id});
     }
+    // Documents keep separate citation identities even with identical text.
+    // Keep all note sources for SDK ranking while the normal pool fits.
+    if(memory && (pool.size()>cap || matchedBytes>max_output) && mark_competing_copies(pool,best.back()))
+        select_distinct_notes(db,command,scope,pool,cap,best);
+    // limited reports scan or byte truncation, independent of the normal
+    // candidate count cap. The SDK still owns the final model budget.
     J records = J::array();
     int size = 0;
     for (const auto &hit : best) {

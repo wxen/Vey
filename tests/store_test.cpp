@@ -227,6 +227,169 @@ void verify_ignored_notes(const std::string &path) {
     vey_store_close(second);
 }
 
+// A lower-priority copy cannot take the last shortlist slot from another
+// note. The SDK can only resolve aliases that survived this first stage.
+void verify_recall_slots() {
+    auto s=vey_store_open(":memory:");
+    assert(s);
+    auto note=[](const std::string &id,int stamp,const std::string &text) {
+        return J{{"kind","memory"},{"id",id},{"stamp",stamp},{"origin","local"},
+                 {"data",{{"id",id},{"text",text},{"enabled",true},{"updated",stamp}}}};
+    };
+    const J request={{"op","recall"},{"kind","memory"},{"parent","desk"},
+                     {"terms",{"orchid","gate","code"}},{"reference_seconds",1000.0}};
+    auto scan=[&]() {return call(s,request);};
+    J rows=J::array();
+    for(int i=0;i<93;++i)rows.push_back(note("extra-"+std::to_string(i),510+i,"gate code "+std::to_string(i)));
+    for(const std::string id:{"b","c","k"}) {
+        auto peer=note(id,500,"north code port"+id);
+        peer["data"]["tags"]={"Orchid"};
+        rows.push_back(peer);
+    }
+    const auto winner=rows.back();
+    const auto write=[&](const J &item){call(s,{{"op","write"},{"records",J::array({item})}});};
+    call(s,{{"op","write"},{"records",rows}});
+    auto initial=scan();
+    assert(initial["records"].size()==96 && initial["records"].back()["id"]=="b");
+    auto alias=note("a",501,"north code portk");
+    alias["data"]["title"]="Orchid";
+    write(alias);
+    auto result=scan();
+    assert(result["records"]==initial["records"]);
+    assert(result["scanned"]==97 && result["eligible"]==97 && !result["limited"].get<bool>());
+    assert(result["bytes"]==initial["bytes"]);
+
+    alias["data"]["pinned"]=true;
+    write(alias);
+    const auto pinned=scan();
+    assert(pinned["records"][0]==alias["data"] && pinned["records"].back()["id"]=="b");
+    auto original=winner;
+    original["data"]["pinned"]=true;
+    write(original);
+    assert(scan()["records"][0]==original["data"]);
+    // A word fragment in a tag cannot outrank the exact tag.
+    alias["data"]["tags"]={"orchidarium"};
+    write(alias);
+    assert(scan()["records"][0]==original["data"]);
+    alias["data"]["tags"]={"late ORCHID"};
+    write(alias);
+    assert(scan()["records"][0]==alias["data"]);
+    // The bounded aggregate label used for coarse scoring can fill before
+    // the last allowed tag. That tag still belongs to the selected source.
+    alias["data"]["tags"]=std::vector<std::string>(24,std::string(240,'x'));
+    alias["data"]["tags"].push_back("Orchid");
+    write(alias);
+    assert(scan()["records"][0]==alias["data"]);
+    // Eligibility and local exclusions take effect before comparing copies.
+    for(const J &reason:J::array({{{"enabled",false}},{{"scope","other"}},{{"expiresAt",999.0}}})) {
+        auto blocked=alias;
+        blocked["data"].update(reason);
+        write(blocked);
+        assert(scan()["records"][0]==original["data"]);
+    }
+    write(alias);
+    write({{"kind","thread"},{"id","desk"},{"origin","local"},{"stamp",5},
+           {"data",{{"id","desk"},{"privateMode",false}}}});
+    assert(call(s,{{"op","set_note_ignored"},{"parent","desk"},{"ignored",true},
+                   {"original",alias["data"]}})["changed"].get<bool>());
+    assert(scan()["records"][0]==original["data"]);
+    // A moved or revised copy must be evaluated using its current body and scope.
+    original["data"]["scope"]="other";
+    write(original);
+    assert(scan()["records"].size()==95);
+    original["data"]["scope"]="desk";
+    original["data"]["text"]="revised notice";
+    write(original);
+    assert(scan()["records"][0]==original["data"]);
+    vey_store_close(s);
+
+    // A title can score well in the first pass without matching a tag.
+    // The strongest source can arrive before or after the provisional cutoff.
+    for(bool lateWinner:{false,true}) {
+        s=vey_store_open(":memory:");
+        assert(s);
+        rows=J::array();
+        for(int i=0;i<96;++i)rows.push_back(note("d"+std::to_string(i),400+i,"orchid gate "+std::to_string(i)));
+        auto strong=note("k",lateWinner?1:999,"orchid night");
+        strong["data"]["tags"]={"gate"};
+        rows.push_back(strong);
+        call(s,{{"op","write"},{"records",rows}});
+        const auto expected=scan();
+        assert(expected["records"].size()==96);
+        auto weak=note("a",lateWinner?999:1,"orchid night");
+        weak["data"]["title"]="orchid gate code";
+        write(weak);
+        assert(scan()["records"]==expected["records"]);
+        vey_store_close(s);
+    }
+
+    // Title keys match exact identifiers. The topic hints also contain the
+    // individual parts, which must not give KELP-420 priority over KELP-42.
+    s=vey_store_open(":memory:");
+    assert(s);
+    rows=J::array();
+    for(int i=0;i<95;++i)rows.push_back(note("d"+std::to_string(i),520+i,"KELP-42 shelf "+std::to_string(i)));
+    auto tagged=note("z",500,"KELP-42 shelf");
+    tagged["data"]["title"]="KELP-42";
+    auto partial=note("a",501,"KELP-42 shelf");
+    partial["data"]["tags"]={"kelp-420"};
+    rows.push_back(tagged);
+    rows.push_back(partial);
+    call(s,{{"op","write"},{"records",rows}});
+    auto keyed=request;
+    keyed["terms"]={"kelp-42","kelp","42","shelf"};
+    auto keyedResult=call(s,keyed);
+    assert(keyedResult["records"].size()==96 && keyedResult["records"][0]==tagged["data"]);
+    partial["data"]["text"]="kelp-42 shelf";
+    write(partial);
+    keyedResult=call(s,keyed);
+    assert(keyedResult["records"][0]==partial["data"] && keyedResult["records"][1]==tagged["data"]);
+    // Files have separate source identities even when their text is identical.
+    rows=J::array();
+    for(int i=0;i<17;++i) {
+        auto file=note("d"+std::to_string(i),600+i,"KELP-42 shelf");
+        file["kind"]="document";
+        rows.push_back(file);
+    }
+    call(s,{{"op","write"},{"records",rows}});
+    keyed["kind"]="document";
+    auto files=call(s,keyed);
+    assert(files["records"].size()==16 && files["records"][0]==rows.back()["data"]);
+    assert(files["records"].back()==rows[1]["data"] && files["limited"]==false);
+    vey_store_close(s);
+}
+
+void verify_recall_byte_limit() {
+    auto s=vey_store_open(":memory:");
+    assert(s);
+    constexpr size_t cap=1536*1024;
+    const J request={{"op","recall"},{"kind","memory"},{"parent","desk"},
+                     {"terms",{"orchid"}},{"reference_seconds",1000.0}};
+    auto note=[](int n) {
+        const auto id="n"+std::to_string(n+100);
+        const auto body="orchid "+id+" "+std::string(8180,'x');
+        return J{{"kind","memory"},{"id",id},{"stamp",n+100},{"origin","test"},
+                 {"data",{{"id",id},{"text",body},{"updated",n+100},
+                          {"tags",std::vector<std::string>(40,std::string(256,'y'))}}}};
+    };
+    const auto length=note(0)["data"].dump().size();
+    const auto count=cap/length;
+    assert(count>2 && count<96);
+    auto rows=J::array();
+    for(size_t i=0;i<count;++i)rows.push_back(note(int(i)));
+    call(s,{{"op","write"},{"records",rows}});
+    const auto before=call(s,request);
+    assert(before["records"].size()==count && before["limited"]==false);
+    auto copy=note(1);
+    copy["id"]=copy["data"]["id"]="zzzz";
+    copy["stamp"]=copy["data"]["updated"]=900;
+    call(s,{{"op","write"},{"records",{copy}}});
+    const auto after=call(s,request);
+    assert(after["records"]==before["records"] && after["limited"]==true);
+    assert(after["bytes"]==length*count && after["bytes"].get<size_t>()<=cap);
+    vey_store_close(s);
+}
+
 void verify_recall(vey_store *s) {
     const auto note=[](const std::string &id, int date, const std::string &text) {
         return J{{"kind","memory"},{"id",id},{"stamp",date},{"origin","A"},
@@ -487,6 +650,8 @@ void verify_window_scope() {
 
 int main(int argc,char **argv){
     assert(argc==2);
+    verify_recall_slots();
+    verify_recall_byte_limit();
     verify_ignored_notes(std::string(argv[1])+".ignored");
     verify_notebook_edits(argv[1]);
     verify_window_scope();
