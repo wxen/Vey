@@ -22,6 +22,8 @@ The clients register at most one canonical `web_search` and one `page_read`. Bot
 
 ## Automatic use and controls
 
+The current source also handles explicit follow-ups such as “No need to search again” and “别再联网”. The first excludes ordinary web search and reading. The second excludes external tools for that request. The selected chat service still receives the question. Local tools can remain available. The next turn uses the saved menu. To make a persistent choice, change the tool settings. Separate connectors may define their own methods.
+
 A new profile sends ordinary text and relevant chat context to the selected model without a separate route confirmation. This also works in a new chat. A short public search can run without another prompt. A related public link can be read when it was supplied by the user or returned by a search in this turn. Sensitive input, attachments, saved material used in the request, temporary sessions, unknown recipients and untrusted operations keep separate checks. Previously saved strict settings remain effective. To review ordinary sends, enable the per-message confirmation preference.
 
 Android and Windows recognize a short question repeated verbatim as a search query even if its final question mark switches between “?” and “？”. Only the local comparison ignores that mark. The search service still receives the exact proposed query. This exception is limited to matching plain questions and does not cover a domain filter, a URL, embedded parameters or a numeric code. The normal checks for sensitive text, context and recipients still apply.

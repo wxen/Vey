@@ -13,6 +13,10 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 左侧为 Mac 真机，右侧为第十代 iPad 真机。Android 实机示例展示[本地计算对话](docs/screenshots/android-zh-chat.png)和[当前可用工具](docs/screenshots/android-zh-tools.png)。示例对话使用模拟模型。
 
+## 1.7.0 预览版之后的改动
+
+回答里的[标题](tests/apple-markdown/README.md)只影响当前行。正文恢复常规字重，算式和金额保留原有符号。Apple 端可以[对照手改文字与重试结果](docs/voice.md#recover-a-dictation)，选好再放进草稿。Android 和 Windows 端可以原位再按一次朗读按钮停止播放，向上翻看旧消息时也能从聊天顶部停止。
+
 ## Vey 1.7.0 预览版
 
 听写漏了一个词，可以回听原音再试。回复中途停顿，后续文字也能按顺序接上。普通对话里，模型可以把引用直接连到原始来源。

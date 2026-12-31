@@ -13,6 +13,10 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 左は Mac、右は iPad（第10世代）の実機画面です。Android の実機例では、[計算を使った会話](docs/screenshots/android-ja-chat.png)と[利用可能なツール](docs/screenshots/android-ja-tools.png)を確認できます。会話例には模擬モデルを使っています。
 
+## 1.7.0 プレビュー版以降の変更
+
+回答の[見出し](tests/apple-markdown/README.md)に続く本文を通常の太さで表示し、金額や計算式の記号を保ちます。Apple 端末では、[修正した文章と再試行の結果](docs/voice.md#recover-a-dictation)を見比べてから下書きに追加できます。Android と Windows では、同じ読み上げボタンをもう一度押すか、チャット上部の停止ボタンを押して読み上げを止められます。
+
 ## Vey 1.7.0 プレビュー版
 
 音声入力で聞き取りにくい箇所があれば、録音を聞き直して再試行できます。回答の表示が途中で止まっても、続きは順番どおりに届きます。通常のチャットでも、モデルが引用した資料をリンクから開けます。
