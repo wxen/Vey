@@ -645,30 +645,73 @@ enum ReplyMarkdown {
 
     // Foundation may pair two unrelated ranges across several lines and
     // display "10~20" as "1020". Numeric entities also preserve URL targets.
+    // Only protect infix operators. An amount can also be the entire
+    // emphasized phrase ("今年**2026**年") or follow a label ("**Total**2").
+    // Look at the next potential closer on this line, never the whole reply.
+    private static func decimal(_ value: Character) -> Bool {
+        value.unicodeScalars.first?.properties.numericType == .decimal
+    }
+
+    private static func startsQuantity(_ rest: Substring) -> Bool {
+        var value = rest
+        if let sign = value.first, "+-−".contains(sign) { value = value.dropFirst() }
+        if value.first == "." { value = value.dropFirst() }
+        return value.first.map(decimal) == true
+    }
+
+    private static func pairedAmount(_ rest: Substring, power: Bool) -> Bool {
+        let word = rest.prefix(while: { !$0.isNewline && $0 != "*" && $0 != "`" })
+        guard word.utf8.count <= 256, let last = word.last, !last.isWhitespace, !",，。;；:：、!?！？".contains(last) else { return false }
+        let tail = rest[word.endIndex...]
+        guard tail.hasPrefix(power ? "**" : "*") else { return false }
+        return !startsQuantity(tail.dropFirst(power ? 2 : 1))
+    }
+
     private static func numbers(_ text: String) -> String {
         guard text.utf8.contains(126) || text.utf8.contains(42) else { return text }
         var start = text.startIndex, output = ""
+        var strong = false, italic = false
+        var skip = text.startIndex
         _ = scan(text) { here, next in
+            guard here >= skip else { return }
             let ch = text[here]
-            guard (ch == "~" || ch == "*"), here >= start, here > text.startIndex,
-                  next < text.endIndex else { return }
-            let before = text.index(before: here)
-            let lhs = text[before]
-            let variable = lhs.isASCII && lhs.isLetter &&
-                (before == text.startIndex || !text[text.index(before: before)].isLetter)
-            guard lhs.isNumber || (ch == "*" && (variable || lhs == ")" || lhs == "]")) else { return }
+            if ch.isNewline { strong = false; italic = false; return }
+            guard (ch == "~" || ch == "*"), next < text.endIndex else { return }
             let power = ch == "*" && text[next] == "*"
             let after = power ? text.index(after: next) : next
-            guard after < text.endIndex, text[after].isNumber else { return }
-            // Preserve intentional adjacent emphasis such as "v**2**" or "x*2*".
-            if variable {
-                let tail = text[after...].drop(while: { $0.isNumber || $0 == "." || $0 == "," })
-                if tail.hasPrefix(power ? "**" : "*"), tail.dropFirst(power ? 2 : 1).first?.isNumber != true {
-                    return
+            skip = after
+            guard after < text.endIndex else { return }
+            let rest = text[after...]
+            let lhs: Character = here > text.startIndex ? text[text.index(before: here)] : " "
+            let rhs = text[after]
+            let open = power ? strong : italic
+            let protect: Bool
+            if ch == "~" {
+                protect = decimal(lhs) && decimal(rhs)
+            } else if decimal(lhs) && decimal(rhs) {
+                protect = true
+            } else if open && !lhs.isWhitespace {
+                protect = false
+            } else if lhs.isLetter || decimal(lhs) || "_)]".contains(lhs) {
+                if startsQuantity(rest) {
+                    protect = !pairedAmount(rest, power: power)
+                } else if rhs.isLetter {
+                    // Keep a*b, 2*x, 2**n and repeated one-character dimensions.
+                    let left = text.index(before: here)
+                    let right = text.index(after: after)
+                    let shortFactor = (left == text.startIndex || !text[text.index(before: left)].isLetter)
+                        && (right == text.endIndex || !text[right].isLetter)
+                    protect = (decimal(lhs) && rhs.isASCII)
+                        || (!power && ((lhs.isASCII && rhs.isASCII) || shortFactor))
+                } else { protect = false }
+            } else { protect = false }
+            if !protect {
+                if ch == "*" {
+                    let active = !(open && !lhs.isWhitespace) && !rhs.isWhitespace
+                    if power { strong = active } else { italic = active }
                 }
+                return
             }
-            // A second power can otherwise turn 2**3 + 4**2 into 23 + 42
-            // with a bold span between the two missing operators.
             output += text[start..<here]
             output += power ? "&#42;&#42;" : ch == "~" ? "&#126;" : "&#42;"
             start = after
@@ -676,10 +719,11 @@ enum ReplyMarkdown {
         return output.isEmpty ? text : output + text[start...]
     }
 
-    // Foundation leaves the delimiters visible in "**Label:**text". Give
-    // only these paired delimiters a neutral inside edge during parsing.
+    // Foundation can pair the middle two markers in “见**「甲」**，或**「乙」**”.
+    // Match whole simple spans before adding neutral edges. Matching only a
+    // punctuation suffix can accidentally format the words between labels.
     private static let labels = try? NSRegularExpression(
-        pattern: #"(?<![\\*])\*\*((?=\S)[^*\\\r\n`]{0,255}(?![*\\`])[\p{P}\p{S}])\*\*(?=[\p{L}\p{N}])"#)
+        pattern: #"(?<![\\*])\*\*((?=\S)[^*\\\r\n`]{1,256}(?<!\s))\*\*(?!\*)"#)
     static func inline(_ text: String) -> AttributedString {
         // Avoid the Markdown parser for unusually long literal-only output.
         if text.utf8.count > 16384, !text.utf8.contains(where: { byte in
@@ -699,9 +743,22 @@ enum ReplyMarkdown {
         guard text.utf8.count <= 16384, text.contains("**"), !text.contains(edge), !text.contains("&#"),
             let labels else { return parse(prepared) }
         let range = NSRange(prepared.startIndex..., in: prepared)
-        let count = labels.numberOfMatches(in: prepared, range: range)
-        guard (1...32).contains(count) else { return parse(prepared) }
-        let source = labels.stringByReplacingMatches(in: prepared, range: range, withTemplate: "**\(edge)$1\(edge)**")
+        let pairs = labels.matches(in: prepared, range: range)
+        guard (1...32).contains(pairs.count) else { return parse(prepared) }
+        var start = prepared.startIndex, source = ""
+        var count = 0
+        for pair in pairs {
+            guard let body = Range(pair.range(at: 1), in: prepared),
+                  let first = prepared[body].first, let last = prepared[body].last,
+                  first.isPunctuation || first.isSymbol || last.isPunctuation || last.isSymbol
+            else { continue }
+            source += prepared[start..<body.lowerBound]
+            source += edge + prepared[body] + edge
+            start = body.upperBound
+            count += 1
+        }
+        guard count > 0 else { return parse(prepared) }
+        source += prepared[start...]
         var rendered = parse(source)
         for _ in 0..<(2 * count) {
             // An edit inside a link destination is invisible. Reject the

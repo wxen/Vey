@@ -2888,10 +2888,21 @@ async function copy(text) {await rpc("copy",{text});notify(t("copied"));}
 // Protect code and link destinations before looking for paired emphasis.
 // A pending delimiter is plain text until a same-line closer proves otherwise.
 const inlineTokens=/\\[\\*~|\x60\[\]]|\x60\x60[^\n]{1,1024}?\x60\x60|\x60[^\x60\n]{1,1024}\x60|\[[^\]\n]{1,250}\]\(https:\/\/[^\s)\n]{1,2048}\)|\*{2,}|[|\x60\n]/g;
-// Numeric powers may follow a number, identifier or parenthesized expression.
-// Do not treat surrounding CJK prose as a variable before an emphasized year.
-const power=(text,index)=>/^[\w\p{Nd})\]]$/u.test(text[index-1])&&
-  /^[+-]?\.?\p{Nd}/u.test(text.slice(index+2,index+5));
+// Disambiguate x**2 + y**2 and 2**n from an emphasized quantity
+// (今年**2026**年) or a closing label followed by an amount (**Total**2).
+const quantity=/^[+\-−]?\.?\p{Nd}/u;
+function power(text,index,open) {
+  const left=text[index-1]||"",right=text.slice(index+2,index+6);
+  const digit=/^\p{Nd}$/u.test(left);
+  if(digit&&/^\p{Nd}/u.test(right))return true;
+  if(open)return false;
+  if(digit&&/^[a-z]/i.test(right))return true;
+  if(!/^[\p{L}\p{Nd}_)\]]$/u.test(left)||!quantity.test(right))return false;
+  const rest=text.slice(index+2,index+264);
+  const close=rest.search(/[*\x60\r\n]/);
+  return close<1||!rest.startsWith("**",close)||/[\s,，。;；:：、!?！？]/.test(rest[close-1])||
+    quantity.test(rest.slice(close+2));
+}
 function linked(text) {
   const parts=[];
   let start=0,open=null;
@@ -2908,7 +2919,7 @@ function linked(text) {
     } else if(part[0]==="\x60") {
       const edge=part[1]==="\x60"?2:1;
       parts.push(dom("code",{},part.slice(edge,-edge)));
-    } else if(part==="**"&&!power(text,index)) {
+    } else if(part==="**"&&!power(text,index,open)) {
       if(open&&index-open.start<=4096&&!/\s/.test(text[index-1])) {
         const content=parts.splice(open.position);
         parts.push(dom("strong",{},content.slice(1)));

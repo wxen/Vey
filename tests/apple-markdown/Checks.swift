@@ -78,6 +78,28 @@ import SwiftUI
             precondition(spans(answer,.stronglyEmphasized).isEmpty && spans(answer,.emphasized).isEmpty)
         }
         checkLayout("- 35 件待确认\n- **完成** 20 件", [(.item("•"),"35 件待确认"),(.item("•"),"**完成** 20 件")])
+        for formula in ["width**2 + height**2", "长**2 + 宽**2", "长*2 + 宽*2", "price*2 + cost*3",
+                        "材料单价*2 + 运输单价*3", "长*宽*高", "price*qty + tax*rate", "a*b*c",
+                        "n**.5 + m**.5", "width**-2 + height**-2", "2**n + 2**m", "2**n+2**m", "2*x + 3*y = 12"] {
+            let rendered = M.inline(formula)
+            precondition(visible(rendered) == formula, formula)
+            precondition(spans(rendered, .stronglyEmphasized).isEmpty && spans(rendered, .emphasized).isEmpty)
+        }
+        for (input, text, strong) in [
+            ("长**2+宽**2，**结果**保留两位", "长**2+宽**2，结果保留两位", "结果"),
+            ("这叫**「机会成本」**，也叫**“取舍”**。", "这叫「机会成本」，也叫“取舍”。", "「机会成本」“取舍”"),
+            ("涨了**+20%**，降了**-10%**。", "涨了+20%，降了-10%。", "+20%-10%"),
+            ("价差为**￥150**，下月**$20**。", "价差为￥150，下月$20。", "￥150$20"),
+            ("**Total**2 and **Rate**20%", "Total2 and Rate20%", "TotalRate"),
+            ("作为总数**3**、**4**两组", "作为总数3、4两组", "34"),
+            ("房租**3000元/月**，水电**150元**。", "房租3000元/月，水电150元。", "3000元/月150元"),
+            ("v**2** and **12**hours", "v2 and 12hours", "212"),
+            ("先**「讨论」**后再**「执行」**。", "先「讨论」后再「执行」。", "「讨论」「执行」"),
+            ("**第一处**，第二句**也好**。", "第一处，第二句也好。", "第一处也好"),
+        ] {
+            let result = M.inline(input)
+            precondition(visible(result) == text && spans(result, .stronglyEmphasized) == strong, input)
+        }
         let versions = M.inline("v**2** in **2026**. 今年**2026**年。")
         precondition(visible(versions)=="v2 in 2026. 今年2026年。" && spans(versions,.stronglyEmphasized)=="220262026")
         let mixed = M.inline("**重要** `2**3` [出处](https://example.org/2**3) 3**2")
