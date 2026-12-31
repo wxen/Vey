@@ -3295,6 +3295,7 @@ function markdownView(text,live=null) {
     }
     // A greater-than sign can express a comparison. Keep numeric
     // thresholds, currency, nested markers and unspaced operators literal.
+    if(/^ {0,3}>[ \t]+$/.test(line)) {flush();continue;}
     const quote=/^ {0,3}>[ \t]+(\S.*)$/.exec(line)?.[1];
     if(quote&&!/^[>=+\-−.,#\p{Sc}]/u.test(quote)&&
        (!/^\p{N}/u.test(quote)||/^\d{4} *年.*[。！？]/.test(quote))) {

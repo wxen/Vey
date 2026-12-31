@@ -194,7 +194,7 @@ async function test(platform,lang,temporary=false) {
   for(const failure of ["cancelled","truncated","network","model_refused","memory_revoked"])await send("",failure);
   for(const flag of ["truncated","incomplete","partial","refused"])await send("Excerpt","",null,{[flag]:true});
   await send("   ");
-  for(const blank of ["> ","~~~empty\n~~~","[ ](https://example.invalid/hidden)"]) {
+  for(const blank of ["> ","> \n> \t","  >    ","~~~empty\n~~~","[ ](https://example.invalid/hidden)"]) {
     const empty=await send(blank);
     await empty.click();
     checkOff(empty);
