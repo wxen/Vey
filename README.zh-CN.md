@@ -15,6 +15,8 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 ## Vey 1.8.0 预览版
 
+[选择安装包和核对校验值](docs/release-1.8.0.md) · [GitHub](https://github.com/wxen/Vey/releases) · [Gitee](https://gitee.com/wxever/app/releases)
+
 发送前可以[只附上文件中的一段](docs/attachments.md)。在本机查到文档后半段的决定，把日期和限制条件一起选中，核对后再发送。
 
 在最新一条符合条件的回复下打开[网页资料](docs/reply-sources.md)，可以区分哪些链接只出现在搜索结果里，哪些返回了正文。模型收到但没有列出网址的其他公开资料会单独显示。

@@ -15,6 +15,8 @@ Mac and iPad (10th generation), captured on real devices in English. Android exa
 
 ## Vey 1.8.0 Preview
 
+[Choose a package and verify its checksum](docs/release-1.8.0.md) · [GitHub](https://github.com/wxen/Vey/releases) · [Gitee](https://gitee.com/wxever/app/releases)
+
 Select [part of a text attachment](docs/attachments.md) before sending. Find a decision deep in a document, include its conditions and check the excerpt before it leaves your device.
 
 Open [Web sources](docs/reply-sources.md) under the latest eligible reply to see which links appeared in search results and which returned page text. Other public sources sent to the model are listed separately.

@@ -15,6 +15,8 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 ## Vey 1.8.0 プレビュー版
 
+[パッケージの選択とチェックサムの確認](docs/release-1.8.0.md) · [GitHub](https://github.com/wxen/Vey/releases) · [Gitee](https://gitee.com/wxever/app/releases)
+
 送信前に[添付ファイルの一部だけを選択](docs/attachments.md)できます。文書の後半にある決定を端末で検索し、日付や条件を含めてから送信内容を確認できます。
 
 直近の回答に[ウェブ資料](docs/reply-sources.md)が表示されたら、検索結果だけに含まれたリンクと、本文を取得したページを確認できます。モデルに渡した他の公開資料は別の欄に表示します。

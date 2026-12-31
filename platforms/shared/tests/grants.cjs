@@ -401,7 +401,8 @@ async function noteDestination(platform,lang) {
     app.bridge.open=(_,reply)=>reply("Attachment marker");
     await app.button("attach",app.ids.footnote).click();
     assert.equal(await host.turn("Open this document.",false),1);
-    await app.ids.attachment.querySelector("button").click();
+    await app.button("removeAttachment",app.ids.attachment).click();
+    assert(!app.ids.attachment.querySelector(".text-attachment"),"the file was removed before checking another route");
     const connected=await host.run("service.save",{value:{id:"mcp",provider:"mcp",name:"Tools",
       baseURL:"https://tools.invalid"}});
     app.api.setConfig(connected);
@@ -1010,7 +1011,8 @@ async function boundaries(platform) {
     bridge.open=(_,done)=>done("Attachment marker");
     await button("attach",ids.footnote).click();
     assert.equal(await turn("Check my attachment.",false),1);
-    await ids.attachment.querySelector("button").click();
+    await button("removeAttachment",ids.attachment).click();
+    assert(!ids.attachment.querySelector(".text-attachment"),"the file was removed before checking another route");
     assert.equal((await run("fixture.trace")).length,before);
     const update=async value=>api.setConfig(await run("service.save",{value}));
     await update({...config,id:"mcp",provider:"mcp",baseURL:"https://tools.invalid"});
