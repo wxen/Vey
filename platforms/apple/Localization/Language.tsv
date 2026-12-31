@@ -943,4 +943,8 @@ Links in this reply	本轮引用链接	回答内のリンク
 Page excerpt received	已收到正文节选	本文の抜粋を取得しました
 Search result only	仅在搜索结果中出现	検索結果にのみ掲載
 No exact match this turn	本轮未匹配到相同网址	今回の資料に一致する URL なし
-Vey compares up to 16 public links with web results sent to the model this turn. An exact match does not verify a claim.	Vey 会比对回复中的公开链接和本轮发给模型的网页资料，最多显示 16 条。网址一致不代表结论正确。	回答内の公開リンクを今回モデルに送ったウェブ資料と照合し、最大16件表示します。URL が一致しても、回答の正しさは保証されません。
+Web sources	网页资料	ウェブ資料
+Other sources sent to the model	发给模型的其他资料	モデルに送ったその他の資料
+Sources sent to the model	发给模型的资料	モデルに送った資料
+Vey shows up to 16 public links for this turn. A matching URL shows what the model received. It does not verify the claim.	最多显示本轮的 16 个公开链接。网址匹配只说明模型收到了哪些资料，不能证明结论正确。	今回の公開リンクを最大16件表示します。URL の一致から分かるのはモデルが受け取った資料です。回答の正しさは保証されません。
+Copy link	复制链接	リンクをコピー

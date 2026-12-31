@@ -238,6 +238,7 @@ struct MessageCell: View {
 
 private struct ReplyLinks: View {
     @Environment(Session.self) private var app
+    @Environment(\.scenePhase) private var phase
     @State private var showing = false
     let messageID: String
     let text: String
@@ -246,7 +247,7 @@ private struct ReplyLinks: View {
         let links = app.recentReplyLinks(for: messageID)
         if !links.isEmpty, app.messages.last?.text.utf8.elementsEqual(text.utf8) == true {
             Button { showing = true } label: {
-                Label(L("Links in this reply") + " · \(links.count)", systemImage: "link")
+                Label(L("Web sources") + " · \(links.count)", systemImage: "link")
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(.primary.opacity(0.055), in: Capsule())
@@ -256,24 +257,17 @@ private struct ReplyLinks: View {
             .sheet(isPresented: $showing) {
                 NavigationStack {
                     Form {
+                        section(links.filter(\.mentioned), title: L("Links in this reply"))
+                        section(links.filter { !$0.mentioned },
+                                title: links.contains(where: \.mentioned)
+                                    ? L("Other sources sent to the model") : L("Sources sent to the model"))
                         Section {
-                            ForEach(links.indices, id: \.self) { index in
-                                let link = links[index]
-                                VStack(alignment: .leading, spacing: 5) {
-                                    status(link.source).font(.callout.weight(.medium))
-                                    Text(verbatim: link.address(in: text))
-                                        .font(.footnote).foregroundStyle(.secondary)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .accessibilityElement(children: .combine)
-                            }
-                        } footer: {
-                            Text(L("Vey compares up to 16 public links with web results sent to the model this turn. An exact match does not verify a claim."))
+                            Text(L("Vey shows up to 16 public links for this turn. A matching URL shows what the model received. It does not verify the claim."))
+                                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .formStyle(.grouped).privacySensitive()
-                    .navigationTitle(L("Links in this reply"))
+                    .navigationTitle(L("Web sources"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(L("Done")) { showing = false }.accessibilityIdentifier("close-reply-links")
@@ -281,9 +275,38 @@ private struct ReplyLinks: View {
                     }
                 }
                 #if os(macOS)
-                .frame(width: 510, height: 460)
+                .frame(width: 520, height: min(565, 236 + CGFloat(links.count) * 69))
                 #endif
             }
+            .onChange(of: phase) { _, value in if value == .background { showing = false } }
+        }
+    }
+
+    @ViewBuilder private func section(_ items: [ToolContinuity.ReplyLink], title: String) -> some View {
+        if !items.isEmpty {
+            Section {
+                ForEach(items, id: \.address) { link in
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            status(link.source).font(.callout.weight(.medium))
+                            Text(verbatim: link.address)
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer(minLength: 0)
+                        Button {
+                            Platform.copy(link.address)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .frame(minWidth: Platform.desktop ? 26 : 40, minHeight: Platform.desktop ? 26 : 40)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(L("Copy link") + " · " + link.address)
+                    }
+                }
+            } header: { Text(title) }
         }
     }
 

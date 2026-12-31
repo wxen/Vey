@@ -1021,7 +1021,7 @@ enum Fixture {
         }
         func measure(_ items: [ToolDelivery], _ expected: Web?, using custom: ToolBench? = nil,
                      room: Int = 40_000, stale: Bool = false, notice: Bool = false,
-                     links: [ToolContinuity.ReplyLink.Source]? = nil) throws {
+                     links: [ToolContinuity.ReplyLink.Source]? = nil, others: [String] = []) throws {
             let current = custom ?? bench
             let calls: [Object] = items.map { ["id": $0.id, "name": $0.name, "arguments": ["url": url]] }
             let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
@@ -1043,9 +1043,11 @@ enum Fixture {
             precondition(observed?.started == items.filter(\.enteredHandler).count)
             precondition(observed?.webDelivery == expected)
             if let links {
-                let result = bound!.replyLinks(chat, user: question, reply: reply)
+                let shown = bound!.replyLinks(chat, user: question, reply: reply)
+                let result = shown.filter(\.mentioned)
+                precondition(shown.filter { !$0.mentioned }.map(\.address) == others)
                 precondition(result.map(\.source) == links)
-                if !links.isEmpty { precondition(result.map { $0.address(in: reply.text) } == [url, another]) }
+                if !links.isEmpty { precondition(result.map(\.address) == [url, another]) }
                 var edited = reply
                 edited.text += " changed"
                 precondition(bound!.replyLinks(chat, user: question, reply: edited).isEmpty)
@@ -1077,7 +1079,27 @@ enum Fixture {
                     Web(searches: 0, pages: 1), room: 1800, links: [.excerpt, .unmatched])
         try measure([two, page("Body")], nil, stale: true, links: [])
         let unrelated = search(try Native.json([["url": Network.url(3), "title": "Elsewhere"]]))
-        try measure([unrelated], one, links: [.unmatched, .unmatched])
+        try measure([unrelated], one, links: [.unmatched, .unmatched], others: [Network.url(3)])
+        let filtered = search(try Native.json([["url": "https://example.org/profile/lee"],
+            ["url": "https://example.org/overview?private=1"], ["url": "https://example.org/account/news"],
+            ["url": "https://example.org/library"], ["url": "https://example.org/library"]]), 5)
+        try measure([filtered], one, links: [.unmatched, .unmatched], others: ["https://example.org/library"])
+        let withoutLink = Message(role: "assistant", text: "The meeting was postponed.")
+        do {
+            var log = ToolContinuity.Log()
+            let proposal: Object = ["id": "s", "name": "web_search", "arguments": ["query": "event"]]
+            let assistant: Object = ["role": "assistant", "content": "", "calls": [proposal]]
+            var batch = try FollowUpBatch(assistant: assistant, pending: [proposal], capacity: 40_000, bench: bench)
+            try batch.append(filtered, at: 0)
+            let body = try batch.finish(capacity: 40_000).messages
+            log.recordResponse(offered: 3, proposed: 1)
+            log.record(filtered, bindings: bench.bindings)
+            log.projectWeb([(0, filtered)], messages: body, calls: [proposal], bench: bench, fitted: batch)
+            let bound = ToolContinuity.Bound(log, thread: chat, user: question, reply: withoutLink)!
+            let received = bound.replyLinks(chat, user: question, reply: withoutLink)
+            precondition(received.count == 1 && !received[0].mentioned && received[0].source == .search)
+            precondition(received[0].address == "https://example.org/library")
+        }
         func missing(_ outcome: ToolOutcome, id: String = "r", handler: Bool = true,
                      progress: WebProgress? = .unread, denied: Bool = false) -> ToolDelivery {
             ToolDelivery(id: id, name: "page_read", content: "No page text.", outcome: outcome,

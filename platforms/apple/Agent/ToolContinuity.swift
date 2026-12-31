@@ -94,48 +94,64 @@ struct ToolContinuity: Sendable {
         fileprivate(set) var closedWithResults = false
     }
 
-    /// Display ranges into the visible answer. Never retain an address from
-    /// the tools or project a citation match into a model request.
+    /// Separate addresses in the answer from public results available to the
+    /// model. Neither category can establish that a claim is true.
     struct ReplyLink: Sendable, Equatable {
         enum Source: Int, Sendable { case unmatched, search, excerpt, page }
-        let bytes: Range<Int>
+        let address: String
         let source: Source
-
-        func address(in text: String) -> String {
-            String(decoding: text.utf8.dropFirst(bytes.lowerBound).prefix(bytes.count), as: UTF8.self)
-        }
+        let mentioned: Bool
     }
 
     fileprivate struct WebIndex: Sendable {
         private var observed = [Data: ReplyLink.Source]()
+        private var display = [(Data, String)]()
         private var overflow = false
 
-        mutating func observe(_ address: String, _ source: ReplyLink.Source) {
+        mutating func observe(_ address: String, _ source: ReplyLink.Source, visible: Bool) {
             guard !overflow, address.hasPrefix("https://"), address.utf8.count <= 512 else { return }
-            let key = Data(SHA256.hash(data: Data(address.utf8)))
+            let bytes = Array(address.utf8)
+            let key = Data(SHA256.hash(data: Data(bytes)))
             if let earlier = observed[key] {
                 if source.rawValue > earlier.rawValue { observed[key] = source }
             } else if observed.count < 48 { observed[key] = source }
-            else { overflow = true }
+            else { overflow = true; display.removeAll(); return }
+            // Only exact, ordinary public results may contribute an address
+            // absent from the reply. No pasted credentials or reviewed routes.
+            if visible, !display.contains(where: { $0.0 == key }),
+                vey_public_result_path(bytes, bytes.count) != 0, PublicReadTrail.publicLink(address) {
+                display.append((key, address))
+            }
         }
 
         func links(in text: String) -> [ReplyLink] {
-            guard !overflow, !observed.isEmpty, text.utf8.count <= 65_536, text.contains("https://") else { return [] }
-            let utf8 = Array(text.utf8)
-            var ranges = Array(repeating: vey_reply_link(), count: 16)
-            let count = vey_reply_links(utf8, utf8.count, &ranges, 16)
-            return ranges.prefix(count).compactMap { item in
-                let region = item.offset..<(item.offset + item.length)
-                let value = utf8[region]
-                guard PublicReadTrail.publicLink(String(decoding: value, as: UTF8.self)) else { return nil }
-                let key = Data(SHA256.hash(data: Data(value)))
-                return ReplyLink(bytes: region, source: observed[key] ?? .unmatched)
+            guard !overflow, !observed.isEmpty, text.utf8.count <= 65_536 else { return [] }
+            var used = Set<Data>(), links = [ReplyLink]()
+            if text.contains("https://") {
+                let utf8 = Array(text.utf8)
+                var ranges = Array(repeating: vey_reply_link(), count: 16)
+                let count = vey_reply_links(utf8, utf8.count, &ranges, 16)
+                for item in ranges.prefix(count) {
+                    let value = utf8[item.offset..<(item.offset + item.length)]
+                    let address = String(decoding: value, as: UTF8.self)
+                    guard PublicReadTrail.publicLink(address) else { continue }
+                    let key = Data(SHA256.hash(data: Data(value)))
+                    used.insert(key)
+                    links.append(ReplyLink(address: address, source: observed[key] ?? .unmatched, mentioned: true))
+                }
             }
+            // A model can give an accurate answer but omit all URLs. Show
+            // the public pages before uncited search hits, preserving ties.
+            for tier in [ReplyLink.Source.page, .excerpt, .search] {
+                for (key, address) in display where links.count < 16 && observed[key] == tier && !used.contains(key) {
+                    links.append(ReplyLink(address: address, source: tier, mentioned: false))
+                }
+            }
+            return links
         }
     }
 
-    /// Numbers of operations whose fitted output contains usable evidence.
-    /// No identifiers, source names, text or addresses survive this check.
+    /// Counts remain independent of the separate, transient link list.
     struct WebDelivery: Equatable, Sendable {
         var searches = 0
         var pages = 0
@@ -159,7 +175,7 @@ struct ToolContinuity: Sendable {
         }
 
         private static func search(_ text: String, count: Int, builtin: Bool, excerpt: inout Bool,
-                                   index: inout WebIndex) -> Bool? {
+                                   visible: Bool, index: inout WebIndex) -> Bool? {
             guard text.utf8.count <= 16_000 else { return nil }
             if builtin {
                 // The on-device HTML search emits its result URLs first.
@@ -168,7 +184,7 @@ struct ToolContinuity: Sendable {
                 guard lines.count == count + 1, lines.prefix(count).allSatisfy({
                     $0.hasPrefix("https://") && $0.utf8.count <= 512 && address(String($0))
                 }) else { return nil }
-                for line in lines.prefix(count) { index.observe(String(line), .search) }
+                for line in lines.prefix(count) { index.observe(String(line), .search, visible: visible) }
                 return true
             }
             guard (0...5).contains(count),
@@ -183,7 +199,7 @@ struct ToolContinuity: Sendable {
                     default: return false
                     }
                 }) else { return nil }
-                index.observe(row.string("url"), .search)
+                index.observe(row.string("url"), .search, visible: visible)
                 if !excerpt && readable(row.string("text")) { excerpt = true }
                 if excerpt || address(row.string("url")) || readable(row.string("title")) { found = true }
             }
@@ -201,12 +217,13 @@ struct ToolContinuity: Sendable {
                 return (result.web == nil || result.web == .unread) && result.localPageURL == nil
             }
             guard result.enteredHandler else { return false }
+            let visible = result.automaticPublicRead && !result.approvalMissing
             switch (result.name, result.web) {
             case ("web_search", .results(let count, _)):
                 let expected = source == .builtin ? ToolOutcome.completed : .found(count)
                 guard result.outcome == expected, result.localPageURL == nil,
                     let useful = Self.search(text, count: count, builtin: source == .builtin, excerpt: &excerpt,
-                                             index: &index)
+                                             visible: visible, index: &index)
                 else { return false }
                 if useful { searches += 1 }
             case ("page_read", .page(let shortened)):
@@ -224,7 +241,7 @@ struct ToolContinuity: Sendable {
                     body.removeFirst(marker.count)
                 }
                 guard Self.readable(body) else { return false }
-                index.observe(link, excerpted ? .excerpt : .page)
+                index.observe(link, excerpted ? .excerpt : .page, visible: visible)
                 pages += 1
             default: return false
             }
@@ -421,7 +438,7 @@ struct ToolContinuity: Sendable {
             self.reply = Stamp(reply)
             var retained = log
             links = retained.counts?.webDelivery == nil ? [] : retained.webIndex.links(in: reply.text)
-            // Keep only ranges into this exact answer for the lifetime of the receipt.
+            // The log used by the next turn retains no URL or lookup index.
             retained.webIndex = WebIndex()
             self.log = retained
         }

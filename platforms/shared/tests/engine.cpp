@@ -3387,6 +3387,13 @@ void replyLinkRanges() {
     std::string many;
     for(int i=0;i<50;++i)many+=a+std::to_string(i)+"\n";
     assert(collect(many).size()==16);
+    const auto allowed=[](const std::string& text) {
+        return vey_public_result_path(reinterpret_cast<const uint8_t*>(text.data()),text.size())!=0;
+    };
+    assert(allowed(a)&&allowed(b));
+    for(const auto* tail:{"?token=untrusted","#private","/profile/case","/Account/overview",
+                          "/sign-in/oauth/callback","/USER-reports","%20id","/secret;more"})
+        assert(!allowed(a+tail));
     assert(collect(a+" "+std::string(65536,' ')).empty());
 }
 

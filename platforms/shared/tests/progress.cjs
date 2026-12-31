@@ -33,14 +33,18 @@ function checkTiming(panel,t,values) {
 async function replyLinks(platform,lang) {
   const hidden="https://example.com/hidden";
   const unknown="https://example.com/elsewhere";
-  const body="📝 本文。"+link+"。参照 [overview]("+other+").\n"+
+  const cited="📝 本文。"+link+"。参照 [overview]("+other+").\n"+
     "[duplicate]("+link+")\n"+unknown+" "+link+"?personal=1 "+other+"#footer\n"+
     "\x60"+hidden+"\x60\n\x60\x60\x60\n"+hidden+"\n\x60\x60\x60";
-  for(const mode of ["normal","short","no-tools","spoof","empty","repeated","partial","bounds","mismatch"]) {
+  for(const mode of ["normal","short","no-tools","spoof","empty","repeated","partial","bounds","mismatch",
+                     "no-url","unlisted","extra-invalid","extra-spoof"]) {
     const {api,bridge,ids,store,t,requests,panel}=start(platform,lang);
-    const final=model(body),valid=["normal","short"].includes(mode);
+    const body=mode==="no-url"?"The library is open.":cited;
+    const final=model(body),valid=["normal","short","no-url","unlisted"].includes(mode);
     final.body.webLinks=[[0,12,"page"]];
-    const packets=mode==="no-tools"?[final]:[...search("library hours",[other,link,hidden]),...read(link),final];
+    const more="https://example.com/bookshop";
+    const packets=mode==="no-tools"?[final]:[...search("library hours",[other,link,
+      mode==="unlisted"?more:"https://example.com/profile/lee"]),...read(link),final];
     if(mode==="short")packets.at(-2).body.results[0].raw_content="PrivateMarker".repeat(1050);
     bridge.chat=(command,done,emit)=>{
       const proc=spawnSync(driver,[],{encoding:"utf8",input:JSON.stringify({testProfile,testWeb:packets,command})+"\n"});
@@ -50,8 +54,16 @@ async function replyLinks(platform,lang) {
       assert.doesNotMatch(JSON.stringify([events,reply.value.info]),/webLinks|PrivateMarker/);
       for(const {event,value} of events)emit(event,value);
       const rows=reply.value.webLinks;
-      if(mode==="no-tools")assert.equal(rows,undefined);
+      if(mode==="no-url") {
+        assert.equal(command.reviewWebSources,true);
+        assert.equal(rows,undefined);
+        assert.deepEqual(reply.value.publicWebResults,[[link,"page"],[other,"search"]]);
+      } else if(mode==="no-tools")assert.equal(rows,undefined);
       else {
+        if(mode==="unlisted")assert.deepEqual(reply.value.publicWebResults,[[more,"search"]]);
+        else assert.equal(reply.value.publicWebResults,undefined);
+        if(mode==="extra-invalid")reply.value.publicWebResults=[[more+"?id=1","search"]];
+        if(mode==="extra-spoof")reply.value.publicWebResults=[[more,"unmatched"]];
         assert.deepEqual(rows.map(([start,size,kind])=>[Buffer.from(body).subarray(start,start+size).toString(),kind]),
           [[link,mode==="short"?"excerpt":"page"],[other,"search"],[unknown,"unmatched"]]);
         if(mode==="spoof")rows[0][2]="__proto__";
@@ -70,13 +82,18 @@ async function replyLinks(platform,lang) {
     const control=row.querySelector(".reply-links");
     assert.equal(!!control,valid,mode);
     if(!valid)continue;
-    assert.equal(control.textContent,t("replyLinks")+" · 3");
+    const count=mode==="no-url"?2:mode==="unlisted"?4:3;
+    assert.equal(control.textContent,t("replySourceList")+" · "+count);
     const before=requests.length;
     await control.click();
     assert.equal(requests.length,before);
     assert(panel.open&&panel.textContent.includes(t("replyLinkNote")));
     assert.deepEqual(panel.walk().filter(e=>e.kind==="h3").map(e=>e.textContent),
-      [t(mode==="short"?"replyExcerpt":"pageReceived"),t("replySearch"),t("replyUnmatched")]);
+      [t(mode==="short"?"replyExcerpt":"pageReceived"),t("replySearch"),
+       ...(mode==="no-url"?[]:[t("replyUnmatched")]),...(mode==="unlisted"?[t("replySearch")]:[])]);
+    assert.equal(panel.textContent.includes(t("replyProvidedSources")),mode==="no-url");
+    assert.equal(panel.textContent.includes(t("replyOtherSources")),mode==="unlisted");
+    assert(!panel.textContent.includes("profile/lee")&&!JSON.stringify([store,msg,requests]).includes(more));
     assert(!panel.textContent.includes(hidden)&&!panel.textContent.includes("personal"));
     panel.close();
     msg.text+=" revised";
@@ -247,7 +264,17 @@ async function unusableSearch(platform,lang) {
     bridge.chat=q=>{
       const {reply,events,calls}=native(q,packets);
       assert.equal(calls,packets.filter(p=>p.to==="model").length);
-      assert.doesNotMatch(JSON.stringify([reply,events]),/PrivateMarker|RejectedMarker|failedCount|https:|library hours/);
+      // Only the terminal opt-in receipt may list this exact public hit.
+      // A caller without the review flag retains the URL-free response.
+      const {publicWebResults,...rest}=reply.value||{};
+      assert.deepEqual(publicWebResults,mode==="mixed"?[[link,"search"]]:undefined);
+      const hidden=/PrivateMarker|RejectedMarker|failedCount|https:|library hours/;
+      assert.doesNotMatch(JSON.stringify([{...reply,value:rest},events]),hidden);
+      if(mode==="mixed") {
+        const ordinary=native({...q,reviewWebSources:false},packets);
+        assert.doesNotMatch(JSON.stringify([ordinary.reply,ordinary.events]),hidden);
+        assert.deepEqual(ordinary.reply.value,rest);
+      }
       assert.equal(reply.searchUnusable,marked?true:undefined,mode);
       if(marked)assert.deepEqual(reply,{id:q.id,ok:false,error:"web_failed",status:0,searchUnusable:true});
       let last;
@@ -274,7 +301,7 @@ async function unusableSearch(platform,lang) {
     const state=api.scope().state,message=state.messages.at(-1);
     const saved=JSON.stringify([requests,store,state])+api.markdown(state);
     assert(!saved.includes(note));
-    assert.doesNotMatch(saved,/PrivateMarker|RejectedMarker|searchUnusable|failedCount/);
+    assert.doesNotMatch(saved,/PrivateMarker|RejectedMarker|searchUnusable|failedCount|publicWebResults|example.com/);
     assert.equal(ids.progress.textContent,"");
     assert.equal(ids.messages.textContent.includes(note),marked&&!!cases[mode],mode);
     if(mode==="mixed"||mode==="empty") {

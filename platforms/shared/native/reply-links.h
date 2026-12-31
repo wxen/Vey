@@ -75,4 +75,33 @@ static inline size_t vey_reply_links(const uint8_t *s, size_t n, vey_reply_link 
     }
     return used;
 }
+// A result omitted from the answer needs stricter checks before display.
+// The caller must also require the platform's public-read eligibility.
+static inline int vey_public_result_path(const uint8_t *s, size_t n) {
+    if (n <= 8 || n > 512) return 0;
+    vey_reply_link entry;
+    if (vey_reply_links(s, n, &entry, 1) != 1 || entry.offset || entry.length != n) return 0;
+    char word[33];
+    size_t size = 0;
+    for (size_t i = 8; i <= n; ++i) {
+        uint8_t c = i < n ? s[i] : 0;
+        if (c >= 'A' && c <= 'Z') c = (uint8_t)(c + 32);
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            if (size >= 31) return 0;
+            word[size++] = (char)c;
+        } else if (size) {
+            word[size] = 0;
+            static const char *const privateWords[] = {
+                "user","users","members","member","account","accounts","profile","private","inbox",
+                "auth","login","session","settings","password","token","admin","api","key","invite",
+                "checkout","share","callback","tracking","redirect","mail","email","personal","uid",
+                "intranet","local","internal","localhost","onion","invalid","test"
+            };
+            for (size_t j = 0; j < sizeof(privateWords) / sizeof(privateWords[0]); ++j)
+                if (!strcmp(word, privateWords[j])) return 0;
+            size = 0;
+        }
+    }
+    return 1;
+}
 #endif

@@ -1963,28 +1963,34 @@ function replyTimingCard(message) {
     row("firstModelPrep",timing.request),row("firstToolRequest",timing.tool),
     row("lastModelPrep",timing.follow),row("firstReplyText",timing.text));
 }
-// These ranges are offsets in the finished reply, never HTML or URLs from
-// a service. Keep the receipt out of the chat, export, and future requests.
+// Exact links in a reply use byte ranges. Additional public results can
+// only come from the terminal native receipt for an ordinary automatic turn.
+// This in-memory view is never serialized into a chat or future request.
 const linkLabels={page:"pageReceived",excerpt:"replyExcerpt",search:"replySearch",unmatched:"replyUnmatched"};
-function keepReplyLinks(reply,counts,rows,key) {
+function keepReplyLinks(reply,counts,key,rows=[],extra=[]) {
   const web=counts?.webDelivery;
-  if(!web||(!web.pages&&!web.searches)||!Array.isArray(rows)||rows.length<1||rows.length>16||
-     !reply.text||reply.text.length>65536)return;
+  if(!web||(!web.pages&&!web.searches)||!Array.isArray(rows)||!Array.isArray(extra)||
+     !reply.text||reply.text.length>65536||rows.length+extra.length>16||!(rows.length+extra.length))return;
   const bytes=new TextEncoder().encode(reply.text);
   if(bytes.length>65536)return;
-  let end=0;
   const links=[];
+  const add=(address,kind,mentioned)=>{
+    if(!known(linkLabels,kind)||(kind==="search"&&!web.searches)||(!mentioned&&kind==="unmatched")||
+       ((kind==="page"||kind==="excerpt")&&!web.pages)||!safeSource(address)||
+       links.some(entry=>entry.address===address))return false;
+    links.push({address,kind,mentioned});
+    return true;
+  };
+  let end=0;
   for(const row of rows) {
     if(!Array.isArray(row)||row.length!==3)return;
     const [start,size,kind]=row;
     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(size)||start<end||size<9||size>512||
-       start+size>bytes.length||!known(linkLabels,kind)||(kind==="search"&&!web.searches)||
-       ((kind==="page"||kind==="excerpt")&&!web.pages))return;
+       start+size>bytes.length)return;
     end=start+size;
-    const address=String.fromCharCode(...bytes.subarray(start,end));
-    if(!safeSource(address)||links.some(entry=>entry.address===address))return;
-    links.push({address,kind});
+    if(!add(String.fromCharCode(...bytes.subarray(start,end)),kind,true))return;
   }
+  for(const row of extra)if(!Array.isArray(row)||row.length!==2||!add(row[0],row[1],false))return;
   counts.citations={links,key,text:reply.text};
 }
 function replyLinksButton(message) {
@@ -1993,12 +1999,20 @@ function replyLinksButton(message) {
     !state.privateMode&&!state.offlineDemo&&!state.localOnly&&state.messages.at(-1)===message&&
     !message.partial&&!message.failure&&message.text===saved.text&&service()&&permissionKey(service())===saved.key;
   if(!live())return null;
-  const title=t("replyLinks");
+  const title=t("replySourceList");
   return dom("button",{type:"button",class:"context-button reply-links","aria-haspopup":"dialog",onclick:safe(()=>{
     if(!live())return;
-    page(title,[...saved.links.map(({address,kind})=>dom("section",{class:"card"},
-      dom("h3",{},t(linkLabels[kind])),dom("p",{dir:"ltr",class:"note"},address))),muted("replyLinkNote")],
-      null,"reply-link-context");
+    const body=[];
+    for(const mentioned of [true,false]) {
+      const rows=saved.links.filter(item=>item.mentioned===mentioned);
+      if(!rows.length)continue;
+      body.push(heading(mentioned?"replyLinks":body.length?"replyOtherSources":"replyProvidedSources"));
+      for(const {address,kind} of rows)body.push(dom("section",{class:"card"},
+        dom("div",{class:"row"},dom("h3",{},t(linkLabels[kind])),spacer(),
+          ico("copy",t("copyLink")+" · "+address,()=>{if(live())return copy(address);})),
+        dom("p",{dir:"ltr",class:"note"},address)));
+    }
+    page(title,[...body,muted("replyLinkNote")],null,"reply-link-context");
   })},icon("attach",15),dom("span",{},title+" · "+saved.links.length));
 }
 function toolActivityCard(message) {
@@ -5393,6 +5407,8 @@ async function sendMessage() {
       approvedRevision:revision,approvedLocal:!!model.localOnly,approvedImage:image?.token||"",
       approvedContext:parallel?undefined:context,approvedMainTools:parallel?access:undefined,
       publicReads:ordinary&&!noteTurn&&!!(preview.searchId||preview.readId||plan?.search),
+      ...(ordinary&&!noteTurn&&!plan&&!image&&!file&&!mode&&!context.switched&&(preview.searchId||preview.readId)
+        ?{reviewWebSources:true}:{}),
       ...(watchRead&&Number.isSafeInteger(searchFinishRevision)&&searchFinishRevision>=0
         ?{searchFinishRevision}:{finishFromSearch:false}),
       ...(automaticNotes?{automaticNotes:true,memoryRevision:revisionAtPreview}:{}),
@@ -5426,6 +5442,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   if(!plan&&canKeepActivity(request))task.timing=replyClock(started);
   if(model.localOnly)thread.localOnly=true;
   message.pending=true;
+  const previous=toolActivity.get(thread.messages.at(-1));
+  if(previous)delete previous.citations;
   thread.messages.push(message);
   thread.title=title;
   clearDictation();
@@ -5525,8 +5543,9 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       const completed=!task.revoked&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false;
       if(completed&&!task.direct&&!message.hasAttachment&&!photo&&!hasPrivateContext(reply)&&
          !request.approvedContext?.switched&&request.sourceService===model.id&&service()===model&&
-         permissionKey(model)===authorized&&result.webLinks)
-        keepReplyLinks(reply,counts,result.webLinks,authorized);
+         permissionKey(model)===authorized&&(result.webLinks||result.publicWebResults))
+        keepReplyLinks(reply,counts,authorized,result.webLinks,
+          request.publicReads&&request.reviewWebSources?result.publicWebResults:undefined);
       if(completed&&result.finalToolResults===true&&counts?.started>0&&counts.offered===reply.info.toolCount&&
          counts.started<=reply.info.calls&&reply.info.calls<=counts.proposed&&
          reply.info.rounds>=2&&reply.info.rounds<=counts.proposed+1&&!task.direct&&

@@ -844,7 +844,12 @@ final class Session {
             reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected),
             prefs.allowsChatTool("web_search") || prefs.allowsChatTool("page_read")
         else { return [] }
-        return previousTools?.replyLinks(current, user: messages[messages.count - 2], reply: reply) ?? []
+        let links = previousTools?.replyLinks(current, user: messages[messages.count - 2], reply: reply) ?? []
+        return links.filter { link in
+            if link.mentioned { return true }
+            return prefs.alwaysAllowReadTools && !prefs.confirmEveryTime
+                && prefs.allowsChatTool(link.source == .search ? "web_search" : "page_read")
+        }
     }
 
     func recentPageSites(for replyID: String) -> [ToolContinuity.PageSite] {

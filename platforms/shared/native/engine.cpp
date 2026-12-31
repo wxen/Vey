@@ -3170,12 +3170,13 @@ struct Task {
         size_t searches=0,pages=0,excerptSearches=0;
         bool seen=false,known=true;
 
-        // Compare only fitted rows within this turn. The host receives byte
-        // offsets into the final answer and a closed vocabulary. It cannot
-        // recover an additional URL from a result the model did not cite.
+        // Compare only fitted rows. The ordinary host receives byte ranges
+        // into the answer. It can also request exact public links returned
+        // by automatic web reads for a separate on-device list.
         enum class Source { search, excerpt, page };
         std::map<std::string,Source> observed;
-        bool overflow=false;
+        std::vector<std::string> available;
+        bool overflow=false,collectPublic=false;
 
         void index(bool read,const Json& result,const Json& row) {
             const auto it=row.find("url");
@@ -3186,15 +3187,20 @@ struct Task {
                 (result.value("truncated",false)||row.value("shortened",false)?Source::excerpt:Source::page);
             auto [position,fresh]=observed.emplace(address,source);
             if(!fresh)position->second=std::max(position->second,source);
-            if(observed.size()>48) {overflow=true;observed.clear();}
+            if(observed.size()>48) {overflow=true;observed.clear();available.clear();return;}
+            if(collectPublic&&std::find(available.begin(),available.end(),address)==available.end()&&
+               vey_public_result_path(reinterpret_cast<const uint8_t*>(address.data()),address.size())&&
+               safePage(address))available.push_back(address);
         }
 
         void projectLinks(Json& reply) const {
             if(overflow||observed.empty()||!(searches+pages))return;
             const auto& text=reply.at("text").get_ref<const std::string&>();
+            if(text.size()>65536)return;
             vey_reply_link ranges[16];
             const auto n=vey_reply_links(reinterpret_cast<const uint8_t*>(text.data()),text.size(),ranges,16);
             Json links=Json::array();
+            std::set<std::string> cited;
             for(size_t i=0;i<n;++i) {
                 const auto& range=ranges[i];
                 const auto address=text.substr(range.offset,range.length);
@@ -3203,8 +3209,19 @@ struct Task {
                 const auto kind=it==observed.end()?"unmatched":it->second==Source::page?"page":
                     it->second==Source::excerpt?"excerpt":"search";
                 links.push_back(Json::array({range.offset,range.length,kind}));
+                cited.insert(address);
+            }
+            Json extra=Json::array();
+            for(auto tier:{Source::page,Source::excerpt,Source::search}) {
+                for(const auto& address:available) {
+                    if(links.size()+extra.size()>=16)break;
+                    if(cited.count(address)||observed.at(address)!=tier)continue;
+                    extra.push_back(Json::array({address,tier==Source::page?"page":
+                        tier==Source::excerpt?"excerpt":"search"}));
+                }
             }
             if(!links.empty())reply["webLinks"]=std::move(links);
+            if(!extra.empty())reply["publicWebResults"]=std::move(extra);
         }
 
         static bool content(const Json& item,bool read,bool textOnly=false) {
@@ -4612,6 +4629,8 @@ struct Task {
                 pageRefs.clear();
             }
             if(reportActivity&&delivery.known&&(!searchId.empty()||!readId.empty())) {
+                delivery.collectPublic=automaticBatch&&!automaticNotes&&!typedQuestion.empty()&&source==target&&
+                    input.contains("reviewWebSources")&&input.at("reviewWebSources")==true;
                 for(auto i=messages.size()-calls.size();i<messages.size();++i) {
                     const auto& message=messages[i];
                     const auto& name=message.at("name").get_ref<const std::string&>();
