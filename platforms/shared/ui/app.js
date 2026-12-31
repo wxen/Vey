@@ -3085,13 +3085,22 @@ function power(text,index,open) {
   return close<1||!rest.startsWith("**",close)||/[\s,，。;；:：、!?！？]/.test(rest[close-1])||
     quantity.test(rest.slice(close+2));
 }
-function linked(text) {
+// Mark at most one unchanged literal, never a delimiter or URL. The
+// original text node can then move into <strong> without losing its index.
+function inlineLiteral(text,start,end,point) {
+  const value=text.slice(start,end);
+  if(!point||point.from<start||point.from+point.length>end)return value;
+  point.start=point.from-start;
+  point.node=document.createTextNode(value);
+  return point.node;
+}
+function linked(text,point=null) {
   const parts=[];
   let start=0,open=null;
   for(const {0:part,index} of text.matchAll(inlineTokens)) {
     if(part==="|"||part==="\x60")continue;
     if(parts.length>4096)return dom("span",{},text);
-    if(index>start)parts.push(text.slice(start,index));
+    if(index>start)parts.push(inlineLiteral(text,start,index,point));
     start=index+part.length;
     if(part[0]==="\\")parts.push(part[1]);
     else if(part[0]==="[") {
@@ -3115,7 +3124,7 @@ function linked(text) {
       parts.push(part);
     }
   }
-  if(start<text.length)parts.push(text.slice(start));
+  if(start<text.length)parts.push(inlineLiteral(text,start,text.length,point));
   return dom("span",{},parts);
 }
 // Only bare separators count. A literal pipe in a code sample or an escaped
@@ -3240,12 +3249,22 @@ function showReplyTable(table) {
   page(t("viewTable"),[dom("div",{class:"table-tools"},filter,column,direction),
     dom("div",{class:"table-summary"},status,reset),viewport],null,"reply-table-view");
 }
-function markdownView(text,live=null) {
+function markdownView(text,live=null,point=null) {
   const plain=()=>dom("div",{class:"prose"},dom("p",{},text));
   if(text.length>180000)return plain();
   const lines=text.split(/\r\n?|\n/);
   if(lines.length>8192)return plain();
   const root=dom("div",{class:"prose"});
+  // Only the settling reply supplies a point. Resolve its exact source
+  // line while the parser still knows which block owns it.
+  const inline=(value,line,count=1,indent=0)=>{
+    if(!point||point.line<line||point.line>=line+count)return linked(value);
+    if(point.rich)return projectedLine(linked(value),point);
+    if(!lines[point.line].startsWith(point.visible)||point.column<indent)return linked(value);
+    point.from=point.column-indent;
+    for(let i=line;i<point.line;i++)point.from+=lines[i].length+1;
+    return linked(value,point);
+  };
   const marker=/^( *)(?:(0|[1-9]\d{0,8})\.|[-*+])[ \t]+/;
   // A bare amount or arithmetic continuation needs its sign, including
   // immediately after a real list. Items with a description remain bullets.
@@ -3253,7 +3272,7 @@ function markdownView(text,live=null) {
   const listMarker=line=>amount.test(line)?null:marker.exec(line);
   // Keep each list inside its parent item. Count nesting levels, not
   // columns, since a two-space indent can be followed by a four-space one.
-  const appendItem=(stack,match)=>{
+  const appendItem=(stack,match,line)=>{
     const [,spaces,number]=match,kind=number===undefined?"ul":"ol";
     const indent=spaces.length;
     while(stack.length&&stack.at(-1).indent>indent)stack.pop();
@@ -3276,12 +3295,13 @@ function markdownView(text,live=null) {
       level.digits=number.length;
       if(level.digits>2)level.list.className=level.digits>4?"long-markers":"wide-markers";
     }
-    level.item=dom("li",number===undefined?{}:{value:Number(number)},linked(match.input.slice(match[0].length)));
+    level.item=dom("li",number===undefined?{}:{value:Number(number)},
+      inline(match.input.slice(match[0].length),line,1,match[0].length));
     level.list.append(level.item);
   };
-  let paragraph=[],remainingCells=256;
+  let paragraph=[],firstLine=0,remainingCells=256;
   const flush=()=>{
-    if(paragraph.length)root.append(dom("p",{},linked(paragraph.join("\n"))));
+    if(paragraph.length)root.append(dom("p",{},inline(paragraph.join("\n"),firstLine,paragraph.length)));
     paragraph=[];
   };
   for(let i=0; i<lines.length;) {
@@ -3334,7 +3354,8 @@ function markdownView(text,live=null) {
       flush();
       // Strip only a separated closing hash sequence. Keep C# and #tags.
       const title=heading[2].trim().replace(/[ \t]+#+$/,"").trimEnd();
-      root.append(dom(title?(heading[1].length>=3?"h3":"h2"):"p",{},linked(title||line)));
+      root.append(dom(title?(heading[1].length>=3?"h3":"h2"):"p",{},
+        inline(title||line,i-1,1,title?line.length-heading[2].trimStart().length:0)));
       continue;
     }
     // A greater-than sign can express a comparison. Keep numeric
@@ -3344,23 +3365,24 @@ function markdownView(text,live=null) {
     if(quote&&!/^[>=+\-−.,#\p{Sc}]/u.test(quote)&&
        (!/^\p{N}/u.test(quote)||/^\d{4} *年.*[。！？]/.test(quote))) {
       flush();
-      root.append(dom("blockquote",{},linked(quote)));
+      root.append(dom("blockquote",{},inline(quote,i-1,1,line.length-quote.length)));
       continue;
     }
     const first=listMarker(line);
     if(first&&first[1].length<=3) {
       flush();
       const stack=[];
-      appendItem(stack,first);
+      appendItem(stack,first,i-1);
       while(i<lines.length) {
         const gap=!lines[i].trim();
         const next=listMarker(lines[i+(gap?1:0)]||"");
         if(!next||(gap&&next[1].length<=stack[0].indent))break;
-        appendItem(stack,next);
         i+=gap?2:1;
+        appendItem(stack,next,i-1);
       }
       continue;
     }
+    if(!paragraph.length)firstLine=i-1;
     paragraph.push(line);
   }
   flush();
@@ -3382,7 +3404,7 @@ function details(message,inline=false) {
   if(info.recovered&&!state.temporary)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
   return dom("div",{class:"stats"},...values.map(x=>dom("span",{},x)));
 }
-function turn(message,position) {
+function turn(message,position,point=null) {
   const user=message.role==="user";
   const owner=state,source=message.text,{temporary,localOnly,offlineDemo}=owner;
   const live=()=>state===owner&&owner.messages[position]===message&&message.text===source&&
@@ -3396,7 +3418,7 @@ function turn(message,position) {
   const excerpt=hasExcerptNotice(message);
   if(excerpt)content.append(dom("p",{class:"muted"},issue?pageIssueText(issue):t("searchExcerptsOnly")));
   const complete=message.role==="assistant"&&!message.failure&&!message.partial&&!message.incomplete&&!message.pending;
-  if(source)content.append(user?dom("div",{class:"prose"},source):markdownView(source,complete?live:null));
+  if(source)content.append(user?dom("div",{class:"prose"},source):markdownView(source,complete?live:null,point));
   if(!user&&message.text) {
     const links=replyLinksButton(message);
     if(links)content.append(links);
@@ -3496,11 +3518,92 @@ function captureReading() {
   return {scroll:area.scrollTop,position:anchor.dataset.position,
     offset:anchor.getBoundingClientRect().top-top,live:lo===rows.length};
 }
+// Live formatting removes inline delimiters, but keeps every line break.
+// Take one reading sample only at settlement, before removing #output.
+function captureLivePoint(mark,run) {
+  const area=$("stream"),output=$("output"),selection=window.getSelection?.();
+  if(!selection||!document.createRange||output.firstChild!==run.first||
+     output.lastChild!==run.tail||output.childNodes.length!==run.count)return;
+  const selected=!selection.isCollapsed;
+  const top=area.getBoundingClientRect().top,height=area.clientHeight;
+  let range;
+  if(selected) {
+    if(selection.rangeCount!==1||!output.contains(selection.anchorNode)||!output.contains(selection.focusNode))return;
+    range=selection.getRangeAt(0);
+  } else {
+    if(!mark.live)return;
+    // A blank separator has no counterpart. Try the adjacent visible
+    // lines, always measuring the character we actually found.
+    const x=output.getBoundingClientRect().left+5,y=top+height*.35;
+    const line=parseFloat(getComputedStyle(output).lineHeight);
+    for(const step of [0,1,-1]) {
+      const at=y+step*line,caret=document.caretPositionFromPoint?.(x,at);
+      const hit=caret?document.createRange():document.caretRangeFromPoint?.(x,at);
+      if(caret)hit.setStart(caret.offsetNode,caret.offset);
+      if(!hit||!output.contains(hit.startContainer))continue;
+      const node=hit.startContainer,start=hit.startOffset;
+      if(node.nodeType!==3||start>=node.length||/\s/.test(node.data[start]))continue;
+      hit.setEnd(node,start+1);
+      range=hit;
+      break;
+    }
+    if(!range)return;
+  }
+  const node=range.startContainer;
+  if(node.nodeType!==3||range.endContainer!==node)return;
+  const length=range.endOffset-range.startOffset;
+  if(!length||length>4096)return;
+  const rect=range.getClientRects()[0];
+  if(!rect||rect.bottom<=top||rect.top>=top+height)return;
+  const before=document.createRange();
+  before.selectNodeContents(output);
+  before.setEnd(node,range.startOffset);
+  const prefix=before.toString(),parts=prefix.split(/\r\n?|\n/,8193);
+  if(parts.length>8192)return;
+  const column=parts.at(-1).length;
+  const visible=output.textContent.slice(prefix.length-column).split(/\r\n?|\n/,1)[0];
+  if(column+length>visible.length)return;
+  return {line:parts.length-1,column,length,visible,rich:node.parentNode!==output,
+    offset:rect.top-top,selected,backward:selected&&selection.anchorOffset===range.endOffset};
+}
+// A preformatted heading or emphasized line has already lost its
+// delimiters. Match its full projection before reusing the column.
+function projectedLine(span,point) {
+  if(span.textContent!==point.visible)return span;
+  let offset=point.column;
+  const walker=document.createTreeWalker(span,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode()) {
+    if(offset>=node.length){offset-=node.length;continue;}
+    if(offset+point.length<=node.length&&!node.parentElement.closest("button")) {
+      point.node=node;
+      point.start=offset;
+    }
+    break;
+  }
+  return span;
+}
 function restoreReading(mark,reply=null) {
   if(!mark){jumpLatest();return;}
   const area=$("stream");
   const node=mark.live?(reply?.querySelector(".prose")||(!reply&&$("output"))):
     mark.position!==undefined?$("messages").querySelector('[data-position="'+mark.position+'"]'):null;
+  const point=mark.point;
+  if(point?.node&&reply?.contains(point.node)&&
+     point.node.data.slice(point.start,point.start+point.length)===point.visible.slice(point.column,point.column+point.length)) {
+    const {node,start,length,selected,backward}=point,end=start+length;
+    const range=document.createRange();
+    range.setStart(node,start);range.setEnd(node,end);
+    const selection=window.getSelection?.(),active=document.activeElement;
+    if(selected&&selection?.isCollapsed&&(!selection.anchorNode||$("output").contains(selection.anchorNode))&&
+       !active?.isContentEditable&&!(active?.matches("textarea,input")&&active.value))
+      selection.setBaseAndExtent?.(node,backward?end:start,node,backward?start:end);
+    const rect=range.getClientRects()[0];
+    if(mark.live&&rect) {
+      area.scrollTop+=rect.top-area.getBoundingClientRect().top-point.offset;
+      updateLatest();
+      return;
+    }
+  }
   if(node)area.scrollTop+=node.getBoundingClientRect().top-area.getBoundingClientRect().top-mark.offset;
   else area.scrollTop=mark.scroll;
   updateLatest();
@@ -3513,8 +3616,8 @@ function rowScope() {
     state.temporary,state.localOnly,state.offlineDemo,state.private,state.privateMode,
     localChat(),service()?.id,config.revision,approvalEpoch]);
 }
-function messageRow(message,position,scope) {
-  const row=turn(message,position);
+function messageRow(message,position,scope,point=null) {
+  const row=turn(message,position,point);
   rowBindings.set(row,{owner:state,message,position,scope,role:message.role,text:message.text});
   return row;
 }
@@ -3570,7 +3673,7 @@ function renderMessages(mode="refresh",saved=null) {
   if(mode==="tail"&&renderedThread===state.id&&appendQuestion(offset,scope))return;
   if(mode==="reply"&&renderedThread===state.id) {
     const reply=state.messages[state.messages.length-1];
-    const row=messageRow(reply,state.messages.length-1,scope);
+    const row=messageRow(reply,state.messages.length-1,scope,saved?.point);
     $("messages").append(row);
     // The research shelf has a bounded lifetime. Retire controls whose
     // session receipts have expired without replacing unaffected rows.
@@ -5929,6 +6032,9 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(photo)void rpc("image.clear",{token:photo.token}).catch(report);
     if(task.review)keepResearch(reply,task.review);
     const mark=captureReading();
+    if(mark&&state===thread&&running===task&&typeof reply.text==="string"&&reply.text.length<=180000&&
+       task.outputRun&&reply.text.startsWith(task.partialText))
+      mark.point=captureLivePoint(mark,task.outputRun);
     delete message.pending;
     thread.messages.push(reply);
     running=null;

@@ -227,6 +227,76 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await draft.fill("");await latest.click();
     assert((await offset()).tail<=2);
   }
+  async function settledReading() {
+    // Keep the same words in three places. Both the selection and its
+    // position must belong to the middle occurrence in the actual reply.
+    const needle="Station 👩‍🚀 駅",line=needle+" · A second reading.";
+    const group="### Agenda\r\n\r\n- First\r\n- Second\r\n\r\n";
+    const table="Name | Seats\r\n--- | ---\r\nEast | 10\r\nWest | 21\r\n\r\n";
+    const prefix=line+"\r\n\r\n"+(group+table).repeat(8);
+    const suffix="\r\n\r\n"+group.repeat(12)+line;
+    const fields=Object.keys(records["thread-book"].messages.at(-1)).sort();
+    for(const kind of ["draft","backward","literal","revised"]) {
+      await begin("Reading "+kind);
+      const body=["backward","literal"].includes(kind)?"**"+needle+"** · A second reading.":line;
+      if(kind==="literal")await tick({event:"delta",value:prefix+body+suffix});
+      else {
+        await tick({event:"delta",value:prefix});
+        await tick({event:"delta",value:body+suffix});
+      }
+      const draft=page.locator("#draft");
+      if(kind==="draft")await draft.fill("Keep typing");
+      const measure=live=>page.evaluate(({live,kind,needle})=>{
+        const area=document.getElementById("stream"),draft=document.getElementById("draft");
+        const root=document.querySelector(live?"#output":"#messages .turn:last-child .prose");
+        const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),matches=[];
+        for(let n=walker.nextNode();n;n=walker.nextNode()) {
+          for(let i=n.data.indexOf(needle);i!==-1;i=n.data.indexOf(needle,i+needle.length)) {
+            const range=document.createRange();
+            range.setStart(n,i);range.setEnd(n,i+needle.length);matches.push(range);
+          }
+        }
+        const r=matches[1],selection=getSelection(),top=()=>area.getBoundingClientRect().top;
+        const y=()=>r.getBoundingClientRect().top-top();
+        if(live) {
+          if(kind==="draft")draft.setSelectionRange(4,4);
+          else {
+            draft.blur();
+            selection.setBaseAndExtent(r.endContainer,r.endOffset,r.startContainer,r.startOffset);
+          }
+          area.scrollTop+=y()-area.clientHeight/3;
+        }
+        return {matches:matches.length,y:y(),baseline:root.getBoundingClientRect().top-top(),
+          emphasized:r.startContainer.parentNode.localName==="strong",
+          backward:selection.anchorNode===r.endContainer&&selection.anchorOffset===r.endOffset&&
+            selection.focusNode===r.startContainer&&selection.focusOffset===r.startOffset&&selection.toString()===needle,
+          collapsed:selection.isCollapsed,typing:document.activeElement===draft&&draft.selectionStart===4&&
+            draft.selectionEnd===4&&draft.value==="Keep typing"};
+      },{live,kind,needle});
+      const before=await measure(true);
+      assert.equal(before.matches,3);
+      assert.equal(before.emphasized,kind==="backward");
+      assert(kind==="draft"?before.typing:before.backward);
+      await tick({event:"delta",value:"\r\n\r\nMore text."});
+      const text=(kind==="revised"?"Revised\r\n\r\n":"")+prefix+body+suffix+"\r\n\r\nMore text.\r\n\r\nDone.";
+      await tick({ok:true,value:{text}});
+      const after=await measure(false);
+      assert.equal(after.matches,3);
+      assert.equal(after.emphasized,["backward","literal"].includes(kind));
+      if(kind==="revised") {
+        assert(after.collapsed,"a changed source cannot inherit an old selection");
+        assert(Math.abs(after.baseline-before.baseline)<=2,"keep the container fallback after a revision");
+      } else {
+        assert(Math.abs(after.y-before.y)<=2,"the visible sentence moved on "+kind+" "+JSON.stringify({before,after}));
+        assert(kind==="draft"?after.typing&&after.collapsed:after.backward,"preserve selection direction and input focus");
+      }
+      const stored=records["thread-book"].messages.at(-1);
+      assert.equal(stored.text,text);
+      assert.deepEqual(Object.keys(stored).sort(),fields,"a reading position adds no stored fields");
+      await page.evaluate(()=>getSelection().removeAllRanges());
+      await latest.click();assert((await offset()).tail<=2);
+    }
+  }
   async function inspectFile() {
     const tap=control=>mode==="android"?control.tap():control.click();
     const labels={"en-US":["Review attachment","Use selection","Restore full text","Attachment excerpt","Remove attachment"],
@@ -528,6 +598,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     const final=await page.locator("#messages .turn:last-child .prose").boundingBox();
     assert(Math.abs(final.y-live)<=2,"transition to a formatted answer preserves the live baseline");
     await latest.click();
+    await settledReading();
     await begin("I will follow this one");
     await tick({event:"step",value:"request"});
     await tick({event:"delta",value:output});
@@ -617,7 +688,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     assert.equal(await panel.locator("[data-tool=page_read]").count(),0);
     assert.equal(await panel.locator("[data-tool=web_search]").count(),1);
     assert.equal(records.prefs.readVersion,0);
-    assert.equal(calls.filter(x=>x==="chat").length,6);
+    assert.equal(calls.filter(x=>x==="chat").length,10);
     assert.equal(reads.length,3,"reopening never replays a reply");
     await close();
     await temporarySends();
