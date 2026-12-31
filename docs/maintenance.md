@@ -8,7 +8,7 @@ Each SDK is separately versioned, licensed and testable. Apps pin a source revis
 | ai-providers-sdk | Request layouts, event decoding, effort and route decisions | [GitHub](https://github.com/wxen/ai-providers-sdk) · [Gitee](https://gitee.com/wxever/ai-providers-sdk) |
 | mcp-tools-sdk | Tool discovery, protocol adapters, JSON validation and local utilities | [GitHub](https://github.com/wxen/mcp-tools-sdk) · [Gitee](https://gitee.com/wxever/mcp-tools-sdk) |
 | im-gateway-sdk | Message normalization, persistent leases, deduplication and delivery state | [GitHub](https://github.com/wxen/im-gateway-sdk) · [Gitee](https://gitee.com/wxever/im-gateway-sdk) |
-| app-ui-sdk | Theme values and SwiftUI materials and controls | [GitHub](https://github.com/wxen/app-ui-sdk) · [Gitee](https://gitee.com/wxever/app-ui-sdk) |
+| app-ui-sdk | SwiftUI materials and controls, theme values, Apple reply markup and local reading text | [GitHub](https://github.com/wxen/app-ui-sdk) · [Gitee](https://gitee.com/wxever/app-ui-sdk) |
 | vey-plugins | Data-only catalog, public compiler, local text and Sub2API connections | [GitHub](https://github.com/wxen/vey-plugins) · [Gitee](https://gitee.com/wxever/vey-plugins) |
 
 ## Before a change

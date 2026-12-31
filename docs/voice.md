@@ -31,6 +31,16 @@ Tap the speaker under a reply to read it. The same control becomes **Stop readin
 
 The UI test on an existing iPhone simulator restored the original draft after both entry paths and found the reading switch. No microphone or call was started. [Silent boundary fixtures](../tests/apple-voice/boundary/README.md) check cancellation and replacement. A system synthesizer that reports no start within three seconds can lose the active indicator. Hardware audio quality and interruptions require a separate listening test.
 
+## Reading formatted replies
+
+The speaker under a message and the automatic reading preference use the same local text. For a recognized Markdown link the local voice reads its label. A visible bare URL remains text. Heading markers, emphasis delimiters, code fence controls and table rules are omitted from speech. The words in a heading, ordered list numbers, code bodies, operators and table values remain. Rows and list items get separate lines. Copy, share and model context keep the original source.
+
+On Apple devices, [AppUI](https://github.com/wxen/app-ui-sdk/blob/e534933772092a2327a04cafe76f5ef1356e8f3f/docs/replies.md) prepares the reading outside the UI thread. Stopping or changing messages invalidates the pending reading. A search excerpt notice stays local and comes before the reply. Local projection uses the original string for inputs over 65,536 UTF-8 bytes. Rendering limits can leave individual blocks literal. A recognized link with no visible words does not trigger playback by itself.
+
+A configured Apple speech service still receives the first 8,000 characters of the original reply, subject to the existing request normalization. This may include Markdown and URLs. A local-only notice is never added to that request. If the service fails and local fallback is permitted, the local reading uses the full reply. Cancelling skips fallback. This change leaves live audio, voice turns and explicit speech generation separate.
+
+For Android and Windows, see [the local reader](../platforms/shared/README.md#read-replies-aloud).
+
 ## Call modes
 
 Open **Voice chat** and choose a mode before starting. **Live model** opens first when a compatible live service is ready. If only a working chat model is available, Vey opens **Voice turns**. A compatible live model can listen while speaking. **Voice turns** uses a chat model, a transcription step, and optional speech output. The microphone is off while the answer is generated or read. Switching modes never sends an existing transcript to another service.

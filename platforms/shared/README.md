@@ -45,6 +45,8 @@ The [shared gesture and event checks](tests/dictation.cjs) and [Android callback
 
 ## Read replies aloud
 
+The speaker reads the rendered reply, including off-screen table cells and list entries. An item numbered 7 remains item 7 when earlier entries are missing. Labeled links contribute their text. The destination behind a label, the code language label and the copy control are omitted. Bare URLs and code examples remain literal. In the oversized plain-text fallback the displayed source is also the reading text. The shared reader makes no new web request or second DOM tree.
+
 Tap the speaker under an assistant reply. The same button stops playback while the voice is starting or speaking. Starting another reply replaces the first. Use **Stop reading** in the chat header when the reply has scrolled off screen. On narrow screens, look for the speaker next to **Stop**. A background transition, a new chat, dictation, revocation or a new send cancels playback.
 
 **Settings → Read new replies aloud** starts off. It applies only to new completed replies in a visible ordinary chat. It skips failed or interrupted turns, temporary conversations, local-only conversations and the offline demo. Temporary chats allow a manual tap with a recognized offline voice. Playback never opens the microphone. The choice stays on the device and is outside the portable appearance settings.

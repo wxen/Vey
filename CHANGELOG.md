@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use link labels, visible prose, original list numbers and code bodies for local reading. Skip hidden destinations on recognized links. Exact copy, sharing and model requests keep their sources.
+- Move Apple reply formatting to the pinned AppUI package. Prepare local readings away from the UI thread and discard a result if playback was stopped or replaced. Preserve the configured speech service's original request boundary.
+
 - Keep reply headings on one line of Markdown even when the body starts without a blank separator. Preserve arithmetic operators, explicit emphasis, inline code and original copy text. Give lists a hanging indent and keep tables within the width of the reply.
 - Use semibold emphasis and underline citations so they remain visible with a black accent.
 - On Apple devices, distinguish preparing, receiving audio and early termination while holding the microphone. Retain one earlier transcript or correction during a reviewed retry. Show built-in tool names in the current display language.

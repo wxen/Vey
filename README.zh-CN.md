@@ -17,6 +17,8 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 回答里的[标题](tests/apple-markdown/README.md)只影响当前行。正文恢复常规字重，算式和金额保留原有符号。Apple 端可以[对照手改文字与重试结果](docs/voice.md#recover-a-dictation)，选好再放进草稿。Android 和 Windows 端可以原位再按一次朗读按钮停止播放，向上翻看旧消息时也能从聊天顶部停止。
 
+[本机朗读](docs/voice.md#reading-formatted-replies)会读出链接标题，保留算式和代码，复制时仍提供原始 Markdown。回复里单独提到第 3 项和第 7 项时，显示和朗读都会保留这两个序号。
+
 ## Vey 1.7.0 预览版
 
 听写漏了一个词，可以回听原音再试。回复中途停顿，后续文字也能按顺序接上。普通对话里，模型可以把引用直接连到原始来源。
