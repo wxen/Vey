@@ -10,6 +10,7 @@ struct MessageCell: View {
     @State private var showInitialNotes = false
     @State private var showingActivity = false
     @State private var showResearch = false
+    @State private var selection: MessageSelection?
     private var outgoing: Bool { message.role == "user" }
     var body: some View {
         VStack(alignment: outgoing ? .trailing : .leading, spacing: 8) {
@@ -185,10 +186,15 @@ struct MessageCell: View {
         }
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
         .contextMenu { actions }
+        .sheet(item: $selection) { MessageSelectionSheet(selection: $0) }
     }
     @ViewBuilder var actions: some View {
         if !message.text.isEmpty {
             Button(L("Copy"), systemImage: "doc.on.doc") { copy() }
+            Button(L("Select text"), systemImage: "text.cursor") {
+                selection = MessageSelection(message, in: app)
+            }
+            .accessibilityIdentifier("select-message-text")
             ShareLink(item: message.qualifiedText) { Label(L("Share"), systemImage: "square.and.arrow.up") }
         }
         Button(L("Branch"), systemImage: "arrow.triangle.branch") { app.branch(message) }.disabled(

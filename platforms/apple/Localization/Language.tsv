@@ -932,3 +932,5 @@ Automatic memory · Note saved	自动记忆 · 记忆已保存	自動メモリ �
 Automatic memory · Note already exists	自动记忆 · 已有相同记忆	自動メモリ · 同じメモがすでにあります
 Automatic memory · Note not saved	自动记忆 · 记忆未保存	自動メモリ · メモは保存されませんでした
 Some search results were already shortened before analysis.	部分搜索结果在交给研究任务前就已经截短。	分析に渡される前に、検索結果の一部がすでに短縮されていました。
+Select text	选择文字	テキストを選択
+Copy the selection, or all text if nothing is selected.	复制选中的文字，未选择时复制全文。	選択したテキストをコピーします。何も選択していない場合は全文をコピーします。
