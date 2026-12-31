@@ -21,6 +21,7 @@ struct Composer: View {
         let clip: VoiceClip?
     }
     @State private var showingFiles = false
+    @State private var fileReview: Session.TextReview?
     @State private var pickerSource: Session.NavigationSource?
     @State private var item: PhotosPickerItem?
     @State private var showingPhotos = false
@@ -82,10 +83,26 @@ struct Composer: View {
                     if let data = file.image, let image = Platform.image(data) {
                         image.resizable().scaledToFill().frame(width: 46, height: 46).clipShape(
                             RoundedRectangle(cornerRadius: 11))
+                        Text(verbatim: file.name).font(.callout).lineLimit(1)
                     } else {
-                        Image(systemName: "doc.text").font(.title2)
+                        Button {
+                            guard file.id == app.attachment?.id, !busy, !pressing else { return }
+                            focus = false
+                            fileReview = app.reviewAttachment()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: file.original == nil ? "doc.text" : "text.quote")
+                                Text(verbatim: file.name).font(.callout).lineLimit(1)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(file.text?.isEmpty != false || app.running || app.preparing || busy || pressing)
+                        .accessibilityLabel(L("Review attachment") + " · " + file.name)
+                        .accessibilityIdentifier("review-attachment")
                     }
-                    Text(file.name).font(.callout).lineLimit(1)
                     Spacer()
                     IconButton(icon: "xmark.circle.fill", label: "Remove", size: 30) { app.attachment = nil }
                 }.padding(.horizontal, 10).padding(.top, 4)
@@ -260,6 +277,9 @@ struct Composer: View {
             }, onDelete: { clip in
                 if mic.recent?.id == clip.id { clearShortcut() }
             }, preview: review.clip?.id == mic.recent?.id && review.clip != nil ? mic.unconfirmed : "")
+        }
+        .sheet(item: $fileReview) { review in
+            AttachmentReviewSheet(review: review)
         }
         .sheet(isPresented: $researchEditor) {
             ResearchEditor(plan: app.researchPlan, thread: app.current.id)

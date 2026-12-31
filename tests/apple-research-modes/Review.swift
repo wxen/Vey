@@ -52,6 +52,76 @@ extension Integration {
         print("Eight manual documents plus the current attachment reached the worker and synthesis. Oversized selection blocked.")
     }
 
+    /// A file may be much longer than the initial attachment window.
+    /// Check the actual provider bytes, including the local-tool round,
+    /// and the host's decision when the user rejects an earlier disclosure.
+    @MainActor static func attachmentSelection() async throws {
+        let keep = "LanternHall is closed on Sunday. 北门不开放。"
+        let raw = "OmittedBefore " + String(repeating: "a", count: 12_010) + " " + keep + " OmittedAfter"
+        for temporary in [false, true] {
+            let app = Session()
+            let (agent, service) = configured(app.store)
+            app.prefs.services = [service]
+            app.prefs.selectedChat = service.id
+            app.mode = .chat
+            app.current.privateMode = temporary
+            app.draft = "When is the hall closed?"
+            app.attachment = Attachment(name: "OmittedFilename.txt", text: raw)
+            app.send()
+            guard let first = app.delivery else { fatalError("An attached file requires review") }
+            precondition(first.canRemember == false)
+            app.dismissDelivery(first.id)
+            let review = app.reviewAttachment()!
+            precondition(app.keepAttachmentSelection((raw as NSString).range(of: keep), in: review))
+            app.approve(first, remember: false)
+            precondition(app.pendingPrompt == nil && app.attachment?.original?.text == raw)
+            app.send()
+            guard let second = app.delivery else { fatalError("An excerpt requires its own review") }
+            precondition(!second.canRemember && second.attachmentID != first.attachmentID)
+            precondition(!second.data.joined().contains("Omitted"))
+            app.dismissDelivery(second.id)
+            precondition(app.attachment?.text == keep && app.attachment?.original?.text == raw)
+            app.send()
+            guard let last = app.delivery else { fatalError("A declined excerpt must stay in the composer") }
+            app.approve(last, remember: true)
+            guard let pending = app.pendingPrompt else { fatalError("Missing staged message") }
+            precondition(pending.user.attachmentExcerpt == keep && pending.attachmentID == last.attachmentID)
+            precondition(pending.user.filename == L("Attachment excerpt"))
+            precondition(app.prefs.approvals.isEmpty)
+            let history = [pending.user]
+            if !temporary { try await app.store.persist(pending.thread, messages: history) }
+            let turn = UserTurn(conversation: pending.thread, history: history, research: false, image: nil, mime: nil)
+            await Fixture.shared.reset(["shared-passage", "stop"])
+            try await agent.run(turn)
+            let (calls, _) = await Fixture.shared.result()
+            precondition(calls.count == 2)
+            for payload in calls {
+                let wire = String(decoding: payload, as: UTF8.self)
+                precondition(!wire.contains("Omitted") && !wire.contains(String(repeating: "a", count: 200)))
+                let messages = try Native.object(payload).objects("messages")
+                precondition(messages.contains { $0.string("role") == "user" && $0.string("content").contains(keep) })
+            }
+            let tool = try Native.object(calls[1]).objects("messages").last!
+            precondition(tool.string("tool_call_id") == "excerpt-a" && tool.string("content").contains(keep))
+            if !temporary {
+                var plan = ResearchPlan()
+                plan.count = 2
+                plan.search = false
+                let study = UserTurn(conversation: pending.thread, history: history, research: true, image: nil,
+                                     mime: nil, researchPlan: plan)
+                await Fixture.shared.reset(["stop", "stop"])
+                let (packet, _, bench) = try await agent.prepare(study, routes: [service])
+                let (jobs, _) = await Fixture.shared.result()
+                precondition(jobs.count == 2 && bench.attachmentCount == 1)
+                let prepared = try Native.json(packet)
+                for body in jobs.map({ String(decoding: $0, as: UTF8.self) }) + [prepared] {
+                    precondition(body.contains("LanternHall") && !body.contains("Omitted"))
+                }
+            }
+        }
+        print("Only selected text reached chat, document lookup, two research inputs and synthesis.")
+    }
+
     @MainActor static func reviewLifecycle() async throws {
         func setup() -> Session {
             let app = Session()

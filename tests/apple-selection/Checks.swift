@@ -85,6 +85,31 @@ import SwiftUI
                 precondition(reader.value(for: sample, source: true) == sample)
                 precondition(reader.value(for: expected, source: false) == nil)
                 print("PASS AppKit read-only selection across a paragraph, two list items and table cells")
+                let finder = MessageSelectionReader(tracking: true)
+                let raw = "North 北\r\n" + String(repeating: "東", count: 12_400) + " NORTH 👩🏽‍💻 café"
+                let pane = NativeMessageText.make(raw, source: false, size: 17)
+                guard let editor = pane.documentView as? NSTextView else { fatalError() }
+                finder.bind(editor, source: false)
+                precondition(!finder.hasSelection && !editor.isEditable)
+                precondition(finder.find("north", in: raw, backwards: false))
+                precondition(finder.value(for: raw, source: false) == "North" && finder.hasSelection)
+                precondition(finder.find("North", in: raw, backwards: false))
+                precondition(finder.value(for: raw, source: false) == "NORTH")
+                precondition(finder.find("North", in: raw, backwards: false))
+                precondition(finder.selectedRange(in: raw, source: false)?.location == 0)
+                precondition(finder.find("North", in: raw, backwards: true))
+                precondition(finder.selectedRange(in: raw, source: false)!.location > 12_000)
+                precondition(finder.find("👩", in: raw, backwards: false))
+                precondition(finder.value(for: raw, source: false) == "👩🏽‍💻")
+                precondition(!finder.find("missing", in: raw, backwards: true))
+                precondition(!finder.hasSelection && finder.selectedRange(in: raw, source: false)?.length == 0)
+                precondition(!finder.find("North", in: raw + " changed", backwards: false))
+                precondition(finder.selectedRange(in: raw, source: true) == nil)
+                editor.setSelectedRange((raw as NSString).range(of: "café"))
+                precondition(finder.hasSelection && finder.value(for: raw, source: false) == "café")
+                finder.clearMatch()
+                precondition(!finder.hasSelection)
+                print("PASS attachment search, repeated labels, wrapped navigation, CRLF and composed emoji")
             }
         #endif
     }

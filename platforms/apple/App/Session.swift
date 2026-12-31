@@ -58,6 +58,19 @@ struct Attachment: Identifiable, Sendable {
     var text: String?
     var image: Data?
     var mime: String?
+
+    /// One local undo target. Never pass the unselected text to a turn.
+    struct Original: Sendable {
+        let name: String
+        let text: String
+        let selection: NSRange
+    }
+    var original: Original?
+    var outbound: Self {
+        var result = self
+        result.original = nil
+        return result
+    }
 }
 
 /// Ephemeral UI state only. A denied preflight must not create a durable user row.
@@ -967,7 +980,7 @@ final class Session {
             presetHintThread = nil
         #endif
         let text = deliveryQuestion
-        let attach = attachment
+        let attach = attachment?.outbound
         var action = mode
         if action == .chat && selected == nil && offersShortcut(.calculate) {
             if text.range(of: #"^[0-9\s\+\-*/^().%×÷−]+$"#, options: .regularExpression) != nil {
@@ -1279,6 +1292,68 @@ extension Session {
             && old.attachment == now.attachment && old.fileTicket == now.fileTicket
             && old.privateChat == now.privateChat && old.local == now.local
             && old.recipient == now.recipient && old.mode == now.mode
+    }
+
+    /// Only an explicit selection can replace an attachment. Changing the
+    /// destination or revisiting the same conversation retires the old sheet.
+    struct TextReview: Identifiable {
+        let id = uuid()
+        let source: NavigationSource
+        let epoch: String
+        let name: String
+        let text: String
+        let attached: String
+        let selection: NSRange?
+        var isExcerpt: Bool { selection != nil }
+    }
+
+    func reviewAttachment() -> TextReview? {
+        guard let item = attachment, item.image == nil, let body = item.text, !body.isEmpty,
+            !TransferMarker.contains(body) else { return nil }
+        let review = TextReview(source: navigationSource, epoch: composerEpoch, name: item.name,
+                                text: item.original?.text ?? body, attached: body, selection: item.original?.selection)
+        return canUpdateAttachment(review) ? review : nil
+    }
+
+    func canUpdateAttachment(_ review: TextReview) -> Bool {
+        !running && !preparing && !navigationPending && delivery == nil && decision == nil && panel == nil
+            && !voiceBoundary.dictating && acceptsAttachment(from: review.source)
+            && composerEpoch == review.epoch && attachment?.image == nil && attachment?.name == review.name
+            && attachment?.original?.selection == review.selection
+            && attachment?.text?.utf8.elementsEqual(review.attached.utf8) == true
+            && (attachment?.original?.text ?? review.attached).utf8.elementsEqual(review.text.utf8)
+    }
+
+    /// The native editors count UTF-16 units. Use String boundaries so a
+    /// selected span cannot split an emoji, a combining sequence or CRLF.
+    func keepAttachmentSelection(_ selection: NSRange, in review: TextReview) -> Bool {
+        guard canUpdateAttachment(review), let item = attachment, selection.location >= 0,
+              selection.length > 0, selection.location <= review.text.utf16.count,
+              selection.length <= review.text.utf16.count - selection.location,
+              let range = Range(selection, in: review.text),
+              range.lowerBound.samePosition(in: review.text) != nil,
+              range.upperBound.samePosition(in: review.text) != nil else { return false }
+        let span = review.text[range]
+        guard span.contains(where: { !$0.isWhitespace }) else { return false }
+        let excerpt = String(span)
+        guard !TransferMarker.contains(excerpt) else { return false }
+        if review.text.utf8.elementsEqual(excerpt.utf8) {
+            return !review.isExcerpt || restoreAttachment(review)
+        }
+        if review.selection == selection { return true }
+        // Use a fresh attachment ID for the new approval and keep the full
+        // original, never an intermediate excerpt, as the local undo target.
+        let original = Attachment.Original(name: item.original?.name ?? item.name,
+                                           text: review.text, selection: selection)
+        attachment = Attachment(name: L("Attachment excerpt"), text: excerpt, original: original)
+        return true
+    }
+
+    func restoreAttachment(_ review: TextReview) -> Bool {
+        guard canUpdateAttachment(review), review.isExcerpt, let original = attachment?.original,
+              !TransferMarker.contains(original.text) else { return false }
+        attachment = Attachment(name: original.name, text: original.text)
+        return true
     }
 
     private func canPark(replacing id: String?) -> Bool {

@@ -962,3 +962,15 @@ Ascending	升序	昇順
 Descending	降序	降順
 Reset order	恢复原序	元の順序に戻す
 {rows} rows	{rows} 行	{rows} 行
+No matching text	没有找到相符的文字	一致する文字がありません
+Select a passage to attach. The original file stays unchanged.	选择要附上的文字。原文件不会被修改。	添付する部分を選択してください。元のファイルは変更されません。
+This is extracted text. The original document may contain more.	这里显示提取出的文字，原文档可能还有其他内容。	抽出したテキストを表示しています。原本にはほかにも内容がある場合があります。
+Choose one nonempty passage of complete characters.	请选择一段非空文字，包含完整字符。	空白だけの範囲や文字の途中を避けて選択してください。
+The initial chat request can include up to the first 12,000 characters.	首次聊天请求最多附上开头的 12,000 个字符。	最初のチャットリクエストには先頭から最大12,000文字が含まれます。
+Review attachment	查看附件	添付を確認
+Use selection	仅附上选中内容	選択した部分だけ添付
+Restore full text	恢复全部文字	全文に戻す
+Attachment excerpt	附件节选	添付の抜粋
+Find in attachment	在附件中查找	添付内を検索
+Previous match	上一处匹配	前の一致箇所
+Next match	下一处匹配	次の一致箇所

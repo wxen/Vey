@@ -37,6 +37,7 @@
 		127C5DEC5AF6D30C9C3F9D70 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CDE318E470EB7E565B51F /* Workspace.swift */; };
 		1288CD918E44F6389FEB511E /* DocumentRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6E2FF81F1AADF27363CC22 /* DocumentRecognition.swift */; };
 		12F2DE3B4747F6E516E589E4 /* ResearchPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51C6F24AC21DEE54E5FF0D7 /* ResearchPlan.swift */; };
+		1322B4B950C196CCE57BD1F8 /* AttachmentReviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0046BE638ED9AE4B57D235 /* AttachmentReviewSheet.swift */; };
 		13585337D69F4FA406008231 /* VoiceTurns.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8668E6DC43E2F5CC9A768A5 /* VoiceTurns.swift */; };
 		13D677B6E4D2EDE74034124D /* Organization.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC46D3C43F504CD99CE77077 /* Organization.swift */; };
 		14244A65BD97CC3D22F2BC0F /* IncludedNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5E6300B1C6C495197B30BD /* IncludedNotes.swift */; };
@@ -120,6 +121,7 @@
 		4EBA2CE9D09A948B60467179 /* NearbyCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7750C995B9A8A946C95BBB /* NearbyCrypto.swift */; };
 		5010762829C18BA690B100DE /* ServicesMenu.strings in Resources */ = {isa = PBXBuildFile; fileRef = AA79CE6AED5DD46AAD26325F /* ServicesMenu.strings */; };
 		501F6D7E059B029A628CCC42 /* CanvasPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A7755DA48EBEAF27D9F164 /* CanvasPage.swift */; };
+		514C47809C1026785EBE3F3F /* AttachmentReviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0046BE638ED9AE4B57D235 /* AttachmentReviewSheet.swift */; };
 		51507D109C7BE6EE51F7CDBE /* Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04B56467576824112EA77A5 /* Tasks.swift */; };
 		51B2E5AC0205665A4F6DBD61 /* MessageDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF21924760D667802923586F /* MessageDelivery.swift */; };
 		51FF912479F0F4CAD029AFD7 /* DraftIntake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87F7EA2B676526D75CFD8C24 /* DraftIntake.swift */; };
@@ -313,6 +315,7 @@
 		CD4FADF367097575B6356806 /* Surfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7CCDD4CBE4984B0EEB39807 /* Surfaces.swift */; };
 		CF22E50537758C7155E5F3BA /* PluginPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 635B03E2840E2585FA7F3A30 /* PluginPage.swift */; };
 		CFFFF40E57FDF17A502A77DC /* Live.tsv in Resources */ = {isa = PBXBuildFile; fileRef = E61E0D79AEB998075877FAC6 /* Live.tsv */; };
+		D36EC56D088C3203EB316933 /* AttachmentReviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0046BE638ED9AE4B57D235 /* AttachmentReviewSheet.swift */; };
 		D62ADFC1C0A07DD5A91A059A /* NotebookRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5167687B8CDB7F498405AFA3 /* NotebookRows.swift */; };
 		D67C9F0D0448B436C1AEE9E9 /* Messaging.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 61C98D7ECB635C5BE0838D5B /* Messaging.tsv */; };
 		D6D10BAA3C29538A9FCF31E7 /* History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D47E4D6CFB2048A95B00F0 /* History.swift */; };
@@ -437,6 +440,7 @@
 		1AAFBE5EDF88B6B9D2F419DF /* DraftActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftActions.swift; sourceTree = "<group>"; };
 		1ADFA1FE683BFF9539277648 /* NearbyRadio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyRadio.swift; sourceTree = "<group>"; };
 		1BF4CF3542982BBE0841DDE1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		1C0046BE638ED9AE4B57D235 /* AttachmentReviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentReviewSheet.swift; sourceTree = "<group>"; };
 		1D960EC2E8B38EDE9DB66A63 /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		23D47E4D6CFB2048A95B00F0 /* History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
 		268E3EBE8BF18F9F2A37C577 /* WidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetViews.swift; sourceTree = "<group>"; };
@@ -835,6 +839,7 @@
 			isa = PBXGroup;
 			children = (
 				EB0EF498F564EB31385EC425 /* AppAccent.swift */,
+				1C0046BE638ED9AE4B57D235 /* AttachmentReviewSheet.swift */,
 				38A7755DA48EBEAF27D9F164 /* CanvasPage.swift */,
 				567CAC8BFB45B2137903EA71 /* ChatPage.swift */,
 				444E52178005B3D692184C4D /* Composer.swift */,
@@ -1343,6 +1348,7 @@
 				A88A7DACFB7BC1073CDE737B /* Agent.swift in Sources */,
 				AE081BDE370AD6FB91C2F61A /* AppAccent.swift in Sources */,
 				DEA46B34C0A0D2F096F1BCC8 /* AppleSpeech.swift in Sources */,
+				D36EC56D088C3203EB316933 /* AttachmentReviewSheet.swift in Sources */,
 				1A2A4A3BF65917FD9DD95337 /* CanvasPage.swift in Sources */,
 				7B678B2FAA8E1E07039A8449 /* Catalog.cpp in Sources */,
 				ED71742921E732CF31F1D458 /* ChatPage.swift in Sources */,
@@ -1449,6 +1455,7 @@
 				22C11F99B8BBF25843804B43 /* Agent.swift in Sources */,
 				25111ADB1151DF93D6ECFBB5 /* AppAccent.swift in Sources */,
 				82EFEE0852411905EBF00245 /* AppleSpeech.swift in Sources */,
+				514C47809C1026785EBE3F3F /* AttachmentReviewSheet.swift in Sources */,
 				239DAEA560A7FA81AD56CDEC /* CanvasPage.swift in Sources */,
 				18EFF2BA7D880368E9758099 /* Catalog.cpp in Sources */,
 				AFC293A7EDC25EB027750900 /* ChatPage.swift in Sources */,
@@ -1576,6 +1583,7 @@
 				F80CA3FE1A0C47EC91B98EB0 /* Agent.swift in Sources */,
 				7754669EB3FAB0A9576BA05B /* AppAccent.swift in Sources */,
 				C48CDAE35B11C8FF1920CD5A /* AppleSpeech.swift in Sources */,
+				1322B4B950C196CCE57BD1F8 /* AttachmentReviewSheet.swift in Sources */,
 				501F6D7E059B029A628CCC42 /* CanvasPage.swift in Sources */,
 				CB876D579887909E2BA912A0 /* Catalog.cpp in Sources */,
 				340DEDDE0A8EE0A52D3A0438 /* ChatPage.swift in Sources */,

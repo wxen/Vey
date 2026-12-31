@@ -92,6 +92,13 @@ actor Fixture {
             let choice: Object = ["message": part, "finish_reason": value == "half-tool" ? "tool_calls" : "stop"]
             return try JSONSerialization.data(withJSONObject: ["choices": [choice]])
         }
+        if value == "shared-passage" {
+            let call: Object = ["id": "excerpt-a", "type": "function", "function": [
+                "name": "document_find", "arguments": #"{"query":"LanternHall"}"#]]
+            let assistant: Object = ["role": "assistant", "tool_calls": [call]]
+            let row: Object = ["message": assistant, "finish_reason": "tool_calls"]
+            return try JSONSerialization.data(withJSONObject: ["choices": [row]])
+        }
         if value == "unoffered" {
             let tool: Object = ["id":"missing-slot","type":"function","function":[
                 "name":"memory_search","arguments":#"{"query":"UNAVAILABLE_SENTINEL"}"#]]
@@ -439,6 +446,7 @@ actor Fixture {
         try await libraryChecks()
         try await followUp()
         try await reviewLifecycle()
+        try await attachmentSelection()
         for mode in [ResearchWorkerMode.standard, .extended, .fast] {
             try await test(mode, replies: ["stop","stop","stop","stop"])
             try await test(mode, research: false, replies: ["stop"])

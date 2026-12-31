@@ -400,6 +400,84 @@ import Foundation
         print("Private, local, attachment, source-change, delayed file and plan checks passed.")
         do {
             let s = session()
+            let prefix = "PrivateMarker-Excluded-Before\n" + String(repeating: "開", count: 12_050)
+            let focus = " A\u{301} 👩🏽‍💻\r\nKeep the loading bay closed. 閉鎖中。 "
+            let full = prefix + focus + "\nPrivateMarker-Excluded-After"
+            s.draft = "Check the last sentence."
+            s.attachment = Attachment(name: "PrivateMarker-name", text: full)
+            let prior = s.reviewAttachment()!
+            let initialID = s.attachment!.id
+            let selection = (full as NSString).range(of: focus)
+            precondition(selection.location > 12_000)
+            let emoji = (full as NSString).range(of: "👩🏽‍💻")
+            let newline = (full as NSString).range(of: "\r\n")
+            for range in [NSRange(location: 0,length: 0), NSRange(location: -1,length: 1),
+                          NSRange(location: NSNotFound,length: 1), NSRange(location: 1,length: Int.max),
+                          NSRange(location: emoji.location,length: 1), NSRange(location: emoji.location,length: 2),
+                          NSRange(location: newline.location,length: 1), NSRange(location: newline.location + 1,length: 8),
+                          NSRange(location: emoji.location + 1,length: 6),
+                          NSRange(location: selection.location + 1,length: 1),
+                          NSRange(location: selection.location,length: 1)] {
+                precondition(!s.keepAttachmentSelection(range, in: prior))
+                precondition(s.attachment?.id == initialID)
+            }
+            s.delivery = "pending"
+            precondition(!s.keepAttachmentSelection(selection,in: prior))
+            s.delivery = nil
+            s.running = true
+            precondition(!s.canUpdateAttachment(prior))
+            s.running = false
+            s.prefs.selectedChat = second.id
+            precondition(!s.canUpdateAttachment(prior))
+            s.prefs.selectedChat = first.id
+            precondition(s.keepAttachmentSelection(selection, in: prior))
+            let outbound = s.attachment!.outbound
+            precondition(outbound.text?.utf8.elementsEqual(focus.utf8) == true && outbound.original == nil)
+            precondition(outbound.id != initialID && outbound.name == "Attachment excerpt")
+            precondition(s.draft == "Check the last sentence." && !s.canUpdateAttachment(prior))
+            let selected = s.reviewAttachment()!
+            precondition(selected.isExcerpt && selected.attached == focus && selected.text == full)
+            precondition(selected.selection == selection)
+            let narrowed = (full as NSString).range(of: "閉鎖中。")
+            precondition(s.keepAttachmentSelection(narrowed, in: selected))
+            precondition(!s.restoreAttachment(selected))
+            let again = s.reviewAttachment()!
+            precondition(again.attached == "閉鎖中。" && again.selection == narrowed && s.attachment?.id != outbound.id)
+            let message = Message(role: "user", text: s.draft, filename: outbound.name, attachmentExcerpt: outbound.text)
+            let record = try JSONEncoder().encode(message)
+            precondition(!String(decoding: record, as: UTF8.self).contains("PrivateMarker"))
+            let saved = Conversation(title: "Selection review", modelID: first.id)
+            try await store.persist(saved, messages: [message])
+            let restored = try await store.transcript(saved.id)
+            precondition(restored.last?.attachmentExcerpt?.utf8.elementsEqual(focus.utf8) == true)
+            precondition(s.restoreAttachment(again))
+            precondition(s.attachment?.text?.utf8.elementsEqual(full.utf8) == true)
+            precondition(s.attachment?.name == "PrivateMarker-name" && s.attachment?.original == nil)
+            precondition(!s.restoreAttachment(again) && s.attachment?.id != initialID)
+            let valid = s.reviewAttachment()!
+            s.attachment = nil
+            precondition(!s.keepAttachmentSelection(selection, in: valid))
+            s.attachment = Attachment(name: "Same word", text: "word and word")
+            let identical = s.reviewAttachment()!
+            let last = NSRange(location: 9, length: 4)
+            precondition(s.keepAttachmentSelection(last, in: identical))
+            let lastReview = s.reviewAttachment()!
+            precondition(lastReview.selection == last && lastReview.attached == "word")
+            s.loadingToken = uuid()
+            precondition(!s.restoreAttachment(lastReview))
+            s.attachment = Attachment(name: "Photo", image: Data([1]), mime: "image/png")
+            precondition(s.reviewAttachment() == nil)
+            s.attachment = Attachment(name: "Transfer", text: TransferMarker.header + ".." + String(repeating: "A", count: 60))
+            precondition(s.reviewAttachment() == nil)
+            s.current.privateMode = true
+            s.attachment = Attachment(name: "Notes", text: "private preview")
+            let temporary = s.reviewAttachment()!
+            s.current.privateMode = false
+            precondition(!s.canUpdateAttachment(temporary))
+        }
+        print("Attachment preview, exact excerpt, restore, invalidation and local history boundaries passed.")
+        do {
+            let s = session()
             await s.choose(a)?.value
             s.running = true
             s.draft = alpha

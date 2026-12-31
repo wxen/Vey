@@ -9,6 +9,9 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     var notebookRevision = 0
     var reviewingLibrary: String?
     var navigationPending = false
+    var changingChat = false
+    var composerEpoch = uuid()
+    var fileTicket = uuid()
     let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1] + ".approval"), origin: "review")
     var current = Conversation(title: "")
     var messages = [Message]()
@@ -63,6 +66,7 @@ code=section('import Foundation','    var incomingTransfer:')+'''    var panel: 
     func stopAutomatic() { automaticStops += 1 }
 }
 '''
+code+="\nextension Session {\n"+section("    struct NavigationSource:", "    struct Departure:")+section("    var navigationSource:", "    private func canPark(")+"}\n"
 organization=Path("platforms/apple/App/Organization.swift").read_text()
 a=organization.index("    func maintain(")
 b=organization.index("    // Only committed conversations",a)

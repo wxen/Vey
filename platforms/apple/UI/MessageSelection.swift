@@ -54,34 +54,116 @@ struct MessageSelection: Identifiable, Sendable {
     }
 }
 
-/// Query the live native selection only when the user explicitly taps Copy.
-/// Retain neither a second message nor a stale range across mode changes.
-@MainActor final class MessageSelectionReader {
+/// Read the exact range from the native editor on demand. File previews
+/// observe one bit of selection state so empty selections cannot be sent.
+@MainActor @Observable final class MessageSelectionReader: NSObject {
     #if os(macOS)
         typealias Editor = NSTextView
     #else
         typealias Editor = UITextView
     #endif
-    private weak var editor: Editor?
-    private var source = false
+    @ObservationIgnored private weak var editor: Editor?
+    @ObservationIgnored private var source = false
+    private let tracking: Bool
+    private(set) var hasSelection = false
+
+    init(tracking: Bool = false) {
+        self.tracking = tracking
+        super.init()
+    }
+
     func bind(_ view: Editor, source: Bool) {
         editor = view
         self.source = source
+        if tracking {
+            view.delegate = self
+            changed(view)
+        }
+    }
+
+    fileprivate func changed(_ view: Editor) {
+        guard tracking, view === editor else { return }
+        let present = current(view).map { $0.length > 0 } ?? false
+        if hasSelection != present { hasSelection = present }
+    }
+
+    private func current(_ view: Editor) -> NSRange? {
+        #if os(macOS)
+            guard view.selectedRanges.count == 1 else { return nil }
+            return view.selectedRange()
+        #else
+            return view.selectedRange
+        #endif
+    }
+
+    private func matches(_ view: Editor, _ text: String, _ source: Bool) -> Bool {
+        guard self.source == source else { return false }
+        #if os(macOS)
+            return view.string.utf8.elementsEqual(text.utf8)
+        #else
+            return (view.text ?? "").utf8.elementsEqual(text.utf8)
+        #endif
+    }
+
+    func selectedRange(in text: String, source: Bool) -> NSRange? {
+        guard let editor, matches(editor, text, source), let chosen = current(editor),
+              chosen.location >= 0, chosen.length >= 0, chosen.location <= text.utf16.count,
+              chosen.length <= text.utf16.count - chosen.location else { return nil }
+        return chosen
     }
 
     func value(for text: String, source: Bool) -> String? {
-        guard let editor, self.source == source else { return nil }
+        guard let selected = selectedRange(in: text, source: source) else { return nil }
+        if selected.length == 0 { return text }
+        guard let span = Range(selected, in: text), span.lowerBound.samePosition(in: text) != nil,
+              span.upperBound.samePosition(in: text) != nil else { return nil }
+        return String(text[span])
+    }
+
+    func highlight(_ range: NSRange, in text: String) -> Bool {
+        guard tracking, let editor, matches(editor, text, false), range.location >= 0,
+              range.length > 0, range.location <= text.utf16.count,
+              range.length <= text.utf16.count - range.location, let span = Range(range, in: text),
+              span.lowerBound.samePosition(in: text) != nil, span.upperBound.samePosition(in: text) != nil
+        else { return false }
+        apply(range, to: editor)
+        return current(editor) == range
+    }
+
+    func clearMatch() {
+        guard tracking, let editor else { return }
+        apply(NSRange(location: 0, length: 0), to: editor)
+    }
+
+    /// Find one occurrence at a time. The search has no index on disk and
+    /// wraps at either end. Nothing outside the visible text can match.
+    func find(_ term: String, in text: String, backwards: Bool) -> Bool {
+        guard tracking, let editor, let range = selectedRange(in: text, source: false),
+              !term.isEmpty, term.utf16.count <= text.utf16.count else { clearMatch(); return false }
+        let body = text as NSString
+        let edge = backwards ? range.location : NSMaxRange(range)
+        let rest = backwards ? NSRange(location: 0, length: edge)
+                             : NSRange(location: edge, length: body.length - edge)
+        let options: NSString.CompareOptions = backwards ? [.caseInsensitive, .literal, .backwards]
+                                                         : [.caseInsensitive, .literal]
+        var match = body.range(of: term, options: options, range: rest)
+        if match.location == NSNotFound { match = body.range(of: term, options: options) }
+        guard match.location != NSNotFound, match.length > 0 else { clearMatch(); return false }
+        match = body.rangeOfComposedCharacterSequences(for: match)
+        guard let span = Range(match, in: text), span.lowerBound.samePosition(in: text) != nil,
+              span.upperBound.samePosition(in: text) != nil else { clearMatch(); return false }
+        apply(match, to: editor)
+        return true
+    }
+
+    private func apply(_ range: NSRange, to view: Editor) {
         #if os(macOS)
-            let value = editor.string
-            let selection = editor.selectedRange()
+            view.setSelectedRange(range)
         #else
-            let value = editor.text ?? ""
-            let selection = editor.selectedRange
+            view.selectedRange = range
         #endif
-        guard value.utf8.elementsEqual(text.utf8) else { return nil }
-        if selection.length == 0 { return text }
-        guard let span = Range(selection, in: value) else { return nil }
-        return String(value[span])
+        if range.length > 0 { view.scrollRangeToVisible(range) }
+        changed(view)
     }
 
     static func spacing(size: CGFloat) -> NSParagraphStyle {
@@ -92,6 +174,18 @@ struct MessageSelection: Identifiable, Sendable {
         return format
     }
 }
+
+#if os(macOS)
+    extension MessageSelectionReader: NSTextViewDelegate {
+        func textViewDidChangeSelection(_ notification: Notification) {
+            if let editor = notification.object as? NSTextView { changed(editor) }
+        }
+    }
+#else
+    extension MessageSelectionReader: UITextViewDelegate {
+        func textViewDidChangeSelection(_ textView: UITextView) { changed(textView) }
+    }
+#endif
 
 struct MessageSelectionSheet: View {
     @Environment(Session.self) private var app
