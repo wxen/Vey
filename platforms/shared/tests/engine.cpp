@@ -3604,15 +3604,21 @@ void finishFromSearch() {
     const std::string snippet="Check the public hours.";
     enum class Frame { whole, before, beside, after };
     auto scenario=[&](bool deep,const std::string& mode,Frame frame,const std::string& searchText,
-                      const std::string& readText,bool eligible) {
+                      const std::string& readText,bool eligible,int status=0) {
         const bool streaming=frame!=Frame::whole;
         Mock m;
         const bool success=mode=="success"||mode=="normal-off";
-        const bool recover=eligible&&(mode=="dns"||mode=="timeout"||mode=="implicit"||mode=="terminal-fault");
+        const bool recover=eligible&&(status?deep&&status==404:
+            mode=="dns"||mode=="timeout"||mode=="implicit"||mode=="terminal-fault");
         const bool finish=success||recover;
         auto model=demoService();
         model.update({{"model",deep?"deepseek-v4-flash":"gpt-4o-mini"},{"stream",streaming},
                       {"provider",deep?"deepseek":"openai"},{"baseURL",deep?"https://api.deepseek.com":"https://api.openai.com/v1"}});
+        if(mode=="proxy") {
+            m.call({{"op","proxy.save"},{"value",{{"id","relay"},{"name","Proxy"},
+                {"url","https://userX:onlyForMock@proxy.example:443"}}}});
+            model["proxyId"]="relay";
+        }
         auto cfg=m.call({{"op","service.save"},{"value",model}});
         if(!deep)cfg=m.call({{"op","service.save"},{"value",{{"id","trial"},{"name","Fixture"},{"provider","tavily"},
                        {"keyless",true},{"baseURL","https://api.tavily.com"}}}});
@@ -3626,9 +3632,12 @@ void finishFromSearch() {
         }
         if(mode!="implicit")prefs["finishFromSearch"]=mode!="off";
         if(mode=="malformed")prefs["finishFromSearch"]="true";
+        if(mode=="manual"){prefs["confirmEvery"]=true;m.grant=true;}
+        if(mode=="budget")prefs["budget"]=2048;
         auto save=[&] {m.call({{"op","write"},{"record","prefs"},{"value",prefs}});};
         save();
         auto q=chat();
+        if(mode=="budget")q["budget"]=2048;
         q["messages"][0]["content"]=question;
         q.update({{"op","context.preview"},{"revision",version},{"toolQuery",question},
                   {"searchId",reader},{"readId",reader}});
@@ -3641,6 +3650,8 @@ void finishFromSearch() {
             {"capabilityRevision",plan.at("toolScope").at("capabilityRevision")}});
         if(mode=="declined")q["finishFromSearch"]=false;
         if(mode=="no-proof")q.erase("capabilityRevision");
+        if(mode=="no-revision")q.erase("searchFinishRevision");
+        if(mode=="stale")q["searchFinishRevision"]=q.at("searchFinishRevision").get<uint64_t>()+1;
         if(deep)q["webTurn"]=m.call({{"op","web.begin"},{"serviceId","model"},{"revision",version},{"search",true},{"read",true}});
         auto withdraw=[&] {prefs["finishFromSearch"]=false;save();};
         int attempts=0,lookups=0,pages=0,finalChecks=0,signals=0;
@@ -3655,12 +3666,17 @@ void finishFromSearch() {
         m.onWebStatus=[&](const Json& state) {
             if(state.at("stage")!="pageSkipped")return;
             if(mode=="after")withdraw();
+            if(mode=="route") {
+                model["model"]="other-fixture";
+                m.call({{"op","service.save"},{"value",model}});
+            }
+            if(mode=="expired")m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
             if(mode=="during-review")m.preferencesRead=[&] {
                 if(++finalChecks==(deep?2:1))immediate();
             };
         };
         m.transport=[&](const Request& req,const Sink& sink) {
-            assert(req.proxy.empty()&&req.body.find("finishFromSearch")==std::string::npos);
+            assert(req.proxy.empty()==(mode!="proxy")&&req.body.find("finishFromSearch")==std::string::npos);
             if(req.modelRequest) {
                 const auto packet=Json::parse(req.body);
                 ++attempts;
@@ -3673,6 +3689,11 @@ void finishFromSearch() {
                         auto& choice=body.at("choices")[0];
                         auto& message=choice.at("message");
                         if(cut)choice["finish_reason"]="length";
+                        if(mode=="mixed"&&attempts==2) {
+                            auto extra=message["tool_calls"][0];
+                            extra["id"]="another-read";
+                            message["tool_calls"].push_back(extra);
+                        }
                         if(!streaming) {
                             message["content"]=text;
                             return sink(body.dump());
@@ -3693,9 +3714,10 @@ void finishFromSearch() {
                 };
                 if(attempts==1)return propose("web_search",{{"query","library hours"}},"lookup",searchText);
                 if(attempts==2) {
-                    assert(req.body.find(snippet)!=std::string::npos);
+                    assert((req.body.find(snippet)!=std::string::npos)==(mode!="empty"));
                     if(mode=="no-search")return plain(sink,"OK");
-                    const Json args=deep?Json{{"ref","p1"}}:Json{{"url",url}};
+                    const bool second=mode=="bad-ref"||mode=="second";
+                    const Json args=deep&&mode!="manual"?Json{{"ref",second?"p2":"p1"}}:Json{{"url",url}};
                     if(!searchText.empty()) {
                         const auto& rows=packet.at("messages");
                         assert(std::any_of(rows.begin(),rows.end(),[&](const Json& row) {
@@ -3710,14 +3732,26 @@ void finishFromSearch() {
                     assert(req.body.find("No page text was returned.")!=std::string::npos);
                     assert(req.body.find("reader_dns")==std::string::npos&&req.body.find("reader_timeout")==std::string::npos);
                 } else assert(req.body.find("Actual page content")!=std::string::npos);
+                if(status) {
+                    assert(req.url==m.requests.front().url&&packet.at("model")==model.at("model"));
+                    assert(req.body.find("Do not infer whether the original page exists.")!=std::string::npos);
+                    assert(req.body.find("reader_deepseek_404")==std::string::npos);
+                    assert(req.body.find("RejectedMarker")==std::string::npos);
+                }
                 if(mode=="terminal-fault")return Response{0,0,"timeout",{}};
+                if(mode=="terminal-http")return Response{404,0,{},{}};
+                if(mode=="terminal-tool")return callTool(sink,"web_search",{{"query","library hours"}},"again");
                 return streaming?stream(sink):plain(sink,"OK");
             }
             if(req.url==(deep?"https://api.deepseek.com/v1/tools/search":"https://api.tavily.com/search")) {
                 assert(++lookups==1);
                 Json hit{{"url",url},{deep?"snippet":"content",snippet}};
+                if(mode=="shortened")hit["snippet"]=snippet+std::string(4096,'m');
                 Json data{{"results",Json::array({hit})}};
                 if(deep)data["type"]="text";
+                if(mode=="empty")data["results"]=Json::array();
+                if(mode=="second")data["results"]=Json::array({
+                    Json{{"url","https://example.com/other"},{"snippet","Another place."}},hit});
                 sink(data.dump());return Response{200,0,{},{}};
             }
             assert(++pages==1&&lookups==1&&attempts==2);
@@ -3727,6 +3761,18 @@ void finishFromSearch() {
             if(mode=="changed"){prefs["confirmEvery"]=true;save();}
             if(mode=="cancel")cancel(req.id);
             if(mode=="partial")sink("Partial response");
+            if(status) {
+                if(deep)assert(Json::parse(req.body).at("url")==url);
+                Response r{status,0,{},{}};
+                if(mode=="windows")r.error="network";
+                if(mode=="tls"||mode=="timeout")r.error=mode;
+                if(mode=="session")r.session="RejectedMarker";
+                if(mode=="body")r.modelError="RejectedMarker";
+                if(mode=="mime")r.pageMime="text/html";
+                if(mode=="proxy-status"||mode=="proxy")r.proxyStatus=200;
+                if(mode=="proxy-auth")r.proxyStatus=407;
+                return r;
+            }
             if(mode=="http")return Response{429,0,{},{}};
             if(mode=="tls"||mode=="network")return Response{0,0,mode,{}};
             if(mode=="invalid"){sink("[]");return Response{200,0,{},{}};}
@@ -3738,21 +3784,33 @@ void finishFromSearch() {
             return Response{0,0,mode=="dns"?"dns":"timeout",{}};
         };
         std::string code;
-        if((!finish&&mode!="no-search")||mode=="terminal-fault") {
-            code=mode=="after"||mode=="changed"||mode=="during-review"?"consent":mode=="invalid"?"web_failed":
-                 mode=="cancel"?"cancelled":mode=="cut"?"output_limit":
-                 mode=="http"||mode=="tls"||mode=="network"||mode=="dns"?mode:"timeout";
+        if((!finish&&mode!="no-search")||mode=="terminal-fault"||mode=="terminal-http"||mode=="terminal-tool") {
+            code=mode=="after"||mode=="changed"||mode=="during-review"||mode=="expired"||mode=="route"?"consent":
+                 mode=="terminal-tool"?"loop":mode=="invalid"?"web_failed":
+                 mode=="bad-ref"||mode=="empty"?"web_url":mode=="proxy-auth"?"proxy_auth":
+                 mode=="cancel"?"cancelled":mode=="cut"?"output_limit":mode=="terminal-fault"?"timeout":
+                 status?"http":mode=="http"||mode=="tls"||mode=="network"||mode=="dns"?mode:"timeout";
         }
         auto answer=m.call(q,code);
-        if(deep)m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
-        assert(lookups==1&&pages==(mode=="no-search"||mode=="cut"?0:1)&&attempts==(finish?3:2));
+        if(deep&&mode!="expired")m.call({{"op","web.end"},{"webTurn",q.at("webTurn")}});
+        const bool requestedPage=mode!="no-search"&&mode!="cut"&&mode!="bad-ref"&&mode!="empty";
+        assert(lookups==1&&pages==(requestedPage?1:0)&&attempts==(finish?3:2));
         assert(signals==((mode=="before-send"||mode=="during-review")?1:0));
-        for(const auto& event:m.events)assert(event.at("event")!="permission");
+        assert(std::count_if(m.events.begin(),m.events.end(),[](const Json& event){
+            return event.at("event")=="permission";
+        })==(mode=="manual"?2:0));
         if(code.empty()) {
             assert(answer.at("text")==(streaming?"Good 晚上":"OK"));
             webReceipt(answer,1,success?1:0);
             assert(answer.contains("hostedReadIssue")==recover);
-            if(recover)assert(answer.at("hostedReadIssue")== (mode=="dns"?"reader_dns":"reader_timeout"));
+            if(recover) {
+                const std::string reason=status?"reader_deepseek_404":mode=="dns"?"reader_dns":"reader_timeout";
+                assert(answer.at("hostedReadIssue")==reason);
+                assert(std::count_if(m.events.begin(),m.events.end(),[&](const Json& event){
+                    return event.at("event")=="webStatus"&&event.at("value").value("stage","")=="pageSkipped"&&
+                        event.at("value").value("reason","")==reason;
+                })==1);
+            }
         }
     };
     for(bool deep:{false,true}) {
@@ -3774,6 +3832,24 @@ void finishFromSearch() {
         for(auto mode:{"off","withdraw","declined","no-proof","partial","changed","cancel","http","tls"})
             scenario(deep,mode,Frame::before," ","\n",false);
     }
+    for(auto frame:{Frame::whole,Frame::before,Frame::beside,Frame::after}) {
+        scenario(true,"implicit",frame," ","\n",true,404);
+        scenario(true,"windows",frame,"","",true,404);
+        scenario(true,"explicit",frame,"","Already wrote a sentence.",false,404);
+        scenario(true,"explicit",frame,"A preliminary answer.","",false,404);
+    }
+    for(auto mode:{"off","malformed","declined","no-proof","no-revision","stale","before-send","withdraw",
+                   "toggle","after","changed","during-review","expired","cancel","partial","session","mime","body",
+                   "proxy-status","proxy-auth","proxy","manual","route","tls","timeout","empty","shortened",
+                   "bad-ref","mixed","cut"})
+        scenario(true,mode,Frame::whole,"","",false,404);
+    // Enough space for the Fetch proposal, but not the additional tool receipt.
+    scenario(true,"budget",Frame::whole,"",std::string(2970,' '),false,404);
+    for(auto mode:{"second","terminal-fault","terminal-http","terminal-tool"})
+        scenario(true,mode,Frame::whole,"","",true,404);
+    for(int status:{301,302,307,308,400,401,402,403,408,410,422,429,500,503})
+        scenario(true,"other",Frame::whole,"","",false,status);
+    scenario(false,"other",Frame::whole,"","",false,404);
     std::cout<<"Hosted read completion, tool spacing and withdrawal checks passed.\n";
 }
 

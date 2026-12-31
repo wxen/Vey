@@ -103,7 +103,7 @@ const compatibilityErrors={
   unsupported_forced_tool:"effortForced",invalid_output_limit:"effortInvalidLimit",incompatible_settings:"effortIncompatible"
 };
 const pageErrors = {
-  reader_dns:"hostedReadDNS",reader_timeout:"hostedReadTimeout",
+  reader_dns:"hostedReadDNS",reader_timeout:"hostedReadTimeout",reader_deepseek_404:"hostedReadFetch404",
   page_destination:"pageDestination",page_type:"pageType",page_source:"pageSource",
   page_unreadable:"pageUnreadable",page_limit:"pageLimit",page_dns:"pageDNS",page_tls:"pageTLS",
   page_network:"pageNetwork",page_timeout:"pageTimeout",page_http:"pageHTTP"
@@ -1852,7 +1852,17 @@ function attachReceipt(reply,result,request) {
 let toolActivity=new WeakMap(),searchFailures=new WeakMap(),replyBudgets=new WeakMap();
 const unusableSearch=e=>e?.ok===false&&e.error==="web_failed"&&e.status===0&&e.searchUnusable===true;
 const deepSeekFetch404=e=>e?.ok===false&&e.error==="http"&&e.status===404&&e.deepSeekFetch404===true;
-const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout";
+const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout"||reason==="reader_deepseek_404";
+// Only the direct, automatic Search and Fetch pair can issue this receipt.
+// A failed page read or a status line alone cannot label a saved reply.
+function fetchFinishRoute(request,model) {
+  return request.finishFromSearch!==false&&request.publicReads===true&&canKeepActivity(request)&&
+    Number.isSafeInteger(request.searchFinishRevision)&&request.searchFinishRevision>=0&&
+    Number.isSafeInteger(request.webTurn)&&request.webTurn>0&&model&&deepSeekWeb()===model&&
+    !model.proxyId&&!model.fallback&&!model.binding&&!request.approvedContext?.switched&&
+    request.sourceService===model.id&&request.serviceId===model.id&&
+    request.searchId===model.id&&request.readId===model.id;
+}
 function pageIssueText(issue) {
   if(!issue||!known(pageErrors,issue.reason))return "";
   const status=issue.reason==="page_http"&&Number.isInteger(issue.status)&&issue.status>=300&&issue.status<=599
@@ -1881,7 +1891,7 @@ function canKeepActivity(request) {
     !request.researchPlan&&!scope?.noRecord&&!scope?.currentOnly;
 }
 // The cause and counters belong only to the current in-memory reply.
-function keepToolActivity(reply,result,request,issue) {
+function keepToolActivity(reply,result,request,issue,fetchFinish=false) {
   const scope=request.approvedContext?.toolScope;
   if(!canKeepActivity(request)||reply.partial||typeof reply.text!=="string"||!reply.text.trim())return;
   const {offered,proposed,started}=result.toolActivity||{};
@@ -1903,7 +1913,8 @@ function keepToolActivity(reply,result,request,issue) {
      request.searchId===request.readId&&request.readId!==deviceReader.id&&
      scope?.readId===request.readId&&scope?.searchId===request.searchId&&
      counts.webDelivery?.searches===1&&counts.webDelivery.pages===0&&started===2&&proposed===2&&
-     interruptedReader(result.hostedReadIssue)&&(!issue||issue.reason===result.hostedReadIssue)) {
+     interruptedReader(result.hostedReadIssue)&&(!issue||issue.reason===result.hostedReadIssue)&&
+     (result.hostedReadIssue!=="reader_deepseek_404"||fetchFinish)) {
     counts.pageIssue={reason:result.hostedReadIssue};
     reply.searchExcerptsOnly=true;
   }
@@ -5049,7 +5060,7 @@ function streamEvent(task,worker=false,stage=null) {
       if(operation==="pageReceived")task.pageIssue=null;
       if(operation==="pageSkipped") {
         task.pageIssue=null;
-        if(known(pageErrors,value.reason)) {
+        if(known(pageErrors,value.reason)&&(value.reason!=="reader_deepseek_404"||task.fetchFinish)) {
           const issue={reason:value.reason};
           if(issue.reason==="page_http"&&Number.isInteger(value.status)&&value.status>=300&&value.status<=599)
             issue.status=value.status;
@@ -5648,6 +5659,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       // An Off click during any earlier await also covers this send, even
       // when storage failed or the user subsequently enabled future turns.
       if(finishStamp!==finishRevocations||preferences.finishFromSearch!==true)request.finishFromSearch=false;
+      task.fetchFinish=fetchFinishRoute(request,model);
       result=await rpc("chat",request,streamEvent(task,false,task.review?.final),task.requests);
       if(task.cancelled)throw {error:"cancelled"};
       if(task.review)task.review.final.status="researchComplete";
@@ -5685,9 +5697,10 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     reply.info=publicInfo(result.info,elapsed,task.direct);
     attachReceipt(reply,result,request);
     if(readReady&&!plan&&state===thread&&running===task) {
-      keepToolActivity(reply,result,request,task.pageIssue);
-      const counts=toolActivity.get(reply);
       const completed=!task.revoked&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false;
+      keepToolActivity(reply,result,request,task.pageIssue,completed&&task.fetchFinish&&!task.direct&&
+        fetchFinishRoute(request,model)&&permissionKey(model)===authorized);
+      const counts=toolActivity.get(reply);
       if(completed&&!task.direct&&!message.hasAttachment&&!photo&&!hasPrivateContext(reply)&&
          !request.approvedContext?.switched&&request.sourceService===model.id&&service()===model&&
          permissionKey(model)===authorized&&(result.webLinks||result.publicWebResults))

@@ -1337,6 +1337,8 @@ struct Task {
         }
         if (reply.proxyStatus >= 300) fail("proxy_auth",reply.proxyStatus);
         if (reply.status < 200 || reply.status >= 300) {
+            const bool emptyHosted=hostedCall&&!received&&!reply.proxyStatus&&reply.session.empty()&&
+                reply.modelError.empty()&&reply.pageMime.empty()&&req.proxy.empty()&&!direct;
             if(req.acceptsModelError() && reply.error.empty() && !received &&
                balanceRejected(route.service.value("provider",""),reply.status,reply.modelError))
                 fail("balance_rejected",reply.status);
@@ -1353,11 +1355,13 @@ struct Task {
                 error.deepSeekFetch404=deepSeekFetch&&reply.status==404&&!received&&
                     (reply.error.empty()||reply.error=="network")&&
                     (req.proxy.empty()?reply.proxyStatus==0:reply.proxyStatus==200);
+                // The diagnostic also covers reviewed or proxied reads. Only a
+                // direct automatic Fetch of a delivered reference may finish.
+                error.emptyLoss=error.deepSeekFetch404&&emptyHosted&&route.pageReference;
                 throw error;
             }
             if (reply.error == "dns" || reply.error == "timeout")
-                throw Failure{reply.error,0,hostedCall&&!received&&!reply.proxyStatus&&reply.session.empty()&&
-                    reply.modelError.empty()&&reply.pageMime.empty()&&req.proxy.empty()&&!direct};
+                throw Failure{reply.error,0,emptyHosted};
             if (reply.error == "tls") fail("tls");
             fail("network");
         }
@@ -4212,15 +4216,23 @@ struct Task {
                                finishRevocations!=searchFinishRevocations.load()||
                                name!="page_read"||!automaticBatch||!onlyToolSpacing(text)||startedCalls!=2||
                                callsMade!=2||round+1>=maxRequests||!hostedReadIssue.empty())throw;
+                            // A Fetch status only describes the reading service.
+                            // Require the live switch revision from this send's preview.
+                            if(error.deepSeekFetch404&&(!officialDeepSeek||!webTurn||!referenceReader||
+                               !input.contains("searchFinishRevision")))throw;
                             live();
-                            results[key]=pageProblem("page_unreadable","No page text was returned. A search snippet "
-                                "is not the article. Answer from available evidence and state what remains unverified.");
+                            results[key]=pageProblem("page_unreadable",error.deepSeekFetch404?
+                                "No page text was returned. The reader could not retrieve it. Do not infer whether "
+                                "the original page exists. Use only the search excerpts and state what remains unverified.":
+                                "No page text was returned. A search snippet is not the article. "
+                                "Answer from available evidence and state what remains unverified.");
                             const Json pending{{"role","tool"},{"name",name},{"tool_call_id",key},
                                 {"content",results.at(key).dump()}};
                             // If even the short failure does not fit, preserve
                             // the original transport error and send nothing.
                             if(jsonCost(pending)>static_cast<size_t>(inputLimit)-charged)throw;
-                            hostedReadIssue=error.code=="dns"?"reader_dns":"reader_timeout";
+                            hostedReadIssue=error.deepSeekFetch404?"reader_deepseek_404":
+                                error.code=="dns"?"reader_dns":"reader_timeout";
                             progress("webStatus",{{"stage","pageSkipped"},{"reason",hostedReadIssue}});
                         }
                     }

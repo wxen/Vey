@@ -652,7 +652,9 @@ async function hostedClosure(platform,lang,scenario) {
   const result=(message,finish_reason)=>({raw:JSON.stringify({choices:[{message,finish_reason}]})});
   const tool=(name,args)=>result({role:"assistant",content:"",tool_calls:[{
     id:name,type:"function",function:{name,arguments:JSON.stringify(args)}}]},"tool_calls");
-  const success=scenario==="page",eligible=scenario==="automatic"||scenario==="dns",closing=success||eligible;
+  const missing=scenario.startsWith("fetch404");
+  const success=scenario==="page",eligible=["automatic","dns","fetch404","fetch404-live"].includes(scenario);
+  const closing=success||eligible;
   const modelReplies=[tool("web_search",{query:"library hours"}),tool("page_read",{ref:"p1"})];
   if(closing)modelReplies.push(result({role:"assistant",content:"OK"},"stop"));
   const host=await launch(platform,{},service,lang);
@@ -663,10 +665,34 @@ async function hostedClosure(platform,lang,scenario) {
     const feeds={
       [chat]:modelReplies,
       [root+"/tools/search"]:{raw:JSON.stringify({type:"text",results:[{url:"https://example.com/library",snippet:"Hours by day"}]})},
-      [root+"/tools/fetch"]:success?{raw:JSON.stringify({content:"Article text."})}:{error:scenario==="dns"?"dns":"timeout"}
+      [root+"/tools/fetch"]:missing?{status:404}:success?{raw:JSON.stringify({content:"Article text."})}:
+        {error:scenario==="dns"?"dns":"timeout"}
     };
     await run("fixture.feed",{feeds});
-    if(scenario==="off"||success) {
+    if(missing) {
+      const line=t("hostedReadFetch404");
+      assert(line.includes("DeepSeek Fetch")&&line.includes("HTTP 404"));
+      assert(t("finishFromSearchNote").includes("DeepSeek Fetch")&&t("finishFromSearchNote").includes("404"));
+      // The native fixture does not forward status events. Reproduce the
+      // optional live status separately from the final delivery receipt.
+      if(scenario==="fetch404-live") {
+        const original=bridge.chat;
+        bridge.chat=(q,done,emit)=>{
+          bridge.chat=original;
+          return original(q,(result,error)=>{
+            assert(!error&&result.hostedReadIssue==="reader_deepseek_404");
+            emit("webStatus",{stage:"pageSkipped",reason:result.hostedReadIssue});
+            emit("step","continue");
+            assert.equal(ids.progress.textContent,line+" · "+t("requesting"));
+            emit("delta","OK");
+            assert.equal(ids.progress.textContent,line);
+            assert(ids.progress.classList.contains("excerpt"));
+            done(result,error);
+          });
+        };
+      }
+    }
+    if(scenario==="off"||scenario==="fetch404-off"||success) {
       await selectFinish(finishSetting(app),false);api.closePanel();
     }
     const delayed=scenario==="before-bind"||scenario==="before-toggle";
@@ -686,7 +712,7 @@ async function hostedClosure(platform,lang,scenario) {
     api.scope().platform.speech=true;
     api.scope().preferences.readAloud=true;
     bridge.speak=(q,reply)=>{spoken.push(q);reply(true);};
-    const pending=turn("Find the library hours.",true,closing?"":"timeout");
+    const pending=turn("Find the library hours.",true,closing?"":missing?"http":"timeout");
     if(delayed) {
       await onWrite;
       const box=finishSetting(app);
@@ -715,6 +741,7 @@ async function hostedClosure(platform,lang,scenario) {
       await button("diagnostics",row).click();
       assert(panel.textContent.includes(t("searchesWithResults")+"1"));
       assert(panel.textContent.includes(t("readsWithText")+(success?"1":"0")));
+      assert.equal(panel.textContent.includes(t("hostedReadFetch404")),missing);
       api.closePanel();
     }
     // The native fixture drops progress events. The final receipt must stand on its own.
@@ -723,7 +750,7 @@ async function hostedClosure(platform,lang,scenario) {
     assert.equal(disk.messages.at(-1).searchExcerptsOnly,eligible?true:undefined);
     assert.equal(disk.messages[0].searchExcerptsOnly,undefined);
     assert.doesNotMatch(JSON.stringify(disk),
-      /searchFinishRevision|finishFromSearch|reader_timeout|reader_dns|hostedReadIssue|webDelivery|Hours by day|example.com\/library/);
+      /searchFinishRevision|finishFromSearch|reader_timeout|reader_dns|reader_deepseek_404|hostedReadIssue|webDelivery|Hours by day|example.com\/library/);
     assert(!JSON.stringify(disk).includes(line));
     if(!closing) {assert.equal(spoken.length,0);return;}
     const narration=(eligible?line+"\n\n":"")+"OK";
@@ -732,7 +759,7 @@ async function hostedClosure(platform,lang,scenario) {
     assert.equal(spoken[0].text,narration);
     assert(spoken[0].automatic);
     const row=api.turn(reply,1);
-    const reason=t(scenario==="dns"?"hostedReadDNS":"hostedReadTimeout");
+    const reason=t(missing?"hostedReadFetch404":scenario==="dns"?"hostedReadDNS":"hostedReadTimeout");
     assert.equal(row.textContent.includes(reason),eligible);
     if(eligible)assert(row.textContent.indexOf(reason)<row.textContent.indexOf("OK"));
     assert.equal(api.markdown(state).includes(line),eligible);
@@ -762,6 +789,7 @@ async function hostedClosure(platform,lang,scenario) {
       assert.equal(reopened.textContent.includes(after),eligible);
       assert(!reopened.textContent.includes(fresh.t("hostedReadDNS")));
       assert(!reopened.textContent.includes(fresh.t("hostedReadTimeout")));
+      assert(!reopened.textContent.includes(fresh.t("hostedReadFetch404")));
       assert(!reopened.textContent.includes(line));
       assert.equal(fresh.api.markdown(active).includes(after),eligible);
       assert(!fresh.api.markdown(active).includes(line));
@@ -1322,7 +1350,8 @@ async function capabilitySettings(platform,lang) {
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await finishPreference(platform,lang);
-      for(const mode of ["automatic","dns","off","page","before-bind","before-toggle"])
+      for(const mode of ["automatic","dns","off","page","before-bind","before-toggle",
+                          "fetch404","fetch404-live","fetch404-off"])
         await hostedClosure(platform,lang,mode);
       await deviceReaderRoute(platform,lang);
       await directTrialPair(platform,lang);

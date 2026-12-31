@@ -231,6 +231,8 @@ async function unusableSearch(platform,lang) {
   const first=tool("one","web_search",{query:"library hours"});
   const good={url:link,snippet:"PrivateMarker"},bad={url:"http://example.com/RejectedMarker",snippet:"RejectedMarker"};
   const rejected=search([bad,{url:other,title:"RejectedMarker"}]);
+  // These simulated responses contain unexpected body metadata. They can
+  // support a Fetch diagnostic but cannot authorize a new model request.
   const rejectedRead=(status,extra={})=>[first,search([good]),tool("read","page_read",{ref:"p1"}),
     {to:"read",status,errorBody:"RejectedMarker",...extra}];
   const cases={
@@ -758,6 +760,22 @@ async function ambiguousReceipt(platform,lang) {
   }
 }
 async function excerptFrame(platform,lang) {
+  // A foreign search connector cannot earn a DeepSeek-specific receipt.
+  {
+    const {api,bridge,ids,t,store}=start(platform,lang);
+    const line=t("hostedReadFetch404");
+    bridge.chat=(_q,reply,emit)=>{
+      emit("webStatus",{stage:"pageSkipped",reason:"reader_deepseek_404"});
+      emit("delta","First");
+      assert(!ids.progress.textContent.includes(line));
+      reply({text:"First",info:{depth:"medium"},webDelivery:{searches:1,pages:0},
+        hostedReadIssue:"reader_deepseek_404",toolActivity:{offered:2,proposed:2,started:2}});
+    };
+    await api.sendMessage();
+    const reply=api.scope().state.messages.at(-1);
+    assert(!api.turn(reply,1).textContent.includes(line));
+    assert.doesNotMatch(JSON.stringify([store,reply]),/searchExcerptsOnly|reader_deepseek_404/);
+  }
   for(const reason of ["reader_dns","reader_timeout"]) {
     const {api,ctx,bridge,ids,t,store}=start(platform,lang);
     let frame,emit,done;
