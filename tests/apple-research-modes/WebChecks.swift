@@ -11,6 +11,8 @@ actor WebLog {
     var requests = [URLRequest]()
     var cancelled = false
     var responseCode = 200
+    var fetchIssue: (status: Int, changedURL: Bool)?
+    func rejectFetch(_ status: Int, changedURL: Bool) { fetchIssue = (status,changedURL) }
     var shortened = false
     var filtered = false
     func rejectAllRows() { filtered = true }
@@ -22,7 +24,7 @@ actor WebLog {
     func setResponse(_ code: Int) { responseCode = code }
     func clip() { shortened = true }
     func clear() {
-        approvals = []; requests = []; cancelled = false; responseCode = 200
+        approvals = []; requests = []; cancelled = false; responseCode = 200; fetchIssue = nil
         shortened = false; filtered = false; starts = []; milestones = []; notices = []
         details = []; tokens = []
     }
@@ -72,6 +74,11 @@ enum WebResponder {
                 }
             } else {
                 precondition(path == "/v1/tools/fetch" && input.string("url") == target)
+                if let issue = await WebLog.shared.fetchIssue {
+                    let source = issue.changedURL ? URL(string:"https://other.example/reader")! : request.url!
+                    let body = Data(#"{"error":{"message":"RawFetchMarker"}}"#.utf8)
+                    return (body, HTTPURLResponse(url:source, statusCode:issue.status, httpVersion:nil, headerFields:nil)!)
+                }
                 result = ["title":"One", "content":"Library hours on weekdays"]
                 if await WebLog.shared.shortened { result["truncated"] = true }
             }
@@ -1007,6 +1014,59 @@ extension Integration {
 }
 
 extension Integration {
+    @MainActor private static func fetchStatusChecks(_ model: Service, _ prefs: Preferences, _ store: LocalStore) async throws {
+        let key = "DeepSeek Fetch could not retrieve usable page text (HTTP 404). This response does not establish whether the original page exists."
+        let labels = Language.table[key]!
+        precondition(labels.count == 3 && labels.allSatisfy { $0.contains("HTTP 404") && $0.contains("DeepSeek Fetch") })
+        for (status, changedURL) in [(404,false),(404,true),(401,false),(402,false),(403,false),(429,false)] {
+            let thread = Conversation(title:"Fetch fixture")
+            let history = [Message(role:"user",text:"When does the library open?")]
+            try await store.persist(thread,messages:history)
+            await WebLog.shared.clear()
+            await WebLog.shared.rejectFetch(status, changedURL:changedURL)
+            await Fixture.shared.reset(["lookup","read-ref","stop"])
+            let turn = UserTurn(conversation:thread,history:history,research:false,image:nil,mime:nil)
+            try await Agent(prefs:prefs,store:store,events:{ await WebLog.shared.activity($0) },allow:{
+                await WebLog.shared.decide($0,allow:true)
+            }).run(turn)
+            let (reviews, sent) = await WebLog.shared.data()
+            let (packets,_) = await Fixture.shared.result()
+            precondition(reviews.isEmpty && packets.count == 3)
+            precondition(sent.compactMap { $0.url?.path } == ["/v1/tools/search","/v1/tools/fetch"])
+            let last = try Native.object(packets.last!).objects("messages").last!
+            let result = last.string("content")
+            let notices = await WebLog.shared.notices.joined(separator:"\n")
+            let marked = status == 404 && !changedURL
+            precondition(notices.contains(L(key)) == marked)
+            precondition(last.string("role") == "tool" && result.contains("DeepSeek Fetch") == marked)
+            if marked {
+                precondition(result.contains("HTTP 404") && result.contains("whether the original page exists"))
+                precondition(result.contains("search snippets") && !result.contains(WebResponder.target))
+            } else {
+                let expected = status == 429 ? describe(VeyFault.native("web_limited")) : describe(NetworkFault.http(status))
+                precondition(result.contains(expected))
+            }
+            precondition(!notices.contains("RawFetchMarker") && !packets.contains {
+                String(decoding:$0,as:UTF8.self).contains("RawFetchMarker")
+            })
+        }
+        await WebLog.shared.clear()
+        await WebLog.shared.setResponse(404)
+        let web = webService("tavily", trial:true)
+        var other = prefs
+        other.services.append(web)
+        for service in [model,web] {
+            let read = service == web
+            do {
+                _ = try await Connectors.web(read ? .read : .search,
+                    value:read ? WebResponder.target : "Library hours",route:other.route(service))
+                preconditionFailure("Expected a service error")
+            } catch NetworkFault.http(404) {}
+        }
+        await WebLog.shared.clear()
+        print("Only a confirmed DeepSeek Fetch 404 supplies the no-text hint. Other statuses kept their original meaning.")
+    }
+
     @MainActor static func deepSeekRouting() async throws {
         var model = Service.preset(.chat, "deepseek")
         model.keyID = "fixture-web-key"
@@ -1150,6 +1210,7 @@ extension Integration {
             let feedback = try Native.object(packets[1]).objects("messages").last!.string("content")
             precondition(feedback.contains(#""ref":"p1""#) == expectsRef)
         }
+        try await fetchStatusChecks(model, prefs, store)
         var bench = ToolBench(prefs:prefs,store:store,memories:[],documents:[],events:{ await WebLog.shared.activity($0) },allow:{
             await WebLog.shared.decide($0,allow:false)
         },exchangeID:uuid())

@@ -231,7 +231,15 @@ async function unusableSearch(platform,lang) {
   const first=tool("one","web_search",{query:"library hours"});
   const good={url:link,snippet:"PrivateMarker"},bad={url:"http://example.com/RejectedMarker",snippet:"RejectedMarker"};
   const rejected=search([bad,{url:other,title:"RejectedMarker"}]);
+  const rejectedRead=(status,extra={})=>[first,search([good]),tool("read","page_read",{ref:"p1"}),
+    {to:"read",status,errorBody:"RejectedMarker",...extra}];
   const cases={
+    fetch404:rejectedRead(404),win404:rejectedRead(404,{transportError:"network"}),
+    oldFetch:rejectedRead(404),malformedFetch:rejectedRead(404),stopFetch:rejectedRead(404),
+    wrongOrigin:rejectedRead(404,{proxyStatus:200}),failedTLS:rejectedRead(404,{transportError:"tls"}),
+    auth:rejectedRead(401),credit:rejectedRead(402),refused:rejectedRead(403),rate:rejectedRead(429),
+    search404:[first,{to:"search",status:404}],
+    model404:[first,search([good]),{to:"model",status:404,excerpts:1}],
     rejected:[first,rejected],
     row:[first,search([{...good,error:"RejectedMarker"}])],
     later:[first,search([good]),{...tool("two","web_search",{query:"library hours site:example.com"}),excerpts:1},rejected],
@@ -246,6 +254,10 @@ async function unusableSearch(platform,lang) {
       {prefs:{modelVersion:1,tools:false,confirmEvery:false,notes:false}});
     api.setConfig({...profile,services:[{...service,hasKey:true}]});
     const packets=cases[mode]||cases.rejected,marked=["rejected","row","later"].includes(mode)||!cases[mode];
+    const status=packets.at(-1).status, fetchNote=t("deepSeekFetch404");
+    const confirmed=["fetch404","win404","oldFetch","malformedFetch","stopFetch"].includes(mode);
+    assert.equal(fetchNote,api.lexicon.deepSeekFetch404[lang]);
+    assert(fetchNote.includes("DeepSeek Fetch")&&fetchNote.includes("HTTP 404"));
     const note=t("searchUnusable");
     assert(note===api.lexicon.searchUnusable[lang]&&note.includes("HTTPS")&&note!==t("webFailed"));
     let begin,checked=false;
@@ -275,6 +287,12 @@ async function unusableSearch(platform,lang) {
         assert.doesNotMatch(JSON.stringify([ordinary.reply,ordinary.events]),hidden);
         assert.deepEqual(ordinary.reply.value,rest);
       }
+      assert.equal(reply.deepSeekFetch404,confirmed?true:undefined,mode);
+      if(status) {
+        assert.deepEqual(reply,{id:q.id,ok:false,error:"http",status,...(confirmed?{deepSeekFetch404:true}:{})});
+        if(mode==="oldFetch")delete reply.deepSeekFetch404;
+        if(mode==="malformedFetch")reply.deepSeekFetch404=1;
+      }
       assert.equal(reply.searchUnusable,marked?true:undefined,mode);
       if(marked)assert.deepEqual(reply,{id:q.id,ok:false,error:"web_failed",status:0,searchUnusable:true});
       let last;
@@ -286,10 +304,11 @@ async function unusableSearch(platform,lang) {
         assert.deepEqual(last,{stage:"searchUnusable"});
         assert.equal(ids.progress.textContent,note);
       } else if(mode==="mixed"||mode==="empty")assert.deepEqual(last,{stage:"results",count:mode==="mixed"?1:0});
-      else assert.deepEqual(last,mode==="read"?{stage:"reading",count:1}:{stage:"searching"});
+      else if(mode==="model404")assert.deepEqual(last,{stage:"results",count:1});
+      else assert.deepEqual(last,packets.at(-1).to==="read"?{stage:"reading",count:1}:{stage:"searching"});
       if(mode==="missing")delete reply.searchUnusable;
       if(mode==="malformed")reply.searchUnusable=1;
-      if(mode==="stop")void api.stopRunning();
+      if(mode==="stop"||mode==="stopFetch")void api.stopRunning();
       checked=true;
       api.receive({data:reply});
     };
@@ -301,10 +320,25 @@ async function unusableSearch(platform,lang) {
     const state=api.scope().state,message=state.messages.at(-1);
     const saved=JSON.stringify([requests,store,state])+api.markdown(state);
     assert(!saved.includes(note));
+    assert(!saved.includes(fetchNote)&&!saved.includes("deepSeekFetch404"));
     assert.doesNotMatch(saved,/PrivateMarker|RejectedMarker|searchUnusable|failedCount|publicWebResults|example.com/);
     assert.equal(ids.progress.textContent,"");
     assert.equal(ids.messages.textContent.includes(note),marked&&!!cases[mode],mode);
-    if(mode==="mixed"||mode==="empty") {
+    const detailed=mode==="fetch404"||mode==="win404";
+    assert.equal(ids.messages.textContent.includes(fetchNote),detailed,mode);
+    if(status) {
+      assert.equal(message.failure.error,mode==="stopFetch"?"cancelled":"http",mode);
+      if(mode!=="stopFetch") {
+        assert.equal(message.failure.status,status);
+        assert(ids.messages.textContent.includes(String(status)),mode);
+      }
+      // Neither reloaded history nor a replacement failure inherits the live observation.
+      if(detailed) {
+        message.failure={...message.failure};
+        const rendered=api.turn(message,state.messages.indexOf(message)).textContent;
+        assert(!rendered.includes(fetchNote)&&rendered.includes("404"));
+      }
+    } else if(mode==="mixed"||mode==="empty") {
       assert.equal(message.text,"Done.");
       assert.equal(!!message.webPartial,mode==="mixed");
     } else {

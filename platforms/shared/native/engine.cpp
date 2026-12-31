@@ -37,6 +37,7 @@ struct Failure {
     bool modelAfterSearch=false;
     int usedOutput=0,higherOutput=0;
     bool searchUnusable=false;
+    bool deepSeekFetch404=false;
 };
 
 [[noreturn]] void fail(const char* code, int status = 0) {
@@ -1187,6 +1188,8 @@ struct Task {
     Response transfer(const Route& route, Request req, size_t limit, const Sink& receive,
                       bool toolCall=false,const Route* answeredRead=nullptr,bool searchFollowup=false) {
         live();
+        const bool deepSeekFetch=toolCall&&route.web==DeepSeekWeb::read&&!req.publicPage&&
+            !req.modelRequest&&!req.modelDiscovery&&req.method=="POST"&&req.url==deepSeekRoot+"/v1/tools/fetch";
         const bool hostedCall=toolCall&&route.automaticWeb&&!req.publicPage&&!req.modelRequest&&
             !req.modelDiscovery&&req.method=="POST"&&route.proxy.empty();
         req.id = requestId;
@@ -1344,7 +1347,13 @@ struct Task {
                 // A tool request may follow the very same continuation.
                 const bool afterSearch=searchFollowup&&req.modelRequest&&reply.status>=500&&reply.status<=599&&
                     !received&&reply.error.empty()&&!reply.proxyStatus&&!direct&&req.proxy.empty();
-                throw Failure{"http",reply.status,false,afterSearch};
+                Failure error{"http",reply.status,false,afterSearch};
+                // The Windows transport stops reading error bodies. Its generic
+                // write failure can accompany a confirmed origin HTTP status.
+                error.deepSeekFetch404=deepSeekFetch&&reply.status==404&&!received&&
+                    (reply.error.empty()||reply.error=="network")&&
+                    (req.proxy.empty()?reply.proxyStatus==0:reply.proxyStatus==200);
+                throw error;
             }
             if (reply.error == "dns" || reply.error == "timeout")
                 throw Failure{reply.error,0,hostedCall&&!received&&!reply.proxyStatus&&reply.session.empty()&&
@@ -4864,6 +4873,7 @@ std::string run(Host& host, std::string_view input) {
         reply = {{"ok",false},{"error",e.code},{"status",e.status}};
         if(e.modelAfterSearch)reply["modelAfterSearch"]=true;
         if(e.searchUnusable)reply["searchUnusable"]=true;
+        if(e.deepSeekFetch404)reply["deepSeekFetch404"]=true;
         if(e.higherOutput>e.usedOutput&&e.usedOutput>0)
             reply["replyBudget"]={{"used",e.usedOutput},{"higher",e.higherOutput}};
     } catch (const Json::exception&) {

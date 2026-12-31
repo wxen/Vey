@@ -597,6 +597,7 @@ const lexicon = {
   webKey: ["Check the web service key. Keyless access requires Tavily and an empty key field.", "请检查网页服务密钥。只有 Tavily 支持免密钥模式，且密钥栏必须为空。", "ウェブサービスのキーをご確認ください。キーなしで使えるのは Tavily のみです。キー欄は空にしてください。"],
   webURL: ["Use a short, public HTTPS link without credentials, query parameters, fragments or opaque tokens.", "请使用简短的公开 HTTPS 链接，勿含凭证、查询参数、片段或令牌。", "認証情報、クエリ、フラグメント、トークンを含まない短い公開 HTTPS リンクを使ってください。"],
   webQueryLong: ["The encoded query is too long for Brave Search. Shorten it and try again.", "编码后查询过长，请缩短后再使用 Brave 搜索。", "エンコード後の検索語が長すぎます。短くしてから Brave で検索してください。"],
+  deepSeekFetch404: ["DeepSeek Fetch could not retrieve usable page text (HTTP 404). This response does not establish whether the original page exists.", "DeepSeek Fetch 未能获取可用正文（HTTP 404）。无法据此判断原网页是否存在。", "DeepSeek Fetch で利用できる本文を取得できませんでした（HTTP 404）。この応答からは元のページの有無を判断できません。"],
   webFailed: ["The web service returned no usable content for this request.", "网页服务未返回可用的内容。", "ウェブサービスから利用できる内容を取得できませんでした。"],
   offline: ["Off", "关闭", "オフ"],
   confirmation: ["Allow this tool call?", "允许此次工具调用？", "このツールを実行しますか？"],

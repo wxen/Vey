@@ -808,6 +808,7 @@ Vey offered tools. The model sent no structured call. Tool names in a reply are 
 Vey received a tool call. No tool started. Check availability, arguments and permissions.	已收到调用请求，工具未启动。可检查工具是否可用、参数是否有效，以及权限设置。	呼び出しを受け取りましたが、ツールは起動しませんでした。ツールの有効状態、引数、権限を確認してください。
 A tool can start without returning a result.	工具启动后可能没有返回结果。	ツールを開始しても結果が得られるとは限りません。
 The page could not be decoded as UTF-8.	无法用 UTF-8 解码这个网页。	このページを UTF-8 として読み込めませんでした。
+DeepSeek Fetch could not retrieve usable page text (HTTP 404). This response does not establish whether the original page exists.	DeepSeek Fetch 未能获取可用正文（HTTP 404）。无法据此判断原网页是否存在。	DeepSeek Fetch で利用できる本文を取得できませんでした（HTTP 404）。この応答からは元のページの有無を判断できません。
 The reader found no usable text on this page.	未能从这个网页中提取可用正文。	このページから読み取れる本文を抽出できませんでした。
 The website requested browser verification.	网站要求在浏览器中完成验证。	このサイトではブラウザでの確認が必要です。
 The PDF could not be opened.	无法打开这份 PDF。	この PDF を開けませんでした。

@@ -67,7 +67,8 @@ public:
                 assert(last.at("event")=="webStatus"&&last.at("value").at("stage")==(search?"searching":"reading"));
             }
             if(packet.contains("error"))return {0,0,packet.at("error"),{}};
-            if(packet.contains("status"))return {packet.at("status"),0,{},{}};
+            if(packet.contains("status"))return {packet.at("status"),packet.value("proxyStatus",0),
+                packet.value("transportError",""),{},packet.value("errorBody","")};
             receive(packet.contains("stream")?packet.at("stream").get<std::string>():packet.at("body").dump());
             return {200,0,{},{}};
         }

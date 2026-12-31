@@ -923,6 +923,12 @@ struct ToolBench {
             default: reason = describe(error)
             }
             await events(.notice(label + " · " + reason))
+            if enteredHandler, source.isEmpty, origin == "page_read", web == .unread,
+               pageSource.service?.includesDeepSeekWeb == true, (error as? VeyFault) == .native("deepseek_fetch_404") {
+                return result("DeepSeek Fetch returned HTTP 404 without usable page text. "
+                    + "This status does not establish whether the original page exists. "
+                    + "Do not claim to have read the page. Attribute any search snippets separately.", .unavailable)
+            }
             if origin == "web_search", source.isEmpty, (error as? VeyFault) == .native("web_results_filtered") {
                 return result("Search returned entries, but none provided a usable HTTPS link and excerpt. "
                     + "No evidence was delivered. Do not infer that no records exist.", .unavailable)

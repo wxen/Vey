@@ -1851,6 +1851,7 @@ function attachReceipt(reply,result,request) {
 // them from saved info.calls, progress events or the assistant's text.
 let toolActivity=new WeakMap(),searchFailures=new WeakMap(),replyBudgets=new WeakMap();
 const unusableSearch=e=>e?.ok===false&&e.error==="web_failed"&&e.status===0&&e.searchUnusable===true;
+const deepSeekFetch404=e=>e?.ok===false&&e.error==="http"&&e.status===404&&e.deepSeekFetch404===true;
 const interruptedReader=reason=>reason==="reader_dns"||reason==="reader_timeout";
 function pageIssueText(issue) {
   if(!issue||!known(pageErrors,issue.reason))return "";
@@ -3394,7 +3395,10 @@ function turn(message,position) {
       content.append(muted("modelAfterSearch"));
     const unusable=saved?.unusable===true&&saved.failure===message.failure&&state.messages[position]===message&&
       message.failure.error==="web_failed"&&message.failure.status===0;
-    content.append(dom("div",{class:"failure"},unusable?t("searchUnusable"):reason(message.failure)));
+    const fetch404=saved?.fetch404===true&&saved.failure===message.failure&&state.messages[position]===message&&
+      message.failure.error==="http"&&message.failure.status===404;
+    content.append(dom("div",{class:"failure"},fetch404?t("deepSeekFetch404"):
+      unusable?t("searchUnusable"):reason(message.failure)));
     const budget=replyBudgets.get(message);
     if(budget&&budget.failure===message.failure&&message.failure.error==="output_limit"&&!message.text&&
        state.messages[position]===message&&position===state.messages.length-1&&
@@ -3981,6 +3985,7 @@ function failStage(stage,error) {
   stage.status=error?.error==="cancelled"?"stopped":"researchFailed";
   if(stage.status==="researchFailed")stage.error=known(errorMap,error?.error)?error.error:"internal";
   if(unusableSearch(error))stage.searchUnusable=true;
+  if(deepSeekFetch404(error))stage.fetch404=true;
 }
 // The native worker returns only links/excerpts carried by a completed model
 // round. Preserve exact labels. Never promote text from an answer into a source.
@@ -4058,7 +4063,8 @@ function showResearch(message) {
     return dom("section",{class:"card research-stage"},
       dom("h3",{},label+" · "+t(stage.status)),
       run.topics[index]?dom("p",{dir:"auto"},topicLabel(run.topics[index],index)):null,
-      stage.error?dom("p",{class:"error"},stage.searchUnusable?t("searchUnusable"):reason({error:stage.error})):null,
+      stage.error?dom("p",{class:"error"},stage.fetch404?t("deepSeekFetch404"):
+        stage.searchUnusable?t("searchUnusable"):reason({error:stage.error})):null,
       stage.shortened?muted("workerShortened"):null,
       metrics.length?dom("div",{class:"research-stats"},...metrics):null,
       sources.length?heading("researchSources"):null,...sources);
@@ -5593,6 +5599,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const noteRevision=memoryRevision;
   clearResearch();
   let reply={role:"assistant",model:model.name,text:""},modelAfterSearch=false,searchUnusable=false,budgetAdvice=null;
+  let fetch404=false;
   $("partial").hidden=false;
   $("output").textContent="";
   $("progress").textContent=t("preparing");
@@ -5647,6 +5654,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     } catch(e) {
       // Trust only this chat RPC's terminal native receipt. A progress line
       // can be delayed, interrupted or superseded by another tool.
+      fetch404=deepSeekFetch404(e)&&officialDeepSeek(model)&&request.readId===model.id&&
+        running===task&&state===thread&&service()===model&&permissionKey(model)===authorized;
       searchUnusable=unusableSearch(e)&&officialDeepSeek(model)&&request.searchId===model.id&&
         running===task&&state===thread&&service()===model&&permissionKey(model)===authorized;
       modelAfterSearch=e?.modelAfterSearch===true&&e.ok===false&&e.error==="http"&&
@@ -5702,6 +5711,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};
     if(budgetAdvice&&reply.failure.error==="output_limit"&&!reply.text)
       replyBudgets.set(reply,{...budgetAdvice,failure:reply.failure});
+    if(fetch404&&reply.failure.error==="http"&&reply.failure.status===404)
+      searchFailures.set(reply,{failure:reply.failure,fetch404:true});
     if(searchUnusable&&reply.failure.error==="web_failed")
       searchFailures.set(reply,{failure:reply.failure,unusable:true});
     if(modelAfterSearch)searchFailures.set(reply,{failure:reply.failure,status:reply.failure.status,

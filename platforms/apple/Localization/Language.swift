@@ -82,6 +82,8 @@ func describe(_ error: Error) -> String {
         return L("Tavily’s trial is rate limited. No paid key or different provider was used.")
     case .native("web_turn_limit"):
         return L("This message has reached its DeepSeek web limit for this operation.")
+    case .native("deepseek_fetch_404"):
+        return L("DeepSeek Fetch could not retrieve usable page text (HTTP 404). This response does not establish whether the original page exists.")
     case .native("web_results_filtered"):
         return L("The search service returned entries, but none provided a usable HTTPS link and excerpt.")
     case .native("web_limited"):

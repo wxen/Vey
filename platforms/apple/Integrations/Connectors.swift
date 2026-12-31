@@ -78,8 +78,17 @@ enum Connectors {
     static func fetch(_ r: URLRequest, route: ServiceRoute, limit: Int = 2 * 1024 * 1024) async throws -> Data {
         try await fetchResponse(r, route: route, limit: limit).0
     }
-    static func fetchResponse(_ r: URLRequest, route: ServiceRoute, limit: Int) async throws -> (Data, HTTPURLResponse) {
+    static func fetchResponse(_ r: URLRequest, route: ServiceRoute, limit: Int, webOperation: WebOperation? = nil)
+        async throws -> (Data, HTTPURLResponse)
+    {
         let (data, response) = try await Wire.data(r, route: route, limit: limit)
+        // The status describes the Fetch service's ability to extract text.
+        // It cannot attest to an HTTP status at the requested page.
+        if response.statusCode == 404, webOperation == .read, route.provider == "deepseek",
+           Service.isDeepSeekRoot(route.baseURL), r.httpMethod == "POST",
+           r.url?.absoluteString == Service.deepSeekOrigin + "/v1/tools/fetch", response.url == r.url {
+            throw VeyFault.native("deepseek_fetch_404")
+        }
         guard (200...299).contains(response.statusCode) else { throw NetworkFault.http(response.statusCode) }
         return (data, response)
     }
@@ -147,7 +156,7 @@ enum Connectors {
         let call = try WebRequest(operation: operation, value: value, route: route, limit: limit)
         let data: Data
         do {
-            data = try await fetch(call.request, route: route, limit: call.byteLimit)
+            data = try await fetchResponse(call.request, route: route, limit: call.byteLimit, webOperation: operation).0
         } catch NetworkFault.http(429) {
             throw VeyFault.native(route.webTrial ? "trial_limited" : "web_limited")
         }
