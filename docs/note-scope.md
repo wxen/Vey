@@ -30,7 +30,7 @@ If either entry has changed or is no longer available, a paired restore cannot p
 
 ### Include a correction with one text file
 
-A file can contain an order number or a date that affects automatic note matching. When the preceding completed reply has one note reference and that note has an active correction for this chat, an ordinary text file review can offer **This chat’s correction**. Expand it to read the current text. To include it for this reply, turn on **Include the correction for this reply** before choosing **Allow and send**. Leaving it off keeps the usual matching rules. The switch starts off on each review.
+A file can contain an order number or a date that affects automatic note matching. When the preceding completed reply has one note reference and that note has an active correction for this chat, an ordinary text file review can offer **View correction** beside the list of information to send. Choose it to read the current text. To include it for this reply, turn on **Include the correction for this reply** before choosing **Allow and send**. Leaving it off keeps the usual matching rules. The switch starts off on each review.
 
 This requires enabled memory, the same chat and model account, and an unchanged pair of notes. It is unavailable in temporary chats, on device-only models, in research and for image requests. A selected correction goes to the reviewed chat model as context. Vey will not switch accounts or chat models for that reply. The note can influence the visible answer. Its title, relationship and pin stay local. Your draft, attachment and automatic note extraction input are unchanged.
 

@@ -30,9 +30,12 @@ struct LibraryPage: View {
                 HistoryResults(filter: filter, inspection: $inspection).id(filter)
             }
             if !onlyFavorites {
-                Section(L("Chats")) {
-                    ForEach(matches) { t in
-                        LibraryLink(chat: t, messageID: nil, preview: Text(t.tags.joined(separator: " · ")))
+                let chats = matches
+                if !chats.isEmpty {
+                    Section(L("Chats")) {
+                        ForEach(chats) { t in
+                            LibraryLink(chat: t, messageID: nil, preview: Text(t.tags.joined(separator: " · ")))
+                        }
                     }
                 }
             }
@@ -84,6 +87,9 @@ private struct HistoryPreview: View {
                     }
                 }
                 Section {
+                    Button(L("Open chat")) { open(nil) }
+                        .disabled(going)
+                        .accessibilityIdentifier("saved-message-open")
                     Button(L("Show this message in chat")) { going = true }
                         .disabled(going)
                         .accessibilityIdentifier("saved-message-focus")
@@ -111,11 +117,6 @@ private struct HistoryPreview: View {
                 if !Task.isCancelled, app.navigationSource == source { open(page.id) }
             } catch {
                 if !Task.isCancelled { unavailable = true }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(L("Open chat")) { open(nil) }.accessibilityIdentifier("saved-message-open")
             }
         }
     }

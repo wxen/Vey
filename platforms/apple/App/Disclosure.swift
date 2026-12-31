@@ -390,6 +390,7 @@ struct ApprovalSheet: View {
     @State private var remember = false
     @State private var correction: Session.CorrectionChoice?
     @State private var includedSheet: String?
+    @State private var expandedSheet: String?
     @Environment(\.scenePhase) private var scene
     var body: some View {
         NavigationStack {
@@ -397,6 +398,37 @@ struct ApprovalSheet: View {
                 Section(L("Information to send")) {
                     ForEach(review.data.indices, id: \.self) { i in
                         Label(review.data[i], systemImage: "checkmark.circle").lineLimit(3)
+                    }
+                    if let correction, correction.sheet == review.id, correction.source == app.navigationSource {
+                        let selected = includedSheet == review.id
+                        let visible = expandedSheet == review.id
+                        let label = L("Include the correction for this reply")
+                        Toggle(label, isOn: Binding(
+                            get: { includedSheet == review.id },
+                            set: { includedSheet = $0 ? review.id : nil }))
+                        .accessibilityLabel(Text(label))
+                        .accessibilityIdentifier("include-reply-correction")
+                        HStack(spacing: 12) {
+                            Button {
+                                expandedSheet = visible ? nil : review.id
+                            } label: {
+                                Label(L(visible ? "Hide correction" : "View correction"),
+                                      systemImage: visible ? "chevron.up" : "chevron.down")
+                            }
+                            .buttonStyle(.borderless)
+                            .layoutPriority(1)
+                            .accessibilityIdentifier("show-reply-correction")
+                            Spacer(minLength: 0)
+                            Text(L(selected ? "This reply stays on the current model and account."
+                                            : "Automatic note matching still applies."))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if visible {
+                            Text(verbatim: correction.value.note.text)
+                                .font(.callout).textSelection(.enabled).privacySensitive()
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 Section {
@@ -420,20 +452,6 @@ struct ApprovalSheet: View {
                         Text(L("Vey connects to this device. A local server can still make its own network requests."))
                     } else {
                         Text(L("The services listed here may process and retain what you send. Their own privacy policies and fees apply."))
-                    }
-                }
-                if let correction, correction.sheet == review.id, correction.source == app.navigationSource {
-                    Section {
-                        DisclosureGroup(L("This chat’s correction")) {
-                            Text(verbatim: correction.value.note.text)
-                                .font(.callout).textSelection(.enabled).privacySensitive()
-                        }
-                        Toggle(L("Include the correction for this reply"), isOn: Binding(
-                            get: { includedSheet == review.id },
-                            set: { includedSheet = $0 ? review.id : nil }
-                        )).accessibilityIdentifier("include-reply-correction")
-                    } footer: {
-                        Text(L("This choice keeps the current chat model and account for one reply. Your message stays unchanged."))
                     }
                 }
                 if let info = review.contextInfo {
