@@ -1000,12 +1000,8 @@ struct ToolBench {
             for index in order.prefix(50) {
                 let doc = candidates[index]
                 guard doc.available(in: scope) else { continue }
-                let v = try Native.tools([
-                    "op": "local", "name": name, "arguments": ["query": q, "text": doc.text, "limit": 3] as Object,
-                    "max_bytes": 3000,
-                ])
-                if !v.objects("passages").isEmpty {
-                    hits.append("[\(doc.title)]\n" + v.string("text"))
+                if let text = try Native.documentExcerpt(doc.text, query: q, bytes: 3000) {
+                    hits.append("[\(doc.title)]\n" + text)
                     if !privateMode && prefs.useDocuments && index >= attachmentCount {
                         evidence.documents.append(doc)
                     }

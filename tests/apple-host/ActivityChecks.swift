@@ -55,6 +55,36 @@ extension Checks {
             "id": uuid(), "name": "document_find", "arguments": ["query": "harbor"],
         ])
         precondition(found.outcome == .matches(1))
+        // Keep three distinct decisions within the same 3,000-byte response
+        // budget, including one beyond the old clipped final passage.
+        var text = ""
+        func add(_ line: String, at offset: Int) {
+            text += String(repeating: " ", count: offset - text.utf8.count)
+            text += line
+        }
+        add("RB-9072 | February | Candidate", at: 125)
+        add("RB-9072 | March | Under review", at: 1205)
+        add("RB-9072 | April | Release denied", at: 2911)
+        text += String(repeating: " unchanged", count: 157)
+        let sample = Recall(title: "Ledger", text: text)
+        var docs = ToolBench(prefs: prefs, store: store, memories: [], documents: [sample],
+                             events: { _ in }, allow: { _ in false }, exchangeID: uuid())
+        docs.attachmentCount = 1
+        try await docs.setup("Check the decision.", research: false)
+        let menu = try Native.json(docs.selected)
+        precondition(!menu.contains("anchor_matches") && !menu.contains("RB-9072"))
+        let match = try await docs.run(["id":uuid(),"name":"document_find","arguments":["query":"RB-9072"]])
+        let delivered = match.message.string("content")
+        precondition(match.outcome == .matches(1) && delivered.utf8.count <= 3000 + "[Ledger]\n".utf8.count)
+        precondition(delivered.components(separatedBy: "RB-9072").count == 4)
+        precondition(delivered.contains("Candidate") && delivered.contains("Under review") && delivered.contains("Release denied"))
+        let title = String(repeating: "第七地区", count: 8) + "審査議事録"
+        let source = String(repeating: " ", count: 945) + title + "\n本年度の着工は見送り。\n" + String(repeating: "備考", count: 300)
+        let result = try Research.passages([Recall(title: "Record", text: source)], question: title,
+                                           attachedID: nil, scope: "local")
+        precondition(result.count == 1 && result[0].1.contains(title + "\n本年度の着工は見送り。"))
+        precondition(result[0].1.utf8.count <= 3200)
+        print("Document search preserved the final decision and an uninterrupted multilingual title.")
         let failed = try MCPPeer.delivery(["structuredContent": ["issue": "test"], "isError": true])
         precondition(failed.failed && failed.text.contains("Tool error.") && failed.text.contains("test"))
         let mixed = ActivityReview([first.outcome, retry.outcome, blocked.outcome, empty.outcome, found.outcome])

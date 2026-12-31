@@ -103,13 +103,8 @@ struct Research {
                 // Only the current, explicitly selected attachment can be read without a lexical match.
                 snippet = ResearchDraft.excerpt(doc.text, maxBytes: 3200)
             } else {
-                let v = try Native.tools([
-                    "op": "local", "name": "document_find",
-                    "arguments": ["query": question.prefixString(1000), "text": doc.text, "limit": 3] as Object,
-                    "max_bytes": 3200,
-                ])
-                if !v.objects("passages").isEmpty {
-                    snippet = v.string("text")
+                if let text = try Native.documentExcerpt(doc.text, query: question.prefixString(1000), bytes: 3200) {
+                    snippet = text
                 } else if required.contains(index) {
                     // A follow-up may refer to a hand-picked document without repeating its name.
                     snippet = ResearchDraft.excerpt(doc.text, maxBytes: 3200)

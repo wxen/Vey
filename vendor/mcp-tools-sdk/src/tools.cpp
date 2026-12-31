@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <deque>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -122,7 +123,7 @@ template <typename F> char *invoke(F action) noexcept {
 // bigrams so a single common character cannot select an entire document.
 using Terms = std::set<S>;
 
-Terms terms(const S &text) {
+template <class Emit> void visit_terms(const S &text, Emit emit) {
     static const Terms stop = {
         "a",      "about", "all",  "an",   "and",   "are",   "as",    "at",   "be",   "by",
         "can",    "could", "do",   "for",  "from",  "give",  "have",  "how",  "i",    "if",
@@ -132,13 +133,12 @@ Terms terms(const S &text) {
         "you",    "your",  "一下", "一个", "什么",  "怎么",  "可以",  "需要", "我们", "我的",
         "帮我",   "这个",  "那个", "请问", "如何",  "です",  "ます",  "して", "さい", "くだ",
         "ださ",   "教え",  "えて", "につ", "つい",  "いて",  "たい"};
-    Terms output;
     S token, prior;
-    auto add = [&](const S &s) {
-        if (!s.empty() && s.size() <= 96 && !stop.count(s)) output.insert(s);
+    auto add = [&](const S &s, size_t end) {
+        if (!s.empty() && s.size() <= 96 && !stop.count(s)) emit(s, end - s.size());
     };
-    auto flush = [&] {
-        add(token);
+    auto flush = [&](size_t end) {
+        add(token, end);
         token.clear();
     };
     for (size_t i = 0; i < text.size();) {
@@ -148,7 +148,7 @@ Terms terms(const S &text) {
             if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
                 if (token.size() < 97) token += c >= 'A' && c <= 'Z' ? char(c + 32) : char(c);
             } else
-                flush();
+                flush(i);
             ++i;
             continue;
         }
@@ -161,17 +161,22 @@ Terms terms(const S &text) {
             if (token.size() < 97) token += part;
             continue;
         }
-        flush();
+        flush(i - count);
         const auto b = static_cast<unsigned char>(part[1]);
         // Ignore punctuation, spaces and emoji.
         if (count == 4 || c < 227 || (c == 227 && b == 128) || c == 239) {
             prior.clear();
             continue;
         }
-        if (!prior.empty()) add(prior + part);
+        if (!prior.empty()) add(prior + part, i);
         prior = std::move(part);
     }
-    flush();
+    flush(text.size());
+}
+
+Terms terms(const S &text) {
+    Terms output;
+    visit_terms(text, [&](const S &term, size_t) { output.insert(term); });
     return output;
 }
 
@@ -1381,6 +1386,172 @@ J readable(const S &html, size_t limit) {
     return {{"text", clip(out, limit)}, {"truncated", out.size() > limit || i < html.size() || !skip.empty()}};
 }
 
+// Only source offsets and the bounded query vocabulary survive the scan.
+// A result is always a contiguous range of the original UTF-8 document.
+struct Passage {
+    size_t begin, end;
+    size_t size() const { return end - begin; }
+};
+
+std::vector<Passage> literal_matches(const S &text, const S &query, size_t count, size_t width) {
+    // A bounded prefix table keeps even a repeated heading linear. No
+    // normalized copy of the whole document is needed.
+    std::vector<size_t> prefix(query.size());
+    for (size_t i = 1, j = 0; i < query.size(); ++i) {
+        while (j && query[j] != query[i]) j = prefix[j - 1];
+        if (query[j] == query[i]) ++j;
+        prefix[i] = j;
+    }
+    auto identifier = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+    };
+    std::vector<Passage> whole, embedded;
+    for (size_t i = 0, j = 0; i < text.size(); ++i) {
+        const char c = text[i] >= 'A' && text[i] <= 'Z' ? char(text[i] + 32) : text[i];
+        while (j && query[j] != c) j = prefix[j - 1];
+        if (query[j] == c) ++j;
+        if (j != query.size()) continue;
+        const size_t pos = i + 1 - j;
+        j = prefix[j - 1];
+        const bool inside = (pos && identifier(text[pos - 1]) && identifier(query.front())) ||
+                            (i + 1 < text.size() && identifier(text[i + 1]) && identifier(query.back()));
+        auto &hits = inside ? embedded : whole;
+        // Group nearby occurrences while leaving room for text on both
+        // sides. Separate groups share a boundary between their matches.
+        if (!hits.empty() && i + 1 - hits.back().begin <= width / 2)
+            hits.back().end = i + 1;
+        else if (hits.size() < count && (hits.empty() || pos >= hits.back().end))
+            hits.push_back({pos, i + 1});
+        else if (!inside && hits.size() == count)
+            break;
+    }
+    // A complete identifier takes precedence over a prefix of a longer
+    // one. Preserve substring search when only embedded occurrences exist.
+    return whole.empty() ? std::move(embedded) : std::move(whole);
+}
+
+std::vector<Passage> term_matches(const S &text, const Terms &words, const std::vector<Passage> &taken,
+                                  size_t count, size_t width) {
+    struct Hit {
+        Passage range;
+        size_t score;
+    };
+    // Keep the tightest span for each distinct term count. When literal
+    // hits exist, a secondary passage must contain every query term.
+    auto better = [](const Hit &a, const Hit &b) {
+        if (a.score != b.score) return a.score > b.score;
+        return a.score > 1 && a.range.size() < b.range.size();
+    };
+    std::vector<Hit> best;
+    std::map<const S *, size_t> latest;
+    std::deque<std::pair<const S *, size_t>> active;
+    size_t current = 0;
+    visit_terms(text, [&](const S &word, size_t start) {
+        auto it = words.find(word);
+        if (it == words.end() || word.size() > width) return;
+        const auto end = start + word.size();
+        while (current < taken.size() && taken[current].end <= start) {
+            active.clear();
+            latest.clear();
+            ++current;
+        }
+        if (current < taken.size() && taken[current].begin < end) return;
+        // Only query words in the current byte window can affect ranking.
+        latest[&*it] = start;
+        active.emplace_back(&*it, start);
+        while (!active.empty()) {
+            const auto [key, pos] = active.front();
+            auto last = latest.find(key);
+            if (last->second == pos) {
+                if (end - pos <= width) break;
+                latest.erase(last);
+            }
+            active.pop_front();
+        }
+        if (!taken.empty() && latest.size() < words.size()) return;
+        Hit next{{active.front().second, end}, latest.size()};
+        if (best.size() == count && !better(next, best.back())) return;
+        auto nearby = [&](const Hit &hit) { return next.range.begin < hit.range.end + width / 2; };
+        for (const auto &hit : best)
+            if (nearby(hit) && !better(next, hit)) return;
+        best.erase(std::remove_if(best.begin(), best.end(), nearby), best.end());
+        auto place = std::find_if(best.begin(), best.end(), [&](Hit h) { return better(next, h); });
+        best.insert(place, next);
+        if (best.size() > count) best.pop_back();
+    });
+    std::vector<Passage> found;
+    for (const auto &hit : best) found.push_back(hit.range);
+    return found;
+}
+
+J anchored_passages(const J &args, size_t limit) {
+    const auto string_field = [&](const char *key) -> const S & {
+        static const S empty;
+        const auto it = args.find(key);
+        if (it == args.end()) return empty;
+        if (!it->is_string()) reject("type", "Expected a string field");
+        return it->get_ref<const S &>();
+    };
+    const auto &raw = string_field("query");
+    if (raw.empty()) reject("query", "A search query is required");
+    const auto query = lower(clip(raw, 1024));
+    const auto &text = string_field("text");
+    const size_t count = bounded(args, "limit", 3, 1, 10);
+    const auto room = [&](size_t used, size_t slots) {
+        // Charge the two line feeds between adjacent passages.
+        const size_t each = (limit + (used ? 0 : 2) - used) / slots;
+        return std::min<size_t>(1024, each > 2 ? each - 2 : 0);
+    };
+    std::vector<Passage> taken;
+    J passages = J::array();
+    S out;
+    auto middle = [&](size_t i) {
+        return i < text.size() && (static_cast<unsigned char>(text[i]) & 0xc0) == 0x80;
+    };
+    auto emit = [&](Passage match, size_t budget, size_t right) {
+        size_t left = 0;
+        for (const auto used : taken) {
+            if (used.end <= match.begin)
+                left = std::max(left, used.end);
+            else if (used.begin >= match.end)
+                right = std::min(right, used.begin);
+            else
+                return;
+        }
+        const auto width = std::min(budget, right - left);
+        if (match.size() > width) return;
+        const auto before = std::min(match.begin - left, (width - match.size()) / 2);
+        auto start = std::min(match.begin - before, right - width);
+        while (middle(start)) ++start;
+        auto end = std::min(start + width, right);
+        while (middle(end)) --end;
+        auto snippet = text.substr(start, end - start);
+        if (!out.empty()) out += "\n\n";
+        out += snippet;
+        passages.push_back({{"offset", start}, {"text", std::move(snippet)}});
+        taken.push_back({start, end});
+    };
+
+    if (raw.size() <= room(0, 1)) {
+        const auto slots = std::min(count, (limit + 2) / (std::max<size_t>(128, raw.size()) + 2));
+        const auto hits = literal_matches(text, query, slots, room(0, slots));
+        for (size_t i = 0; i < hits.size(); ++i) {
+            size_t right = text.size();
+            if (i + 1 < hits.size()) right = (hits[i].end + hits[i + 1].begin) / 2;
+            emit(hits[i], room(out.size(), hits.size() - i), right);
+        }
+    }
+    const auto covered = out.size() - (taken.empty() ? 0 : 2 * (taken.size() - 1));
+    if (covered < text.size() && taken.size() < count && room(out.size(), 1)) {
+        const auto words = terms(query);
+        if (!words.empty() && (taken.empty() || words.size() > 1)) {
+            const auto hits = term_matches(text, words, taken, count - taken.size(), room(out.size(), 1));
+            for (auto hit : hits) emit(hit, room(out.size(), 1), text.size());
+        }
+    }
+    return {{"text", std::move(out)}, {"passages", std::move(passages)}};
+}
+
 J find_text(const J &args, size_t limit) {
     const auto query = lower(clip(field(args, "query"), 1024));
     if (query.empty()) reject("query", "A search query is required");
@@ -1438,7 +1609,8 @@ J local(const J &j) {
     const size_t limit = bounded(j, "max_bytes", 16384, 128, 1048576);
     if (name == "calculate") return Calculator(field(args, "expression")).evaluate();
     if (name == "page_read") return readable(field(args, "html"), limit);
-    if (name == "document_find") return find_text(args, limit);
+    if (name == "document_find")
+        return j.value("anchor_matches", false) ? anchored_passages(args, limit) : find_text(args, limit);
     reject("local_tool", "Unknown local tool");
 }
 

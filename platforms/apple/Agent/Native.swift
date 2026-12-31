@@ -70,6 +70,17 @@ enum Native {
         }
         return result
     }
+    /// Keep excerpt selection local to the host. The model still receives
+    /// just the document_find(query) schema and no extra admission options.
+    static func documentExcerpt(_ document: String, query: String, bytes: Int) throws -> String? {
+        let result = try tools([
+            "op": "local", "name": "document_find", "anchor_matches": true,
+            "arguments": ["query": query, "text": document, "limit": 3] as Object,
+            "max_bytes": bytes,
+        ])
+        return result.objects("passages").isEmpty ? nil : result.string("text")
+    }
+
     static func agent(_ value: Object) throws -> Object {
         try unpack(vey_agents(json(value)), vey_agents_free)
     }
