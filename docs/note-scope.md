@@ -1,6 +1,6 @@
 # Exclude a saved note from one conversation
 
-The exclusion controls below are available in Vey 1.7.0. The additional correction workflow describes the current Apple source tree.
+The exclusion controls below are available in Vey 1.7.0. The correction controls described below are in the development source after the 1.8.0 preview.
 
 Suppose you have a note about a client’s old delivery date. You still need it for an audit, but a new planning conversation keeps picking it up. Open the note list attached to a reply and choose **Don’t use in this chat** on that entry. Keep asking questions in the same chat. No extra mode or new instruction is needed.
 
@@ -28,6 +28,23 @@ To go back, open **Review this chat’s correction** on either the original or t
 
 If either entry has changed or is no longer available, a paired restore cannot proceed. Where the original remains visible, **Unlink notes** removes only the local association. It keeps the original excluded and leaves both entries unchanged. Review any remaining correction in Memory before separately allowing the original. Removing or disabling one entry never enables the other.
 
+## Correct a note in this chat only on Android and Windows
+
+Use **Notes for this reply → Correct for this chat only** on an eligible shared note. Change its body and save. The local copy and the exclusion are part of the same protected conversation record. Both changes must fit before either can take effect. The original remains available elsewhere. A branch inherits the exclusion and starts without the replacement. A temporary chat, a same-device model chat and a reply without a verifiable saved source cannot create this association.
+
+**Review this chat’s correction** is available from a reply that used either version or from Memory while the same chat is open. Use **View original note** to compare. Earlier messages can still quote an older instruction or show the effect of a past correction.
+
+| Choice | Result here |
+| --- | --- |
+| Edit correction | Keep the original excluded. Revise the text considered by future lookups. |
+| Restore original | Confirm to remove the correction and allow the current matching original. |
+| Remove correction | Delete the correction. Keep the original excluded until separately allowed. |
+| Unlink correction | Remove an inactive association. Keep the original excluded. |
+
+The local copy depends on the saved source version. A changed, disabled, missing or expired original cannot silently become active again. Check the current entry before separately allowing it. The correction follows its source’s expiry and cannot extend it. Old string-form expiry dates can still be used by ordinary memory. Correcting such an entry requires a verifiable numeric timestamp.
+
+A correction is eligible for retrieval. Its relevance, model permission and the available context budget still determine whether it is used. Editing, comparing or restoring it makes no model request.
+
 ## Allow relevant notes on one model
 
 On Android and Windows, open **Memory**, enable **Use relevant notes across chats**, then check the displayed model and host. For an eligible selected route, **Allow notes for this model** lets ordinary messages include relevant notes and the visible replies that used them without a separate model review each time. It starts off on both new and existing installations.
@@ -49,6 +66,8 @@ Apple keeps note IDs in a separate SQLite table keyed by conversation. A local c
 The Apple store also keeps local correction relationships outside the transferable records. The database records both original revisions and storage timestamps, rejects generic restoration while a link exists, and detects later writes even if an edit reverts to the same content. Save and restore each run in a single transaction. The scoped correction cannot be selected for Nearby or portable sharing while it remains chat-specific. Independently selected global notes and visible conversation text still follow their usual sharing rules.
 
 Android and Windows keep IDs in the protected conversation record. The shared client narrows the list before ranking, preview, research and tool dispatch. The native engine enforces its existing record eligibility and revision checks. An unsent first-message branch holds its inherited choices in memory until it is saved. Restoring a choice there does not create a durable draft.
+
+For Android and Windows, [native eligibility checks](../platforms/shared/native/chat-notes.h) verify the active chat, version, source and exclusion before including a correction. The host checks the selection again before each network dispatch. Streaming fragments check a revocation counter and expiry. The original and correction texts are kept out of the receipt and a branch does not inherit the correction ID. See the [record tests](../platforms/shared/tests/chat-corrections.cpp) and [interface checks](../platforms/shared/tests/chat-corrections.cjs).
 
 Use a disposable test profile for the [four-request Apple device test](../tests/apple-ui/README.md). [Navigation checks](../tests/apple-navigation/README.md), [store tests](../tests/store_test.cpp), [Apple recall tests](../tests/apple-host/NoteChecks.swift) and [shared-client checks](../platforms/shared/tests/revocation.cjs) cover persistence, changed entries and branch isolation.
 

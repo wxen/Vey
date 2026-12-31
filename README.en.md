@@ -33,6 +33,12 @@ A [reply heading](tests/apple-markdown/README.md) now ends at the next line. Lis
 
 On Apple devices, [select text](docs/message-actions.md) across paragraphs, lists and tables, or switch to the original Markdown. Chat exports now retire stale reads when you change conversations or formats.
 
+## In development after 1.8.0
+
+[Correct a saved note in one chat](docs/note-scope.md) without changing the original in other conversations. Open the notes under a later reply to compare or restore the original.
+
+Two identical automatic [web requests](docs/web-routing.md#when-the-model-checks-the-same-source-again) proposed together can share one result. A later request can check the source again within the remaining allowance. Android and Windows also [preserve your reading position](docs/reply-appearance.md#reading-while-the-answer-settles) when supported text finishes formatting.
+
 ## Previous preview · Vey 1.7.0
 
 If dictation misses a word, replay the recording and try again. If a streamed reply pauses, the next words keep their place. In ordinary chat, a model can now link directly to the sources it used.

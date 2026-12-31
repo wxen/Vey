@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Share repeated automatic [web lookups](docs/web-routing.md#when-the-model-checks-the-same-source-again) in one assistant message. Recheck a source when the model requests a fresh observation in a later message. Preserve both call receipts and existing limits.
-- On Apple, [correct a saved note](docs/note-scope.md) in one conversation. Review the correction before returning to the original.
-- On Android and Windows, preserve existing message rows while sending in a long chat. Keep following the live answer when the composer grows, and respect scrolling and text selection.
+- [Correct a saved note](docs/note-scope.md) in one conversation. Revisit the original from a later reply that used the correction. Review it before restoring it.
+- On Android and Windows, preserve existing message rows while sending in a long chat. Keep following the live answer when the composer grows, and respect scrolling and text selection. Preserve a supported selection or visible line when streamed text turns into Markdown.
 
 ## 1.8.0 Preview · Build 23
 

@@ -33,6 +33,12 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions.md)，跨段落、列表和表格连续选择，或切换到 Markdown 原文。切换会话或导出格式后，旧的读取结果会失效。
 
+## 1.8.0 之后的开发进展
+
+在回复下方打开记忆，选择[「仅在此对话更正」](docs/note-scope.md)，其他对话仍可使用原记忆。在后来用到这条更正的回复下，也能查看原文并恢复。
+
+同一批中完全相同的自动[搜索或读页](docs/web-routing.md#when-the-model-checks-the-same-source-again)可以共用一份结果。模型看完后再次请求时，只要额度允许，仍会重新获取资料。安卓和 Windows 在回复排版完成时，也会尽量[保留当前阅读位置和选中的文字](docs/reply-appearance.md#reading-while-the-answer-settles)。
+
 ## 上一预览版 · Vey 1.7.0
 
 听写漏了一个词，可以回听原音再试。回复中途停顿，后续文字也能按顺序接上。普通对话里，模型可以把引用直接连到原始来源。

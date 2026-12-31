@@ -6,7 +6,7 @@ This matrix describes the code shipped from this tree. A native provider codec a
 | --- | --- | --- |
 | Host | SwiftUI, platform APIs, C++17 and SQLite | C++17 coordinator, local HTML, CSS and JavaScript in WebView2 or Android WebView |
 | Minimum | iOS and iPadOS 17, macOS 14 | Windows 10 2004 with WebView2, Android 8 with a current WebView |
-| Chat and history | Persistent and temporary chats, search, stars, branches, optional ongoing chat, scoped notes | Persistent and temporary chats, search, branches, optional notes |
+| Chat and history | Persistent and temporary chats, search, stars, branches, optional ongoing chat, scoped notes | Persistent and temporary chats, search, branches, optional notes and [per-chat corrections](note-scope.md) |
 | Credentials | Device Keychain, excluded from ordinary exports | Windows DPAPI or Android Keystore protected records |
 | Formats | Responses, Chat Completions, Messages, Gemini and DeepSeek | Same five families |
 | Offline first use | Calculator and local document previews | Android has a separate calculator and a rule-based text demo. Both work without a model or account |

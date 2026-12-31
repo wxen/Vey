@@ -36,6 +36,14 @@ Android and Windows can format a completed single-line heading or emphasized par
 
 Each display frame tries at most six closed paragraphs in the active text run. The shared renderer stops adding formatted sections when the live node count reaches its limit. Large bursts, code fences and a replaced preview can keep the remaining stream literal until the reply settles. After a reset the next preview starts independently.
 
+### Reading while the answer settles
+
+The current Android and Windows source keeps existing message rows when a send adds a question to an unchanged history. Earlier table positions survive. The composer also checks whether you were following the latest reply before a new line changes its height.
+
+When the final answer preserves the streamed prefix, the renderer looks for a visible selection in a single text node or a visible character near one third of the way down the screen. It maps that point through the final Markdown layout once. The map belongs to this rendering only. It never goes to the model or into history.
+
+A changed answer, an off-screen selection, a selection across lines or styles, or text inside a code block, link or table cell may have no reliable match. The renderer then keeps the previous container position. The same fallback applies past 180,000 UTF-16 units, 8,192 lines or a selection longer than 4,096 units.
+
 ## Recheck
 
 Use the Apple markup and selection tests and the shared inline, read-aloud, controls and browser tests. Check a narrow window with large type, a single parent with multiple children, a numbered item following a sublist, a code example, a signed amount, a heading and a link. Confirm that previously selected theme values survive a restart.
