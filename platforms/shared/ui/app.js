@@ -250,7 +250,8 @@ let pendingWrites=Promise.resolve(),memoryRevision=0,savingChatNotes=false;
 // path handles imports and rollback. Ordinary records keep their old shape.
 async function recordRPC(op,data) {
   const memory=data.record==="memory";
-  if(!memory&&!(data.record==="prefs"&&op!=="read"))return rpc(op,data);
+  if(!memory&&!(data.record==="prefs"&&op!=="read")&&
+     !(op==="erase"&&data.record?.startsWith("thread-")))return rpc(op,data);
   const receipt=await rpc(op,{...data,withRevision:true,
     memoryRevision:memory&&op!=="read"?memoryRevision:undefined});
   if(!Number.isSafeInteger(receipt?.revision))return receipt;
@@ -291,6 +292,7 @@ const saveNotes=(next=notes)=>{
   const transaction=pendingWrites.then(async()=>{
     if(notes!==previous)throw {error:"noteChanged"};
     await recordRPC("write",{record:"memory",value:next});
+    retireCorrections(previous,next);
     notes=next;
     invalidateApprovals();
   });
@@ -354,8 +356,13 @@ function newState(transient=false,demo=false) {
   return thread;
 }
 async function readThread(id) {
-  const thread=await readRecord("thread-"+id);
+  await pendingWrites;
+  const thread=await recordRPC("read",{record:"thread-"+id,withChatNotes:true});
   if(!thread||thread.id!==id)return null;
+  if(thread._veyNoteView) {
+    chatNoteViews.set(thread,thread._veyNoteView);
+    delete thread._veyNoteView;
+  }
   const entry=index.items.find(x=>x.id===id);
   if(entry?.offlineDemo||thread?.offlineDemo) {
     // Inconsistent saved markers must never turn a local example into a routed chat.
@@ -627,7 +634,7 @@ async function importTransfer(value) {
   const transaction=pendingWrites.then(async()=>{
     const result=await VeyTransferUI.writeCopies(value,{rpc:recordRPC,uuid,title:readableTitle});
     if(result.index)index=result.index;
-    if(result.notes){notes=result.notes;invalidateApprovals();}
+    if(result.notes){retireCorrections(notes,result.notes);notes=result.notes;invalidateApprovals();}
     if(result.appearance) {
       const {theme,glass,size}=result.appearance;
       Object.assign(preferences,{theme,glass,size});
@@ -1619,8 +1626,41 @@ function initialNotes(message) {
   return message.info?.memoryCount===0?[]:null;
 }
 function reviewableNote(n) {
-  return !!noteRef(n) && (n.enabled===undefined || typeof n.enabled==="boolean") &&
+  return !!noteRef(n) && !localNoteId(n.id) && (n.enabled===undefined || typeof n.enabled==="boolean") &&
     usableNote({...n,enabled:true});
+}
+// Source bindings never become notebook entries or own properties of the
+// public transcript. Storage generations are known only to the native host.
+const chatNoteViews=new WeakMap();
+const localNoteId=key=>typeof key==="string"&&key.startsWith("~vey.here.");
+const corrections=(thread=state)=>chatNoteViews.get(thread)?.entries||[];
+const threadBudget=thread=>recordLimit-(chatNoteViews.get(thread)?.bytes||0);
+function retireCorrections(previous,next) {
+  for(const row of corrections()) {
+    const a=previous.filter(n=>n?.id===row.source),b=next.filter(n=>n?.id===row.source);
+    if(a.length!==1||b.length!==1||JSON.stringify(a[0])!==JSON.stringify(b[0])) {
+      row.active=false;delete row.title;delete row.text;
+    }
+  }
+}
+function localCandidate(row) {
+  if(!row?.active||!localNoteId(row.id)||!savedNoteChat(state)||state.localOnly||row.scope!==state.id||
+     !chatExclusions(state)?.has(row.source)||!Number.isSafeInteger(row.updated)||typeof row.text!=="string")return null;
+  const source=currentNote({id:row.source});
+  if(!source||!usableNote(source)||source.updated!==row.sourceUpdated||!usableNote({text:row.text,expiresAt:row.expiresAt}))
+    return null;
+  const item={id:row.id,scope:row.scope,text:row.text,updated:row.updated};
+  if(row.expiresAt!=null)item.expiresAt=row.expiresAt;
+  return item;
+}
+function eligibleCandidate(item) {
+  if(!localNoteId(item.id))return usableNote(item);
+  const current=localCandidate(corrections().find(row=>row.id===item.id));
+  return preferences.notes&&!localChat()&&current&&item.scope===current.scope&&
+    item.updated===current.updated&&item.text===current.text;
+}
+function localScope(items) {
+  return items.some(n=>localNoteId(n.id))?{noteOwner:state.id,memoryRevision}:{};
 }
 // Only pass the fields consumed by ranking, expiration and local references.
 // Reject collisions before filtering. A hidden duplicate cannot be mistaken
@@ -1632,13 +1672,17 @@ function eligibleNotes() {
   for(const n of notes)if(n?.id)ids.set(n.id,(ids.get(n.id)||0)+1);
   const result=[];
   for(const n of notes) {
-    if(excluded.has(n?.id)||!usableNote(n)||!noteRef(n)||ids.get(n.id)!==1)continue;
+    if(excluded.has(n?.id)||localNoteId(n?.id)||!usableNote(n)||!noteRef(n)||ids.get(n.id)!==1)continue;
     const value={id:n.id,text:n.text};
     if(Number.isSafeInteger(n.updated)&&n.updated>=0)value.updated=n.updated;
     if(n.pinned===true)value.pinned=true;
     if(Array.isArray(n.tags))value.tags=n.tags.filter(x=>typeof x==="string").slice(0,64);
     if(n.expiresAt!=null)value.expiresAt=typeof n.expiresAt==="number"?n.expiresAt:Date.parse(n.expiresAt);
     result.push(value);
+  }
+  if(preferences.notes&&!localChat())for(const row of corrections()) {
+    const candidate=localCandidate(row);
+    if(candidate&&!ids.has(row.id)&&!excluded.has(row.id))result.push(candidate);
   }
   return result;
 }
@@ -1701,6 +1745,7 @@ function chatNoteOptions(message=null) {
 function chatNoteAction(options,note,backTo) {
   if(!options)return null;
   const {thread,id,unsent,excluded,message,position,revision}=options;
+  if(corrections(thread).some(row=>row.source===note.id))return null;
   const noteId=note.id,restore=excluded.has(noteId),stamp=note.updated;
   if(!restore&&(!message||!usableNote(note)))return null;
   const shown=()=>panel.open&&panelRevision===revision&&state===thread&&thread.id===id;
@@ -1726,13 +1771,13 @@ function chatNoteAction(options,note,backTo) {
       const record="thread-"+id,saved=unsent?thread:await recordRPC("read",{record});
       if(!current())return;
       if(!matches(saved))throw {error:"vault"};
-      const existing=new Set(notes.map(n=>n?.id));
+      const existing=new Set([...notes.map(n=>n?.id),...corrections(thread).map(row=>row.source)]);
       const next=[...excluded].filter(key=>key!==noteId&&existing.has(key));
       if(!restore)next.push(noteId);
       const updated={...saved};
       if(next.length)updated.excludedNoteIds=next;
       else delete updated.excludedNoteIds;
-      if(next.length>512||exceedsBytes(JSON.stringify(updated),recordLimit))throw {error:"context_record"};
+      if(next.length>512||exceedsBytes(JSON.stringify(updated),threadBudget(thread)))throw {error:"context_record"};
       if(!unsent)await recordRPC("write",{record,value:updated});
       if(next.length)thread.excludedNoteIds=next;
       else delete thread.excludedNoteIds;
@@ -1748,10 +1793,100 @@ function chatNoteAction(options,note,backTo) {
   },"secondary","chat");
   return button;
 }
+function correctionContext(thread,source,entry=null,message=null) {
+  return {thread,source,entry,message,position:thread.messages.indexOf(message),version:memoryRevision,
+    configVersion:config.revision};
+}
+function correctionCurrent(context) {
+  const {thread,entry,source,message,position,version}=context;
+  if(state!==thread||thread.localOnly||!savedNoteChat(thread)||memoryRevision!==version||
+      config.revision!==context.configVersion)return false;
+  if(entry)return corrections(thread).includes(entry);
+  return message&&thread.messages[position]===message&&currentNote({id:source.id})===source&&usableNote(source)&&
+    !chatExclusions(thread)?.has(source.id);
+}
+async function changeCorrection(context,action,fields={}) {
+  if(navigationBusy()||confirmation.open)throw {error:"busy"};
+  const {thread,entry,source,message,position,version}=context,screen=panelRevision;
+  savingChatNotes=true;navigationRevision++;autoSize();
+  const job=pendingWrites.then(async()=>{
+    if(screen!==panelRevision||!panel.open||!correctionCurrent(context))throw {error:"noteChanged"};
+    const change=entry?{localId:entry.id,updated:entry.updated}:{position,reply:message,original:source};
+    const result=await rpc("note.changeHere",{owner:thread.id,source:entry?.source??source.id,
+      memoryRevision:version,action,...change,...fields});
+    if(result?.previous!==version||result.revision!==version+1||!Array.isArray(result.excluded)||
+       !Array.isArray(result.view?.entries)||!Number.isSafeInteger(result.view.bytes))throw {error:"vault"};
+    memoryRevision=result.revision;
+    if(result.excluded.length)thread.excludedNoteIds=result.excluded;
+    else delete thread.excludedNoteIds;
+    chatNoteViews.set(thread,result.view);
+    invalidateApprovals();
+  });
+  pendingWrites=job.catch(()=>{});
+  try {await job;}finally{savingChatNotes=false;autoSize();}
+}
+function correctionButton(row,backTo) {
+  const thread=state,revision=panelRevision+1;
+  return action(t("reviewChatCorrection"),()=>{
+    if(!panel.open||panelRevision!==revision||thread!==state||!corrections(thread).includes(row))return;
+    const context=correctionContext(thread,currentNote({id:row.source}),row);
+    const valid=localCandidate(row),current=panelRevision+1;
+    const original=valid?dom("details",{class:"context-note"},dom("summary",{},t("previewChatOriginal"))):null;
+    if(original) {
+      const body=dom("div",{class:"context-text"});
+      original.append(body);
+      original.addEventListener("toggle",()=>{
+        replace(body);
+        if(!original.open||!panel.open||panelRevision!==current||!correctionCurrent(context)||!localCandidate(row))return;
+        replace(body,dom("h3",{},displayNoteName(context.source)),
+          dom("p",{class:"note",dir:"auto",tabIndex:0},context.source.text));
+      });
+    }
+    const remove=valid?"removeChatCorrection":"unlinkChatCorrection";
+    const finish=async restore=>{
+      if(!panel.open||panelRevision!==current||!correctionCurrent(context))return;
+      const title=t(restore?"restoreChatOriginal":remove);
+      const effect=restore?"restoreChatEffect":valid?"removeChatEffect":"unlinkChatEffect";
+      if(!await ask(title,[muted(effect)],title,t("cancel"),!restore))return;
+      if(!panel.open||panelRevision!==current)return;
+      await changeCorrection(context,restore?"restore":"remove");
+      if(panel.open&&panelRevision===current)backTo();
+    };
+    page(t("reviewChatCorrection"),[muted(valid?"chatCorrectionEffect":"chatCorrectionStale"),
+      valid?dom("section",{class:"card"},dom("h3",{},displayNoteName(row)),dom("p",{class:"note",dir:"auto"},row.text),original):null,
+      valid?action(t("editChatCorrection"),()=>{
+        if(panel.open&&panelRevision===current&&correctionCurrent(context)&&localCandidate(row))
+          noteEditor({title:row.title,text:row.text},backTo,context);
+      },"primary stretch","new"):null,
+      valid?action(t("restoreChatOriginal"),()=>finish(true),"secondary stretch"):null,
+      action(t(remove),()=>finish(false),"danger stretch","trash")],backTo,"note-context");
+  },"secondary","chat");
+}
+function correctHere(local,note,backTo) {
+  if(!local||local.unsent||local.thread.localOnly)return null;
+  const link=corrections().find(row=>row.source===note.id);
+  if(link)return correctionButton(link,backTo);
+  const {message,position,thread,revision}=local;
+  if(!message||message.importedHistory||message.partial||message.incomplete||message.complete===false||message.pending||
+      typeof message.text!=="string"||!message.text.trim()||
+      !message.initialContext||!Number.isSafeInteger(message.info?.memoryCount)||local.excluded.has(note.id)||
+      !usableNote(note)||!Number.isSafeInteger(note.updated)||note.updated<0||
+      (note.expiresAt!=null&&!Number.isSafeInteger(note.expiresAt))||
+      (thread.branch&&(!Number.isSafeInteger(thread.branch.position)||thread.branch.position<0||
+        position<=thread.branch.position)))return null;
+  const refs=initialNotes(message);
+  if(!refs||refs.some(r=>r.ambiguous)||new Set(refs.map(r=>r.id)).size!==refs.length||
+     !refs.some(r=>r.id===note.id&&r.updated===note.updated))return null;
+  const context=correctionContext(thread,note,null,message);
+  return action(t("correctNoteHere"),()=>{
+    if(!panel.open||revision!==panelRevision||!correctionCurrent(context))return;
+    noteEditor({title:note.title,text:note.text},backTo,context);
+  },"secondary","chat");
+}
 function noteControls(note,backTo,caption,local) {
   const key=note.enabled===false?"enableNote":"disableNote";
   return dom("div",{class:"inline-actions note-actions",role:"group","aria-label":caption},
-    chatNoteAction(local,note,backTo),
+    correctHere(local,note,backTo),chatNoteAction(local,note,backTo),
     action(t("edit"),()=>noteEditor(note,backTo),"secondary","new"),
     action(t(key),()=>flipNote(note,backTo),"secondary",note.enabled===false?"check":"close"),
     action(t("delete"),()=>removeNote(note,backTo),"danger","trash"));
@@ -1768,8 +1903,14 @@ function openNoteContext(message) {
   const rows=refs.map((ref,index)=>{
     const note=currentNote(ref);
     const ordinal=t("note")+" "+(index+1);
-    if(!note)return dom("section",{class:"card note-unavailable"},
-      dom("h3",{},ordinal),muted("noteUnavailable"));
+    if(!note) {
+      const link=local&&!ref.ambiguous&&corrections().find(row=>row.id===ref.id||row.source===ref.id);
+      const active=link&&localCandidate(link);
+      return dom("section",{class:"card note-unavailable"},dom("h3",{},ordinal),
+        muted(active?"chatCorrectionUsed":"noteUnavailable"),
+        active&&ref.updated!==link.updated?muted("noteChangedSince"):null,
+        link?correctionButton(link,again):null);
+    }
     const changed=Number.isSafeInteger(ref.updated)&&Number.isSafeInteger(note.updated)&&ref.updated!==note.updated;
     const status=local?.excluded.has(note.id)?"excludedHere":note.enabled===false?"disabledNow":"availableNow";
     if(local&&status!=="disabledNow")canChoose=true;
@@ -2171,6 +2312,8 @@ function memories(up=null) {
   let canRestore=false;
   const counts=new Map();
   for(const n of notes)if(n?.id)counts.set(n.id,(counts.get(n.id)||0)+1);
+  if(local)for(const entry of corrections())if(!currentNote({id:entry.source}))
+    cards.push(dom("section",{class:"card"},muted("chatCorrectionStale"),correctionButton(entry,here)));
   for(const n of notes) {
     if(!reviewableNote(n)||counts.get(n.id)!==1) {
       cards.push(dom("div",{class:"card"},muted("noteUnavailable")));continue;
@@ -2193,7 +2336,7 @@ function noteTitlePrefix(raw,body) {
   if(first===title||first===heading||exceedsBytes(heading+"\n"+body,8192))return "";
   return heading+"\n";
 }
-function noteEditor(old,up) {
+function noteEditor(old,up,correction=null) {
   if(old.id)assertCurrent(old);
   const revision=panelRevision+1,current=()=>panel.open&&revision===panelRevision;
   const name=input(old.title||"",t("untitledNote"),{maxLength:1024});
@@ -2242,12 +2385,22 @@ function noteEditor(old,up) {
   refresh();
   const titleAction=dom("div",{class:"inline-actions note-actions"},copy,hint);
   const enable=toggle("transferNoteUse",active,v=>{active=v;});
-  page(t("saveNote"),[form([field(t("title"),name),field(t("note"),text),titleAction,enable,muted("notesNote")],async()=>{
+  page(t(correction?"correctNoteHere":"saveNote"),[form([field(t("title"),name),field(t("note"),text),titleAction,
+    correction?null:enable,muted(correction?"chatCorrectionEffect":"notesNote")],async()=>{
     if(!current())return;
     const value=text.value.trim(),title=name.value.trim();
     validation(value);
     if(transferText(value)||transferText(title))throw {error:"transferWrongPicker"};
-    if(exceedsBytes(value,8192)||exceedsBytes(title,1024)||(!old.id&&notes.length>=512))throw {error:"large"};
+    if(exceedsBytes(value,8192)||exceedsBytes(title,1024)||(!correction&&!old.id&&notes.length>=512))throw {error:"large"};
+    if(correction) {
+      if(!correctionCurrent(correction))throw {error:"noteChanged"};
+      validation(value!==correction.source?.text);
+      saving=copy.disabled=true;
+      try {await changeCorrection(correction,correction.entry?"edit":"correct",{text:value,title,review:sensitiveText(value)});}
+      finally {saving=false;refresh();}
+      if(current()){up();notify(t("saved"));}
+      return;
+    }
     if(old.id)assertCurrent(old);
     const entry={...old,id:old.id||uuid(),title,text:value,updated:noteTimestamp(old),enabled:active};
     saving=copy.disabled=true;
@@ -2709,6 +2862,14 @@ async function branch(position,edit=false,send=false) {
     if(excluded.size)copy.excludedNoteIds=[...excluded];
   }
   copy.messages=source.messages.slice(0,edit?position:position+1);
+  // A branch inherits the source exclusion, never the private binding
+  // or a reference to its parent's correction. Retain coarse note history.
+  if(corrections(source).length||copy.messages.some(m=>m.initialContext?.notes?.some?.(n=>localNoteId(n?.id))))
+    copy.messages=copy.messages.map(m=>{
+      if(!m.initialContext?.notes?.some?.(n=>localNoteId(n?.id)))return m;
+      const {initialContext,...visible}=m;
+      return visible;
+    });
   if(copy.excludedNoteIds&&!copy.messages.length)unsentNoteBranches.add(copy);
   if(copy.messages.length)copy.title=readableTitle(copy.messages[0].text);
   copy.branch=source.temporary?null:{id:source.id,position};
@@ -2797,7 +2958,7 @@ function chatMenu(entry) {
       if(retain&&owner.localOnly)next.localOnly=true;
       switchThread(next,retain?$("draft").value:"",retain?restoredRoute:null);
     } else {if(panelRevision===revision)closePanel();renderHistory();}
-    await rpc("erase",{record:"thread-"+entry.id});
+    await recordRPC("erase",{record:"thread-"+entry.id});
   },"",false,"danger"));
   page(title,[group(...options)]);
   const revision=panelRevision;
@@ -5583,7 +5744,7 @@ async function boundedNotes(records,query,preview=false) {
   groups.push(batch);
   const shortlist=[];
   for(const memories of groups) {
-    const result=await rpc("retrieve",{query:historyQuery(query),memories,memory_limit:16});
+    const result=await rpc("retrieve",{query:historyQuery(query),memories,memory_limit:16,...localScope(memories)});
     // A ranking result may select only the already filtered records from
     // this exact batch. Never let a late or malformed result add a note.
     const eligible=new Map(memories.map(n=>[n.id,n]));
@@ -5744,7 +5905,7 @@ async function sendMessage() {
     // If a crash or a full record interrupts that second write, this question
     // remains visible but cannot become input to a later model request.
     if(!state.temporary&&exceedsBytes(JSON.stringify({...state,title,
-      messages:[...state.messages,{...message,pending:true}],...(primary.localOnly?{localOnly:true}:{})}),recordLimit))
+      messages:[...state.messages,{...message,pending:true}],...(primary.localOnly?{localOnly:true}:{})}),threadBudget(state)))
       throw {error:"context_record"};
     const options=chatCapabilities(),parallel=!!plan?.jobs.length;
     // Reuse the earlier typed text already present in the approved history.
@@ -5778,7 +5939,8 @@ async function sendMessage() {
       // Mark only local candidate objects. A sensitive match must be
       // reviewed, while an unrelated entry cannot change the decision.
       if(noteAccess)for(const n of candidates)if(sensitiveText(n.text))n.review=true;
-      return rpc("context.preview",{...preview,checkNoteUse:true,checkNoteReview:noteAccess||undefined,memories:candidates});
+      return rpc("context.preview",{...preview,checkNoteUse:true,checkNoteReview:noteAccess||undefined,
+        memories:candidates,...localScope(candidates)});
     };
     let decision=await inspect();
     if(candidates===null&&!decision?.toolScope?.noMemory) {
@@ -5939,9 +6101,10 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
     if(request.automaticNotes&&(!acceptsNotes(model)||memoryRevision!==request.memoryRevision||
-        request.memories.some(n=>!usableNote(n))))throw {error:"memory_revoked"};
-    request.memories=request.memories.filter(n=>usableNote(n));
+        request.memories.some(n=>!eligibleCandidate(n))))throw {error:"memory_revoked"};
+    request.memories=request.memories.filter(eligibleCandidate);
     if(request.memories.length) {
+      Object.assign(request,localScope(request.memories));
       request.memoryRevision=noteRevision;
       task.usesNotes=true;
     }

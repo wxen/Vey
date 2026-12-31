@@ -36,7 +36,7 @@ async function launch(platform,records={},first=true,lang=0) {
     if(first)await run("service.save",{value:first===true?config:first});
     const app=setup(platform,lang);
     const {api,bridge,ids,confirm,panel,t,button}=app;
-    for(const op of ["config","context.preview","service.save","read","write","erase","chat","research","merge","retrieve","effort.preview","web.begin","web.end","web.withdrawFinish"])
+    for(const op of ["config","context.preview","service.save","read","write","erase","note.changeHere","chat","research","merge","retrieve","effort.preview","web.begin","web.end","web.withdrawFinish"])
       bridge[op]=async(q,reply)=>{const answer=await send(q);reply(answer.value,answer.error);};
     bridge.ready=(_,reply)=>reply({platform,locale:["en-US","zh-CN","ja-JP"][lang]});
     await api.reopen();
@@ -1349,6 +1349,7 @@ async function capabilitySettings(platform,lang) {
     }
     if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);await compactHistoryRoutes(platform);}
     if(!old)for(let lang=0;lang<3;lang++) {
+      await require("./chat-corrections.cjs")(launch,platform,lang);
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await finishPreference(platform,lang);

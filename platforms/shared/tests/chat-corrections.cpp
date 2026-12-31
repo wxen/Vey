@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: MIT
+// Exercise the production command boundary, storage lock and provider encoder
+// with an in-memory profile. No credentials, account or device are involved.
+#include "../native/engine.h"
+#include <atomic>
+#include <cassert>
+#include <chrono>
+#include <iostream>
+#include <map>
+#include <thread>
+
+using namespace vey::client;
+namespace {
+constexpr auto local="Library reading room: CORRECTED_STAIRS";
+constexpr auto original="Library reading room: ORIGINAL_FOUNTAIN";
+constexpr auto question="Which library reading room?";
+constexpr auto record="data-thread-room";
+const Json note={{"id","book"},{"text",original},{"title","ORIGINAL_TITLE"},{"pinned",true},
+                 {"tags",Json::array({"HIDDEN_TAG"})},{"enabled",true},{"updated",13}};
+struct Profile final:Host {
+    std::map<std::string,Bytes> files;
+    std::map<std::string,int> reads;
+    std::atomic<int> serial{0};
+    int writes=0,requests=0;
+    bool failNext=false,tool=false;
+    std::string mutation;
+    Json source=note,link;
+    Bytes read(const std::string& key) override {
+        ++reads[key];
+        auto item=files.find(key);
+        return item==files.end()?Bytes():item->second;
+    }
+    void write(const std::string& key,const Bytes& value) override {
+        if(failNext) {failNext=false;throw std::runtime_error("fixture");}
+        files[key]=value;
+        ++writes;
+    }
+    void erase(const std::string& key) override {files.erase(key);}
+    Json call(Json request) {
+        request["id"]="local-"+std::to_string(++serial);
+        return Json::parse(run(*this,request.dump()));
+    }
+    Json ok(Json request) {
+        auto result=call(std::move(request));assert(result.at("ok")==true);
+        return result.at("value");
+    }
+    void denied(Json request) {
+        const auto previous=files;
+        auto result=call(std::move(request));
+        assert(result.at("ok")==false&&files==previous);
+    }
+    Json load(const std::string& key,bool view=false) {
+        return ok({{"op","read"},{"record",key},{"withChatNotes",view}});
+    }
+    int64_t revision() {
+        return ok({{"op","read"},{"record","memory"},{"withRevision",true}}).at("revision");
+    }
+    void save(const std::string& key,const Json& value) {
+        ok({{"op","write"},{"record",key},{"value",value}});
+    }
+    Json change(const std::string& action="correct") {
+        Json request={{"op","note.changeHere"},{"owner","room"},{"source","book"},{"action",action},
+                      {"memoryRevision",revision()},{"title","CORRECTION_TITLE"},{"text",local}};
+        if(action=="correct") {
+            request["position"]=1;
+            request["reply"]=load("thread-room").at("messages").at(1);
+            request["original"]=source;
+        } else {
+            request["localId"]=link.at("id");
+            request["updated"]=link.at("updated");
+        }
+        return request;
+    }
+    explicit Profile(bool legacy=false,int64_t expires=0) {
+        Json service={{"id","demo"},{"provider","openai"},{"name","Fixture"},{"baseURL","https://demo.invalid/v1"},
+                      {"apiKey",""},{"model","sample"},{"stream",false},{"proxyId",""},{"routeVersion",2}};
+        files["services"]=Json{{"services",Json::array({service})},{"proxies",Json::array()},{"revision",3}}.dump();
+        files["data-prefs"]=Json{{"model","demo"},{"modelVersion",2},{"notes",true},{"confirmEvery",false},
+                                   {"noteRoute",{{"id","demo"},{"version",2}}}}.dump();
+        if(expires)source["expiresAt"]=expires;
+        if(legacy)files["data-memory"]=Json::array({source}).dump();
+        else save("memory",Json::array({source}));
+        files["data-index"]=Json{{"last","room"},{"items",Json::array({{{"id","room"},{"title","Library"}}})}}.dump();
+        const Json reply={{"role","assistant"},{"text","Previous reply."},{"info",{{"memoryCount",1}}},
+            {"initialContext",{{"version",1},{"notes",Json::array({{{"id","book"},{"updated",13}}})}}}};
+        files[record]=Json{{"id","room"},{"title","Library"},{"messages",Json::array({{{"role","user"},{"text","Start"}},reply})}}.dump();
+    }
+    void create() {
+        const auto previous=files.at("data-memory");
+        auto command=change();
+        const auto count=writes;
+        auto receipt=ok(command);
+        assert(writes==count+1&&files.at("data-memory")==previous);
+        assert(receipt.at("previous")==command.at("memoryRevision")&&receipt.at("revision")==revision());
+        assert(receipt.at("excluded")==Json::array({"book"}));
+        assert(receipt.dump().find("_veyEpoch")==std::string::npos&&receipt.dump().find("sourceEpoch")==std::string::npos);
+        link=receipt.at("view").at("entries").at(0);
+        assert(link.at("scope")=="room"&&link.at("active")==true&&link.at("text")==local);
+        assert(!link.contains("tags")&&!link.contains("pinned"));
+        assert(load("memory")==Json::array({source})&&load("thread-room").dump().find(local)==std::string::npos);
+        assert(load("thread-room",true).at("_veyNoteView")==receipt.at("view"));
+    }
+    Json preflight() {
+        Json item=link;
+        for(const auto* name:{"title","active","source","sourceUpdated"})item.erase(name);
+        return {{"op","context.preview"},{"revision",3},{"serviceId","demo"},{"noteOwner","room"},
+                {"messages",Json::array({{{"role","user"},{"content",question}}})},{"memoryRevision",revision()},
+                {"checkNoteUse",true},{"checkNoteReview",true},{"tools",false},{"toolQuery",question},
+                {"memories",Json::array({item})}};
+    }
+    Json prepare(bool automatic=false) {
+        Json command=preflight();command["tools"]=tool;
+        auto decision=ok(command);
+        assert(decision.at("usesNotes")==true&&decision.at("reviewNotes")==false);
+        assert(decision.dump().find("~vey.here.")==std::string::npos);
+        for(const auto* name:{"checkNoteUse","checkNoteReview"})command.erase(name);
+        decision.erase("usesNotes");decision.erase("reviewNotes");
+        auto thread=load("thread-room");
+        thread["messages"].push_back({{"role","user"},{"text",question},{"pending",true}});
+        save("thread-room",thread);
+        command.update({{"op","chat"},{"approvedService","demo"},{"approvedRevision",3},{"approvedContext",decision},
+            {"capabilityRevision",decision.at("toolScope").at("capabilityRevision")},{"automaticNotes",automatic}});
+        return command;
+    }
+    void emit(const Json& event) override {
+        for(const auto* excluded:{local,original,"~vey.here.","_veyEpoch","CORRECTION_TITLE"})
+            assert(event.dump().find(excluded)==std::string::npos);
+        if(mutation.empty()||event.at("event")!="step"||
+           event.at("value")!=(tool?"continue":"request"))return;
+        const auto op=mutation;mutation.clear();
+        if(op=="remove")ok(change("remove"));
+        else if(op=="changed") {
+            auto next=source;next["updated"]=14;next["text"]="Revised";
+            save("memory",Json::array({next}));
+        } else if(op=="off")save("prefs",{{"notes",false}});
+        else if(op=="direct") {
+            auto thread=Json::parse(files.at(record));
+            thread["_veyCorrections"][0]["text"]="CHANGED_AFTER_APPROVAL";
+            files[record]=thread.dump();
+        } else if(op=="foreign") {
+            auto index=Json::parse(files.at("data-index"));index["last"]="foreign";files["data-index"]=index.dump();
+        } else if(op=="expire")std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        else assert(false);
+    }
+    Response request(const Request& request,const Sink& sink,const std::atomic_bool&) override {
+        ++requests;
+        assert(request.modelRequest);
+        assert(request.body.find(local)!=std::string::npos);
+        for(const auto* excluded:{original,"ORIGINAL_TITLE","CORRECTION_TITLE","HIDDEN_TAG","~vey.here.","_veyEpoch","noteOwner"})
+            assert(request.body.find(excluded)==std::string::npos);
+        const auto count=reads;
+        const std::string answer=tool&&requests==1?
+            R"({"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"qa","type":"function","function":{"name":"calculate","arguments":"{\"expression\":\"2+3\"}"}}]},"finish_reason":"tool_calls"}]})":
+            R"({"choices":[{"message":{"role":"assistant","content":"Accepted."},"finish_reason":"stop"}]})";
+        for(char c:answer)assert(sink(std::string_view(&c,1)));
+        assert(reads==count); // No protected reads for individual response fragments.
+        return {200,0,{},{}};
+    }
+};
+int64_t now() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
+void mutationChecks() {
+    Profile p;
+    auto command=p.change();const auto before=p.revision();
+    p.failNext=true;p.denied(command);
+    assert(p.revision()==before&&p.load("thread-room").count("excludedNoteIds")==0);
+    p.create();p.denied(command);
+    auto active=p.load("thread-room");
+    active.erase("excludedNoteIds");p.denied({{"op","write"},{"record","thread-room"},{"value",active}});
+    active=p.load("thread-room");active["_veyCorrections"]=Json::array();
+    p.denied({{"op","write"},{"record","thread-room"},{"value",active}});
+    const auto restore=p.change("restore");
+    auto edit=p.change("edit");edit["text"]="Another library reading room";auto changed=p.ok(edit);
+    p.denied(restore);
+    assert(changed.at("view").at("entries").at(0).at("updated")>p.link.at("updated"));
+    p.link=changed.at("view").at("entries").at(0);
+    auto undo=p.change("restore");
+    p.failNext=true;p.denied(undo);assert(p.revision()==undo.at("memoryRevision"));
+    auto result=p.ok(undo);
+    assert(result.at("view").at("entries").empty()&&result.at("excluded").empty());
+    assert(!p.load("thread-room",true).contains("_veyNoteView")&&p.load("memory")==Json::array({note}));
+}
+void creationGuards() {
+    for(const std::string test:{"missing","wrong","duplicate","ambiguous","legacy","imported","edited","disabled","expired",
+                              "temporary","localOnly","private","foreign","branch","wrongMessage","overflow","oversize","unchanged",
+                              "blank","partial","incomplete","pending","unfinished","missingVersion","noTimestamp","otherAmbiguous","inactive"}) {
+        Profile p;
+        auto cmd=p.change(),thread=Json::parse(p.files.at(record));
+        auto& message=thread["messages"][1];auto& receipt=message["initialContext"];
+        if(test=="missing")p.files.erase("data-index");
+        if(test=="inactive")p.files["data-index"]=Json{{"last","other"},{"items",Json::array({{{"id","room"}}})}}.dump();
+        if(test=="wrong")receipt["notes"][0]["updated"]=12;
+        if(test=="duplicate") {receipt["notes"].push_back(Json{{"id","book"},{"updated",13}});message["info"]["memoryCount"]=2;}
+        if(test=="ambiguous")receipt["notes"][0]["ambiguous"]=true;
+        if(test=="legacy")message.erase("initialContext");
+        if(test=="blank")message["text"]=" \xE2\x80\x8B\n";
+        if(test=="partial"||test=="incomplete"||test=="pending")message[test]=true;
+        if(test=="unfinished")message["complete"]=false;
+        if(test=="missingVersion")receipt.erase("version");
+        if(test=="noTimestamp")receipt["notes"][0].erase("updated");
+        if(test=="otherAmbiguous") {
+            receipt["notes"].push_back(Json{{"id","another"},{"ambiguous",true}});message["info"]["memoryCount"]=2;
+        }
+        if(test=="imported")message["importedHistory"]=true;
+        if(test=="edited")cmd["original"]["text"]="stale";
+        if(test=="disabled"||test=="expired") {
+            auto data=note;data[test]=true;p.files["data-memory"]=Json::array({data}).dump();cmd["original"]=data;
+        }
+        if(test=="temporary"||test=="private"||test=="localOnly")thread[test]=true;
+        if(test=="foreign")thread["id"]="other";
+        if(test=="branch")thread["branch"]={{"id","other"},{"position",1}};
+        if(test=="oversize")cmd["text"]=std::string(8193,'x');
+        if(test=="unchanged")cmd["text"]=original;
+        cmd["reply"]=message;
+        if(test=="wrongMessage")cmd["reply"]["text"]="unseen receipt";
+        if(test=="overflow")thread["filler"]=std::string(10*1024*1024-thread.dump().size()-32,'x');
+        p.files[record]=thread.dump();
+        p.denied(cmd);
+    }
+}
+void revokeChecks() {
+    for(const std::string reason:{"remove","changed","off","direct","foreign","expire"}) {
+        Profile p(false,reason=="expire"?now()+220:0);p.create();
+        auto command=p.prepare();p.mutation=reason;
+        auto result=p.call(command);
+        assert(result.value("error","")=="memory_revoked"&&!p.requests&&p.mutation.empty());
+    }
+    for(bool remove:{true,false}) {
+        Profile p(true,now()+60000);
+        p.create();
+        auto changed=p.source;
+        if(remove)changed.erase("expiresAt");else changed["expiresAt"]=now()+120000;
+        p.files["data-memory"]=Json::array({changed}).dump();
+        assert(p.load("thread-room",true)["_veyNoteView"]["entries"][0].at("active")==false);
+        p.denied(p.preflight());
+    }
+    for(bool legacy:{false,true})for(const std::string change:{"edit","disable","remove","strip"}) {
+        if(legacy&&change=="strip")continue;
+        Profile p(legacy);const auto previous=p.files.at("data-memory");
+        p.create();p.save("memory",Json::array({note}));assert(p.files.at("data-memory")==previous);
+        auto other=note;other["id"]="another";p.save("memory",Json::array({note,other}));
+        assert(p.load("thread-room",true)["_veyNoteView"]["entries"][0].at("active"));
+        if(change=="strip")p.files["data-memory"]=Json::array({note}).dump();
+        else {
+            auto next=note;next["updated"]=14;
+            if(change=="disable")next["enabled"]=false;
+            if(change=="edit")next["text"]="New body";
+            p.save("memory",change=="remove"?Json::array():Json::array({next}));
+            p.save("memory",Json::array({note}));
+        }
+        auto view=p.load("thread-room",true).at("_veyNoteView").at("entries").at(0);
+        assert(!view.at("active")&&!view.contains("text")&&!view.contains("title"));
+        p.denied(p.change("restore"));
+        p.denied(p.preflight());
+        const auto gone=p.ok(p.change("remove"));
+        assert(gone.at("excluded")==Json::array({"book"})&&gone.at("view").at("entries").empty());
+    }
+}
+void deliveryChecks() {
+    for(bool automatic:{false,true}) {
+        Profile p;p.create();
+        auto q=p.preflight();
+        q["toolQuery"]="Use only this message.";q["messages"][0]["content"]=q.at("toolQuery");
+        assert(!p.ok(q).at("usesNotes"));
+        auto cmd=p.prepare(automatic);
+        auto answer=p.ok(cmd);
+        assert(p.requests==1&&answer["info"]["memoryCount"]==1&&
+               answer["initialContext"]["notes"][0]["id"]==p.link["id"]);
+        assert(answer.dump().find(local)==std::string::npos);
+    }
+    for(const std::string test:{"text","scope","owner","missing","revision","timestamp","pin","duplicate","original",
+                              "temporary","private","researchWorker","route","sensitive","wrongPending","noOwner","malformed"}) {
+        Profile p;p.create();
+        auto q=p.prepare(true);
+        auto& item=q["memories"][0];
+        if(test=="scope")item[test]="another";
+        if(test=="text")item[test]="forged";
+        if(test=="owner")q["noteOwner"]="another";
+        if(test=="noOwner")q.erase("noteOwner");
+        if(test=="missing")item.erase("scope");
+        if(test=="revision")q["memoryRevision"]=-1;
+        if(test=="timestamp")item["updated"]=22;
+        if(test=="pin")item["pinned"]=true;
+        if(test=="duplicate")q["memories"].push_back(Json(item));
+        if(test=="original")q["memories"].push_back(note);
+        if(test=="temporary"||test=="private"||test=="researchWorker")q[test]=true;
+        if(test=="sensitive")item["review"]=true;
+        if(test=="route")q["approvedService"]="different";
+        if(test=="wrongPending")q["messages"][0]["content"]="A question from another chat";
+        if(test=="malformed") {
+            auto thread=Json::parse(p.files.at(record));thread["excludedNoteIds"]=Json::array();p.files[record]=thread.dump();
+        }
+        p.denied(q);assert(!p.requests);
+    }
+    {
+        Profile p;p.create();auto q=p.prepare();q["approvedMainTools"]=q["approvedContext"]["toolScope"];
+        q.erase("approvedContext");p.denied(q);assert(!p.requests);
+    }
+    {
+        Profile p;p.create();auto command=p.prepare(true);
+        auto edit=p.change("edit");edit["review"]=true;
+        p.link=p.ok(edit).at("view").at("entries").at(0);
+        command["memoryRevision"]=p.revision();
+        command["memories"][0]["updated"]=p.link.at("updated");
+        command["memories"][0]["review"]=false;
+        assert(p.ok(p.preflight()).at("reviewNotes")==true);
+        p.denied(command);assert(!p.requests);
+        command["automaticNotes"]=false;p.ok(command);assert(p.requests==1);
+    }
+    {
+        Profile p;
+        p.files["data-index"]=Json{{"last","other"},{"items",Json::array({{{"id","room"}}})}}.dump();
+        p.save("prefs",{{"persistent",true},{"home","room"},{"notes",true}});
+        p.create();p.ok(p.preflight());
+        auto cmd=p.prepare();
+        p.denied(cmd);assert(!p.requests); // Actual dispatch requires the persisted current owner.
+    }
+    for(const std::string mutation:{"","direct","foreign","remove"}) {
+        Profile p;p.create();p.tool=true;p.mutation=mutation;
+        auto response=p.call(p.prepare());
+        if(mutation.empty())assert(response.at("ok")==true&&p.requests==2);
+        else assert(response.value("error","")=="memory_revoked"&&p.requests==1&&p.mutation.empty());
+    }
+}
+void researchChecks() {
+    for(const std::string mode:{"whole","prefix","attached","noCaption","wrongBoundary"}) {
+        Profile p;p.create();
+        auto q=p.prepare();
+        q["research"]=true;
+        q["approvedMainTools"]=q["approvedContext"]["toolScope"];
+        q.erase("approvedContext");
+        if(mode=="prefix")q["toolQuery"]="Which";
+        if(mode=="attached"||mode=="wrongBoundary"||mode=="noCaption") {
+            Json thread=p.load("thread-room");
+            const bool empty=mode=="noCaption";
+            auto& pending=thread["messages"].back();
+            pending["text"]=empty?"Attachment\n\nDetails":"图📘\n\nAttachment\n\nDetails";
+            pending["hasAttachment"]=true;pending["typedEnd"]=empty?0:mode=="wrongBoundary"?2:3;
+            pending["fileAt"]=empty?12:17;
+            p.save("thread-room",thread);
+            q["toolQuery"]=empty?"Attachment":"图📘";
+        }
+        if(mode=="prefix"||mode=="wrongBoundary") {p.denied(q);assert(!p.requests);}
+        else {p.ok(q);assert(p.requests==1);}
+    }
+}
+void race() {
+    Profile p;auto q=p.change();Json one,two;
+    auto second=q;second["text"]="Concurrent change";
+    std::thread a([&]{one=p.call(q);}),b([&]{two=p.call(second);});
+    a.join();b.join();
+    assert(one.at("ok")!=two.at("ok"));
+    assert(p.revision()==q.at("memoryRevision").get<int64_t>()+1);
+}
+} // namespace
+int main() {
+    mutationChecks();creationGuards();deliveryChecks();researchChecks();revokeChecks();race();
+    std::cout<<"Protected chat corrections passed creation, atomicity, stale sources, provider bytes, revalidation and concurrent writers.\n";
+}

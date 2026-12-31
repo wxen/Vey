@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <vector>
@@ -410,6 +411,7 @@ std::string recordName(const Json& input) {
           (name.size() > 7 && name.rfind("thread-", 0) == 0));
     return "data-" + name;
 }
+#include "chat-notes.h"
 Json readConfig(Host& host) {
     auto raw = host.read("services");
     if (raw.empty()) return {{"services", Json::array()}, {"proxies", Json::array()}};
@@ -1040,6 +1042,7 @@ struct Task {
     std::shared_ptr<Work> work;
     bool research=false,reviewer=false;
     int64_t authorizedMemory=-1;
+    chat_notes::Lease chatNotes;
     int64_t webRevision=-1;
     int64_t replyRevision=-1;
     int64_t selectedRevision=-1;
@@ -1083,6 +1086,7 @@ struct Task {
         if(selectedRevision>=0)check(capabilityRevision.load()==selectedRevision,"consent");
     }
     void trackNotes(const Json& input,const Json& selected) {
+        chatNotes.select(selected);
         if(selected.empty())return;
         check(input.contains("memoryRevision")&&input.at("memoryRevision").is_number_integer(),"memory_revoked");
         authorizedMemory=input.at("memoryRevision").get<int64_t>();
@@ -1246,6 +1250,7 @@ struct Task {
             if(authorizedMemory<0&&webRevision<0)return;
             Lock guard(storageMutex);
             live();
+            chatNotes.verify(host);
             if(webRevision>=0) {
                 const auto cfg=readConfig(host);
                 check(cfg.value("revision",int64_t(0))==webRevision,"consent");
@@ -2332,7 +2337,7 @@ struct Task {
         auto selection=selectTools(catalog,input,messages);
         const auto& hints=selection.at("hints");
         if(hints.value("no_memory",false)) {
-            for(auto field:{"memories","memoryRevision","historyEvidence","retrievalQuery"})input.erase(field);
+            for(auto field:{"memories","memoryRevision","noteOwner","historyEvidence","retrievalQuery"})input.erase(field);
             input["recoverHistory"]=false;
         }
         if(hints.value("current_only",false)) {
@@ -3739,6 +3744,7 @@ struct Task {
         check(!reviewed||(worker&&input.contains("workerMode")&&input.contains("approvedWorker")),"consent");
         Json catalog=initialCatalog(input);
         auto selected=prepareTurn(input,catalog);
+        chatNotes.bind(host,input,loop);
         Json messages=visibleMessages(input);
         const bool automatic=input.value("routeLonger",false);
         const auto runBudget=budgetFor(s,input.value("depth","auto"));
@@ -4817,28 +4823,46 @@ struct Task {
         }
         if (op=="config" || op=="proxy.save" || op=="service.save" || op=="routes" ||
             op=="proxy.delete" || op=="service.delete") return update(host,input,op);
+        if(op=="note.changeHere") {
+            Lock guard(storageMutex);
+            return chat_notes::change(host,input);
+        }
         if (op=="read" || op=="write" || op=="erase") {
             auto name = recordName(input);
             std::unique_lock<std::mutex> guard(storageMutex);
             const auto before=memoryRevision.load();
             const bool notes=name=="data-memory",prefs=name=="data-prefs";
+            const bool thread=name.rfind("data-thread-",0)==0;
             auto receipt=[&](Json value) {
-                if(!(notes||prefs)||!input.value("withRevision",false))return value;
+                if(!(notes||prefs||(thread&&op=="erase"))||!input.value("withRevision",false))return value;
                 return Json{{"revision",memoryRevision.load()},{"previous",before},{"value",std::move(value)}};
             };
             if(op=="read") {
                 auto raw=host.read(name);
+                if(thread) {
+                    if(raw.find(chat_notes::links)!=std::string::npos) {
+                        auto stored=decode(raw,"vault");
+                        if(!stored.contains(chat_notes::links))chat_notes::lastPlain=name;
+                        else if(chat_notes::lastPlain==name)chat_notes::lastPlain.clear();
+                        chat_notes::expose(host,stored,name.substr(12),input.value("withChatNotes",false));
+                        return stored;
+                    }
+                    chat_notes::lastPlain=name;
+                }
                 // A thread or index read owns its snapshot. Only notes and
                 // preferences need a revision from the same critical section.
                 if(!notes&&!prefs)guard.unlock();
-                return receipt(raw.empty()?Json():decode(raw,"vault"));
+                auto value=raw.empty()?Json():decode(raw,"vault");
+                if(notes)chat_notes::hideEpochs(value);
+                if(thread&&value.is_object())value.erase(chat_notes::view);
+                return receipt(std::move(value));
             }
             // Record a withdrawal before storage. A write failure cannot
             // authorize a pending completion that the user just disabled.
             if(prefs&&(op=="erase"||!permitsSearchFinish(input.at("value"))))++searchFinishRevocations;
             if(notes&&input.contains("memoryRevision"))
                 check(input.at("memoryRevision").is_number_integer()&&input.at("memoryRevision")==before,"memory_revoked");
-            const bool revoke=notes||(prefs&&(op=="erase"||!input.at("value").is_object()||
+            bool revoke=notes||(prefs&&(op=="erase"||!input.at("value").is_object()||
                 !input.at("value").contains("notes")||input.at("value").at("notes")!=true));
             bool changed=false;
             if(prefs) {
@@ -4847,10 +4871,18 @@ struct Task {
                     controls(op=="write"?input.at("value"):Json::object());
             }
             if(op=="write") {
+                if(notes)chat_notes::revise(host,input.at("value"));
+                const bool linked=thread&&chat_notes::preserve(host,name,input.at("value"));
                 auto raw=input.at("value").dump();
                 check(raw.size()<=10*1024*1024,"large");
                 host.write(name,raw);
-            } else host.erase(name);
+                if(thread&&!linked)chat_notes::lastPlain=name;
+            } else {
+                if(thread&&name!=chat_notes::lastPlain)
+                    revoke=host.read(name).find(chat_notes::links)!=std::string::npos;
+                host.erase(name);
+                if(thread)chat_notes::lastPlain.clear();
+            }
             if(changed)++capabilityRevision;
             if(revoke)++memoryRevision;
             return receipt(true);
@@ -4879,6 +4911,7 @@ struct Task {
         if (op=="context.preview"||op=="chat")bindCapabilities(input);
         if (op=="context.preview") {
             const auto selected=prepareTurn(input,initialCatalog(input));
+            chatNotes.bind(host,input);
             auto decision=contextDecision(input,visibleMessages(input),selected,id(input,"serviceId"),
                 input.value("revision",int64_t(-1)));
             // Returned beside the approval. A mismatch suppresses only an
@@ -4903,7 +4936,8 @@ struct Task {
         }
         if (op=="research") return planResearch(input);
         if (op=="merge") return mergeResearch(input);
-        if (op=="retrieve" || op=="topic") return agent(input);
+        if (op=="retrieve") {chatNotes.bind(host,input);return agent(input);}
+        if (op=="topic") return agent(input);
         fail("invalid");
     }
 };
