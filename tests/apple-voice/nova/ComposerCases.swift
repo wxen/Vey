@@ -237,23 +237,43 @@ enum ComposerCases {
     }
 
     private static func heldLimit(_ root: URL, realTime: Bool) async throws {
-        let press = Press(root, .normal)
-        let take = try await press.begin(limit: realTime ? .seconds(55) : .seconds(1))
+        let press = Press(root, realTime ? .normal : .stallPCM)
+        let packets = (1...55).map { Data(repeating: UInt8($0), count: 32_000) }
+        // Queue the synthetic input, not the network writes. stop() finishes
+        // the input stream and the relay still drains its buffered packets.
+        if !realTime { await press.audio.flood(packets) }
+        let limit: Duration = realTime ? .seconds(55) : .seconds(1)
+        let take = try await press.begin(limit: limit)
         let epoch = ContinuousClock.now
         var bytes = Data()
-        for second in 0..<55 {
-            if realTime { try await Task.sleep(until: epoch.advanced(by: .seconds(second)), clock: .continuous) }
-            let packet = Data(repeating: UInt8(second + 1), count: 32_000)
-            await press.audio.feed(packet)
+        for (second, packet) in packets.enumerated() {
+            if realTime {
+                try await Task.sleep(until: epoch.advanced(by: .seconds(second)), clock: .continuous)
+                await press.audio.feed(packet)
+            }
             bytes.append(packet)
             let count = bytes.count
             try await eventually { await press.socket.bytes.count == count }
+            if !realTime {
+                try await eventually { await press.socket.waitingForPCM }
+                // Once streaming, keep the second write pending across the
+                // capture deadline. A slow sender must not delay input stop.
+                if second == 1 {
+                    try await eventually { await press.audio.stops == 1 }
+                    try check(press.mic.releasePending && press.mic.limited)
+                }
+                await press.socket.resume()
+            }
         }
         try await eventually { press.mic.releasePending }
         try await eventually { await press.audio.stops == 1 }
+        try check((await press.audio.elapsed ?? .zero) >= limit)
+        try check(await press.socket.audioWrites == packets.count)
         try check(press.mic.limited && press.mic.recording && take.meter.seconds == 55)
         try check(take.liveState == .streaming)
         try check(await press.socket.actions.isEmpty)
+        try check(press.reply.isEmpty && press.mic.recent == nil)
+        try check(!FileManager.default.fileExists(atPath: take.url.appendingPathExtension("json").path))
         press.mic.finish()
         try await eventually { await press.socket.actions == [closeStream] }
         try checkWAV(take.url, bytes)

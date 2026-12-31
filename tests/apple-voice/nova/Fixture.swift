@@ -79,6 +79,8 @@ actor Audio: LiveAudioDevice {
     private(set) var authorizations = 0
     private(set) var starts = 0
     private(set) var stops = 0
+    private var startedAt: ContinuousClock.Instant?
+    private(set) var elapsed: Duration?
     init(_ mode: Mode = .normal) { self.mode = mode }
     func authorized() async -> Bool {
         authorizations += 1
@@ -90,6 +92,7 @@ actor Audio: LiveAudioDevice {
         starts += 1
         try check(inputRate == 16_000 && outputRate == 24_000)
         if mode == .failed { throw VeyFault.unavailable }
+        startedAt = .now
         return frames.stream
     }
     func feed(_ bytes: Data = pcm) { frames.continuation.yield(bytes) }
@@ -98,6 +101,7 @@ actor Audio: LiveAudioDevice {
     func endUnexpectedly() { frames.continuation.finish() }
     func stop() {
         stops += 1
+        elapsed = startedAt?.duration(to: .now)
         frames.continuation.finish()
     }
     func flush() {}
@@ -125,6 +129,7 @@ actor Socket: BinaryInputTransport {
     private(set) var reads = 0
     private(set) var published = false
     private var expectedClip: URL?
+    var waitingForPCM: Bool { mode == .stallPCM && waiting != nil }
 
     init(_ mode: Mode = .normal) { self.mode = mode }
     func watch(_ url: URL) { expectedClip = url }
