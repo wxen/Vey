@@ -3,8 +3,11 @@ import UniformTypeIdentifiers
 
 struct LibraryPage: View {
     @Environment(Session.self) var app
-    @State private var query = ""
+    @State private var query: String
+    init(query: String = "") { _query = State(initialValue: query) }
     @State private var onlyFavorites = false
+    @State private var inspection: HistoryInspection?
+    @Environment(\.scenePhase) private var scene
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var matches: [Conversation] {
         let key = term
@@ -24,7 +27,7 @@ struct LibraryPage: View {
             }
             if onlyFavorites || !term.isEmpty {
                 let filter = HistoryFilter(term: term, starred: onlyFavorites)
-                HistoryResults(filter: filter).id(filter)
+                HistoryResults(filter: filter, inspection: $inspection).id(filter)
             }
             if !onlyFavorites {
                 Section(L("Chats")) {
@@ -34,7 +37,99 @@ struct LibraryPage: View {
                 }
             }
         }
+        .navigationDestination(item: $inspection) { page in HistoryPreview(page: page, starred: onlyFavorites) }
+        .onChange(of: scene) { _, phase in if phase == .background { inspection = nil } }
     }
+}
+
+/// A small local excerpt keeps the search page, live chat and draft intact.
+private struct HistoryPreview: View {
+    @Environment(Session.self) private var app
+    let page: HistoryInspection
+    let starred: Bool
+    @State private var going = false
+    @State private var unavailable = false
+
+    private func open(_ message: String?) {
+        let thread = Conversation(id: page.threadID, title: page.title)
+        app.openFromLibrary(thread, message: message)
+    }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            List {
+                Section(L("Conversation excerpt")) {
+                    ForEach(page.rows) { row in
+                        let selected = row.id == page.id
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack {
+                                Text(L(row.role == "user" ? "You" : row.role == "assistant" ? "Assistant" : "Message"))
+                                if selected { Text(L("Selected message")).fontWeight(.medium) }
+                                Spacer()
+                                Text(Date(timeIntervalSince1970: Double(row.time) / 1000),
+                                     format: .dateTime.year().month().day().hour().minute())
+                            }.font(.caption).foregroundStyle(.secondary)
+                            if !row.complete { Text(L("Incomplete")).font(.caption).foregroundStyle(.secondary) }
+                            if row.notice {
+                                Text(L("This search returned results. The page reader returned no usable text."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            if row.prefix.isEmpty && row.match.isEmpty && row.suffix.isEmpty {
+                                Text(L("No saved message text")).foregroundStyle(.secondary)
+                            } else {
+                                markedHistoryText(row.prefix, row.match, row.suffix)
+                                    .textSelection(.enabled).lineSpacing(3)
+                            }
+                        }.padding(.vertical, 5).id(row.id)
+                    }
+                }
+                Section {
+                    Button(L("Show this message in chat")) { going = true }
+                        .disabled(going)
+                        .accessibilityIdentifier("saved-message-focus")
+                } footer: {
+                    Text(L("Going to this message loads all newer messages. In long chats this can take time."))
+                }
+            }
+            .onAppear { scroll.scrollTo(page.id, anchor: UnitPoint(x: 0.5, y: 0.25)) }
+        }
+        .privacySensitive()
+        .navigationTitle(page.title.isEmpty ? L("Untitled") : page.title)
+        .alert(L("This saved message changed or is no longer available."), isPresented: $unavailable) {
+            Button(L("OK"), role: .cancel) {}
+        }
+        .task(id: going) {
+            guard going, let target = page.rows.first(where: { $0.id == page.id }) else { return }
+            defer { going = false }
+            // A removal while the excerpt was open must not trigger a walk
+            // through a long conversation for a message that no longer exists.
+            let hit = HistoryHit(id: page.id, threadID: page.threadID, title: page.title,
+                                 prefix: "", match: target.match, suffix: "")
+            let source = app.navigationSource
+            do {
+                _ = try await app.store.historyInspection(hit, starred: starred)
+                if !Task.isCancelled, app.navigationSource == source { open(page.id) }
+            } catch {
+                if !Task.isCancelled { unavailable = true }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(L("Open chat")) { open(nil) }.accessibilityIdentifier("saved-message-open")
+            }
+        }
+    }
+}
+
+private func markedHistoryText(_ prefix: String, _ value: String, _ suffix: String) -> Text {
+    var text = AttributedString(prefix)
+    var match = AttributedString(value)
+    match.foregroundColor = .primary
+    match.backgroundColor = Color.primary.opacity(0.08)
+    match.underlineStyle = .single
+    text += match
+    text += AttributedString(suffix)
+    return Text(text)
 }
 
 private struct HistoryFilter: Hashable {
@@ -47,6 +142,15 @@ private struct HistoryFilter: Hashable {
 private struct HistoryResults: View {
     @Environment(Session.self) private var app
     let filter: HistoryFilter
+    @Binding var inspection: HistoryInspection?
+    @Environment(\.scenePhase) private var scene
+    private struct Selection {
+        let id = UUID()
+        let hit: HistoryHit
+        let source: Session.NavigationSource
+    }
+    @State private var pending: Selection?
+    @State private var unavailable = false
     @State private var hits = [HistoryHit]()
     @State private var next: HistoryCursor?
     @State private var step = 0
@@ -58,21 +162,16 @@ private struct HistoryResults: View {
             value.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
                 .replacingOccurrences(of: "\t", with: " ")
         }
-        var text = AttributedString(line(hit.prefix))
-        var match = AttributedString(line(hit.match))
-        match.foregroundColor = .primary
-        match.backgroundColor = Color.primary.opacity(0.08)
-        match.underlineStyle = .single
-        text += match
-        text += AttributedString(line(hit.suffix))
-        return Text(text)
+        return markedHistoryText(line(hit.prefix), line(hit.match), line(hit.suffix))
     }
     var body: some View {
         Section(L(filter.starred ? "Starred messages" : "Messages")) {
             ForEach(hits) { hit in
                 // Navigation reopens the real thread and rechecks its state.
                 let thread = Conversation(id: hit.threadID, title: hit.title)
-                LibraryLink(chat: thread, messageID: hit.id, preview: preview(hit))
+                LibraryLink(chat: thread, messageID: hit.id, preview: preview(hit), inspect: {
+                    pending = Selection(hit: hit, source: app.navigationSource)
+                })
             }
             if loading {
                 ProgressView().accessibilityLabel(L("Searching saved messages"))
@@ -86,6 +185,24 @@ private struct HistoryResults: View {
                     .accessibilityIdentifier("saved-message-more")
             } else if hits.isEmpty {
                 Text(L("No matching entries")).foregroundStyle(.secondary)
+            }
+        }
+        .alert(L("This saved message changed or is no longer available."), isPresented: $unavailable) {
+            Button(L("OK"), role: .cancel) {}
+        }
+        .onChange(of: scene) { _, phase in if phase == .background { pending = nil } }
+        .task(id: pending?.id) {
+            guard let selection = pending else { return }
+            defer { if pending?.id == selection.id { pending = nil } }
+            let hit = selection.hit
+            do {
+                let preview = try await app.store.historyInspection(hit, starred: filter.starred)
+                guard !Task.isCancelled, scene != .background, pending?.id == selection.id, app.panel == .library,
+                      selection.source == app.navigationSource, !app.navigationPending else { return }
+                if let preview { inspection = preview }
+                else { app.openFromLibrary(Conversation(id: hit.threadID, title: hit.title), message: hit.id) }
+            } catch {
+                if !Task.isCancelled, pending?.id == selection.id { unavailable = true }
             }
         }
         .task(id: step) {
@@ -112,9 +229,11 @@ private struct LibraryLink: View {
     let chat: Conversation
     let messageID: String?
     let preview: Text
+    var inspect: (() -> Void)? = nil
     var body: some View {
         Button {
-            app.openFromLibrary(chat, message: messageID)
+            if let inspect { inspect() }
+            else { app.openFromLibrary(chat, message: messageID) }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(chat.title.isEmpty ? L("Untitled") : chat.title).lineLimit(1).font(.headline)

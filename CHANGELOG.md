@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Apple devices, carry a sidebar search into the library. Preview a distant result before choosing whether to load all newer messages.
+- Keep the database version unchanged when reopening an initialized store so an active writer can coexist with a new reader.
+
 - [Find saved messages](docs/history-search.md) beyond recent previews. Show the matching phrase and its surroundings. Search phone and desktop history locally and page through starred messages on Apple devices.
 
 - On Apple devices, [include a verified correction](docs/note-scope.md#include-a-correction-with-one-text-file) in a single text-file reply from the existing review. The draft, saved notes and automatic matching rules stay unchanged.

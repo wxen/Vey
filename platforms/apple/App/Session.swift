@@ -400,8 +400,19 @@ final class Session {
         }
     }
     var incomingTransfer: PortableAccess?
+    // Pass a submitted sidebar query to its sheet without putting it in
+    // settings, a draft, a conversation or any model input.
+    private(set) var libraryQuery = ""
+    func openLibrary(matching text: String) {
+        guard panel == nil, !navigationPending else { return }
+        libraryQuery = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        panel = .library
+    }
     var panel: Panel? {
-        didSet { if panel != .transfer { incomingTransfer = nil } }
+        didSet {
+            if panel != .transfer { incomingTransfer = nil }
+            if panel != .library { libraryQuery = "" }
+        }
     }
     var conversations = [Conversation]()
     var current = Conversation(title: "")

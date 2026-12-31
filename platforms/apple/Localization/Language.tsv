@@ -1011,5 +1011,14 @@ Some links in the reply are missing from this list. Check the original reply for
 None of these search results has a link Vey can read automatically. No page was requested.	本轮搜索结果没有可自动读取的链接，未发送读页请求。	今回の検索結果に自動で読み取れるリンクがないため、ページの取得をリクエストしませんでした。
 The page update could not be verified. Earlier text may be out of date.	此次未能核实页面更新，先前的正文可能已过时。	ページの更新を確認できませんでした。以前の本文は古くなっている可能性があります。
 Searching saved messages	正在搜索已保存的消息	保存済みメッセージを検索中
+Conversation excerpt	对话片段	チャットの抜粋
+Selected message	选中的消息	選択したメッセージ
+Assistant	助手	アシスタント
+No saved message text	没有保存文字内容	保存された本文はありません
+Open chat	打开对话	チャットを開く
+Show this message in chat	在对话中定位到这条消息	チャットでこのメッセージを表示
+Going to this message loads all newer messages. In long chats this can take time.	定位时会同时载入之后的全部消息。长对话可能需要一点时间。	この位置に移動すると、それ以降のメッセージもすべて読み込みます。長いチャットでは時間がかかる場合があります。
+This saved message changed or is no longer available.	这条消息已更改或不可用。	このメッセージは変更されたか、表示できなくなりました。
 Search earlier messages	搜索更早的消息	以前のメッセージを検索
 Try a shorter search phrase.	请缩短搜索词。	検索語を短くしてください。
+Search saved messages	搜索已保存的消息	保存済みメッセージを検索

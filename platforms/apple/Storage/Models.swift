@@ -164,6 +164,16 @@ struct HistoryHit: Identifiable, Sendable {
     let id, threadID, title, prefix, match, suffix: String
     var text: String { prefix + match + suffix }
 }
+/// A transient preview, never conversation history or a model input.
+struct HistoryInspection: Hashable, Sendable {
+    struct Row: Identifiable, Hashable, Sendable {
+        let id, role, prefix, match, suffix: String
+        let time: Int
+        let complete, notice: Bool
+    }
+    let id, threadID, title: String
+    let rows: [Row]
+}
 struct HistoryCursor: Equatable, Sendable {
     let id: String
     let order: Int

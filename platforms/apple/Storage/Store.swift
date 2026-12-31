@@ -383,6 +383,23 @@ actor LocalStore {
         return HistoryPage(hits: hits, next: cursor)
     }
 
+    /// A nil preview is reserved for a verified hit on the newest page.
+    func historyInspection(_ hit: HistoryHit, starred: Bool) throws -> HistoryInspection? {
+        try Task.checkCancellation()
+        let result = try request(["op": "inspect_message", "id": hit.id, "parent": hit.threadID,
+                                  "match": hit.match, "starred": starred])
+        try Task.checkCancellation()
+        if result.flag("recent") { return nil }
+        let rows = result.objects("records").map { item in
+            HistoryInspection.Row(id: item.string("id"), role: item.string("role"),
+                                  prefix: item.string("prefix"), match: item.string("match"),
+                                  suffix: item.string("suffix"), time: item.integer("order"),
+                                  complete: item.flag("complete"), notice: item.flag("notice"))
+        }
+        guard (1...3).contains(rows.count), rows.contains(where: { $0.id == hit.id && $0.match == hit.match })
+        else { throw VeyFault.database }
+        return HistoryInspection(id: hit.id, threadID: hit.threadID, title: result.string("title"), rows: rows)
+    }
     func search(_ q: String) async throws -> [HistoryHit] {
         try await historyPage(q, starred: false, after: nil).hits
     }

@@ -129,6 +129,32 @@ import Foundation
         }
         do { _ = try await canceled.value; preconditionFailure("Expected canceled search") }
         catch is CancellationError {}
+        // A read-only excerpt does not navigate, change a pending draft or
+        // collect all the newer turns and their attachment text.
+        let untouched = try await store.transcript(thread.id)
+        let local = Session(store)
+        local.panel = .library
+        local.draft = "Keep this draft."
+        local.attachment = Attachment(name:"Draft.txt",text:"Untouched")
+        let source = local.navigationSource
+        let detail = try await store.historyInspection(page.hits[0],starred:false)!
+        precondition(detail.id == messages[2].id && detail.rows.map(\.id) == messages[1...3].map(\.id))
+        precondition(detail.rows[1].match == page.hits[0].match && detail.rows[1].time == messages[2].time)
+        precondition(detail.rows.allSatisfy { !($0.prefix + $0.match + $0.suffix).contains("FILE_ONLY") })
+        let earliest = try await store.historyInspection(older.hits.last!,starred:true)!
+        precondition(earliest.rows.map(\.id) == messages[0...1].map(\.id))
+        let recent = try await store.historyInspection(accent.hits[0],starred:true)
+        precondition(recent == nil)
+        let interrupted = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.historyInspection(page.hits[0],starred:false)
+        }
+        do { _ = try await interrupted.value; preconditionFailure("Expected canceled inspection") }
+        catch is CancellationError {}
+        let unchanged = try await store.transcript(thread.id)
+        precondition(unchanged == untouched && source == local.navigationSource && local.panel == .library)
+        precondition(local.draft == "Keep this draft." && local.attachment?.text == "Untouched")
+        precondition(local.messages.isEmpty && local.departure == nil && local.focusedMessage == nil)
         let session = Session(store)
         session.panel = .library
         let hit = page.hits[0]
@@ -138,6 +164,9 @@ import Foundation
         precondition(session.current.id == thread.id && session.focusedMessage == hit.id)
         precondition(session.messages.contains(where: { $0.id == hit.id }))
         try await store.remove("thread", id: thread.id)
+        var unavailable = false
+        do { _ = try await store.historyInspection(hit,starred:false) } catch { unavailable = true }
+        precondition(unavailable)
         let removed = try await store.search("MixedMatch")
         precondition(removed.isEmpty)
         print("Local snippets, unseen chats, paginated stars, Unicode, cancellation and navigation passed.")

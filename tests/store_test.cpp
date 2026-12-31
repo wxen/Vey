@@ -849,6 +849,75 @@ void verify_large_writes(const std::string &path) {
     vey_store_close(s);
 }
 
+void verify_message_inspection() {
+    auto *s=vey_store_open(":memory:");
+    assert(s);
+    J owner={{"kind","thread"},{"id","T"},{"origin","one"},{"stamp",1},
+             {"data",{{"id","T"},{"title","Workshop"},{"privateMode",false},{"checkpoint","HIDDEN_TITLE"}}}};
+    auto make=[](const std::string &id,int t,const std::string &text) {
+        auto item=row(id,t,"one",text);
+        item["data"].update({{"id",id},{"role","assistant"},{"time",t},{"complete",true},
+                             {"usage","HIDDEN_COST"},{"notes",{"HIDDEN_NOTE"}}});
+        return item;
+    };
+    std::string body;
+    for(int i=0;i<400;++i)body+="🍂街";
+    const std::string term="山川🧭 Québec";
+    auto center=make("b",900,body+term+body);
+    center["data"].update({{"starred",true},{"searchWithoutPage",true}});
+    auto previous=make("a",900,body+" before");
+    previous["data"].update({{"attachmentExcerpt","HIDDEN_FILE"},{"searchWithoutPage",true}});
+    auto following=make("c",900,"after "+body);
+    following["data"].update({{"complete",false},{"searchWithoutPage",true}});
+    auto gone=make("bc",900,"HIDDEN_DELETED");gone["deleted"]=true;
+    auto other=make("bb",900,"HIDDEN_OTHER");other["parent"]="U";
+    auto rows=J::array({owner,previous,center,following,gone,other});
+    for(int i=1;i<=78;++i)rows.push_back(make("next"+std::to_string(i),900+i,"newer"));
+    call(s,{{"op","write"},{"records",rows}});
+    J request={{"op","inspect_message"},{"id","b"},{"parent","T"},{"match",term},{"starred",true}};
+    assert(call(s,request).at("recent")==true); // 80th with a tie
+    call(s,{{"op","write"},{"records",J::array({make("extra",2000,"newest")})}});
+    auto detail=call(s,request);
+    auto panel=detail.at("records");
+    assert(detail.at("title")=="Workshop"&&panel.size()==3);
+    assert(detail.dump().find("HIDDEN_")==std::string::npos&&detail.dump().size()<7000);
+    assert(panel[0].at("id")=="a"&&panel[0].at("notice")==false&&panel[0].at("prefix").get<std::string>().find("before")!=std::string::npos);
+    assert(panel[1].at("id")=="b"&&panel[1].at("match")==term&&panel[1].at("notice")==true);
+    assert(panel[1].at("prefix").get<std::string>().find("…")==0&&panel[1].at("suffix").get<std::string>().find("…")!=std::string::npos);
+    assert(panel[2].at("id")=="c"&&panel[2].at("complete")==false&&panel[2].at("notice")==false);
+    assert(panel[2].at("suffix").get<std::string>().find("after")==0);
+    auto bad=request;
+    bad["id"]="bc";call(s,bad,false);
+    bad=request;bad["parent"]="U";call(s,bad,false);
+    bad=request;bad["match"]="Revised";call(s,bad,false);
+    bad=request;bad["match"]="";assert(call(s,bad).at("records").size()==3);
+    bad["starred"]=false;call(s,bad,false);
+    center["stamp"]=2600;center["data"]["starred"]=false;
+    call(s,{{"op","write"},{"records",J::array({center})}});
+    call(s,request,false);
+    request["starred"]=false;
+    assert(call(s,request).at("records")==panel);
+    owner["data"]["privateMode"]=true;owner["stamp"]=2700;
+    call(s,{{"op","write"},{"records",J::array({owner})}});
+    call(s,request,false);
+    vey_store_close(s);
+
+    // Even a nearby row may lie beyond the normal five MiB page.
+    s=vey_store_open(":memory:");assert(s);
+    owner["data"]["privateMode"]=false;
+    call(s,{{"op","write"},{"records",J::array({owner,center})}});
+    for(int i=0;i<6;++i) {
+        auto item=make("later"+std::to_string(i),1000+i,"after");
+        item["data"]["attachmentExcerpt"]=std::string(900000,'x');
+        call(s,{{"op","write"},{"records",J::array({item})}});
+    }
+    auto capped=call(s,request);
+    assert(capped["records"].size()==2&&capped.dump().size()<7000);
+    call(s,{{"op","delete"},{"kind","thread"},{"id","T"},{"stamp",4000},{"origin","one"}});
+    call(s,request,false);
+    vey_store_close(s);
+}
+
 void verify_message_hits() {
     auto *s=vey_store_open(":memory:");
     assert(s);
@@ -969,6 +1038,7 @@ void verify_reopening(const std::string& path) {
 int main(int argc,char **argv){
     assert(argc==2);
     verify_message_hits();
+    verify_message_inspection();
     verify_reopening(std::string(argv[1])+".open");
     verify_large_writes(std::string(argv[1])+".large");
     verify_recall_slots();

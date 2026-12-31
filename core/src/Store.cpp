@@ -843,9 +843,86 @@ J message_hits(sqlite3 *db,const J& r) {
     return result;
 }
 
+// Read-only library inspection. The ordinary conversation always opens at
+// its real newest page. A distant match never becomes a partial timeline.
+J inspect_message(sqlite3 *db,const J &r) {
+    const auto thread=identifier(r,"parent"),id=identifier(r,"id");
+    const bool starred=r.value("starred",false);
+    const auto match=field(r,"match",4096,!starred);
+    Query owner(db,"SELECT substr(body,1,160) FROM records WHERE kind='thread' AND id=? AND deleted=0 "
+                   "AND json_type(payload,'$.privateMode')='false' AND json_extract(payload,'$.id')=id");
+    owner.bind(1,thread);
+    require(owner.next(),"unknown_turn");
+    // Prefer the exact saved match. This also covers a starred result
+    // matched with Foundation's locale-aware comparison on the device.
+    const std::string fields=
+        "SELECT id,sort_key,body,json_extract(payload,'$.role'),json_type(payload,'$.complete')='true',"
+        "json_type(payload,'$.searchWithoutPage')='true' AND json_type(payload,'$.importedHistory') IS NOT 'true' "
+        "AND json_extract(payload,'$.imageLocal') IS NULL AND json_extract(payload,'$.reference') IS NULL "
+        "AND json_extract(payload,'$.contentType') IS NULL AND json_extract(payload,'$.filename') IS NULL "
+        "AND json_extract(payload,'$.attachmentExcerpt') IS NULL AND COALESCE(json_array_length(payload,'$.initialNotes'),0)=0,"
+        "json_type(payload,'$.starred')='true',json_extract(payload,'$.id')=id "
+        "FROM records WHERE kind='message' AND parent=?1 AND deleted=0 ";
+    Query center(db,fields+"AND id=?2");
+    center.bind(1,thread).bind(2,id);
+    require(center.next()&&center.integer(7)&&(!starred||center.integer(6)),"unknown_turn");
+    const i64 order=center.integer(1);
+    const auto text=center.textView(2);
+    const auto pos=match.empty()?0:vey::history::Phrase(match).find(text,[]{});
+    require(pos!=text.npos && text.substr(pos,match.size())==match,"unknown_turn");
+    // Mirror the first timeline page, including its byte limit. Only IDs
+    // and byte counts cross this bounded cursor. No intervening decoder.
+    Query recent(db,"SELECT id,length(CAST(payload AS BLOB)) FROM records WHERE kind='message' "
+                    "AND parent=? AND deleted=0 ORDER BY sort_key DESC,id DESC LIMIT 80");
+    recent.bind(1,thread);
+    size_t bytes=0;
+    while(recent.next()) {
+        bytes+=size_t(recent.integer(1));
+        if(bytes>5*1024*1024)break;
+        if(recent.string(0)==id)return {{"ok",true},{"recent",true}};
+    }
+    auto rows=J::array();
+    auto append=[&](Query &q,int side) {
+        require(q.integer(7),"bad_id");
+        const auto body=q.textView(2);
+        size_t start=side<0?body.size():side>0?0:pos;
+        const size_t before=side<0?240:side>0?0:180;
+        for(size_t n=0;n<before&&start;++n) {
+            --start;
+            while(start&&(static_cast<unsigned char>(body[start])&0xc0)==0x80)--start;
+        }
+        const size_t boundary=side<0?body.size():side>0?0:pos;
+        const size_t end=boundary+(side==0?match.size():0);
+        const size_t tail=end+first_chars(body.substr(end),side==0?560:240);
+        const auto role=q.textView(3);
+        rows.push_back({{"id",q.string(0)},{"order",q.integer(1)},
+            {"role",role=="assistant"?"assistant":role=="user"?"user":"other"},
+            {"complete",bool(q.integer(4))},{"notice",role=="assistant"&&!body.empty()&&q.integer(4)&&q.integer(5)},
+            {"prefix",(start?"…":"")+std::string(body.substr(start,boundary-start))},
+            {"match",side==0?match:""},{"suffix",std::string(body.substr(end,tail-end))+(tail<body.size()?"…":"")}});
+    };
+    auto adjacent=[&](int side) {
+        const auto clause=side<0?"AND (sort_key,id)<(?2,?3) ORDER BY sort_key DESC,id DESC LIMIT 1"
+                                :"AND (sort_key,id)>(?2,?3) ORDER BY sort_key,id LIMIT 1";
+        Query row(db,fields+clause);
+        row.bind(1,thread).number(2,order).bind(3,id);
+        if(row.next())append(row,side);
+    };
+    adjacent(-1);
+    append(center,0);
+    adjacent(1);
+    return {{"ok",true},{"title",owner.string(0)},{"records",std::move(rows)}};
+}
+
 J operate(sqlite3 *db,const J&r,const std::string &op){
     J result={{"ok",true}};
     if(op=="message_hits")return message_hits(db,r);
+    if(op=="inspect_message") {
+        Transaction read(db,false);
+        auto result=inspect_message(db,r);
+        read.commit();
+        return result;
+    }
     if(op=="earlier")return shortlist(db,r);
     if(op=="recall") {
         // The bounded scan and the payload reads need the same snapshot.

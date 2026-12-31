@@ -125,7 +125,7 @@ struct SheetContent: View {
         case .advanced: DeveloperPage()
         case .memory: Notebook(documents: false)
         case .documents: Notebook(documents: true)
-        case .library: LibraryPage()
+        case .library: LibraryPage(query: app.libraryQuery)
         case .instructions: InstructionsPage()
         case .inspector: InspectorPage()
         case .compare: CompareView()

@@ -40,3 +40,11 @@ A saved conversation can own a device-local exception for one note. This include
 - Review a shared item in one window and try to change chats in another. An earlier review must never append to an unreviewed composer.
 
 The system may dismiss a presentation before invoking its selected action. Only the alert's explicit choice consumes the pending transition. An identical keyboard update leaves its revision intact. Editing and restoring the same characters still changes the revision, so an older acceptance cannot clear a newer draft. The device scenario `testUnsentDraftIsolation` checks restoration, cancellation, departure and a fresh launch. Run it with a clean local test profile before configuring a model.
+
+## Inspect a distant search match
+
+Search for a saved message in the library. A match on the newest page keeps the normal jump. The page holds up to 80 messages and can end sooner when the saved payloads reach five MiB. For an older result, the development version first opens a local text excerpt with one neighbor on each side when available. The native reader checks the conversation, match and star filter in one snapshot. It returns at most three excerpts, with no attachment text, hidden notes, usage or account information.
+
+Use Back to return to the query and its existing results. **Open chat** opens the saved conversation normally. **Show this message in chat** checks that the result still exists before using the original jump. That jump loads every newer message and can take time in a long conversation. Inspecting the excerpt alone does not open the conversation, consume the unsent draft, create a branch or change any model input.
+
+On a disposable profile, load another page of matches and preview an older one while an unrelated draft is open. Go back and check the query, star filter and additional results. Return to the preview and test both chat actions separately. Any leave-chat warning still belongs to the normal navigation path. The command-line checks exercise storage and navigation, and do not simulate a physical swipe or measure display latency.

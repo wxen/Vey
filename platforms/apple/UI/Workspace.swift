@@ -263,7 +263,9 @@ struct Sidebar: View {
             #endif
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L("Search chats"), text: $query).textFieldStyle(.plain).onSubmit { app.panel = .library }
+                TextField(L("Search chats"), text: $query).textFieldStyle(.plain).submitLabel(.search)
+                    .accessibilityIdentifier("chat-history-filter")
+                    .onSubmit { app.openLibrary(matching: query) }
                 if !query.isEmpty { IconButton(icon: "xmark.circle.fill", label: "Clear", size: 24) { query = "" } }
             }.padding(.horizontal, 12).frame(height: Platform.desktop ? 35 : 42)
                 .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12)).padding(
@@ -278,12 +280,14 @@ struct Sidebar: View {
                         }
                     }
                     Button {
-                        app.panel = .library
+                        app.openLibrary(matching: query)
                     } label: {
-                        Label { Text(L("Library")) } icon: {
-                            Image(systemName: "books.vertical").foregroundStyle(app.prefs.theme.actionColor)
+                        let empty = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        Label { Text(L(empty ? "Library" : "Search saved messages")) } icon: {
+                            Image(systemName: empty ? "books.vertical" : "text.magnifyingglass")
+                                .foregroundStyle(app.prefs.theme.actionColor)
                         }
-                    }
+                    }.accessibilityIdentifier("open-saved-search")
                     Button {
                         app.panel = .memory
                     } label: {

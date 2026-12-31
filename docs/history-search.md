@@ -4,7 +4,9 @@ This guide describes development builds after 1.8.0. If you remember the words â
 
 ## iPhone, iPad and Mac
 
-Open the library and type in **Search titles and messages**. Titles and tags filter immediately. Matching messages appear in a separate section after a brief pause in typing. Turn on **Starred messages** to browse favorites or search within them. Use **Search earlier messages** to continue down the timeline.
+Open the library and type in **Search titles and messages**. From the sidebar, enter a phrase and choose **Search saved messages** or press Return. The library opens with that phrase already filled in. Titles and tags filter immediately. Matching messages appear in a separate section after a brief pause in typing. Turn on **Starred messages** to browse favorites or search within them. Use **Search earlier messages** to continue down the timeline.
+
+Select a recent result to go to its message. A result outside the newest page first shows the matching text and up to two neighboring messages. Go back to keep searching, or choose **Open chat** for the current conversation. **Show this message in chat** loads the original position and all newer messages. In a long conversation that action can take time. The preview alone leaves your draft and current conversation untouched.
 
 The app shows up to 60 results at a time, most recent first. Switching the filter or editing the query retires the previous results. A new incoming message cannot push a result from the previous page onto the next one. Start a fresh search to include newer messages.
 
