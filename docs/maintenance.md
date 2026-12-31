@@ -25,7 +25,14 @@ Check the date and scope of the last verification in each affected SDK. Re-read 
 
 ## Updating Vey
 
-With the five SDK Git checkouts in a sibling SDK directory, run the following from Vey.
+When another project is working in the same SDK workspace, [refresh only the reviewed SDKs](../tests/sdk-sync/README.md). Unrelated worktrees can be absent or have ongoing edits. The integrity check still covers every vendored dependency.
+
+```sh
+python3 scripts/vendor_sdks.py --workspace ../SDK --only agents-sdk --only mcp-tools-sdk
+python3 scripts/vendor_sdks.py --check
+```
+
+For a coordinated refresh of all five SDKs, run the following from the Vey checkout.
 
 ```sh
 python3 scripts/vendor_sdks.py
@@ -53,5 +60,7 @@ tests/apple-host/run.sh
 Replace the checkout argument with your own reviewed index location. The check without that option works from an isolated app checkout. After changes to license files, regenerate the Apple page using `python3 scripts/apple_notices.py`. Rebuild, inspect each packaged license and check a clean install, an update and an unavailable mirror. A new service credential must never enter a manifest, fixture, release summary or screenshot.
 
 ## Publication
+
+Preview the [cross-platform version update](release-version.md) before packaging. Review the proposed files and rerun the independent version check after applying the update.
 
 Use English in code, release history, issue templates and maintenance records. Keep README.en.md, README.zh-CN.md and README.ja.md complete and pair each with images in the same language. The GitHub root README.md is generated from English. The Gitee root README.md is generated from Chinese. Keep the source trees byte-identical apart from that file, compare source hashes, and check anonymous read access. Store originals, signing identities and service seeds outside the publication set. Scan the entire new commit range and unpacked artifacts for credentials. Never copy a private build to a public release.

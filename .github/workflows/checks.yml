@@ -11,6 +11,8 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/vendor_sdks.py --check
       - run: python3 -IB scripts/check_versions.py
+      - run: python3 -IB tests/sdk-sync/test_vendor_sdks.py
+      - run: python3 -IB tests/release-version/test_set_version.py
       - run: python3 -IB scripts/check_catalog.py
       - run: python3 -IB scripts/apple_notices.py --check
       - run: python3 -IB tests/apple-evidence/test_projection.py
