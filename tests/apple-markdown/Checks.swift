@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import Foundation
+import SwiftUI
 
 @main struct Checks {
     static func main() throws {
@@ -110,6 +110,26 @@ import Foundation
         precondition(linked.runs.compactMap { $0.link?.absoluteString } ==
                      ["https://example.org/10~20","https://example.org/1~2"])
         precondition(!visible(linked).contains("**"))
+        let citations = "**日期**与正文，example.org 和 [来源](https://example.org/2**3)。"
+            + " **[摘要](https://example.org/note)** *斜体* `2**3`"
+        let styled = ReplyTypography.display(citations, size: 21, design: .serif)
+        let expected = M.inline(citations)
+        precondition(visible(styled) == visible(expected))
+        precondition(spans(styled, .stronglyEmphasized) == "日期摘要")
+        precondition(spans(styled, .emphasized) == "斜体" && spans(styled, .code) == "2**3")
+        precondition(styled.runs.compactMap { $0.link } == expected.runs.compactMap { $0.link })
+        precondition(styled.runs.compactMap { $0.link }.count == 2)
+        for run in styled.runs {
+            precondition((run.link != nil) == (run.underlineStyle != nil))
+            if run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+                precondition(run.font == Font.system(size: 21, weight: .semibold, design: .serif))
+            } else {
+                precondition(run.font == nil)
+            }
+        }
+        let autolink = ReplyTypography.display("<https://example.org/>", size: 17, design: .default)
+        precondition(autolink.runs.first?.link?.host == "example.org" &&
+                     autolink.runs.first?.underlineStyle != nil)
         let source = """
         | 指标（2024年全年） | 数值 | 同比 |
         |:---|:---:|---:|

@@ -8,6 +8,10 @@ Use the same bounded paragraph layout in the active stream and the completed rep
 
 The focused parser checks all growing prefixes of a heading followed by a list. They also cover CRLF and CR, numeric ranges, multiplication and exponent notation, CJK emphasis, links, fenced examples and fallback rendering. An unusually large prose fragment falls back to selectable literal text. An active fragment has a 12,000-byte rich-text budget and completed prose a 65,536-byte budget. Tables and code blocks have separate limits.
 
+## Inline appearance
+
+Emphasis in prose, headings and tables uses the selected typeface at semibold weight. A thin underline distinguishes live citations from ordinary text even with a monochrome accent. The tests check that link targets, inline code, italics, strong emphasis ranges and visible words survive styling.
+
 ## Window-level regression
 
 A selectable table cell with an accessibility label override could repeatedly resolve that label when the third streamed answer settled into a scrolling chat on macOS 27.2.1. Rendering the table by itself did not reproduce this. The Mac accessibility representation now supplies a separate non-selectable attributed value with the column name. Selection stays enabled in the visible grid. Only the cell's links are actionable in its representation.

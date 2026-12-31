@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Keep reply headings on one line of Markdown even when the body starts without a blank separator. Preserve arithmetic operators, explicit emphasis, inline code and original copy text. Give lists a hanging indent and keep tables within the width of the reply.
+- Use semibold emphasis and underline citations so they remain visible with a black accent.
 - On Apple devices, distinguish preparing, receiving audio and early termination while holding the microphone. Retain one earlier transcript or correction during a reviewed retry. Show built-in tool names in the current display language.
 - On Android and Windows, keep the read-aloud button still during playback and provide a stop control in the chat header. Release the settings lock before decoding a saved thread. Honor a late stop or a changed authorization at the next transport boundary.
 - Apply a follow-up request to skip online tools before dispatch. Restore the configured menu for the next ordinary question.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Parser behavior is tested with Foundation. SwiftUI is type-checked only.
+# Exercise the parsed text and its display attributes without starting the app.
 set -euo pipefail
 umask 077
 ulimit -c 0
@@ -20,7 +20,7 @@ enum Platform { static func copy(_ value: String) { preconditionFailure("No clip
 func L(_ key: String) -> String { key }
 SWIFT
 sed -n '/^struct RichText: View {/,$p' "$source" >> "$work/View.swift"
-{ echo 'import Foundation'; sed -n '/^enum ReplyMarkdown {/,/^}/p' "$source"; } > "$work/Parser.swift"
+{ echo 'import SwiftUI'; sed -n '/^enum ReplyMarkdown {/,/^}/p; /^enum ReplyTypography {/,/^}/p' "$source"; } > "$work/Parser.swift"
 mac="$(uname -m)-apple-macosx14.0"
 for target in "$mac" arm64-apple-ios17.0 arm64-apple-ios18.0 "arm64-apple-ios$(xcrun --sdk iphoneos --show-sdk-version)";do
     sdk=iphoneos

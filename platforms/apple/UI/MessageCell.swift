@@ -713,6 +713,25 @@ enum ReplyMarkdown {
     }
 }
 
+// Use the same emphasis weight as the shared client. Links need a visible
+// cue even when the user picks a monochrome accent. Keep the link target
+// and all source text intact for selection, accessibility and export.
+enum ReplyTypography {
+    static func display(_ source: String, size: Double, design: Font.Design) -> AttributedString {
+        var value = ReplyMarkdown.inline(source)
+        for run in value.runs {
+            if run.link != nil {
+                value[run.range].underlineStyle = Text.LineStyle(pattern: .solid, color: .secondary)
+            }
+            if let intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized),
+               !intent.contains(.code) {
+                value[run.range].font = .system(size: size, weight: .semibold, design: design)
+            }
+        }
+        return value
+    }
+}
+
 private struct ReplyProse: View, Equatable {
     let text: String
     let size: Double
@@ -756,8 +775,9 @@ private struct ReplyLine: View, Equatable {
         switch part.style {
         case .heading(let level):
             let extra = level == 1 ? 0.18 : level == 2 ? 0.12 : level == 3 ? 0.06 : 0
-            Text(ReplyMarkdown.inline(part.text))
-                .font(.system(size: size * (1 + extra), weight: .semibold, design: design))
+            let pointSize = size * (1 + extra)
+            Text(ReplyTypography.display(part.text, size: pointSize, design: design))
+                .font(.system(size: pointSize, weight: .semibold, design: design))
                 .accessibilityAddTraits(.isHeader)
         case .item(let marker):
             HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -765,10 +785,10 @@ private struct ReplyLine: View, Equatable {
                     .accessibilityHidden(marker == "•")
                     .frame(minWidth: size * 0.85, alignment: .trailing)
                     .fixedSize(horizontal: true, vertical: false)
-                Text(ReplyMarkdown.inline(part.text))
+                Text(ReplyTypography.display(part.text, size: size, design: design))
             }
         case .body:
-            Text(ReplyMarkdown.inline(part.text))
+            Text(ReplyTypography.display(part.text, size: size, design: design))
         case .literal:
             Text(verbatim: part.text)
         }
@@ -798,7 +818,9 @@ private struct ReplyBlocks: View, Equatable {
     }
 
     private func table(_ data: ReplyMarkdown.Table) -> some View {
-        let rows = data.rows.map { $0.map(ReplyMarkdown.inline) }
+        let rows = data.rows.map { row in
+            row.map { ReplyTypography.display($0, size: size, design: design) }
+        }
         let shape = RoundedRectangle(cornerRadius: min(radius, 12), style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal) {
