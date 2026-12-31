@@ -48,6 +48,14 @@ enum Home {
         return name
     }
 }
+/// Local confirmation snapshot. Never part of a message or a transfer packet.
+struct NoteCorrectionReview: Identifiable, Sendable {
+    let thread: String
+    let original: Recall
+    let id: String
+    let restore: Bool
+}
+
 actor LocalStore {
     let origin: String
     private let handle: OpaquePointer?
@@ -85,7 +93,8 @@ actor LocalStore {
         guard let handle else { throw VeyFault.database }
         let reply = try Native.unpack(vey_store_call(handle, try Native.json(args)), vey_store_release)
         let op = args.string("op")
-        if op == "write" || op == "fork" || op == "delete" || (op == "change_recall" && reply.flag("changed")) {
+        let notebookChange = ["change_recall", "correct_note_here", "finish_note_correction"].contains(op)
+        if op == "write" || op == "fork" || op == "delete" || (notebookChange && reply.flag("changed")) {
             NotificationCenter.default.post(name: Notification.Name("vey.localStoreChanged"), object: nil)
         }
         return reply
@@ -145,12 +154,56 @@ actor LocalStore {
     /// Device-only choices follow a note across edits. They grant no access
     /// to its contents, which still require a fresh scope check on open.
     func ignoredNotes(in thread: String) throws -> Set<String> {
-        guard InitialNote.valid(thread) else { return [] }
-        let result = try request(["op": "ignored_notes", "parent": thread])
+        try noteChoices(in: thread, includeCorrections: false).ignored
+    }
+
+    func noteChoices(in thread: String, includeCorrections: Bool = true) throws
+        -> (ignored: Set<String>, corrections: Set<String>)
+    {
+        guard InitialNote.valid(thread) else { return ([], []) }
+        let result = try request(["op": "ignored_notes", "parent": thread, "includeCorrections": includeCorrections])
         guard let ids = result["ids"] as? [String], ids.allSatisfy(InitialNote.valid) else {
             throw VeyFault.database
         }
-        return Set(ids)
+        let ignored = Set(ids)
+        guard includeCorrections else { return (ignored, []) }
+        guard let links = result["corrections"] as? [String], ignored.isSuperset(of: links) else {
+            throw VeyFault.database
+        }
+        return (ignored, Set(links))
+    }
+
+    /// A separate, scoped note and the source exclusion are committed together.
+    func correctNoteHere(_ original: Recall, in thread: String, reply: String, title: String, text: String) throws -> Bool {
+        guard InitialNote.valid(thread), InitialNote.valid(reply), InitialNote.valid(original.id),
+            original.scope.isEmpty, original.available(in: thread), title.utf8.count <= 1024,
+            text.utf8.count <= 8192, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            text != original.text, !Task.isCancelled else { return false }
+        let change: Object = [
+            "op": "correct_note_here", "parent": thread, "reply": reply, "id": uuid(),
+            "original": try Encode.object(original), "title": title, "text": text,
+            "origin": origin, "stamp": ClockStamp.now,
+        ]
+        try Task.checkCancellation()
+        return try request(change).flag("changed")
+    }
+
+    func reviewCorrection(_ original: Recall, in thread: String) throws -> NoteCorrectionReview? {
+        guard InitialNote.valid(thread), InitialNote.valid(original.id) else { return nil }
+        let status = try request([
+            "op": "note_correction", "parent": thread, "original": try Encode.object(original),
+        ])
+        let id = status.string("replacement")
+        guard InitialNote.valid(id), let restore = status["restore"] as? Bool else { return nil }
+        return NoteCorrectionReview(thread: thread, original: original, id: id, restore: restore)
+    }
+
+    func finishCorrection(_ review: NoteCorrectionReview) throws -> Bool {
+        try Task.checkCancellation()
+        return try request([
+            "op": "finish_note_correction", "parent": review.thread, "original": try Encode.object(review.original),
+            "replacement": review.id, "restore": review.restore, "origin": origin, "stamp": ClockStamp.now,
+        ]).flag("changed")
     }
 
     func setNote(_ original: Recall, ignored: Bool, in thread: String) throws -> Bool {

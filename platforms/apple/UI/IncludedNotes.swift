@@ -8,13 +8,22 @@ struct IncludedNotes: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
     let thread: String
+    let reply: String
     let references: [InitialNote]
+
+    private struct Edit: Identifiable {
+        let note: Recall
+        let here: Bool
+        var id: String { note.id }
+    }
 
     @State private var records = [String: Recall]()
     @State private var ignored = Set<String>()
     @State private var loading = true
     @State private var changing = false
-    @State private var editing: Recall?
+    @State private var editing: Edit?
+    @State private var corrections = Set<String>()
+    @State private var review: NoteCorrectionReview?
     @State private var deleting: Recall?
     @State private var problem: String?
     @State private var refresh = 0
@@ -68,9 +77,13 @@ struct IncludedNotes: View {
         .task(id: [app.notebookRevision, app.noteUseRevision, app.syncVersion, refresh]) { await load() }
         .onChange(of: app.current.id) { _, _ in close() }
         .onChange(of: scene) { _, value in if value == .background { close() } }
-        .sheet(item: $editing) { original in
-            IncludedNoteEdit(original: original) { edited in try await apply(original, to: edited) }
+        .sheet(item: $editing) { edit in
+            IncludedNoteEdit(original: edit.note, correcting: edit.here ? edit.note.text : nil) { edited in
+                if edit.here { return try await correct(edit.note, to: edited) }
+                return try await apply(edit.note, to: edited)
+            }
         }
+        .modifier(NoteCorrectionPrompt(review: $review, problem: $problem))
         .alert(
             L("Delete this entry?"),
             isPresented: Binding(
@@ -101,18 +114,28 @@ struct IncludedNotes: View {
             Text(L("Expired")).font(.caption).foregroundStyle(.orange)
         }
         let excluded = ignored.contains(item.id)
+        let linked = corrections.contains(item.id)
+        if !excluded, !changed, item.scope.isEmpty, item.available(in: thread), app.current.deviceOnly != true {
+            Button {
+                editing = Edit(note: item, here: true)
+            } label: {
+                Label(L("Correct for this chat only"), systemImage: "bubble.left.and.text.bubble.right")
+            }
+            .disabled(!app.canChangeChatNoteUse)
+            .accessibilityIdentifier("correct-included-note-here")
+        }
         if excluded || item.available(in: thread) {
             Button {
                 Task { await toggleUse(item, excluded: excluded) }
             } label: {
-                Label(L(excluded ? "Allow in this chat" : "Don’t use in this chat"),
+                Label(L(linked ? "Review this chat’s correction" : excluded ? "Allow in this chat" : "Don’t use in this chat"),
                       systemImage: excluded ? "arrow.uturn.backward" : "minus.circle")
             }
             .disabled(!app.canChangeChatNoteUse)
             .accessibilityIdentifier(excluded ? "allow-included-note" : "ignore-included-note")
         }
         HStack(spacing: 16) {
-            Button(L("Edit")) { editing = item }.accessibilityIdentifier("edit-included-note")
+            Button(L("Edit")) { editing = Edit(note: item, here: false) }.accessibilityIdentifier("edit-included-note")
             if item.enabled {
                 Button(L("Disable")) {
                     var disabled = item
@@ -128,6 +151,8 @@ struct IncludedNotes: View {
     private func close() {
         records.removeAll()
         ignored.removeAll()
+        corrections.removeAll()
+        review = nil
         editing = nil
         deleting = nil
         dismiss()
@@ -138,7 +163,7 @@ struct IncludedNotes: View {
         loading = true
         var next = [String: Recall]()
         do {
-            let local = try await app.store.ignoredNotes(in: thread)
+            let local = try await app.store.noteChoices(in: thread)
             for entry in references.prefix(64) {
                 try Task.checkCancellation()
                 next[entry.id] = try await app.store.referencedNote(entry.id, in: thread)
@@ -146,7 +171,8 @@ struct IncludedNotes: View {
             try Task.checkCancellation()
             guard available else { close(); return }
             records = next
-            ignored = local
+            ignored = local.ignored
+            corrections = local.corrections
         } catch {
             guard !Task.isCancelled else { return }
             records.removeAll()
@@ -160,11 +186,27 @@ struct IncludedNotes: View {
         changing = true
         defer { changing = false; refresh &+= 1 }
         do {
+            if excluded, corrections.contains(item.id) {
+                let decision = try await app.store.reviewCorrection(item, in: thread)
+                guard available, !Task.isCancelled else { return }
+                review = decision
+                if decision == nil { problem = L("The note changed elsewhere. Review the current version and try again.") }
+                return
+            }
             let applied = try await app.changeChatNoteUse(item, ignored: !excluded, thread: thread)
             if !applied && available {
                 problem = L("The note changed elsewhere. Review the current version and try again.")
             }
         } catch { if available { problem = describe(error) } }
+    }
+    private func correct(_ source: Recall, to draft: Recall) async throws -> Bool {
+        guard available, !changing, records[source.id] == source, !ignored.contains(source.id) else { return false }
+        changing = true
+        defer { changing = false; refresh &+= 1 }
+        let changed = try await app.correctChatNote(
+            source, thread: thread, reply: reply, title: draft.title, text: draft.text)
+        await app.refreshNotebook()
+        return changed
     }
     private func change(_ item: Recall, to replacement: Recall?) async {
         do {
@@ -185,10 +227,20 @@ struct IncludedNotes: View {
 
 private struct IncludedNoteEdit: View {
     @State var original: Recall
+    let correcting: String?
     let save: (Recall) async throws -> Bool
     var body: some View {
         NavigationStack {
             Form {
+                if correcting != nil {
+                    Text(L("This chat will ignore the original and can use a separate note with the same expiration. The original stays unchanged in other chats."))
+                    Text(L("Earlier replies may still quote the original. New branches inherit only the exclusion."))
+                        .font(.callout).foregroundStyle(.secondary)
+                    Text(L("Pins and tags stay with the original note."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if original.scope.isEmpty {
+                    Text(L("Editing this note changes it for all chats.")).font(.callout).foregroundStyle(.secondary)
+                }
                 TextField(L("Title"), text: $original.title)
                     .accessibilityIdentifier("included-note-title")
                 TextEditor(text: $original.text).frame(minHeight: 170)
@@ -198,17 +250,55 @@ private struct IncludedNoteEdit: View {
             }
             .privacySensitive()
             .formStyle(.grouped)
-            .navigationTitle(L("Edit"))
+            .navigationTitle(L(correcting == nil ? "Edit" : "Correct for this chat only"))
             .modifier(
                 RecallEditorActions(
-                    item: original, identifier: "save-included-note",
-                    valid: original.title.utf8.count <= 1024 && original.text.utf8.count <= 8192
+                    item: original, identifier: correcting == nil ? "save-included-note" : "save-local-correction",
+                    valid: original.text != correcting && original.title.utf8.count <= 1024 && original.text.utf8.count <= 8192
                         && !original.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     save: save)
             )
         }
         #if os(macOS)
-            .frame(width: 480, height: 350)
+            .frame(width: 500, height: correcting == nil ? 390 : 510)
         #endif
+    }
+}
+
+/// Both restoration surfaces must confirm the same operation. A stale pair
+/// can only be unlinked, leaving the original excluded until manually allowed.
+struct NoteCorrectionPrompt: ViewModifier {
+    @Environment(Session.self) private var app
+    @Environment(\.scenePhase) private var scene
+    @Binding var review: NoteCorrectionReview?
+    @Binding var problem: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: app.current.id) { _, _ in review = nil }
+            .onChange(of: scene) { _, phase in if phase == .background { review = nil } }
+            .alert(
+                L(review?.restore == true ? "Use the original note again?" : "Manage these notes separately?"),
+                isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } }), presenting: review
+            ) { choice in
+                Button(L(choice.restore ? "Restore original" : "Unlink notes")) {
+                    Task {
+                        do {
+                            let saved = try await app.finishChatCorrection(choice)
+                            await app.refreshNotebook()
+                            if !saved && app.current.id == choice.thread {
+                                problem = L("The note changed elsewhere. Review the current version and try again.")
+                            }
+                        } catch {
+                            if app.current.id == choice.thread { problem = describe(error) }
+                        }
+                    }
+                }.accessibilityIdentifier(choice.restore ? "restore-note-correction" : "unlink-note-correction")
+                Button(L("Cancel"), role: .cancel) {}
+            } message: { choice in
+                Text(L(choice.restore
+                    ? "This disables the correction and allows the original in this chat. Other chats and earlier replies stay unchanged."
+                    : "One of the notes changed or is no longer available. Unlinking keeps the original ignored and leaves both entries unchanged. Manage them separately in Memory."))
+            }
     }
 }

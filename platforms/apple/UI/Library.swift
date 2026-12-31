@@ -96,6 +96,8 @@ struct Notebook: View {
         let changes: Int
     }
     @State private var exclusions = Set<String>()
+    @State private var corrections = Set<String>()
+    @State private var correctionReview: NoteCorrectionReview?
     @State private var loadedScope: NoteScope?
     private var scope: NoteScope? {
         guard !documents, app.canOwnChatNoteChoices else { return nil }
@@ -104,11 +106,13 @@ struct Notebook: View {
     private func loadExclusions() async {
         loadedScope = nil
         exclusions.removeAll()
+        corrections.removeAll()
         guard let target = scope else { return }
         do {
-            let ids = try await app.store.ignoredNotes(in: target.thread)
+            let ids = try await app.store.noteChoices(in: target.thread)
             guard !Task.isCancelled, target == scope else { return }
-            exclusions = ids
+            exclusions = ids.ignored
+            corrections = ids.corrections
             loadedScope = target
         } catch {
             if !Task.isCancelled && target == scope { problem = describe(error) }
@@ -120,6 +124,13 @@ struct Notebook: View {
         active = true
         defer { active = false }
         do {
+            if corrections.contains(note.id) {
+                let decision = try await app.store.reviewCorrection(note, in: target.thread)
+                guard !Task.isCancelled, scope == target else { return }
+                correctionReview = decision
+                if decision == nil { problem = L("The note changed elsewhere. Review the current version and try again.") }
+                return
+            }
             let changed = try await app.changeChatNoteUse(note, ignored: false, thread: target.thread)
             if !changed && app.current.id == target.thread {
                 problem = L("The note changed elsewhere. Review the current version and try again.")
@@ -139,6 +150,7 @@ struct Notebook: View {
         let target = scope
         let local = loadedScope == target ? target : nil
         let muted = exclusions
+        let linked = corrections
         Form {
             Section {
                 if documents {
@@ -209,6 +221,7 @@ struct Notebook: View {
                                 Rectangle())
                         }.buttonStyle(.plain).disabled(active)
                         if let local = ignoredHere {
+                            let label = L(linked.contains(v.id) ? "Review this chat’s correction" : "Allow in this chat")
                             Button {
                                 Task { await restore(v, in: local) }
                             } label: {
@@ -217,8 +230,8 @@ struct Notebook: View {
                             }
                             .buttonStyle(.borderless)
                             .disabled(active || !app.canChangeChatNoteUse)
-                            .help(L("Allow in this chat"))
-                            .accessibilityLabel(L("Allow in this chat"))
+                            .help(label)
+                            .accessibilityLabel(label)
                             .accessibilityIdentifier("restore-notebook-entry")
                         }
                         Button(role: .destructive) {
@@ -245,6 +258,7 @@ struct Notebook: View {
                     } catch { app.fail(error) }
                 }
             }
+            .modifier(NoteCorrectionPrompt(review: $correctionReview, problem: $problem))
             .sheet(item: $draft) { entry in
                 RecallEditor(
                     item: entry.item, documents: documents, original: entry.existing ? entry.item : nil)

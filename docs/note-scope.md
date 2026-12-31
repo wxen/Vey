@@ -1,6 +1,6 @@
 # Exclude a saved note from one conversation
 
-This guide describes Vey 1.7.0.
+The exclusion controls below are available in Vey 1.7.0. The additional correction workflow describes the current Apple source tree.
 
 Suppose you have a note about a client’s old delivery date. You still need it for an audit, but a new planning conversation keeps picking it up. Open the note list attached to a reply and choose **Don’t use in this chat** on that entry. Keep asking questions in the same chat. No extra mode or new instruction is needed.
 
@@ -17,6 +17,16 @@ Suppose you have a note about a client’s old delivery date. You still need it 
 On Apple devices choose **Saved notes included** beneath the reply. On Android and Windows open **Notes for this reply**. The list records which notes went into the first request for that reply. The notebook can have changed since then. The list cannot say whether a note determined the answer or include every later tool result.
 
 To undo the choice, reopen that list or open the notebook while viewing the affected conversation. Look for **Allow in this chat**. Changing note use does not run a new model request. Finish or stop a running answer first. A temporary chat or an unrelated draft cannot change the saved conversation’s choices.
+
+## Correct a note in this chat only on Apple devices
+
+In an existing ordinary chat, choose **Saved notes included** under the reply, then **Correct for this chat only**. This action requires the original saved reply and an enabled, unexpired global note at the revision used in that reply. If the note has changed, review its current version in Memory. **Edit** still changes the original wherever it is available.
+
+Review the title and change the body. Saving creates a separate note restricted to this conversation and excludes the original here in one operation. The new note retains the original expiration. Pins and tags stay with the original. The usual memory settings, recipient checks and retrieval limits still apply. No new reply is requested. Earlier messages may still quote the old text. A new local branch inherits the exclusion only.
+
+To go back, open **Review this chat’s correction** on the original, either below the reply or in Memory while viewing the same chat. Confirm **Restore original** to disable the unmodified correction and allow the original here again. This leaves other conversations and earlier replies unchanged.
+
+If either entry has changed or is no longer available, a paired restore cannot proceed. Where the original remains visible, **Unlink notes** removes only the local association. It keeps the original excluded and leaves both entries unchanged. Review any remaining correction in Memory before separately allowing the original. Removing or disabling one entry never enables the other.
 
 ## Allow relevant notes on one model
 
@@ -35,6 +45,8 @@ The exception stays on this device. It is absent from Nearby messages and portab
 ## Implementation and checks
 
 Apple keeps note IDs in a separate SQLite table keyed by conversation. A local change checks the stored conversation, current note snapshot and prior choice in one write transaction. Queries apply exclusions before ranking. Pending evidence is checked again before handoff. A new local branch copies its parent’s choices as the new record is created.
+
+The Apple store also keeps local correction relationships outside the transferable records. The database records both original revisions and storage timestamps, rejects generic restoration while a link exists, and detects later writes even if an edit reverts to the same content. Save and restore each run in a single transaction. The scoped correction cannot be selected for Nearby or portable sharing while it remains chat-specific. Independently selected global notes and visible conversation text still follow their usual sharing rules.
 
 Android and Windows keep IDs in the protected conversation record. The shared client narrows the list before ranking, preview, research and tool dispatch. The native engine enforces its existing record eligibility and revision checks. An unsent first-message branch holds its inherited choices in memory until it is saved. Restoring a choice there does not create a durable draft.
 

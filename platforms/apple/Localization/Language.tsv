@@ -976,3 +976,15 @@ Previous match	上一处匹配	前の一致箇所
 Next match	下一处匹配	次の一致箇所
 1 character	1 个字符	1 文字
 {n} characters	{n} 个字符	{n} 文字
+Correct for this chat only	仅在此对话更正	このチャットだけ修正
+Review this chat’s correction	查看此对话的更正	このチャットの修正を確認
+This chat will ignore the original and can use a separate note with the same expiration. The original stays unchanged in other chats.	此对话将忽略原记忆，改用一条到期时间相同的独立记忆。其他对话中的原记忆不变。	このチャットでは元のメモリを除外し、同じ有効期限の別のメモリを使えるようにします。他のチャットの元のメモリは変わりません。
+Earlier replies may still quote the original. New branches inherit only the exclusion.	先前的回复可能仍引用原文。新分支只继承对原记忆的忽略设置。	過去の応答には元の内容が残る場合があります。新しい分岐には除外設定だけが引き継がれます。
+Pins and tags stay with the original note.	置顶和标签只保留在原记忆上。	ピン留めとタグは元のメモリだけに残ります。
+Editing this note changes it for all chats.	编辑这条记忆会影响所有对话。	このメモリを編集すると、すべてのチャットに反映されます。
+Use the original note again?	恢复使用原记忆？	元のメモリを再び使いますか？
+Manage these notes separately?	分别管理这两条记忆？	この二つのメモリを個別に管理しますか？
+Restore original	恢复原记忆	元のメモリに戻す
+Unlink notes	解除关联	関連付けを解除
+This disables the correction and allows the original in this chat. Other chats and earlier replies stay unchanged.	更正后的记忆将停用，此对话可再次使用原记忆。其他对话和先前的回复不变。	修正用のメモリを無効にし、このチャットで元のメモリを再び使えるようにします。他のチャットや過去の応答は変わりません。
+One of the notes changed or is no longer available. Unlinking keeps the original ignored and leaves both entries unchanged. Manage them separately in Memory.	其中一条记忆已变更或不再可用。解除关联后，此对话仍会忽略原记忆，两条记忆的内容与状态均不变。你可以在“记忆”中分别管理。	どちらかのメモリが変更されたか、利用できなくなりました。関連付けを解除しても元のメモリは除外されたままで、どちらの内容や状態も変わりません。「メモリ」で個別に管理できます。

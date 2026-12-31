@@ -5,6 +5,7 @@
 #include <sqlite3.h>
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <cstdlib>
@@ -124,12 +125,13 @@ bool upsert(sqlite3 *db, const J &r, WriteMode mode) {
         .number(10,mode==WriteMode::create).number(11,mode==WriteMode::merge).next();
     return sqlite3_changes(db)>0;
 }
-bool saved_chat(sqlite3 *db, const std::string &id) {
+bool saved_chat(sqlite3 *db, const std::string &id, bool ordinary=false) {
     Query q(db,"SELECT payload FROM records WHERE kind='thread' AND id=? AND deleted=0");
     q.bind(1,id);
     if(!q.next())return false;
     const auto data=J::parse(q.string(0));
-    return data.value("id","")==id && data.contains("privateMode") && data.at("privateMode")==false;
+    return data.value("id","")==id && data.contains("privateMode") && data.at("privateMode")==false &&
+           (!ordinary || !data.value("deviceOnly",false));
 }
 // Match both the editor's complete view of the note and the prior local
 // choice under the same writer lock. Never write back either synced record.
@@ -220,6 +222,110 @@ bool change_recall(sqlite3 *db, const J &r) {
     }
     return upsert(db,row,WriteMode::replace);
 }
+// Date is encoded as seconds since 2001-01-01 by the Apple notebook.
+// Read the clock inside the transaction, after any wait for another writer.
+bool active_note(const J &data,const std::string &scope) {
+    if(!data.is_object() || data.value("scope","")!=scope || !data.value("enabled",false))return false;
+    const auto end=data.find("expiresAt");
+    if(end==data.end() || end->is_null())return true;
+    const auto unixTime=std::chrono::system_clock::now().time_since_epoch();
+    return end->is_number() && end->get<double>()>std::chrono::duration<double>(unixTime).count()-978307200.0;
+}
+
+bool correct_note_here(sqlite3 *db,const J &r) {
+    const auto thread=identifier(r,"parent"), reply=identifier(r,"reply"), id=identifier(r,"id");
+    const auto &original=r.at("original");
+    const auto note=identifier(original,"id");
+    if(note==id || !active_note(original,"") || !original.at("updated").is_number_integer())return false;
+    const auto updated=original.at("updated").get<i64>(), time=stamp(r);
+    if(updated<0 || updated>maxStamp || !saved_chat(db,thread,true))return false;
+    const auto text=field(r,"text",8192), title=field(r,"title",1024,false);
+    if(text==original.value("text","") || text.find_first_not_of(" \t\r\n")==text.npos)return false;
+    i64 version;
+    {
+        Query source(db,"SELECT stamp,payload FROM records WHERE kind='memory' AND id=? AND deleted=0");
+        source.bind(1,note);
+        if(!source.next() || J::parse(source.string(1))!=original)return false;
+        version=source.integer(0);
+        Query message(db,"SELECT payload FROM records WHERE kind='message' AND parent=? AND id=? AND deleted=0");
+        message.bind(1,thread).bind(2,reply);
+        if(!message.next())return false;
+        const auto saved=J::parse(message.string(0));
+        if(saved.value("id","")!=reply || saved.value("role","")!="assistant" ||
+            !saved.value("complete",false) || saved.value("importedHistory",false) ||
+            saved.value("text","").empty())return false;
+        const auto items=saved.find("initialNotes");
+        if(items==saved.end() || !items->is_array() || items->size()>64)return false;
+        bool found=false;
+        for(const auto &item:*items)if(item.value("id","")==note) {
+            if(found || !item.at("updated").is_number_integer() || item.at("updated")!=updated)return false;
+            found=true;
+        }
+        if(!found)return false;
+    }
+    // Supply only reviewed text and title. The new record cannot inherit a
+    // pin, hidden tags, source metadata, or a longer lifetime.
+    J local={{"id",id},{"scope",thread},{"text",text},{"title",title},{"updated",time},
+             {"enabled",true},{"pinned",false},{"tags",J::array()}};
+    if(original.contains("expiresAt"))local["expiresAt"]=original.at("expiresAt");
+    if(!set_note_ignored(db,{{"parent",thread},{"original",original},{"ignored",true}}))return false;
+    if(!change_recall(db,{{"kind","memory"},{"id",id},{"origin",identifier(r,"origin")},{"stamp",time},
+                          {"original",nullptr},{"data",local}}))return false;
+    Query add(db,"INSERT INTO note_corrections(thread,note,replacement,original_time,original_stamp,local_time,local_stamp) "
+                 "VALUES(?,?,?,?,?,?,?)");
+    add.bind(1,thread).bind(2,note).bind(3,id).number(4,updated).number(5,version).number(6,time).number(7,time).next();
+    return active_note(local,thread);
+}
+
+// Resolve at presentation and again under the write lock on confirmation.
+// The UI receives no replacement text. A later edit requires separate management.
+J note_correction(sqlite3 *db,const J &r,J *replacement=nullptr) {
+    const auto thread=identifier(r,"parent");
+    const auto &original=r.at("original");
+    const auto note=identifier(original,"id");
+    Query q(db,R"SQL(SELECT c.replacement,c.original_time,c.local_time,o.payload,l.payload,
+            c.stale=0 AND o.stamp=c.original_stamp AND l.stamp=c.local_stamp AND
+            NOT EXISTS(SELECT 1 FROM ignored_notes x WHERE x.thread=c.thread AND x.note=c.replacement)
+        FROM note_corrections c
+        JOIN ignored_notes i ON i.thread=c.thread AND i.note=c.note
+        JOIN records o ON o.kind='memory' AND o.id=c.note AND o.deleted=0
+        LEFT JOIN records l ON l.kind='memory' AND l.id=c.replacement AND l.deleted=0
+        WHERE c.thread=? AND c.note=?)SQL");
+    q.bind(1,thread).bind(2,note);
+    if(!q.next())return J::object();
+    const auto scope=original.value("scope","");
+    if((!scope.empty() && scope!=thread) || !saved_chat(db,thread) || J::parse(q.string(3))!=original)
+        return J::object();
+    const auto id=q.string(0);
+    bool restore=q.integer(5) && original.at("updated")==q.integer(1) && active_note(original,"");
+    if(restore) {
+        auto local=J::parse(q.string(4));
+        restore=local.value("id","")==id && local.at("updated")==q.integer(2) && active_note(local,thread);
+        if(restore && replacement)*replacement=std::move(local);
+    }
+    return {{"replacement",id},{"restore",restore}};
+}
+
+bool finish_note_correction(sqlite3 *db,const J &r) {
+    J local;
+    const auto state=note_correction(db,r,&local);
+    const auto id=identifier(r,"replacement");
+    const bool restore=r.at("restore").get<bool>();
+    if(state.empty() || state.at("replacement")!=id || state.at("restore")!=restore)return false;
+    const auto thread=identifier(r,"parent");
+    const auto &original=r.at("original");
+    Query remove(db,"DELETE FROM note_corrections WHERE thread=? AND note=? AND replacement=?");
+    remove.bind(1,thread).bind(2,identifier(original,"id")).bind(3,id).next();
+    if(sqlite3_changes(db)!=1)return false;
+    if(!restore)return true; // Explicit unlink leaves both notes and the exclusion intact.
+    auto disabled=local;
+    disabled["enabled"]=false;
+    if(!change_recall(db,{{"kind","memory"},{"id",id},{"origin",identifier(r,"origin")},{"stamp",stamp(r)},
+                          {"original",local},{"data",disabled}}))return false;
+    return set_note_ignored(db,{{"parent",thread},{"original",original},{"ignored",false}}) &&
+           active_note(original,"") && active_note(local,thread);
+}
+
 // The model window is independent of the current UI page. Include the
 // specified final user row even when the rest of the page exceeds the budget.
 std::string model_window(sqlite3 *db, const J &r) {
@@ -655,11 +761,28 @@ J operate(sqlite3 *db,const J&r,const std::string &op){
         return reply;
     }
     if(op=="ignored_notes") {
-        Query q(db,"SELECT note FROM ignored_notes WHERE thread=?");
+        const bool include=r.value("includeCorrections",false);
+        Query q(db,include ?
+            "SELECT i.note, c.replacement IS NOT NULL FROM ignored_notes i LEFT JOIN note_corrections c "
+            "ON c.thread=i.thread AND c.note=i.note WHERE i.thread=?" :
+            "SELECT note FROM ignored_notes WHERE thread=?");
         q.bind(1,identifier(r,"parent"));
-        auto ids=J::array();
-        while(q.next())ids.push_back(q.string(0));
+        auto ids=J::array(), links=J::array();
+        while(q.next()) {
+            ids.push_back(q.string(0));
+            if(include && q.integer(1))links.push_back(q.string(0));
+        }
         result["ids"]=std::move(ids);
+        if(include)result["corrections"]=std::move(links);
+    } else if(op=="note_correction") {
+        Transaction tx(db,false);
+        result.update(note_correction(db,r));
+        tx.commit();
+    } else if(op=="correct_note_here" || op=="finish_note_correction") {
+        Transaction tx(db);
+        const bool changed=op=="correct_note_here" ? correct_note_here(db,r) : finish_note_correction(db,r);
+        result["changed"]=changed;
+        if(changed)tx.commit(); // All earlier writes roll back on a failed comparison.
     } else if(op=="set_note_ignored") {
         Transaction tx(db);
         result["changed"]=set_note_ignored(db,r);
@@ -781,6 +904,26 @@ extern "C" vey_store *vey_store_open(const char *path) {
             CREATE TABLE IF NOT EXISTS ignored_notes(
                 thread TEXT NOT NULL, note TEXT NOT NULL, PRIMARY KEY(thread,note)) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS ignored_by_note ON ignored_notes(note);
+            CREATE TABLE IF NOT EXISTS note_corrections(
+                thread TEXT NOT NULL, note TEXT NOT NULL, replacement TEXT NOT NULL UNIQUE,
+                original_time INTEGER NOT NULL, original_stamp INTEGER NOT NULL,
+                local_time INTEGER NOT NULL, local_stamp INTEGER NOT NULL, stale INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(thread,note)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS corrections_by_note ON note_corrections(note);
+            CREATE TRIGGER IF NOT EXISTS invalidate_note_correction AFTER UPDATE ON records
+                WHEN NEW.kind='memory' AND (OLD.payload!=NEW.payload OR OLD.deleted!=NEW.deleted
+                    OR OLD.stamp!=NEW.stamp OR OLD.origin!=NEW.origin)
+                BEGIN UPDATE note_corrections SET stale=1 WHERE note=NEW.id OR replacement=NEW.id; END;
+            -- Older clients only know the generic unmute operation. A confirmed
+            -- restore drops the link first. Deleting the chat or note still cleans up.
+            CREATE TRIGGER IF NOT EXISTS protect_note_correction BEFORE DELETE ON ignored_notes
+                WHEN EXISTS(SELECT 1 FROM note_corrections c
+                    JOIN records t ON t.kind='thread' AND t.id=c.thread AND t.deleted=0
+                    JOIN records n ON n.kind='memory' AND n.id=c.note AND n.deleted=0
+                    WHERE c.thread=OLD.thread AND c.note=OLD.note)
+                BEGIN SELECT RAISE(IGNORE); END;
+            CREATE TRIGGER IF NOT EXISTS forget_note_correction AFTER DELETE ON ignored_notes
+                BEGIN DELETE FROM note_corrections WHERE thread=OLD.thread AND note=OLD.note; END;
             CREATE TRIGGER IF NOT EXISTS forget_thread_notes AFTER UPDATE OF deleted ON records
                 WHEN NEW.deleted=1 AND NEW.kind='thread'
                 BEGIN DELETE FROM ignored_notes WHERE thread=NEW.id; END;

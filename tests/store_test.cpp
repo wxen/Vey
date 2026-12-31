@@ -1,4 +1,5 @@
 #include "vey_store.h"
+#include <sqlite3.h>
 #include <nlohmann/json.hpp>
 #include <cassert>
 #include <iostream>
@@ -122,6 +123,169 @@ void verify_notebook_edits(const char *path) {
     assert(call(first,copy).at("changed")==true);
     vey_store_close(first);
     vey_store_close(second);
+}
+
+// A local correction is an atomic exclusion and a new scoped identity. Link
+// metadata belongs to this database and never appears in transfer records.
+void verify_local_correction(const std::string &path) {
+    auto *s=vey_store_open(path.c_str()), *other=vey_store_open(path.c_str());
+    assert(s && other);
+    sqlite3 *writer=nullptr;
+    assert(sqlite3_open(path.c_str(),&writer)==SQLITE_OK);
+    auto sql=[&](const char *statement) {
+        assert(sqlite3_exec(writer,statement,nullptr,nullptr,nullptr)==SQLITE_OK);
+    };
+    const J note{{"id","global"},{"updated",42},{"scope",""},{"title","Private heading"},
+                 {"text","Festival receipts use the main office."},{"enabled",true},
+                 {"tags",{"hidden"}},{"pinned",true},{"expiresAt",4000000000.0}};
+    const J memory{{"kind","memory"},{"id","global"},{"stamp",50},{"origin","local"},{"data",note}};
+    const J thread{{"kind","thread"},{"id","owner"},{"stamp",100},{"origin","local"},
+                   {"data",{{"id","owner"},{"privateMode",false}}}};
+    const J ref{{"id","global"},{"updated",42}};
+    const J message{{"kind","message"},{"id","reply"},{"parent","owner"},{"stamp",101},{"origin","local"},
+                    {"data",{{"id","reply"},{"role","assistant"},{"complete",true},{"text","A prior reply."},
+                             {"initialNotes",J::array({ref})}}}};
+    auto write=[&](const J &value){call(other,{{"op","write"},{"records",J::array({value})}});};
+    auto read=[&](const std::string &id) {
+        auto result=call(other,{{"op","list"},{"kind","memory"},{"id",id}});
+        return result.at("records").empty()?J():result["records"][0];
+    };
+    auto choices=[&](std::string parent="owner") {
+        return call(other,{{"op","ignored_notes"},{"parent",parent},{"includeCorrections",true}});
+    };
+    auto preview=[&](const J &original){
+        return call(other,{{"op","note_correction"},{"parent","owner"},{"original",original}});
+    };
+    auto update=[&](const J &req){return call(s,req).at("changed").get<bool>();};
+    write(thread);write(memory);write(message);
+    const auto snapshot=read("global");
+    J create={{"op","correct_note_here"},{"id","local-copy"},{"parent","owner"},{"reply","reply"},
+              {"origin","local"},{"stamp",200},{"original",note},{"title","Festival"},
+              {"text","Festival receipts use the branch office."}};
+    J finish={{"op","finish_note_correction"},{"parent","owner"},{"original",note},{"origin","local"},
+              {"replacement","local-copy"},{"restore",true},{"stamp",300}};
+    const J allow={{"op","set_note_ignored"},{"parent","owner"},{"original",note},{"ignored",false}};
+    auto unchanged=[&] {
+        assert(read("global")==snapshot && read("local-copy").is_null());
+        auto selected=choices();
+        assert(selected["ids"].empty() && selected["corrections"].empty());
+    };
+    for(const auto &reason:J::array({{{"privateMode",true}},{{"deviceOnly",true}}})) {
+        J unavailable=thread;
+        unavailable["data"].update(reason);write(unavailable);
+        assert(!update(create));unchanged();
+    }
+    write(thread);
+    for(const auto &reason:J::array({{{"complete",false}},{{"importedHistory",true}},{{"role","user"}},
+                 {{"initialNotes",J::array()}},{{"initialNotes",J::array({ref,ref})}},
+                 {{"initialNotes",J::array({J{{"id","global"},{"updated",41}}})}}})) {
+        J stale=message;
+        stale["data"].update(reason);write(stale);
+        assert(!update(create));unchanged();
+    }
+    write(message);
+    for(const auto &reason:J::array({{{"scope","owner"}},{{"enabled",false}},{{"expiresAt",1}}})) {
+        auto invalid=memory, q=create;
+        invalid["data"].update(reason);q["original"]=invalid["data"];write(invalid);
+        assert(!update(q));write(memory);unchanged();
+    }
+    auto stale=create;
+    stale["original"]["title"]="Outdated";
+    assert(!update(stale));
+    stale=create;stale["text"]=note.at("text");assert(!update(stale));
+    stale=create;stale["reply"]="different";assert(!update(stale));
+    stale=create;stale["text"]=std::string(8193,'f');call(s,stale,false);
+    unchanged();
+
+    // Force the last insert to abort after the first two writes succeeded.
+    sql("CREATE TRIGGER cut_pair BEFORE INSERT ON note_corrections BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    call(s,create,false);unchanged();
+    sql("DROP TRIGGER cut_pair;");
+    // Even a tombstone is an ID collision. The failed write must roll back the exclusion.
+    auto reserved=memory;
+    reserved["id"]="reserved";reserved["deleted"]=true;write(reserved);
+    stale=create;stale["id"]="reserved";assert(!update(stale));unchanged();
+
+    bool left=false;
+    std::thread save([&]{left=update(create);});
+    auto race=create;race["id"]="second-copy";
+    const auto right=call(other,race)["changed"].get<bool>();
+    save.join();
+    assert(left!=right);
+    const std::string winner=left?"local-copy":"second-copy";
+    assert(read(left?"second-copy":"local-copy").is_null());
+    finish["replacement"]=winner;
+    auto selected=choices();
+    assert(selected["ids"]==J::array({"global"}) && selected["corrections"]==selected["ids"]);
+    auto original=read("global"), local=read(winner);
+    assert(original==snapshot && local["data"]["scope"]=="owner" && local["data"]["text"]==create["text"]);
+    assert(local["data"]["pinned"]==false && local["data"]["enabled"]==true && local["data"]["tags"].empty());
+    assert(local["data"]["expiresAt"]==note["expiresAt"] && !local["data"].contains("source"));
+    assert(!update(allow) && !update(create));
+    // An earlier client can issue the plain DELETE on this same version-1 store.
+    sql("DELETE FROM ignored_notes WHERE thread='owner' AND note='global';");
+    assert(sqlite3_changes(writer)==0 && choices()["corrections"]==J::array({"global"}));
+    assert(preview(note)["restore"]==true && preview(note)["replacement"]==winner);
+    assert(!preview(note).contains("text"));
+    auto branch=thread;branch["id"]="child";branch["data"]["id"]="child";branch["data"]["parentThread"]="owner";
+    call(other,{{"op","fork"},{"id","child"},{"records",{branch}}});
+    assert(choices("child")["ids"]==J::array({"global"}) && choices("child")["corrections"].empty());
+    auto eligible=[&](const char *id) {
+        return call(other,{{"op","recall"},{"kind","memory"},{"parent",id},{"terms",{"festival"}},
+                           {"reference_seconds",1000.0}})["records"];
+    };
+    assert(eligible("owner")==J::array({local["data"]}) && eligible("child").empty());
+    assert(eligible("peer")==J::array({note}));
+    vey_store_close(s);s=vey_store_open(path.c_str());assert(s);
+    assert(!update(allow) && preview(note)["restore"]==true);
+    // Interrupt restoration at the last write. Neither change may escape.
+    sql("CREATE TRIGGER cut_restore BEFORE DELETE ON ignored_notes BEGIN SELECT RAISE(ROLLBACK,'fixture'); END;");
+    call(s,finish,false);
+    assert(preview(note)["restore"]==true && read(winner)==local && eligible("owner")==J::array({local["data"]}));
+    sql("DROP TRIGGER cut_restore;");
+    auto detach=finish;detach["restore"]=false;
+    assert(!update(detach));
+    assert(update(finish) && !update(finish));
+    assert(read("global")==snapshot && read(winner)["data"]["enabled"]==false);
+    assert(choices()["ids"].empty() && choices("child")["ids"]==J::array({"global"}));
+    assert(eligible("owner")==J::array({note}));
+
+    // Never mutate either side of a changed pair, even if a subsequent write
+    // restores its exact bytes and timestamps. Explicit unlink keeps the exclusion.
+    for(const std::string reason:{"edited","disabled","expired","moved","deleted","source","reverted","merged"}) {
+        const auto key="local-"+reason;
+        create["id"]=key;finish["replacement"]=key;
+        assert(update(create));assert(!update(stale));
+        assert(preview(note)["restore"]==true);
+        auto copy=read(key),changed=reason=="source"||reason=="reverted"?snapshot:copy;
+        if(reason=="disabled")changed["data"]["enabled"]=false;
+        else if(reason=="expired")changed["data"]["expiresAt"]=1;
+        else if(reason=="moved")changed["data"]["scope"]="other";
+        else if(reason=="deleted")changed["deleted"]=true;
+        else changed["data"]["title"]="Another editor";
+        if(reason=="merged") {
+            changed["stamp"]=401;
+            call(other,{{"op","merge"},{"records",{changed}}});
+        } else write(changed);
+        if(reason=="reverted")write(snapshot);
+        const auto fresh=read("global"),previous=read(key);
+        assert(!update(finish) && !update(allow));
+        auto review=preview(fresh.at("data"));
+        assert(review["restore"]==false && review["replacement"]==key);
+        detach["replacement"]=key;detach["original"]=fresh.at("data");
+        assert(update(detach) && !update(detach));
+        assert(read(key)==previous && read("global")==fresh);
+        assert(choices()["ids"]==J::array({"global"}) && choices()["corrections"].empty());
+        auto explicitAllow=allow;explicitAllow["original"]=fresh.at("data");
+        assert(update(explicitAllow));
+        write(snapshot);
+    }
+    create["id"]="final-copy";assert(update(create));
+    call(s,{{"op","delete"},{"kind","memory"},{"id","global"},{"stamp",990},{"origin","local"}});
+    assert(choices()["ids"].empty() && choices()["corrections"].empty());
+    assert(!update(allow) && read("final-copy")["data"]["enabled"]==true);
+    sqlite3_close(writer);vey_store_close(s);vey_store_close(other);
+    std::cout<<"Local corrections, stale edits, restore and transaction interruptions passed.\n";
 }
 
 void verify_ignored_notes(const std::string &path) {
@@ -653,6 +817,7 @@ int main(int argc,char **argv){
     verify_recall_slots();
     verify_recall_byte_limit();
     verify_ignored_notes(std::string(argv[1])+".ignored");
+    verify_local_correction(std::string(argv[1])+".correction");
     verify_notebook_edits(argv[1]);
     verify_window_scope();
     verify_window_notice();

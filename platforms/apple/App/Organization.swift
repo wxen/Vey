@@ -139,6 +139,29 @@ extension Session {
     }
 
     func changeChatNoteUse(_ original: Recall, ignored: Bool, thread: String) async throws -> Bool {
+        try await updateNoteChoice(original, thread: thread) {
+            try await store.setNote(original, ignored: ignored, in: thread)
+        }
+    }
+
+    func correctChatNote(_ original: Recall, thread: String, reply: String, title: String, text: String) async throws -> Bool {
+        guard current.deviceOnly != true, original.scope.isEmpty, original.available(in: thread),
+            let message = messages.first(where: { $0.id == reply }),
+            message.role == "assistant", message.complete, message.importedHistory != true,
+            message.initialNotes?.contains(InitialNote(id: original.id, updated: original.updated)) == true
+        else { return false }
+        return try await updateNoteChoice(original, thread: thread) {
+            try await store.correctNoteHere(original, in: thread, reply: reply, title: title, text: text)
+        }
+    }
+
+    func finishChatCorrection(_ review: NoteCorrectionReview) async throws -> Bool {
+        try await updateNoteChoice(review.original, thread: review.thread) {
+            try await store.finishCorrection(review)
+        }
+    }
+
+    private func updateNoteChoice(_ original: Recall, thread: String, save: () async throws -> Bool) async throws -> Bool {
         guard canChangeChatNoteUse, current.id == thread, !Task.isCancelled,
             original.scope.isEmpty || original.scope == thread else { return false }
         let ticket = uuid()
@@ -147,7 +170,7 @@ extension Session {
             if reviewingLibrary == ticket { reviewingLibrary = nil }
             noteUseRevision &+= 1
         }
-        return try await store.setNote(original, ignored: ignored, in: thread)
+        return try await save()
     }
     func compress() async throws {
         guard !running, let service = selected else { throw VeyFault.noProvider }

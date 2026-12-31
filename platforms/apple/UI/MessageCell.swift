@@ -107,7 +107,7 @@ struct MessageCell: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("review-initial-notes")
                 .sheet(isPresented: $showInitialNotes) {
-                    IncludedNotes(thread: app.current.id, references: notes)
+                    IncludedNotes(thread: app.current.id, reply: message.id, references: notes)
                 }
             }
             HStack(spacing: 12) {

@@ -13,6 +13,78 @@ import Foundation
         s.baseURL = local ? "http://127.0.0.1:18991/v1" : "https://test.invalid/v1"
         return s
     }
+    static func correction(_ app: Session, other: Conversation) async throws {
+        let store=app.store
+        let chat=Conversation(title:"Local exception", modelID:"model-a")
+        let old=Recall(title:"Billing",text:"Send invoices to the central office.",pinned:true,
+                       tags:["accounting"],expiresAt:Date().addingTimeInterval(86_400))
+        let ref=InitialNote(id:old.id,updated:old.updated)
+        let request=Message(role:"user",text:"Where does the invoice go?")
+        let reply=Message(role:"assistant",text:"Earlier visible reply.",time:request.time+1,initialNotes:[ref])
+        try await store.save(old,document:false)
+        try await store.persist(chat,messages:[request,reply])
+        await app.choose(chat)?.value
+        func check(_ ok: Bool, line: UInt = #line) {
+            precondition(ok,"Local correction failed at line \(line)")
+        }
+        let body="For this event send invoices to the local office."
+        func save() async throws -> Bool {
+            try await app.correctChatNote(old,thread:chat.id,reply:reply.id,title:"Local billing",text:body)
+        }
+        check(app.current.id==chat.id && app.canChangeChatNoteUse)
+        check(try await !app.correctChatNote(old,thread:chat.id,reply:request.id,title:"",text:body))
+        check(try await !app.correctChatNote(old,thread:chat.id,reply:reply.id,title:"",text:old.text))
+        app.running=true
+        check(try await !save())
+        app.running=false
+        let cancelled=Task { @MainActor in try await save() }
+        cancelled.cancel()
+        check(try await !cancelled.value)
+        check(try await store.ignoredNotes(in:chat.id).isEmpty)
+        check(try await save())
+        check(try await !save())
+        let choices=try await store.noteChoices(in:chat.id)
+        check(choices.ignored==[old.id] && choices.corrections==[old.id])
+        check(try await !app.changeChatNoteUse(old,ignored:false,thread:chat.id))
+        let review=try await store.reviewCorrection(old,in:chat.id)!
+        check(review.restore && review.id != old.id)
+        let local=try await store.referencedNote(review.id,in:chat.id)!
+        check(local.text==body && local.title=="Local billing" && local.scope==chat.id)
+        check(local.expiresAt==old.expiresAt && local.enabled && !local.pinned && local.tags.isEmpty)
+        check(try await store.referencedNote(review.id,in:other.id)==nil)
+        check(try await store.referencedNote(old.id,in:other.id)==old)
+        check(try await store.transcript(chat.id)==[request,reply])
+        await app.choose(other)?.value
+        check(try await !app.finishChatCorrection(review))
+        await app.choose(chat)?.value
+        app.preparing=true
+        check(try await !app.finishChatCorrection(review))
+        app.preparing=false
+        check(try await app.finishChatCorrection(review))
+        check(try await !app.finishChatCorrection(review))
+        check(try await store.ignoredNotes(in:chat.id).isEmpty)
+        check(try await store.referencedNote(review.id,in:chat.id)?.enabled==false)
+        check(try await store.referencedNote(old.id,in:chat.id)==old)
+        check(try await save())
+        let newPair=try await store.reviewCorrection(old,in:chat.id)!
+        check(newPair.id != review.id && newPair.restore)
+        check(try await !app.finishChatCorrection(review))
+        let active=try await store.referencedNote(newPair.id,in:chat.id)!
+        var edited=active
+        edited.text="The local office now has a new address."
+        check(try await store.changeReferencedNote(active,in:chat.id,to:edited))
+        check(try await !app.finishChatCorrection(newPair))
+        let unlink=try await store.reviewCorrection(old,in:chat.id)!
+        check(!unlink.restore && unlink.id==newPair.id)
+        check(try await app.finishChatCorrection(unlink))
+        check(try await store.ignoredNotes(in:chat.id)==[old.id])
+        check(try await store.referencedNote(unlink.id,in:chat.id)?.text==edited.text)
+        check(try await store.referencedNote(old.id,in:chat.id)==old)
+        check(app.reviewingLibrary==nil)
+        for key in [old.id,review.id,newPair.id] {try await store.remove("memory",id:key)}
+        try await store.remove("thread",id:chat.id)
+        print("Explicit correction, changed revision, independent notes, cancellation and restore passed.")
+    }
     static func main() async throws {
         let store = LocalStore(at: URL(fileURLWithPath: CommandLine.arguments[1]), origin: "navigation")
         let a = Conversation(title: "A", modelID: "model-a")
@@ -172,6 +244,7 @@ import Foundation
             try await store.remove("memory", id: entry.id)
         }
         print("Saved note opt-out, transient state guards, independent branches and restoration passed.")
+        try await correction(session(), other: b)
         let alpha = "Draft-only A · 文字 🌑"
         let beta = "Draft-only B · テスト"
         do {
