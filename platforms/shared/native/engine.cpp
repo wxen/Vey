@@ -4,6 +4,7 @@
 #include "local-model.h"
 #include "photo.h"
 #include "public-page.h"
+#include "reply-links.h"
 #include <ai_providers.h>
 #include <vey/agents.h>
 #include <vey/tools.h>
@@ -3155,6 +3156,43 @@ struct Task {
         size_t searches=0,pages=0,excerptSearches=0;
         bool seen=false,known=true;
 
+        // Compare only fitted rows within this turn. The host receives byte
+        // offsets into the final answer and a closed vocabulary. It cannot
+        // recover an additional URL from a result the model did not cite.
+        enum class Source { search, excerpt, page };
+        std::map<std::string,Source> observed;
+        bool overflow=false;
+
+        void index(bool read,const Json& result,const Json& row) {
+            const auto it=row.find("url");
+            if(overflow||it==row.end()||!it->is_string())return;
+            const auto& address=it->get_ref<const std::string&>();
+            if(address.size()>512||address.compare(0,8,"https://"))return;
+            const auto source=!read?Source::search:
+                (result.value("truncated",false)||row.value("shortened",false)?Source::excerpt:Source::page);
+            auto [position,fresh]=observed.emplace(address,source);
+            if(!fresh)position->second=std::max(position->second,source);
+            if(observed.size()>48) {overflow=true;observed.clear();}
+        }
+
+        void projectLinks(Json& reply) const {
+            if(overflow||observed.empty()||!(searches+pages))return;
+            const auto& text=reply.at("text").get_ref<const std::string&>();
+            vey_reply_link ranges[16];
+            const auto n=vey_reply_links(reinterpret_cast<const uint8_t*>(text.data()),text.size(),ranges,16);
+            Json links=Json::array();
+            for(size_t i=0;i<n;++i) {
+                const auto& range=ranges[i];
+                const auto address=text.substr(range.offset,range.length);
+                if(!safePage(address))continue;
+                const auto it=observed.find(address);
+                const auto kind=it==observed.end()?"unmatched":it->second==Source::page?"page":
+                    it->second==Source::excerpt?"excerpt":"search";
+                links.push_back(Json::array({range.offset,range.length,kind}));
+            }
+            if(!links.empty())reply["webLinks"]=std::move(links);
+        }
+
         static bool content(const Json& item,bool read,bool textOnly=false) {
             const auto text=item.find("text");
             if(text!=item.end()&&text->is_string()) {
@@ -3177,9 +3215,12 @@ struct Task {
             if(result.contains("error"))return;
             const auto rows=result.find("results");
             if(rows==result.end()||!rows->is_array()||(read&&rows->size()!=1)) {known=false;return;}
-            if(std::any_of(rows->begin(),rows->end(),[read](const Json& row) {
-                return row.is_object()&&content(row,read);
-            }))++(read?pages:searches);
+            bool found=false;
+            for(const auto& row:*rows)if(row.is_object()&&content(row,read)) {
+                found=true;
+                index(read,result,row);
+            }
+            if(found)++(read?pages:searches);
             if(!read&&result.contains("failedCount")&&result.at("failedCount")==0&&
                std::any_of(rows->begin(),rows->end(),[](const Json& row) {
                    return row.is_object()&&content(row,false,true);
@@ -4361,8 +4402,10 @@ struct Task {
                     reply["toolActivity"]={{"offered",firstTools},{"proposed",proposedCalls},{"started",startedCalls}};
                     if(unapprovedCalls>0&&unapprovedCalls+startedCalls<=proposedCalls)
                         reply["toolActivity"]["unapproved"]=unapprovedCalls;
-                    if(delivery.seen&&delivery.known&&delivery.searches+delivery.pages<=startedCalls)
+                    if(delivery.seen&&delivery.known&&delivery.searches+delivery.pages<=startedCalls) {
                         reply["webDelivery"]={{"searches",delivery.searches},{"pages",delivery.pages}};
+                        delivery.projectLinks(reply);
+                    }
                     if(answeredRead)reply["hostedReadIssue"]=hostedReadIssue;
                     if(finalToolResults)reply["finalToolResults"]=true;
                 }

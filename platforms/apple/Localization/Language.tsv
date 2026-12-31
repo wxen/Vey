@@ -939,3 +939,8 @@ Standard	标准	標準
 Subtle	轻柔	控えめ
 Headings only	仅标题	見出しのみ
 A short answer with **one key detail**.	一段回答里，只强调**最重要的内容**。	回答の**要点**を強調します。
+Links in this reply	本轮引用链接	回答内のリンク
+Page excerpt received	已收到正文节选	本文の抜粋を取得しました
+Search result only	仅在搜索结果中出现	検索結果にのみ掲載
+No exact match this turn	本轮未匹配到相同网址	今回の資料に一致する URL なし
+Vey compares up to 16 public links with web results sent to the model this turn. An exact match does not verify a claim.	Vey 会比对回复中的公开链接和本轮发给模型的网页资料，最多显示 16 条。网址一致不代表结论正确。	回答内の公開リンクを今回モデルに送ったウェブ資料と照合し、最大16件表示します。URL が一致しても、回答の正しさは保証されません。

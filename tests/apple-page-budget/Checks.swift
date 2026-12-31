@@ -991,8 +991,12 @@ enum Fixture {
         try await bench.setup("Read the schedules.", research: false)
         let chat = Conversation(title: "", modelID: model.id, chatRecipientRevision: "route")
         let question = Message(role: "user", text: "What changed?")
-        let reply = Message(role: "assistant", text: "I read every page.")
         let url = Network.url(1)
+        let another = Network.url(2)
+        let reply = Message(role: "assistant", text:
+            "参考 • [Article](\(url))。\(another)\n\(url) \n"
+            + "`\(Network.url(3))` \n```\n\(Network.url(4))\n```\n"
+            + "\(Network.url(5))?s=private \(Network.url(6))#summary \(Network.url(7))%20more")
         let header = "Source URL\n" + url + "\n\n"
         typealias Web = ToolContinuity.WebDelivery
         func search(_ content: String, _ count: Int = 1, builtin: Bool = false) -> ToolDelivery {
@@ -1005,7 +1009,8 @@ enum Fixture {
                          web: .page(shortened: false), localPageURL: url, enteredHandler: entered)
         }
         func measure(_ items: [ToolDelivery], _ expected: Web?, using custom: ToolBench? = nil,
-                     room: Int = 40_000, stale: Bool = false, notice: Bool = false) throws {
+                     room: Int = 40_000, stale: Bool = false, notice: Bool = false,
+                     links: [ToolContinuity.ReplyLink.Source]? = nil) throws {
             let current = custom ?? bench
             let calls: [Object] = items.map { ["id": $0.id, "name": $0.name, "arguments": ["url": url]] }
             let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
@@ -1026,10 +1031,22 @@ enum Fixture {
             precondition(observed?.proposed == items.count)
             precondition(observed?.started == items.filter(\.enteredHandler).count)
             precondition(observed?.webDelivery == expected)
+            if let links {
+                let result = bound!.replyLinks(chat, user: question, reply: reply)
+                precondition(result.map(\.source) == links)
+                if !links.isEmpty { precondition(result.map { $0.address(in: reply.text) } == [url, another]) }
+                var edited = reply
+                edited.text += " changed"
+                precondition(bound!.replyLinks(chat, user: question, reply: edited).isEmpty)
+                var rerouted = chat
+                rerouted.chatRecipientRevision = "other"
+                precondition(bound!.replyLinks(rerouted, user: question, reply: reply).isEmpty)
+            }
             precondition(bound?.searchWithoutPage == notice)
             var privateChat = chat
             privateChat.privateMode = true
             precondition(bound?.activity(privateChat, user: question, reply: reply) == nil)
+            precondition(bound?.replyLinks(privateChat, user: question, reply: reply).isEmpty == true)
             log.loseAccounting()
             log.recordResponse(offered: 3, proposed: 1)
             let uncertain = ToolContinuity.Bound(log, thread: chat, user: question, reply: reply)
@@ -1039,7 +1056,17 @@ enum Fixture {
         }
         let one = Web(searches: 1, pages: 0)
         let snippet = search(#"[{"text":"Search excerpt"}]"#)
-        try measure([snippet], one)
+        try measure([snippet], one, links: [])
+        let two = search(try Native.json([["url": url, "text": "Summary"], ["url": another]]), 2)
+        try measure([two], one, links: [.search, .search])
+        try measure([two, page("Body")], Web(searches: 1, pages: 1), links: [.page, .search])
+        try measure([page(header + WebEvidence.partialMarker + "Excerpt")], Web(searches: 0, pages: 1),
+                    links: [.excerpt, .unmatched])
+        try measure([page(header + String(repeating: "Original. ", count: 1200))],
+                    Web(searches: 0, pages: 1), room: 1800, links: [.excerpt, .unmatched])
+        try measure([two, page("Body")], nil, stale: true, links: [])
+        let unrelated = search(try Native.json([["url": Network.url(3), "title": "Elsewhere"]]))
+        try measure([unrelated], one, links: [.unmatched, .unmatched])
         func missing(_ outcome: ToolOutcome, id: String = "r", handler: Bool = true,
                      progress: WebProgress? = .unread, denied: Bool = false) -> ToolDelivery {
             ToolDelivery(id: id, name: "page_read", content: "No page text.", outcome: outcome,
@@ -1047,6 +1074,7 @@ enum Fixture {
         }
         let unread = missing(.unavailable)
         try measure([snippet, unread], one, notice: true)
+        try measure([two, unread], one, notice: true, links: [.search, .search])
         try measure([unread, snippet], one, notice: true)
         try measure([snippet, unread], nil, stale: true)
         try measure([unread], Web())
@@ -1091,7 +1119,7 @@ enum Fixture {
                              events: { _ in }, allow: { _ in false }, exchangeID: uuid())
         local.chat = model
         try await local.setup("Read the schedules.", research: false)
-        try measure([search(url + "\nSummary", builtin: true)], one, using: local)
+        try measure([search(url + "\nSummary", builtin: true)], one, using: local, links: [.search, .unmatched])
         try measure([search("Missing link\nSummary", builtin: true)], nil, using: local)
         var legacy = Service.preset(.search, "exa")
         legacy.baseURL = "https://search.invalid"

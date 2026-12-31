@@ -30,6 +30,64 @@ function checkTiming(panel,t,values) {
       values?.[i]?values[i]+" "+t("seconds"):undefined,key);
   }
 }
+async function replyLinks(platform,lang) {
+  const hidden="https://example.com/hidden";
+  const unknown="https://example.com/elsewhere";
+  const body="📝 本文。"+link+"。参照 [overview]("+other+").\n"+
+    "[duplicate]("+link+")\n"+unknown+" "+link+"?personal=1 "+other+"#footer\n"+
+    "\x60"+hidden+"\x60\n\x60\x60\x60\n"+hidden+"\n\x60\x60\x60";
+  for(const mode of ["normal","short","no-tools","spoof","empty","repeated","partial","bounds","mismatch"]) {
+    const {api,bridge,ids,store,t,requests,panel}=start(platform,lang);
+    const final=model(body),valid=["normal","short"].includes(mode);
+    final.body.webLinks=[[0,12,"page"]];
+    const packets=mode==="no-tools"?[final]:[...search("library hours",[other,link,hidden]),...read(link),final];
+    if(mode==="short")packets.at(-2).body.results[0].raw_content="PrivateMarker".repeat(1050);
+    bridge.chat=(command,done,emit)=>{
+      const proc=spawnSync(driver,[],{encoding:"utf8",input:JSON.stringify({testProfile,testWeb:packets,command})+"\n"});
+      assert.equal(proc.status,0,proc.stderr);
+      const {events,reply}=JSON.parse(proc.stdout);
+      assert.equal(reply.value?.text,body,JSON.stringify(reply.error));
+      assert.doesNotMatch(JSON.stringify([events,reply.value.info]),/webLinks|PrivateMarker/);
+      for(const {event,value} of events)emit(event,value);
+      const rows=reply.value.webLinks;
+      if(mode==="no-tools")assert.equal(rows,undefined);
+      else {
+        assert.deepEqual(rows.map(([start,size,kind])=>[Buffer.from(body).subarray(start,start+size).toString(),kind]),
+          [[link,mode==="short"?"excerpt":"page"],[other,"search"],[unknown,"unmatched"]]);
+        if(mode==="spoof")rows[0][2]="__proto__";
+        if(mode==="empty")reply.value.webLinks=[];
+        if(mode==="repeated")rows.push(rows[0]);
+        if(mode==="partial")reply.value.partial=true;
+        if(mode==="bounds")rows[1][0]=99999;
+        if(mode==="mismatch")reply.value.webDelivery.pages=0;
+      }
+      done(reply.value,reply.error);
+    };
+    await api.sendMessage();
+    const thread=api.scope().state,msg=thread.messages.at(-1),row=api.turn(msg,1);
+    assert.equal(msg.text,body);
+    assert.doesNotMatch(JSON.stringify([store,msg,requests])+api.markdown(thread),/webLinks|PrivateMarker|replyLinkNote|citations/);
+    const control=row.querySelector(".reply-links");
+    assert.equal(!!control,valid,mode);
+    if(!valid)continue;
+    assert.equal(control.textContent,t("replyLinks")+" · 3");
+    const before=requests.length;
+    await control.click();
+    assert.equal(requests.length,before);
+    assert(panel.open&&panel.textContent.includes(t("replyLinkNote")));
+    assert.deepEqual(panel.walk().filter(e=>e.kind==="h3").map(e=>e.textContent),
+      [t(mode==="short"?"replyExcerpt":"pageReceived"),t("replySearch"),t("replyUnmatched")]);
+    assert(!panel.textContent.includes(hidden)&&!panel.textContent.includes("personal"));
+    panel.close();
+    msg.text+=" revised";
+    await control.click();
+    assert(!panel.open&&!api.turn(msg,1).querySelector(".reply-links"));
+    msg.text=body;
+    thread.messages.push({role:"user",text:"Next"});
+    await control.click();
+    assert(!panel.open&&!api.turn(msg,1).querySelector(".reply-links"));
+  }
+}
 async function scenario(platform,lang,mode) {
   const {api,bridge,ids,store,t,requests,button,panel,ctx}=start(platform,lang,mode==="single"?"guided":"native");
   // The non-streaming native fixture includes a keyless search trial.
@@ -1093,6 +1151,7 @@ async function afterSearch(platform,lang) {
 }
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await replyLinks(platform,lang);
     await unusableSearch(platform,lang);
     await finalToolResults(platform,lang);
     await afterSearch(platform,lang);

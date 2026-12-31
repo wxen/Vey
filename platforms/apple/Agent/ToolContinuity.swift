@@ -94,6 +94,46 @@ struct ToolContinuity: Sendable {
         fileprivate(set) var closedWithResults = false
     }
 
+    /// Display ranges into the visible answer. Never retain an address from
+    /// the tools or project a citation match into a model request.
+    struct ReplyLink: Sendable, Equatable {
+        enum Source: Int, Sendable { case unmatched, search, excerpt, page }
+        let bytes: Range<Int>
+        let source: Source
+
+        func address(in text: String) -> String {
+            String(decoding: text.utf8.dropFirst(bytes.lowerBound).prefix(bytes.count), as: UTF8.self)
+        }
+    }
+
+    fileprivate struct WebIndex: Sendable {
+        private var observed = [Data: ReplyLink.Source]()
+        private var overflow = false
+
+        mutating func observe(_ address: String, _ source: ReplyLink.Source) {
+            guard !overflow, address.hasPrefix("https://"), address.utf8.count <= 512 else { return }
+            let key = Data(SHA256.hash(data: Data(address.utf8)))
+            if let earlier = observed[key] {
+                if source.rawValue > earlier.rawValue { observed[key] = source }
+            } else if observed.count < 48 { observed[key] = source }
+            else { overflow = true }
+        }
+
+        func links(in text: String) -> [ReplyLink] {
+            guard !overflow, !observed.isEmpty, text.utf8.count <= 65_536, text.contains("https://") else { return [] }
+            let utf8 = Array(text.utf8)
+            var ranges = Array(repeating: vey_reply_link(), count: 16)
+            let count = vey_reply_links(utf8, utf8.count, &ranges, 16)
+            return ranges.prefix(count).compactMap { item in
+                let region = item.offset..<(item.offset + item.length)
+                let value = utf8[region]
+                guard PublicReadTrail.publicLink(String(decoding: value, as: UTF8.self)) else { return nil }
+                let key = Data(SHA256.hash(data: Data(value)))
+                return ReplyLink(bytes: region, source: observed[key] ?? .unmatched)
+            }
+        }
+    }
+
     /// Numbers of operations whose fitted output contains usable evidence.
     /// No identifiers, source names, text or addresses survive this check.
     struct WebDelivery: Equatable, Sendable {
@@ -118,7 +158,8 @@ struct ToolContinuity: Sendable {
             }
         }
 
-        private static func search(_ text: String, count: Int, builtin: Bool, excerpt: inout Bool) -> Bool? {
+        private static func search(_ text: String, count: Int, builtin: Bool, excerpt: inout Bool,
+                                   index: inout WebIndex) -> Bool? {
             guard text.utf8.count <= 16_000 else { return nil }
             if builtin {
                 // The on-device HTML search emits its result URLs first.
@@ -127,6 +168,7 @@ struct ToolContinuity: Sendable {
                 guard lines.count == count + 1, lines.prefix(count).allSatisfy({
                     $0.hasPrefix("https://") && $0.utf8.count <= 512 && address(String($0))
                 }) else { return nil }
+                for line in lines.prefix(count) { index.observe(String(line), .search) }
                 return true
             }
             guard (0...5).contains(count),
@@ -141,6 +183,7 @@ struct ToolContinuity: Sendable {
                     default: return false
                     }
                 }) else { return nil }
+                index.observe(row.string("url"), .search)
                 if !excerpt && readable(row.string("text")) { excerpt = true }
                 if excerpt || address(row.string("url")) || readable(row.string("title")) { found = true }
             }
@@ -150,7 +193,7 @@ struct ToolContinuity: Sendable {
         /// Authentication, denial and dispatch state come from the handler.
         /// Only the post-budget content can establish a positive count.
         fileprivate mutating func include(_ result: ToolDelivery, text: String, source: WebEndpoint,
-                                          excerpt: inout Bool) -> Bool {
+                                          excerpt: inout Bool, reduced: Bool, index: inout WebIndex) -> Bool {
             guard PublicReadTrail.standard(source), source.service?.pluginID == nil,
                 result.evidence.memories.isEmpty, result.evidence.documents.isEmpty,
                 !text.isEmpty else { return false }
@@ -162,10 +205,11 @@ struct ToolContinuity: Sendable {
             case ("web_search", .results(let count, _)):
                 let expected = source == .builtin ? ToolOutcome.completed : .found(count)
                 guard result.outcome == expected, result.localPageURL == nil,
-                    let useful = Self.search(text, count: count, builtin: source == .builtin, excerpt: &excerpt)
+                    let useful = Self.search(text, count: count, builtin: source == .builtin, excerpt: &excerpt,
+                                             index: &index)
                 else { return false }
                 if useful { searches += 1 }
-            case ("page_read", .page):
+            case ("page_read", .page(let shortened)):
                 guard result.outcome == .completed, let link = result.localPageURL,
                     link.hasPrefix("https://"), Self.address(link) else { return false }
                 var body = text
@@ -174,10 +218,13 @@ struct ToolContinuity: Sendable {
                     guard body.hasPrefix(header) else { return false }
                     body.removeFirst(header.count)
                 }
+                var excerpted = reduced || shortened
                 for marker in [WebEvidence.partialMarker, WebEvidence.excerptMarker] where body.hasPrefix(marker) {
+                    excerpted = true
                     body.removeFirst(marker.count)
                 }
                 guard Self.readable(body) else { return false }
+                index.observe(link, excerpted ? .excerpt : .page)
                 pages += 1
             default: return false
             }
@@ -191,6 +238,7 @@ struct ToolContinuity: Sendable {
         private var complete = true
         fileprivate var counts: Counts?
         private var webUncertain = false
+        fileprivate var webIndex = WebIndex()
         // A zero page count alone can mean no read, a refusal or a duplicate.
         // Only a verified handler outcome can qualify a completed answer.
         fileprivate var unreadPage = false
@@ -231,10 +279,11 @@ struct ToolContinuity: Sendable {
                     let text = messages[index]["content"] as? String,
                     reduced || text.utf8.elementsEqual(item.content.utf8),
                     next.include(item, text: text, source: method == "web_search" ? bench.searchSource : bench.pageSource,
-                                 excerpt: &excerpt),
+                                 excerpt: &excerpt, reduced: reduced, index: &webIndex),
                     next.searches + next.pages <= counts.started
                 else {
                     webUncertain = true
+                    webIndex = WebIndex()
                     self.counts?.webDelivery = nil
                     return
                 }
@@ -263,6 +312,7 @@ struct ToolContinuity: Sendable {
             // A later round cannot make the earlier turn count trustworthy.
             counts = nil
             accountingLost = true
+            webIndex = WebIndex()
             invalidate()
         }
         fileprivate var accountingLost = false
@@ -352,6 +402,7 @@ struct ToolContinuity: Sendable {
         private let thread: String, recipient: String
         private let user: Stamp, reply: Stamp
         fileprivate let log: Log
+        private let links: [ReplyLink]
 
         fileprivate static func eligible(_ item: Message, _ role: String) -> Bool {
             item.role == role && item.complete && !item.id.isEmpty && !item.text.isEmpty &&
@@ -368,7 +419,11 @@ struct ToolContinuity: Sendable {
             recipient = route
             self.user = Stamp(user)
             self.reply = Stamp(reply)
-            self.log = log
+            var retained = log
+            links = retained.counts?.webDelivery == nil ? [] : retained.webIndex.links(in: reply.text)
+            // Keep only ranges into this exact answer for the lifetime of the receipt.
+            retained.webIndex = WebIndex()
+            self.log = retained
         }
 
         // Session uses this only while binding the one reply that just finished.
@@ -385,6 +440,13 @@ struct ToolContinuity: Sendable {
                 matches(chat, user, reply), !log.accountingLost, let counts = log.counts,
                 counts.started <= counts.proposed, counts.unapproved <= counts.proposed - counts.started else { return nil }
             return counts
+        }
+
+        func replyLinks(_ chat: Conversation, user: Message, reply: Message) -> [ReplyLink] {
+            guard !links.isEmpty, let counts = activity(chat, user: user, reply: reply),
+                counts.offered > 0, let web = counts.webDelivery, web.searches + web.pages > 0,
+                web.searches + web.pages <= counts.started else { return [] }
+            return links
         }
 
         func pageSites(_ chat: Conversation, user: Message, reply: Message) -> [PageSite] {

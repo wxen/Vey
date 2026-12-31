@@ -69,6 +69,9 @@ struct MessageCell: View {
                                 .accessibilityIdentifier("page-text-unavailable")
                         }
                         CompletedReply(messageID: message.id, text: message.text)
+                        if app.messages.last?.id == message.id {
+                            ReplyLinks(messageID: message.id, text: message.text)
+                        }
                     } else {
                         RichText(value: message.text)
                     }
@@ -229,6 +232,67 @@ struct MessageCell: View {
         Platform.copy(message.text); copied = true
         Task {
             try? await Task.sleep(nanoseconds: 1_300_000_000); copied = false
+        }
+    }
+}
+
+private struct ReplyLinks: View {
+    @Environment(Session.self) private var app
+    @State private var showing = false
+    let messageID: String
+    let text: String
+
+    var body: some View {
+        let links = app.recentReplyLinks(for: messageID)
+        if !links.isEmpty, app.messages.last?.text.utf8.elementsEqual(text.utf8) == true {
+            Button { showing = true } label: {
+                Label(L("Links in this reply") + " · \(links.count)", systemImage: "link")
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.primary.opacity(0.055), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reply-links")
+            .sheet(isPresented: $showing) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            ForEach(links.indices, id: \.self) { index in
+                                let link = links[index]
+                                VStack(alignment: .leading, spacing: 5) {
+                                    status(link.source).font(.callout.weight(.medium))
+                                    Text(verbatim: link.address(in: text))
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        } footer: {
+                            Text(L("Vey compares up to 16 public links with web results sent to the model this turn. An exact match does not verify a claim."))
+                        }
+                    }
+                    .formStyle(.grouped).privacySensitive()
+                    .navigationTitle(L("Links in this reply"))
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(L("Done")) { showing = false }.accessibilityIdentifier("close-reply-links")
+                        }
+                    }
+                }
+                #if os(macOS)
+                .frame(width: 510, height: 460)
+                #endif
+            }
+        }
+    }
+
+    private func status(_ source: ToolContinuity.ReplyLink.Source) -> Label<Text, Image> {
+        switch source {
+        case .page: return Label(L("Page text received"), systemImage: "doc.text")
+        case .excerpt: return Label(L("Page excerpt received"), systemImage: "text.quote")
+        case .search: return Label(L("Search result only"), systemImage: "magnifyingglass")
+        case .unmatched: return Label(L("No exact match this turn"), systemImage: "link")
         }
     }
 }

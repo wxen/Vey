@@ -4,3 +4,4 @@
 #include "vey/tools.h"
 #include "im_gateway.h"
 #include "vey_catalog.h"
+#include "../shared/native/reply-links.h"

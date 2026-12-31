@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../native/engine.h"
 #include "../native/photo.h"
+#include "../native/reply-links.h"
 #include <array>
 #include <cassert>
 #include <chrono>
@@ -3246,6 +3247,40 @@ void webRoutes() {
     std::cout<<"Seven approved web routes passed request, response and disclosure checks.\n";
 }
 
+void replyLinkRanges() {
+    const auto collect=[](const std::string& text,size_t capacity=16) {
+        std::vector<std::string> links;
+        vey_reply_link entries[16];
+        const auto count=vey_reply_links(reinterpret_cast<const uint8_t*>(text.data()),text.size(),entries,capacity);
+        assert(count<=capacity&&count<=16);
+        size_t end=0;
+        for(size_t i=0;i<count;++i) {
+            const auto& link=entries[i];
+            assert(link.offset>=end&&link.offset+link.length<=text.size()&&link.length<=512);
+            links.push_back(text.substr(link.offset,link.length));
+            end=link.offset+link.length;
+        }
+        return links;
+    };
+    using Addresses=std::vector<std::string>;
+    const std::string a="https://example.com/report",b=a+"/",c=a+"s";
+    assert(collect("资料。"+a+"。[Article]("+b+")\n"+c+" "+a)==Addresses({a,b,c}));
+    assert(collect("["+a+"]("+b+")")==Addresses{b});
+    assert(collect("\x60"+a+"\x60\n\x60\x60\x60text\n"+c+"\n\x60\x60\x60\n~~~\n"+b+"\n~~~").empty());
+    assert(collect("From "+a+". See <"+c+">.").size()==2);
+    for(const auto* suffix:{"?id=7","#footnote",":443","%2Fpath","@other.com","&more","中文"}) {
+        assert(collect(a+suffix).empty());
+        assert(collect("[label]("+a+suffix+")").empty());
+    }
+    assert(collect("["+a+"]("+b).empty());
+    assert(collect("prefix"+b+" http://example.org "+a+std::string(512,'x')).empty());
+    assert(collect(a+" "+b,1)==Addresses{a}&&collect(a,0).empty());
+    std::string many;
+    for(int i=0;i<50;++i)many+=a+std::to_string(i)+"\n";
+    assert(collect(many).size()==16);
+    assert(collect(a+" "+std::string(65536,' ')).empty());
+}
+
 void webBoundaries() {
     Mock m;
     webFixtures(m);
@@ -5378,6 +5413,7 @@ int main() {
     turnMemoryControls();
     memoryContext();
     privateRegistries();
+    replyLinkRanges();
     webBoundaries();
     separateLookups();
     researchWebChoices();

@@ -839,6 +839,14 @@ final class Session {
         return previousTools?.activity(current, user: messages[messages.count - 2], reply: reply)
     }
 
+    func recentReplyLinks(for replyID: String) -> [ToolContinuity.ReplyLink] {
+        guard !running, !current.privateMode, messages.count >= 2, let reply = messages.last,
+            reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected),
+            prefs.allowsChatTool("web_search") || prefs.allowsChatTool("page_read")
+        else { return [] }
+        return previousTools?.replyLinks(current, user: messages[messages.count - 2], reply: reply) ?? []
+    }
+
     func recentPageSites(for replyID: String) -> [ToolContinuity.PageSite] {
         guard !running, !current.privateMode, messages.count >= 2, let reply = messages.last,
             reply.id == replyID, let selected, current.chatRecipientRevision == prefs.chatRevision(selected),

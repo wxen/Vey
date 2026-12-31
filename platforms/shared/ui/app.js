@@ -1788,7 +1788,8 @@ function openNoteContext(message) {
 }
 function hideSensitiveContext() {
   if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")))back();
-  if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")))return;
+  if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")&&
+                   !panel.classList.contains("reply-link-context")))return;
   if(confirmation.open)back();
   closePanel();
 }
@@ -1961,6 +1962,44 @@ function replyTimingCard(message) {
   return dom("section",{class:"card"},dom("h3",{},t("replyElapsed")),
     row("firstModelPrep",timing.request),row("firstToolRequest",timing.tool),
     row("lastModelPrep",timing.follow),row("firstReplyText",timing.text));
+}
+// These ranges are offsets in the finished reply, never HTML or URLs from
+// a service. Keep the receipt out of the chat, export, and future requests.
+const linkLabels={page:"pageReceived",excerpt:"replyExcerpt",search:"replySearch",unmatched:"replyUnmatched"};
+function keepReplyLinks(reply,counts,rows,key) {
+  const web=counts?.webDelivery;
+  if(!web||(!web.pages&&!web.searches)||!Array.isArray(rows)||rows.length<1||rows.length>16||
+     !reply.text||reply.text.length>65536)return;
+  const bytes=new TextEncoder().encode(reply.text);
+  if(bytes.length>65536)return;
+  let end=0;
+  const links=[];
+  for(const row of rows) {
+    if(!Array.isArray(row)||row.length!==3)return;
+    const [start,size,kind]=row;
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(size)||start<end||size<9||size>512||
+       start+size>bytes.length||!known(linkLabels,kind)||(kind==="search"&&!web.searches)||
+       ((kind==="page"||kind==="excerpt")&&!web.pages))return;
+    end=start+size;
+    const address=String.fromCharCode(...bytes.subarray(start,end));
+    if(!safeSource(address)||links.some(entry=>entry.address===address))return;
+    links.push({address,kind});
+  }
+  counts.citations={links,key,text:reply.text};
+}
+function replyLinksButton(message) {
+  const saved=toolActivity.get(message)?.citations;
+  const live=()=>saved&&toolActivity.get(message)?.citations===saved&&!state.temporary&&!state.private&&
+    !state.privateMode&&!state.offlineDemo&&!state.localOnly&&state.messages.at(-1)===message&&
+    !message.partial&&!message.failure&&message.text===saved.text&&service()&&permissionKey(service())===saved.key;
+  if(!live())return null;
+  const title=t("replyLinks");
+  return dom("button",{type:"button",class:"context-button reply-links","aria-haspopup":"dialog",onclick:safe(()=>{
+    if(!live())return;
+    page(title,[...saved.links.map(({address,kind})=>dom("section",{class:"card"},
+      dom("h3",{},t(linkLabels[kind])),dom("p",{dir:"ltr",class:"note"},address))),muted("replyLinkNote")],
+      null,"reply-link-context");
+  })},icon("attach",15),dom("span",{},title+" · "+saved.links.length));
 }
 function toolActivityCard(message) {
   const counts=toolActivity.get(message);
@@ -3134,6 +3173,10 @@ function turn(message,position) {
   const excerpt=hasExcerptNotice(message);
   if(excerpt)content.append(dom("p",{class:"muted"},issue?pageIssueText(issue):t("searchExcerptsOnly")));
   if(message.text)content.append(user?dom("div",{class:"prose"},message.text):markdownView(message.text));
+  if(!user&&message.text) {
+    const links=replyLinksButton(message);
+    if(links)content.append(links);
+  }
   if(message.failure) {
     const saved=searchFailures.get(message);
     if(saved&&message.role==="assistant"&&!message.text&&!state.temporary&&!state.private&&!state.privateMode&&
@@ -5422,6 +5465,10 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       keepToolActivity(reply,result,request,task.pageIssue);
       const counts=toolActivity.get(reply);
       const completed=!task.revoked&&!result.failure&&!result.cancelled&&!result.declined&&result.complete!==false;
+      if(completed&&!task.direct&&!message.hasAttachment&&!photo&&!hasPrivateContext(reply)&&
+         !request.approvedContext?.switched&&request.sourceService===model.id&&service()===model&&
+         permissionKey(model)===authorized&&result.webLinks)
+        keepReplyLinks(reply,counts,result.webLinks,authorized);
       if(completed&&result.finalToolResults===true&&counts?.started>0&&counts.offered===reply.info.toolCount&&
          counts.started<=reply.info.calls&&reply.info.calls<=counts.proposed&&
          reply.info.rounds>=2&&reply.info.rounds<=counts.proposed+1&&!task.direct&&
