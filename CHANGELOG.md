@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Find a passage from your question](docs/attachments.md#find-a-passage-from-your-question) on any client. Review up to three local suggestions and adjust the selection before attaching it.
+- When older messages no longer fit, skip automatic opening and related excerpts from earlier file messages. Surface the omission so a short prefix cannot silently stand in for a document with a later correction.
 - Share repeated automatic [web lookups](docs/web-routing.md#when-the-model-checks-the-same-source-again) in one assistant message. Recheck a source when the model requests a fresh observation in a later message. Preserve both call receipts and existing limits.
 - [Correct a saved note](docs/note-scope.md) in one conversation. Revisit the original from a later reply that used the correction. Review it before restoring it.
 - On Android and Windows, preserve existing message rows while sending in a long chat. Keep following the live answer when the composer grows, and respect scrolling and text selection. Preserve a supported selection or visible line when streamed text turns into Markdown.

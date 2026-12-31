@@ -35,6 +35,8 @@ Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions
 
 ## 1.8.0 之后的开发进展
 
+先写下问题，再点开附件选[用问题定位](docs/attachments.md#find-a-passage-from-your-question)。Vey 会在本机找出最多三处相关段落。核对日期和例外条款后，点「仅附上选中内容」。如果之前已截取片段，定位范围就限于这段文字。
+
 在回复下方打开记忆，选择[「仅在此对话更正」](docs/note-scope.md)，其他对话仍可使用原记忆。在后来用到这条更正的回复下，也能查看原文并恢复。
 
 同一批中完全相同的自动[搜索或读页](docs/web-routing.md#when-the-model-checks-the-same-source-again)可以共用一份结果。模型看完后再次请求时，只要额度允许，仍会重新获取资料。安卓和 Windows 在回复排版完成时，也会尽量[保留当前阅读位置和选中的文字](docs/reply-appearance.md#reading-while-the-answer-settles)。

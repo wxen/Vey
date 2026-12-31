@@ -35,6 +35,8 @@ On Apple devices, [select text](docs/message-actions.md) across paragraphs, list
 
 ## In development after 1.8.0
 
+Type a question, open the attachment and choose [Find from question](docs/attachments.md#find-a-passage-from-your-question). Vey suggests up to three passages on your device. Check the date and exceptions before choosing **Use selection**. If you already selected an excerpt, suggestions stay inside it.
+
 [Correct a saved note in one chat](docs/note-scope.md) without changing the original in other conversations. Open the notes under a later reply to compare or restore the original.
 
 Two identical automatic [web requests](docs/web-routing.md#when-the-model-checks-the-same-source-again) proposed together can share one result. A later request can check the source again within the remaining allowance. Android and Windows also [preserve your reading position](docs/reply-appearance.md#reading-while-the-answer-settles) when supported text finishes formatting.

@@ -11,6 +11,17 @@ Attach a file with the plus button. Select the attachment label for a read-only 
 
 The file stays unchanged. Selecting a passage changes what is attached to this message. The unsent original is available in the current composer only. The message, subsequent file lookup, branch and export have no reference to the omitted parts of this copy. Previously sent messages, saved documents, clipboard contents and copies imported independently retain their own scope.
 
+## Find a passage from your question
+
+In the development version after 1.8.0, type a question in the composer and open the attachment. Choose **Find from question**. For example, if you ask which gate the evening team should use, review the suggested passages for a newer notice, a different team or an exception. Move between suggestions with the arrows. The viewer brings the matching words into view while selecting their surroundings.
+
+Review and adjust one passage, then choose **Use selection**. Closing the preview without using a selection leaves the question and the attachment unchanged. You still choose when to send.
+
+- The lookup runs locally. It makes no model request, grants no new tool access and saves no new copy of the document.
+- It considers the currently attached text. If you have already selected an excerpt, the suggestions stay inside that excerpt. The ordinary phrase search can still inspect the full local preview. You can choose a different passage or restore the available text.
+- This is word matching. It can miss a paraphrase or highlight a superseded decision. A matching phrase alone cannot establish the effective date.
+- The question can use up to 1,024 UTF-8 bytes. Shorten a longer draft or use the separate phrase search. Up to three passages share a 3,000-byte limit. The local matcher returns positions and the viewer checks the selection against the original text.
+
 ## What the preview contains
 
 | Device | Available text | Initial request |
@@ -22,14 +33,23 @@ A preview can omit original document content, layout, formulas or graphics. **Re
 
 With automatic reading enabled, a parsed reply may be read aloud after completion. The attachment viewer itself starts no speech or microphone capture. Encrypted transfers use their separate import path in Settings.
 
+## When an earlier file no longer fits
+
+In the development version, if an older file message falls outside the chat budget, Vey can flag the omission and skips that message when choosing an automatic opening or related excerpt. A file can start with a proposal and end with a different decision. The old prefix alone could present the proposal as the final terms.
+
+On Android and Windows, optional older-message retrieval also checks the stored position of the file in the original message. If only the question or its answer matched, Vey leaves out the unrelated file body. If a phrase in the file matched, a small excerpt can still return. A short query without a match skips the usual fallback to the opening of a known file. Imported or older messages without reliable positions retain their previous behavior.
+
+The new question stays intact. Reopen the source and attach the relevant passage if the answer depends on missing details. Same-chat retrieval, recent document tools, separately saved notes and earlier assistant answers each have their own scope. Skipping an automatic prefix does not withdraw text already sent or guarantee that another source is up to date.
+
 ## How local document search chooses a passage
 
-The Apple document tool and local research lookup use the optional [match-based excerpt selection](https://github.com/wxen/mcp-tools-sdk/blob/65a42174c63591a86eecd9f33ae83bbceccb3a43/docs/integration.md#anchoring-document-excerpts). The model's tool definition is unchanged. The host finds literal matches in the source and then fits their surroundings into the existing budget. It can also find terms in a different order. Exact excerpts refer to positions in the original UTF-8 bytes. Repeated text at different positions may still matter.
+The Apple document tool and local research lookup use the optional [match-based excerpt selection](https://github.com/wxen/mcp-tools-sdk/blob/74287469a863fb4b7a1ca4a98dc1b8fd44b0b463/docs/integration.md#anchoring-document-excerpts). The model's tool definition is unchanged. The host finds literal matches in the source and then fits their surroundings into the existing budget. It can also find terms in a different order. Exact excerpts refer to positions in the original UTF-8 bytes. Repeated text at different positions may still matter.
 
 The ordinary tool can return up to three passages per document within 3,000 bytes. The separate research lookup uses 3,200 bytes and may have to shorten material further to fit other inputs. An explicitly attached document can also contribute its beginning and ending without a search term. A match is evidence from the selected material. Vey cannot infer that no later amendment exists.
 
 ## Reproduce the checks
 
+- [Apple selection tests](../tests/apple-selection/README.md) cover local suggestions, passage boundaries and focus. [Apple history tests](../tests/apple-host/Checks.swift) and [shared context tests](../platforms/shared/tests/context-window.cjs) cover file messages that fit or drop out of the budget.
 - [Apple navigation](../tests/apple-navigation/Checks.swift) covers invalid ranges, repeated text, changing recipients, restoration, the stored message and loss of attachment scope.
 - [Apple request preparation](../tests/apple-research-modes/Review.swift) examines the serialized requests of the chat model, a follow-up after a document call and two research workers.
 - [Shared-host tests](../platforms/shared/tests/attachment-review.cjs) cover large files, mixed line endings, Unicode text, delayed file pickers, declined sends, branches, retries and local export.
