@@ -486,7 +486,7 @@ struct ToolBench {
     var singleResearchReply = false
     var researchCanReadLinks = false
     var contextPlan: ContextPlan?
-    var priorToolHeader = ""
+    var priorToolReceipt = ""
     var cacheableChat = false
 
     var chat: Service?

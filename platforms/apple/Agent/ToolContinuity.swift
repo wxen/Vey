@@ -480,7 +480,7 @@ struct ToolContinuity: Sendable {
 
     /// Check both the displayed transcript and the actual retained messages.
     /// A dropped, edited or imported exchange can never inherit a positive fact.
-    func header(_ turn: UserTurn, stored: [Message], projected: [Object], siteRoom: Int = 0) -> String {
+    func receipt(_ turn: UserTurn, stored: [Message], projected: [Object], siteRoom: Int = 0) -> String {
         guard !turn.conversation.privateMode, !turn.research, turn.image == nil,
             turn.history.count >= 3, stored.count >= 3, projected.count >= 3,
             turn.history.suffix(3).elementsEqual(stored.suffix(3))

@@ -51,21 +51,21 @@ extension Integration {
         app.prefs.services[0].model = "different"
         precondition(app.recentPageSites(for:answer.id).isEmpty)
         let measured = receipt(page(link))
-        func header(_ prior:ToolContinuity.Bound?, _ thread: Conversation, _ rows:[Message], _ projected:[Object],
+        func priorContext(_ prior:ToolContinuity.Bound?, _ thread: Conversation, _ rows:[Message], _ projected:[Object],
                     _ budget:Int) -> String {
             let turn = UserTurn(conversation:thread,history:rows,research:false,image:nil,mime:nil)
-            return ToolContinuity(previous:prior,receive:{ _ in }).header(
+            return ToolContinuity(previous:prior,receive:{ _ in }).receipt(
                 turn,stored:rows,projected:projected,siteRoom:budget)
         }
-        let text = header(measured,conv,history,projection,room)
+        let text = priorContext(measured,conv,history,projection,room)
         precondition(text.contains("news.academy.edu") && text.contains("page_text") && text.contains("completed"))
         for forbidden in ["160km","/news/","Page body","Forged success","call-only"] {
             precondition(!text.contains(forbidden))
         }
-        let brief = header(receipt(page(link),shortened:true),conv,history,projection,room)
+        let brief = priorContext(receipt(page(link),shortened:true),conv,history,projection,room)
         precondition(brief.contains("excerpt") && !brief.contains("page_text"))
-        precondition(header(nil,conv,history,projection,room).contains("unknown"))
-        precondition(!header(measured,conv,history,projection,1).contains("page_returns"))
+        precondition(priorContext(nil,conv,history,projection,room).contains("unknown"))
+        precondition(!priorContext(measured,conv,history,projection,1).contains("page_returns"))
         let cost = try ContextPlan.toolAllowance([["role":"user","content":text]])
         var draft = projection
         let original = try Native.json(draft)
@@ -89,23 +89,23 @@ extension Integration {
             receipt(page("https://127.0.0.1/t")),receipt(page("https://news.academy.edu/login")),
             receipt(page("https://news.academy.edu/team/a2c384a3")),receipt(page("https://news.academy.edu/archive/utm-source"))
         ] {
-            precondition(!header(reference,conv,history,projection,room).contains("page_returns"))
+            precondition(!priorContext(reference,conv,history,projection,room).contains("page_returns"))
         }
         var moved=conv
         moved.chatRecipientRevision="r2"
-        precondition(!header(measured,moved,history,projection,room).contains("completed"))
+        precondition(!priorContext(measured,moved,history,projection,room).contains("completed"))
         moved=conv; moved.privateMode=true
-        precondition(header(measured,moved,history,projection,room).isEmpty)
+        precondition(priorContext(measured,moved,history,projection,room).isEmpty)
         var edited=history
         edited[1].text="Edited"
-        precondition(header(measured,conv,edited,projection,room).isEmpty)
-        precondition(header(measured,conv,history,Array(projection.dropFirst()),room).isEmpty)
+        precondition(priorContext(measured,conv,edited,projection,room).isEmpty)
+        precondition(priorContext(measured,conv,history,Array(projection.dropFirst()),room).isEmpty)
         var terms=ToolContinuity.Log()
         for _ in 1...9 {
             terms.record(page(link),bindings:["page_read":["source":"","name":"page_read"]])
         }
         let overflow=ToolContinuity.Bound(terms,thread:conv,user:question,reply:answer)
-        precondition(header(overflow,conv,history,projection,room).contains("unknown"))
+        precondition(priorContext(overflow,conv,history,projection,room).contains("unknown"))
         print("Ephemeral tool receipts, source eligibility, shortening, prior-message and budget boundaries passed.")
     }
 
@@ -148,7 +148,7 @@ extension Integration {
         let prior = ToolContinuity.Bound(log, thread: thread, user: question, reply: reply)
         precondition(prior?.searchWithoutPage == true)
 
-        // Pad only local metadata so the model has ample room for the header.
+        // Pad only local metadata so the model has ample room for the previous receipt.
         let cutoff = 32_768
         let used = try Native.json(Encode.object(question)).utf8.count + Native.json(Encode.object(reply)).utf8.count
         reply.notes[0] = String(repeating: "x", count: cutoff - used)
@@ -168,12 +168,12 @@ extension Integration {
                                 image: nil, mime: nil, staged: true)
             turn.toolContinuity = ToolContinuity(previous: prior, receive: { _ in })
             let (_, base, bench) = try await agent.prepare(turn, routes: [service])
-            let header = bench.priorToolHeader
+            let priorContext = bench.priorToolReceipt
             let expected = extra == 0 ? turn.history : [query]
             precondition(base.map { $0.string("content") } == expected.map(\.text))
             if extra == 0 {
-                precondition(header.contains(#""client_tools":[["web_search","completed"],["page_read","failed"]]"#))
-            } else { precondition(header.isEmpty) }
+                precondition(priorContext.contains(#""client_tools":[["web_search","completed"],["page_read","failed"]]"#))
+            } else { precondition(priorContext.isEmpty) }
             await Fixture.shared.reset(["cached-reply"])
             try await agent.run(turn, commit: {})
             let (sent, _) = await Fixture.shared.result()
@@ -181,7 +181,7 @@ extension Integration {
             let messages = try Native.object(sent[0]).objects("messages")
             precondition(messages.count == expected.count)
             let current = messages.last?.objects("content").first?.string("text") ?? ""
-            precondition(current.utf8.elementsEqual((query.text + header).utf8))
+            precondition(current.utf8.elementsEqual((query.text + priorContext).utf8))
             if extra == 0 && !marked {
                 // The temporary receipt is never stored. When the next request replays
                 // this user message the two inputs must still share every typed byte.
@@ -199,7 +199,7 @@ extension Integration {
                 let replay = rows.dropLast(2).last?.objects("content").first?.string("text") ?? ""
                 precondition(replay.utf8.elementsEqual(query.text.utf8) && current.utf8.starts(with: replay.utf8))
             }
-            return [Data(try Native.json(base).utf8), Data(header.utf8), sent[0]]
+            return [Data(try Native.json(base).utf8), Data(priorContext.utf8), sent[0]]
         }
         // One extra stored byte gives the fixed agent window one byte less room.
         for extra in 0...1 {
@@ -207,7 +207,7 @@ extension Integration {
             let marked = try await followUp(true, extra: extra)
             precondition(plain == marked)
         }
-        print("Page notice preserves prepared history, prior tool header and request bytes at both window boundaries.")
+        print("Page notice preserves prepared history, prior tool receipt and request bytes at both window boundaries.")
     }
 
     @MainActor static func activityReceipts() async throws {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Append the previous tool receipt after the current user message on Apple devices. Keep a [longer shared prefix](docs/chat-diagnostics.md#reusing-a-longer-follow-up) on the next turn without saving the receipt in chat history.
 - Mark a [clipped attachment preview](docs/attachments.md#what-the-model-knows-about-a-long-attachment) in ordinary Apple chats when the request has room. Mention document lookup only if available.
 - Preserve [Messages cache counts](docs/chat-diagnostics.md#when-a-relay-reports-two-sets-of-counts) when a service also sends compatibility fields. A later native zero is still a correction.
 - On Apple devices, reopen the matching line of an unsent excerpt. [Fit multiple local lookups](docs/attachments.md#several-searches-in-one-attached-file) in the current file by combining overlapping passages or shortening their surroundings when possible.

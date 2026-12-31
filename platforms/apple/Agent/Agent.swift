@@ -378,7 +378,7 @@ struct Agent: Sendable {
             let siteRoom = used.isEmpty && !bench.researchTurn && prefs.allowsChatTool("page_read")
                 && prefs.alwaysAllowReadTools && !prefs.confirmEveryTime
                 ? prefs.contextBudget - prep.integer("estimated_tokens") : 0
-            bench.priorToolHeader = continuity.header(turn, stored: context.rows, projected: base, siteRoom: siteRoom)
+            bench.priorToolReceipt = continuity.receipt(turn, stored: context.rows, projected: base, siteRoom: siteRoom)
         }
         return (prep, base, bench)
     }
@@ -489,7 +489,7 @@ struct Agent: Sendable {
             // Never trim input or switch destinations to fit this local record.
             let sameRoute = service == preparedBench.chat && !alternate && service.id == turn.conversation.modelID
             if sameRoute {
-                inputCount += ToolContinuity.attach(bench.priorToolHeader, to: &messages,
+                inputCount += ToolContinuity.attach(bench.priorToolReceipt, to: &messages,
                                                    room: remaining - required - schemaCost)
             }
             var toolLog = ToolContinuity.Log()

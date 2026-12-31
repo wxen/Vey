@@ -99,6 +99,12 @@ Vey 1.7.0 requests this event for ordinary Chat Completions on the [official Ope
 
 If a chat containing notebook references repeatedly asks to send, check [the Android and Windows model-specific note permission](note-scope.md#allow-relevant-notes-on-one-model).
 
+### Reusing a longer follow-up
+
+An eligible Apple chat can include a short record of which tools ran in the preceding exchange. In the development version after 1.8.0, Vey puts this temporary record after your current message. When the message comes back from history, its text can still match the start of the earlier request. The local record itself stays out of saved text.
+
+This leaves more shared text when you paste a long brief. A service can still report no gain, particularly on a short exchange. An earlier tool result and a saved answer can differ. Counts for one request and the total across every call in a turn may move in different directions.
+
 ## Prompt caching on native Messages
 
 Use a remote chat service with the Anthropic Messages API format. Select the cache setting in its editor. A short-lived cache entry can carry a separate write price. Services can impose size thresholds and vary their own retention rules.
