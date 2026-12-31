@@ -815,8 +815,42 @@ void verify_window_scope() {
     vey_store_close(s);
 }
 
+void verify_large_writes(const std::string &path) {
+    constexpr size_t limit=1024*1024;
+    const std::string end="\n引用 \"資料\" 🗺️ Final-Stop";
+    auto content=std::string(limit-end.size(),'x')+end;
+    auto s=vey_store_open(path.c_str());
+    assert(s);
+    auto exact=row("large",1,"A",content);
+    const J missing={{"kind","task"},{"id","task-a"},{"stamp",1},{"origin","A"},{"data",J::object()}};
+    call(s,{{"op","write"},{"records",{exact,missing}}});
+    vey_store_close(s);
+    s=vey_store_open(path.c_str());
+    J search={{"op","list"},{"kind","message"},{"query","final-stop"}};
+    assert(call(s,search)["records"][0]["data"]["text"]==content);
+    assert(call(s,{{"op","list"},{"kind","task"}})["records"][0]["data"].empty());
+    auto update=row("large",2,"A","replacement");
+    for(auto body:{J(nullptr),J(false),J(std::string("a\0b",3)),J(std::string(limit+1,'a')),
+                   J(std::string(limit,'\n'))}) {
+        auto invalid=row("other",3,"A","");
+        invalid["data"]["text"]=std::move(body);
+        call(s,{{"op","write"},{"records",{update,invalid}}},false);
+    }
+    assert(call(s,search)["records"][0]["data"]["text"]==content);
+    assert(call(s,{{"op","merge"},{"records",{update,exact}}})["changed"]==1);
+    assert(call(s,search)["records"].empty());
+    update["deleted"]=true;
+    update["stamp"]=4;
+    update.erase("data");
+    call(s,{{"op","merge"},{"records",{update}}});
+    auto deleted=call(s,{{"op","list"},{"kind","message"},{"deleted",true}})["records"];
+    assert(deleted.size()==1 && deleted[0]["deleted"]==true && deleted[0]["data"].empty());
+    vey_store_close(s);
+}
+
 int main(int argc,char **argv){
     assert(argc==2);
+    verify_large_writes(std::string(argv[1])+".large");
     verify_recall_slots();
     verify_recall_byte_limit();
     verify_ignored_notes(std::string(argv[1])+".ignored");

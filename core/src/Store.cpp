@@ -46,6 +46,13 @@ public:
         require(sqlite3_bind_text(stmt,at,s.c_str(),int(s.size()),SQLITE_TRANSIENT)==SQLITE_OK,"bind");
         return *this;
     }
+    // Only for immutable data owned by the caller until this statement is
+    // finalized. Keep the copying bind for temporaries and reusable queries.
+    Query &borrow(int at,const std::string &s) {
+        require(sqlite3_bind_text(stmt,at,s.c_str(),int(s.size()),SQLITE_STATIC)==SQLITE_OK,"bind");
+        return *this;
+    }
+    Query &borrow(int,const std::string &&)=delete;
     Query &number(int at,i64 v) {
         require(sqlite3_bind_int64(stmt,at,v)==SQLITE_OK,"bind");
         return *this;
@@ -104,16 +111,21 @@ bool upsert(sqlite3 *db, const J &r, WriteMode mode) {
     bool deleted=r.value("deleted",false);
     auto updated=stamp(r), order=r.value("order",updated);
     require(order>=0 && order<9007199254740992LL,"bad_order");
-    J data = deleted ? J::object() : r.at("data");
+    static const J tombstone=J::object();
+    static const std::string empty;
+    const auto &data=deleted ? tombstone : r.at("data");
     require(data.is_object(),"bad_record");
-    auto payload=data.dump();
+    const auto payload=data.dump();
     require(payload.size()<=2*1024*1024,"record_too_large");
-    auto text=field(data,type=="thread"?"title":"text",1024*1024,false);
+    const auto it=data.find(type=="thread"?"title":"text");
+    const auto &text=it==data.end() ? empty : it->get_ref<const std::string&>();
+    require(text.size()<=1024*1024&&text.find('\0')==text.npos,"bad_field");
     if(mode==WriteMode::merge && (type=="message"||type=="thread")) {
         Query guard(db,"SELECT parent FROM records WHERE kind=? AND id=?");
         guard.bind(1,type).bind(2,id);
         if(guard.next())require(guard.string(0)==parent,"parent_collision");
     }
+    // q is destroyed before payload and the input record, even on errors.
     Query q(db,R"SQL(INSERT INTO records(kind,id,parent,stamp,origin,deleted,payload,sort_key,body)
         VALUES(?,?,?,?,?,?,?,?,?)
         ON CONFLICT(kind,id) DO UPDATE SET parent=excluded.parent,stamp=excluded.stamp,
@@ -121,7 +133,7 @@ bool upsert(sqlite3 *db, const J &r, WriteMode mode) {
         body=excluded.body WHERE ?=0 AND (?=0 OR
         (excluded.stamp,excluded.deleted,excluded.origin)>(records.stamp,records.deleted,records.origin)))SQL");
     q.bind(1,type).bind(2,id).bind(3,parent).number(4,updated).bind(5,origin).number(6,deleted)
-        .bind(7,payload).number(8,order).bind(9,text)
+        .borrow(7,payload).number(8,order).borrow(9,text)
         .number(10,mode==WriteMode::create).number(11,mode==WriteMode::merge).next();
     return sqlite3_changes(db)>0;
 }
