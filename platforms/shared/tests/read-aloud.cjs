@@ -7,10 +7,12 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function sample(lang) {
   const [title,item,unit]=[["Plan","Tea","Price"],["安排","茶","价格"],["予定","お茶","価格"]][lang];
   const raw=["### **"+title+"**","> [Map](https://example.invalid/hidden)","1. **"+item+"**","2. `**x**`",
-    "- 35 件待确认","Total = 8","* 3","+ 2","- $12.50","+ $5.00","2**3 和 x**2 + y**2",
+    "  - First child","      8. **Detail**","        - Literal depth four","  - Second child",
+    "7. Last","- 35 件待确认","Total = 8","* 3","+ 2","- $12.50","+ $5.00","2**3 和 x**2 + y**2",
     "| Item | "+unit+" | Code |","| --- | ---: | --- |","| ["+item+"](https://example.invalid/private) | $2.50 | `x|y` |",
     "| B | | 4*5 |","~~~js","const value = 2**3;","~~~","\\*\\*literal\\*\\*","https://visible.invalid"].join("\r\n");
-  const spoken=[title,"Map","1. "+item,"2. **x**","35 件待确认","Total = 8","* 3","+ 2","- $12.50","+ $5.00",
+  const spoken=[title,"Map","1. "+item,"2. **x**","First child","8. Detail",
+    "- Literal depth four","Second child","7. Last","35 件待确认","Total = 8","* 3","+ 2","- $12.50","+ $5.00",
     "2**3 和 x**2 + y**2","Item\t"+unit+"\tCode",item+"\t$2.50\tx|y","B\t\t4*5","const value = 2**3;",
     "**literal**","https://visible.invalid"].join("\n");
   return {raw,spoken};

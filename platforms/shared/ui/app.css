@@ -176,13 +176,23 @@ main.blank #stream { display:flex; flex-direction:column; justify-content:flex-e
 .prose > :is(h2,h3):not(:last-child) { margin-bottom:.4em; }
 .prose > :first-child,.prose :is(h2,h3) + :is(h2,h3) { margin-top:0; }
 .prose strong,.prose th { font-weight:600; }
+:root[data-reply-emphasis="standard"] { --inline-emphasis:600; }
+:root[data-reply-emphasis="subtle"] { --inline-emphasis:500; }
+#messages .assistant .prose :is(p,li,blockquote,td) strong,.emphasis-preview strong { font-weight:var(--inline-emphasis,inherit); }
 .prose p { white-space:pre-wrap; }
 .prose li { text-wrap:pretty; }
 .prose li + li { margin-top:.3em; }
 .prose li::marker { color:var(--dim); font-size:.92em; }
 .prose ul,.prose ol { padding-inline-start:1.5em; }
+.prose li > :is(ul,ol),.prose .list-literal { margin-top:.22em; }
+.prose li > :is(ul,ol) { padding-inline-start:1.35em; }
+.prose .list-literal { display:block; white-space:pre-wrap; }
 .prose ol.wide-markers { padding-inline-start:calc(4ch + 1em); }
 .prose ol.long-markers { list-style-position:inside; padding-inline-start:0; }
+.prose li > ol.long-markers { padding-inline-start:1em; }
+@media(max-width:480px) {
+  .prose li > ol.wide-markers { list-style-position:inside; padding-inline-start:1em; }
+}
 .prose blockquote { border-left:3px solid var(--accent); padding:4px 0 4px 16px; color:var(--sub); }
 .prose code { font: .9em/1.6 Consolas,"Roboto Mono",monospace; padding:3px 5px; background:var(--tint); border-radius:6px; }
 .code { border-radius:16px; border:1px solid var(--line); overflow:hidden; background:var(--tint); }
@@ -216,6 +226,8 @@ th { background:var(--tint); }
 #progress.excerpt::before { display:none; }
 #progress::before { content:""; width:9px; height:9px; background:var(--accent); border-radius:50%; animation:pulse 1.4s infinite ease-in-out; }
 #output { white-space:pre-wrap; padding-bottom:8px; }
+#output > :is(p,h2,h3) { display:inline; margin:0; }
+#output p strong { font-weight:var(--inline-emphasis,inherit); }
 #output:not(:empty)::after { content:"";display:inline-block; width:6px; height:1em; vertical-align:middle; margin-inline-start:4px; background:var(--accent); animation:pulse 1.2s infinite ease-in-out; border-radius:5px; }
 footer { position:relative; flex:none; padding:6px var(--gutter) 16px; z-index:2; max-height:75%; }
 #latest { position:absolute; top:-50px; right:max(var(--gutter),calc((100% - var(--limit))/2 - 58px)); width:42px; height:42px;
@@ -313,6 +325,9 @@ dialog header .ico+h2 { padding-left:0; }
 .field > span { color:var(--sub); font-size:13px; font-weight:550; }
 .field input:not([type="range"]), .field textarea, .field select, .text-field { width:100%; min-width:0; padding:11px 13px; border-radius:13px; background:var(--surface); border:1px solid var(--line); }
 .field textarea { min-height:104px; resize:vertical; }
+.appearance .emphasis-field { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) minmax(148px,42%); gap:4px 9px; }
+.emphasis-field select { min-height:44px; min-width:0; }
+.emphasis-preview { grid-column:1 / -1; font-size:var(--text-size); line-height:1.5; color:var(--ink); overflow-wrap:anywhere; }
 .field select { max-width:100%; text-overflow:ellipsis; }
 .field-row { display:flex; gap:12px; flex-wrap:wrap; }
 .field-row > * { flex:1; min-width:95px; }

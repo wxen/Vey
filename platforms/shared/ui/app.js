@@ -72,6 +72,7 @@ const languageChoices = [["en","English"],["zh","简体中文"],["ja","日本語
 const languages = languageChoices.map(([code])=>code);
 const locales = ["en-US","zh-CN","ja-JP"];
 const accentChoices=["black","violet","ocean","forest","clay","ink"];
+const emphasisChoices=[["standard","emphasisStandard"],["subtle","emphasisSubtle"],["plain","emphasisPlain"]];
 const language = raw => languages.indexOf(String(raw||"").slice(0,2));
 let locale = Math.max(0,language(navigator.language));
 const t = key => lexicon[key]?.[locale] || lexicon[key]?.[0] || key;
@@ -80,7 +81,7 @@ const media = matchMedia("(max-width:840px)");
 const narrow = matchMedia("(max-width:600px)");
 const night = matchMedia("(prefers-color-scheme:dark)");
 const defaults = {
-  language:"system",theme:"system",accent:"black",appearanceVersion:1,size:16,compact:false,glass:true,model:"",
+  language:"system",theme:"system",accent:"black",appearanceVersion:1,replyEmphasis:"subtle",size:16,compact:false,glass:true,model:"",
   depth:"auto",description:"native",instructions:"",budget:16384,tools:true,incremental:false,
   notes:false,olderEvidence:false,reopen:true,persistent:false,home:"",metrics:false,mcpId:"",searchId:"",readId:"",hold:false,
   dismissKeyboard:true,lowerKeyboard:false,
@@ -305,6 +306,7 @@ function savedPreferences(saved) {
   const factory=saved?.accent==="violet"&&!known(saved,"appearanceVersion")&&
     ["language","theme","size","compact","glass"].every(key=>saved[key]===defaults[key]);
   if(factory||!accentChoices.includes(next.accent))next.accent=defaults.accent;
+  if(!emphasisChoices.some(([id])=>id===next.replyEmphasis))next.replyEmphasis=defaults.replyEmphasis;
   return next;
 }
 function applySettings() {
@@ -314,6 +316,7 @@ function applySettings() {
   root.lang=locales[locale];
   root.dataset.theme=dark?"dark":"light";
   root.dataset.accent=preferences.accent;
+  root.dataset.replyEmphasis=preferences.replyEmphasis;
   root.dataset.compact=String(preferences.compact);
   root.dataset.glass=String(preferences.glass);
   root.style.setProperty("--text-size",Math.min(24,Math.max(14,Number(preferences.size)))+"px");
@@ -1523,7 +1526,7 @@ function appearance(up) {
   const apply=async (key,value,refresh=false)=>{
     preferences[key]=value;
     applySettings();
-    render();
+    if(key!=="replyEmphasis")render();
     if(refresh) here();
     await savePrefs();
   };
@@ -1542,7 +1545,11 @@ function appearance(up) {
     sizeLabel.querySelector("span").textContent=t("typeSize")+" · "+size.value;
   });
   size.addEventListener("change",safe(()=>apply("size",Number(size.value))));
-  const fields=[field(t("language"),choose),field(t("theme"),mode),heading("accent"),accents,sizeLabel,
+  const emphasis=field(t("replyEmphasis"),select(emphasisChoices.map(([id,key])=>[id,t(key)]),
+    preferences.replyEmphasis,value=>apply("replyEmphasis",value)));
+  emphasis.className+=" emphasis-field";
+  emphasis.append(dom("small",{class:"emphasis-preview"},linked(t("emphasisPreview"))));
+  const fields=[field(t("language"),choose),field(t("theme"),mode),heading("accent"),accents,sizeLabel,emphasis,
     switchPref("glass"),switchPref("compact")];
   if (platform.platform==="android"&&["Script","Fold","Bloom"].includes(platform.launcher)) {
     const icons=dom("div",{class:"choices"});
@@ -2993,11 +3000,39 @@ function markdownView(text) {
   const lines=text.split(/\r\n?|\n/);
   if(lines.length>8192)return plain();
   const root=dom("div",{class:"prose"});
-  const numbered=/^\s*(0|[1-9]\d{0,8})\.\s+/,unordered=/^\s*[-*+]\s+/;
+  const marker=/^( *)(?:(0|[1-9]\d{0,8})\.|[-*+])[ \t]+/;
   // A bare amount or arithmetic continuation needs its sign, including
   // immediately after a real list. Items with a description remain bullets.
   const amount=/^\s*[-*+]\s+(?:\p{Sc}\s*)?[.,]?\p{Nd}[\p{Nd}\p{Sc}.,%+\-*/×÷=()\s]*$/u;
-  const isBullet=line=>unordered.test(line)&&!amount.test(line);
+  const listMarker=line=>amount.test(line)?null:marker.exec(line);
+  // Keep each list inside its parent item. Count nesting levels, not
+  // columns, since a two-space indent can be followed by a four-space one.
+  const appendItem=(stack,match)=>{
+    const [,spaces,number]=match,kind=number===undefined?"ul":"ol";
+    const indent=spaces.length;
+    while(stack.length&&stack.at(-1).indent>indent)stack.pop();
+    let level=stack.at(-1);
+    if(level?.indent===indent&&level.kind!==kind) {
+      stack.pop();
+      level=stack.at(-1);
+    }
+    if(!level||indent>level.indent) {
+      if(level&&(stack.length>=3||indent-level.indent>4)) {
+        level.item.append(dom("span",{class:"list-literal"},match.input.trimStart()));
+        return;
+      }
+      const list=dom(kind);
+      (level?.item||root).append(list);
+      level={indent,kind,list,digits:0};
+      stack.push(level);
+    }
+    if(number&&number.length>level.digits) {
+      level.digits=number.length;
+      if(level.digits>2)level.list.className=level.digits>4?"long-markers":"wide-markers";
+    }
+    level.item=dom("li",number===undefined?{}:{value:Number(number)},linked(match.input.slice(match[0].length)));
+    level.list.append(level.item);
+  };
   let paragraph=[],remainingCells=256;
   const flush=()=>{
     if(paragraph.length)root.append(dom("p",{},linked(paragraph.join("\n"))));
@@ -3053,22 +3088,19 @@ function markdownView(text) {
       continue;
     }
     if(/^>/.test(line)) {flush();root.append(dom("blockquote",{},linked(line.replace(/^>\s?/,""))));continue;}
-    const ordered=numbered.test(line);
-    if(ordered||isBullet(line)) {
+    const first=listMarker(line);
+    if(first&&first[1].length<=3) {
       flush();
-      const bullet=ordered?numbered:unordered,list=dom(ordered?"ol":"ul");
-      let digits=0;
-      const appendItem=source=>{
-        const match=bullet.exec(source);
-        // The reply may refer to nonconsecutive entries in an earlier list.
-        // Preserve each explicit ordinal for both the browser and local speech.
-        if(ordered)digits=Math.max(digits,match[1].length);
-        list.append(dom("li",ordered?{value:Number(match[1])}:{},linked(source.slice(match[0].length))));
-      };
-      appendItem(line);
-      while(i<lines.length&&(ordered?numbered.test(lines[i]):isBullet(lines[i])))appendItem(lines[i++]);
-      if(digits>2)list.className=digits>4?"long-markers":"wide-markers";
-      root.append(list);continue;
+      const stack=[];
+      appendItem(stack,first);
+      while(i<lines.length) {
+        const gap=!lines[i].trim();
+        const next=listMarker(lines[i+(gap?1:0)]||"");
+        if(!next||(gap&&next[1].length<=stack[0].indent))break;
+        appendItem(stack,next);
+        i+=gap?2:1;
+      }
+      continue;
     }
     paragraph.push(line);
   }
@@ -4377,9 +4409,14 @@ function spokenReply(button) {
   const prose=button?.closest("article")?.querySelector(".prose");
   const lines=[];
   const add=(text,prefix="")=>{if(text?.trim())lines.push(prefix+text);};
-  for(const block of prose?.children||[]) {
+  const visit=block=>{
     if(block.localName==="ol"||block.localName==="ul") {
-      for(const item of block.children)add(item.textContent,block.localName==="ol"?item.value+". ":"");
+      for(const item of block.children) {
+        // The first span is the label. Reading the whole li here would
+        // also speak each descendant again, without its explicit number.
+        add(item.children[0].textContent,block.localName==="ol"?item.value+". ":"");
+        for(let i=1;i<item.children.length;i++)visit(item.children[i]);
+      }
     } else if(block.classList.contains("code")) {
       // Exclude the fence language and the copy control.
       add(block.querySelector("pre")?.textContent);
@@ -4387,7 +4424,8 @@ function spokenReply(button) {
       for(const group of block.querySelector("table").children)
         for(const row of group.children)add(Array.from(row.children,cell=>cell.textContent).join("\t"));
     } else add(block.textContent);
-  }
+  };
+  for(const block of prose?.children||[])visit(block);
   return lines.join("\n");
 }
 function beginReading(message,button,automatic) {
@@ -4599,7 +4637,49 @@ function startTextRun(node,suffix) {
   }
   return /[\n\t ]$/.test(left)&&/^[\x20-\x7e\u3400-\u9fff]/.test(suffix);
 }
-function paintStreamText(task) {
+// Format only settled, single-line paragraphs in the active text node.
+// A link, inline code or table affects just that paragraph. After a possible
+// fence, leave the remaining stream literal until a reset or final rendering.
+function finishLiveParagraphs(output,run,more,follow) {
+  if(!run||run.defer||run.count>127||!run.tail.deleteData)return;
+  if(more.length>4096){run.defer=true;return;}
+  if(run.edge||/[\x60~]/.test(more)) {
+    const chunk=(run.edge||"")+more;
+    if(/\x60{3}|~{3}/.test(chunk)){run.defer=true;return;}
+    run.edge=/[\x60~]$/.test(chunk)?chunk.slice(-2):"";
+  }
+  if(!more.includes("\n"))return;
+  let tail=run.tail.data;
+  if(tail.length>4096){run.from=-1;return;}
+  const blank=/\r?\n\r?\n/g;
+  for(let pass=0;pass<6&&run.count+2<=129;pass++) {
+    const start=run.from??0;
+    blank.lastIndex=Math.max(0,start);
+    const gap=blank.exec(tail);
+    if(!gap)return;
+    const end=gap.index;
+    run.from=blank.lastIndex;
+    // A negative offset means the start was in another Text node.
+    if(!follow||start<0||end-start>2048)continue;
+    const raw=tail.slice(start,end);
+    if(/[\n\r\x60\[|]/.test(raw)||!/(?:^#{1,6}\s|\*\*)/.test(raw))continue;
+    const node=markdownView(raw).firstElementChild;
+    if(!node||!["h2","h3","p"].includes(node.localName)||
+       (node.localName==="p"&&!node.querySelector("strong")))continue;
+    // Retain the old prefix and its selection. Offsets count raw source units.
+    run.tail.deleteData(start,tail.length-start);
+    tail=tail.slice(end);
+    output.append(node,tail);
+    run.prefix+=end;
+    run.count+=2;
+    run.tail=output.lastChild;
+    run.from=gap[0].length;
+  }
+  // Leave other completed paragraphs untouched. Keep the source offsets
+  // even if a provider split a CRLF pair across two frames.
+  run.from=Math.max(tail.lastIndexOf("\n\n")+2,tail.lastIndexOf("\n\r\n")+3);
+}
+function paintStreamText(task,follow) {
   const output=$("output"),run=task.outputRun,more=task.unpainted;
   // Retain previous selectable text. A reset or detached view needs
   // a fresh snapshot, even if its replacement has the same length.
@@ -4610,12 +4690,14 @@ function paintStreamText(task) {
       output.append(more);
       run.tail=output.lastChild;
       run.count++;
+      run.from=-1;
     } else run.tail.appendData(more);
   } else {
     output.textContent=task.partialText;
     const node=output.firstChild;
-    task.outputRun=node?.nodeType===3?{first:node,tail:node,prefix:0,count:1}:null;
+    task.outputRun=node?.nodeType===3?{first:node,tail:node,prefix:0,count:1,defer:!!run}:null;
   }
+  finishLiveParagraphs(output,task.outputRun,more,follow);
   task.unpainted="";
 }
 function retireTextWait(task) {
@@ -4746,7 +4828,7 @@ function streamEvent(task,worker=false,stage=null) {
         if(task!==running||task.cancelled||!task.unpainted)return;
         const area=$("stream");
         const follow=followTail(area);
-        paintStreamText(task);
+        paintStreamText(task,follow);
         if(follow)jumpLatest();
         else if($("latest").hidden)updateLatest();
       });

@@ -59,6 +59,15 @@ async function audit(base){
   const legacy={language:"system",theme:"system",accent:"violet",size:16,compact:false,glass:true};
   const migrated=api.savedPreferences({...legacy,model:"example",notes:true});
   assert.equal(migrated.accent,"black");
+  assert.equal(migrated.replyEmphasis,"subtle");
+  for(const value of [undefined,null,"","bogus",false,1,["plain"],{}])
+    assert.equal(api.savedPreferences({replyEmphasis:value}).replyEmphasis,"subtle");
+  for(const value of ["standard","subtle","plain"]) {
+    const valid=api.savedPreferences({replyEmphasis:value,accent:"forest",tools:false});
+    assert.equal(valid.replyEmphasis,value);
+    assert.equal(valid.accent,"forest");
+    assert.equal(valid.tools,false);
+  }
   assert.equal(migrated.model,"example");
   assert.equal(migrated.notes,true);
   assert.equal(api.savedPreferences({...migrated,accent:"violet"}).accent,"violet");
@@ -76,6 +85,13 @@ async function audit(base){
     api.set({platform,launcher,locale:"en-US"},i);
     api.applySettings();api.appearance(null);
     assert.equal(doc.documentElement.dataset.accent,"black");
+    assert.equal(doc.documentElement.dataset.replyEmphasis,"subtle");
+    const emphasis=ids.panel.querySelector(".emphasis-field").querySelector("select");
+    assert.equal(emphasis.value,"subtle");
+    assert.equal(emphasis.attrs["aria-label"],api.lexicon.replyEmphasis[i]);
+    assert.deepEqual(emphasis.children.map(n=>n.value),["standard","subtle","plain"]);
+    assert.equal(ids.panel.querySelector(".emphasis-preview").querySelector("strong").textContent,
+      ["one key detail","最重要的内容","要点"][i]);
     assert.equal(ids.panel.querySelector(".choice-black").attrs["aria-pressed"],"true");
     assert.equal(ids.panel.querySelector(".choice-violet").attrs["aria-pressed"],"false");
     const names=buttons().map(e=>e.attrs["aria-label"]);
@@ -107,6 +123,21 @@ async function audit(base){
   const model={id:"example",baseURL:"https://demo.invalid/v1",name:"Fixture",model:"local"};
   prefs.instructions="PRIVATE-SYNTHETIC-INSTRUCTION";prefs.notes=true;
   const prior=api.permissionKey(model);
+  const calls=[];
+  api.route(q=>{calls.push(q);return null;});
+  api.appearance(null);
+  const weight=ids.panel.querySelector(".emphasis-field").querySelector("select");
+  for(const value of ["plain","standard","subtle"]) {
+    weight.value=value;
+    await weight.events.change({});
+    const receipt=calls.findLast(q=>q.op==="write"&&q.record==="prefs");
+    assert.equal(receipt.value.replyEmphasis,value);
+    assert.equal(api.savedPreferences(receipt.value).replyEmphasis,value);
+    assert.equal(doc.documentElement.dataset.replyEmphasis,value);
+    assert.equal(api.permissionKey(model),prior);
+    assert.equal(doc.documentElement.dataset.accent,"black");
+  }
+  assert(calls.every(q=>q.op==="bars"||q.op==="write"&&q.record==="prefs"));
   api.scope().notes.push({id:"a",text:"New note"});
   await api.saveNotes();
   summary.instructionRetainedInApproval=prior.includes("PRIVATE-SYNTHETIC-INSTRUCTION");

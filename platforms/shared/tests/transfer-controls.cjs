@@ -92,7 +92,7 @@ function setup(platform,lang) {
     memory:[{id:"legacy",text:"Harbor 21"},{id:"disabled",enabled:false,text:"OMIT_MUTED"},
       {id:"scoped",scope:"elsewhere",text:"OMIT_SCOPED"},{id:"expired",expiresAt:1,text:"OMIT_EXPIRED"},
       {id:"sensitive",text:"password=OMIT_SYNTHETIC"},{id:"extra",title:"Another",text:"Skip this one"}],
-    prefs:{theme:"dark",glass:true,size:20,home:"current",instructions:"OMIT_INSTRUCTIONS",
+    prefs:{theme:"dark",glass:true,size:20,replyEmphasis:"standard",accent:"forest",home:"current",instructions:"OMIT_INSTRUCTIONS",
       model:"configured-service",notes:true,language:["en","zh","ja"][lang]}
   };
   const channel=raw=>{
@@ -168,6 +168,7 @@ async function exercise(platform,lang) {
   check(/^[A-Za-z0-9_-]{43}$/.test(key),"key shape");
   const profile=await ctx.VeyTransfer.open(compact,key);
   check(!("excludedNoteIds" in profile.chat)&&!JSON.stringify(profile).includes('"extra"'),"local note choices omitted");
+  check(Object.keys(profile.appearance).sort().join(",")==="glass,size,theme","emphasis stays on this device");
   check(profile.notes.length===1&&profile.notes[0].text==="Harbor 21"&&profile.chat.messages.length===2&&
     profile.appearance.theme==="dark"&&!JSON.stringify(profile).includes("OMIT_"),"exact exported scopes");
   await button("transferConceal").click();
@@ -216,6 +217,7 @@ async function exercise(platform,lang) {
   await unlock();
   api.scope().preferences.theme=store.prefs.theme="light";
   api.scope().preferences.size=store.prefs.size=17;
+  api.scope().preferences.replyEmphasis=store.prefs.replyEmphasis="plain";
   await toggle(choices()[0]);await toggle(choices()[2]);
   await decide("transferCommit",false);
   check(!writes().length,"cancelled import");
@@ -234,6 +236,8 @@ async function exercise(platform,lang) {
   await decide("transferCommit",true);
   check(writes().length===4&&store.prefs.theme==="dark"&&store.prefs.size===20&&store.prefs.model==="configured-service"&&
     store.prefs.instructions==="OMIT_INSTRUCTIONS"&&store.memory.length===7&&store.index.items.length===2,"appearance only");
+  check(store.prefs.replyEmphasis==="plain"&&api.scope().preferences.replyEmphasis==="plain"&&
+    store.prefs.accent==="forest","import keeps local emphasis and accent");
   check(!JSON.stringify(requests).includes(key)&&!JSON.stringify(store).includes(key),"no key sent or persisted");
   key="";
   api.scope().state.temporary=true;await home();await button("transferExport").click();

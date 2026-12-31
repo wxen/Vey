@@ -65,6 +65,34 @@ async function verify(host,locale) {
   assert.equal(steps.querySelector("ol").className,"wide-markers");
   assert.equal(render("123456789. Entry").querySelector("ol").className,"long-markers");
   for(const code of ["0003. Label","1234567890. Identifier"])inspect(code,code);
+  const nested=["3. Parent","  - A","     7. Detail","       9. Beyond the depth limit",
+    "     2026. Year","  - B","  8. Alternate","12. Next","","    + C","        0. Last"].join("\r\n");
+  const tree=render(nested),top=tree.children[0];
+  assert.equal(tree.children.length,1);
+  assert.equal(top.kind,"ol");
+  assert.deepEqual(top.children.map(n=>n.value),[3,12]);
+  const [parent,second]=top.children;
+  assert.deepEqual(parent.children.map(n=>n.kind),["span","ul","ol"]);
+  assert.deepEqual(parent.children[1].children.map(n=>n.children[0].textContent),["A","B"]);
+  assert.deepEqual(parent.children[1].children[0].children[1].children.map(n=>n.value),[7,2026]);
+  assert.equal(parent.children[1].children[0].children[1].className,"wide-markers");
+  assert.equal(parent.children[2].children[0].value,8);
+  assert.equal(second.children[1].children[0].children[1].children[0].value,0);
+  assert.equal(tree.querySelector(".list-literal").textContent,"9. Beyond the depth limit");
+  assert.equal(tree.walk().filter(n=>n.kind==="li").length,9);
+  const depth=node=>+(node.kind==="ol"||node.kind==="ul")+Math.max(0,...node.children.filter(n=>n.kind).map(depth));
+  assert.equal(depth(tree),3);
+  const ordinary=render("- One\n  - 35 件待确认\n  - 2**3 和 3**2\n- Two\n    - Four");
+  assert.equal(ordinary.children[0].children.length,2);
+  assert.equal(ordinary.children[0].children[0].children[1].children.length,2);
+  assert.equal(ordinary.children[0].children[1].children[1].children.length,1);
+  const costs=render("- Cost\n  - $12.50\n  + $5.00\n  * 3\n  - .5\n  ~~~txt\n  - Keep\n    3. Literal\n  ~~~");
+  assert.equal(costs.walk().filter(n=>n.kind==="li").length,1);
+  assert.equal(costs.querySelector("p").textContent,"  - $12.50\n  + $5.00\n  * 3\n  - .5");
+  assert.equal(costs.querySelector("code").textContent,"  - Keep\n    3. Literal");
+  inspect("    - Standalone indented sample","    - Standalone indented sample");
+  const tooMany="- A\n  - **B**\n".repeat(4200);
+  inspect(tooMany,tooMany);
   const source=["**结论：**见下表","Name | Code | Link","---|:---:|---:",
     "A \\| B | `x|y` | **[site](https://example.invalid/10~20?q=2**3)**",
     "C | ``a|b`` | \\*\\*Value\\*\\*","### 後記","本文"].join("\r\n");

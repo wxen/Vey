@@ -8,9 +8,9 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     model:"deepseek-flash",hasKey:true,routeVersion:7};
   const history=Array.from({length:144},(_,i)=>({role:i%2?"assistant":"user",
     text:"Turn "+i+" · A reader can return to this paragraph. あいう 海辺 👩‍🚀",model:"Fixture"}));
-  history.at(-1).text=["### Operators ###","- **乘方：**2**3 和 3**2","Plain text follows.",
-    "3. Third","7. Seventh","2026. Year",
-    "| Formula | Text | 日 | 月 | 火 | 水 |","| --- | ---: | --- | --- | --- | --- |",
+  history.at(-1).text=["### **Operators** ###","- **乘方：**2**3 和 3**2","Plain text follows.",
+    "3. Third","  - Child","      7. Seventh","2026. Year",
+    "| **Formula** | Text | 日 | 月 | 火 | 水 |","| --- | ---: | --- | --- | --- | --- |",
     "| `x|y` | `**literal**` | 3 | 5 | 8 | [13](https://example.invalid/private) |"].join("\r\n");
   const records={prefs:{model:"model",modelVersion:7},
     index:{items:[{id:"book",title:"Book",updated:1}],last:"book"},
@@ -84,6 +84,60 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
   };
   const latest=page.locator("#latest");
   const output="A line of text with a wide character. 👩‍🚀\n".repeat(100);
+  async function liveParagraphs() {
+    const live=page.locator("#output"),delta=value=>tick({event:"delta",value});
+    const reset=()=>tick({event:"reset",value:null});
+    const first="### First\n",second="\n**Price** 10~20\n\n[Map](https://example.invalid/";
+    await delta(first);
+    assert.equal(await live.textContent(),first,"one newline is not a settled paragraph");
+    await delta(second);
+    assert.equal(await live.locator("h3").textContent(),"First");
+    assert.equal(await live.locator("strong").textContent(),"Price");
+    const third="map)\n\n\x60**literal**\x60\n\n**Next**\n\nPending";
+    await delta(third);
+    assert.deepEqual(await live.locator("strong").allTextContents(),["Price","Next"]);
+    assert.equal(await live.locator("button,a,code").count(),0,"no live actions or code controls");
+    await live.evaluate(node=>{
+      const selection=getSelection(),range=document.createRange();
+      range.selectNodeContents(node.lastChild);
+      selection.removeAllRanges();selection.addRange(range);
+      window.chosenTail={node:node.lastChild,text:selection.toString()};
+    });
+    const held=" **word**\n\n";
+    await delta(held);
+    const kept=await live.evaluate(node=>{
+      const selection=getSelection(),saved=window.chosenTail;
+      const ok=saved.node.isConnected&&selection.toString()===saved.text;
+      selection.removeAllRanges();delete window.chosenTail;
+      node.textContent="x".repeat(node.textContent.length);
+      return ok;
+    });
+    assert(kept,"a selected live tail remains attached and selected");
+    await delta("more");
+    assert.equal(await live.textContent(),first+second+third+held+"more","raw snapshot after detachment");
+    await reset();
+    for(const fence of ["~~~","\x60\x60\x60"]) {
+      await delta("x".repeat(1023)+"\n"+fence.slice(0,2));
+      await delta(fence.slice(2)+"md\n\n### Code\n\n**literal**\n\n");
+      assert.equal(await live.locator("*").count(),0,"a fence can cross text runs");
+      await reset();
+    }
+    await delta("## Order\r\n\r");
+    assert.equal(await live.textContent(),"## Order\r\n\r");
+    await delta("\n**Two** entries\r\n\r\nNext");
+    assert.equal(await live.locator("h2").textContent(),"Order");
+    assert.equal(await live.locator("strong").textContent(),"Two");
+    assert.equal(await live.textContent(),"Order\r\n\r\nTwo entries\r\n\r\nNext");
+    await reset();
+    // Ten full batches leave room for four more rich blocks in the next frame.
+    const line="**part**\n\n";
+    for(let i=0;i<11;i++)await delta(line.repeat(6));
+    assert.equal(await live.locator("strong").count(),64);
+    assert.equal(await live.evaluate(node=>node.childNodes.length),129);
+    assert((await live.textContent()).endsWith(line.repeat(2)));
+    await reset();
+    assert.equal(await live.textContent(),"");
+  }
   async function check() {
     const panel=page.locator("#panel"),summary=page.locator("#modes .source-summary");
     await page.reload();
@@ -95,7 +149,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
       const style=selector=>getComputedStyle(node.querySelector(selector));
       const stream=document.getElementById("stream"),table=node.querySelector(".table");
       return {heading:node.querySelector("h3").textContent,strong:[...node.querySelectorAll("strong")].map(n=>n.textContent),
-        ordinals:[...node.querySelectorAll("ol li")].map(n=>n.value),
+        ordinals:[...node.querySelectorAll("ol > li")].map(n=>n.value),
         values:[...node.querySelectorAll("td")].map(n=>n.textContent),
         headerWeight:Number(style("h3").fontWeight),bodyWeight:Number(style("li").fontWeight),
         paragraphWeight:Number(style("p").fontWeight),headingSize:parseFloat(style("h3").fontSize),
@@ -104,7 +158,34 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     });
     assert.equal(markup.heading,"Operators");
     assert.deepEqual(markup.ordinals,[3,7,2026]);
-    assert.deepEqual(markup.strong,["乘方："]);
+    assert.deepEqual(markup.strong,["Operators","乘方：","Formula"]);
+    const reply=page.locator("#messages .turn:last-child .prose");
+    assert.equal(await reply.locator("ol > li > ul > li > ol > li").innerText(),"Seventh");
+    const weights=()=>reply.evaluate(root=>["h3 strong","li strong","th strong"].map(
+      selector=>getComputedStyle(root.querySelector(selector)).fontWeight));
+    assert.deepEqual(await weights(),["600","500","600"]);
+    const appearance=async()=>{
+      await showSettings();
+      const name={"en-US":"Appearance","zh-CN":"外观","ja-JP":"外観"}[locale];
+      await panel.getByRole("button",{name,exact:true}).click();
+      return panel.locator(".emphasis-field select");
+    };
+    const box=await appearance();
+    assert.equal(await box.inputValue(),"subtle");
+    const accent=await page.locator("html").getAttribute("data-accent");
+    for(const [choice,weight] of [["standard","600"],["plain","400"]]) {
+      await box.selectOption(choice);await afterPaint();
+      assert.equal(records.prefs.replyEmphasis,choice);
+      assert.deepEqual(await weights(),["600",weight,"600"]);
+      assert.equal(await panel.locator(".emphasis-preview strong").evaluate(n=>getComputedStyle(n).fontWeight),weight);
+      await layout();
+    }
+    await close();
+    await page.reload();await summary.waitFor();
+    assert.deepEqual(await weights(),["600","400","600"]);
+    assert.equal(await page.locator("html").getAttribute("data-accent"),accent);
+    assert.equal(await (await appearance()).inputValue(),"plain");
+    await box.selectOption("subtle");await close();
     assert.deepEqual(markup.values,["x|y","**literal**","3","5","8","13"]);
     assert(markup.headerWeight>markup.bodyWeight&&markup.headerWeight<=600);
     assert.equal(markup.bodyWeight,markup.paragraphWeight);
@@ -131,6 +212,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await layout();
     await shot("available-sources");
     await begin("Tell me something");
+    await liveParagraphs();
     await tick({event:"delta",value:output});
     assert((await offset()).tail<=2,"new text follows at the end");
     const pos=await bookmark();
@@ -224,7 +306,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await close();
     await begin("A short answer");
     const marked=history.at(-1).text+"\n~~~js\nconst n = x**2;\n~~~";
-    const spoken="Operators\n乘方：2**3 和 3**2\nPlain text follows.\n3. Third\n7. Seventh\n2026. Year\nFormula\tText\t日\t月\t火\t水"+
+    const spoken="Operators\n乘方：2**3 和 3**2\nPlain text follows.\n3. Third\nChild\n7. Seventh\n2026. Year\nFormula\tText\t日\t月\t火\t水"+
       "\nx|y\t**literal**\t3\t5\t8\t13\nconst n = x**2;";
     await tick({ok:true,value:{text:marked}});
     for(let i=0;i<20&&reads.length<2;i++)await afterPaint();
