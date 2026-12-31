@@ -46,3 +46,9 @@ Use a disposable test profile for the [four-request Apple device test](../tests/
 A label such as “Selected design” can distinguish two incompatible notes. The model may receive the passage without that title. To include the label, open a saved note or a note linked to a recent reply and select **Add title to note text**. Read the first line before saving. A title may contain names or details you want to keep local.
 
 The editor copies a bracketed title into the editable text. Undo removes the first line it inserted and keeps changes below it. Closing without saving leaves the stored record alone. Later renames do not rewrite the body. A committed heading follows the same permissions, transfer, export and retrieval rules as the rest of the passage. If an old instruction should never apply, disable the old note or exclude it in that conversation.
+
+## When identical notes compete
+
+Vey first removes unavailable records. For eligible notes with identical text, a pin or a matching label can select one source. When several different notes have equal priority, the winning source keeps its own tie-break position. The [agent library](https://github.com/wxen/agents-sdk/blob/42f34d2c331a18211d80ba88c2ea9d447a47f2c1/docs/integration.md#ranking-and-exact-duplicates) also preserves the full precision of integer revision counters.
+
+The SQLite store in the Apple client admits up to 96 note candidates before the SDK ranks them. When copies could displace distinct bodies, the store rechecks full text within the same read transaction. The 8,192-row and 16 MiB scan bounds and the 1.5 MiB output budget still apply. A second pass can take longer for a collection with many duplicates. The first selection sees a limited set of query terms, so it cannot resolve every tie the same way as a complete scan. Documents keep separate identities for citation purposes.

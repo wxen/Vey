@@ -15,6 +15,12 @@ Vey は iPhone、iPad、Mac、Windows、Android に対応した AI チャット�
 
 ## 1.7.0 プレビュー版以降の変更
 
+直近の回答に[ウェブ資料](docs/reply-sources.md)が表示されたら、検索結果だけに含まれたリンクと、本文を取得したページを確認できます。モデルに渡した他の公開資料は別の欄に表示します。
+
+[表を開く](docs/reply-appearance.md#work-with-a-reply-table)と、端末上で行を絞り込んだり、料金や日付で並べ替えたりできます。コピーと読み上げには元の順序を使います。
+
+[保存済みの通常のチャット](docs/message-actions.md#return-to-an-unfinished-message)を切り替えても、アプリを終了するまでは書きかけの文章をそのまま続けられます。外部ツールの実行を求める前に、Vey は[引数の組み合わせ](docs/chat-runtime.md#correct-a-tool-call)を確認し、必要に応じてモデルに修正を促します。
+
 「外観」の[本文の強調](docs/reply-appearance.md)は標準、控えめ、見出しのみの 3 段階です。初期設定は控えめです。入れ子のリストは親項目ごとにまとまり、コピーや書き出しでは原文を維持します。
 
 回答の[見出し](tests/apple-markdown/README.md)に続く本文を通常の太さで表示し、金額や計算式の記号を保ちます。Apple 端末では、[修正した文章と再試行の結果](docs/voice.md#recover-a-dictation)を見比べてから下書きに追加できます。Android と Windows では、同じ読み上げボタンをもう一度押すか、チャット上部の停止ボタンを押して読み上げを止められます。

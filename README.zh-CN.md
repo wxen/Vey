@@ -15,6 +15,12 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 ## 1.7.0 预览版之后的改动
 
+在最新一条符合条件的回复下打开[网页资料](docs/reply-sources.md)，可以区分哪些链接只出现在搜索结果里，哪些返回了正文。模型收到但没有列出网址的其他公开资料会单独显示。
+
+点[查看表格](docs/reply-appearance.md#work-with-a-reply-table)，在本机筛选行、比较报价或按日期排序。复制和朗读保留原始顺序。
+
+切换[已保存的普通对话](docs/message-actions.md#return-to-an-unfinished-message)后，回来可以接着写。未发送的文字只暂存到应用退出。调用远程工具前，Vey 还会先核对[二选一等参数要求](docs/chat-runtime.md#correct-a-tool-call)，让模型有机会先改正参数。
+
 在“外观”里调整[正文强调](docs/reply-appearance.md)，可选标准、轻柔和仅标题，默认轻柔。分层清单会把子项排在对应的父项下，复制和导出仍保留原文。
 
 回答里的[标题](tests/apple-markdown/README.md)只影响当前行。正文恢复常规字重，算式和金额保留原有符号。Apple 端可以[对照手改文字与重试结果](docs/voice.md#recover-a-dictation)，选好再放进草稿。Android 和 Windows 端可以原位再按一次朗读按钮停止播放，向上翻看旧消息时也能从聊天顶部停止。

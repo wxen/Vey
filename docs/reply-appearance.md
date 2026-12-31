@@ -10,11 +10,25 @@ In **Settings → Appearance**, find **In-text emphasis** under Reading on Apple
 
 Different installed fonts can map two weights to the same face. Links retain a visible underline. This preference does not rewrite the source, alter the model's instructions or limit its tools. The original copy shortcut, text selection, local speech and exports keep their respective behavior.
 
-The [AppUI theme](https://github.com/wxen/app-ui-sdk/blob/26503088121098866560143e7eff4880526feee3/docs/replies.md) and shared client's local settings use the values `standard`, `subtle` and `plain`. The portable cross-platform appearance record remains limited to its existing fields. Review the local preference after moving to a different device.
+The [AppUI theme](https://github.com/wxen/app-ui-sdk/blob/69956fdcc73f2f24330a63bbfe93c1bd598ac7e2/docs/replies.md) and shared client's local settings use the values `standard`, `subtle` and `plain`. The portable cross-platform appearance record remains limited to its existing fields. Review the local preference after moving to a different device.
 
 ## Grouped lists
 
 An indented step can belong to the item immediately above it. Mixed numbered and bulleted replies display up to three levels with bounded indentation. The reader handles every item once, and the original copy retains literal numbering and spaces. A very deeply indented fragment can be left literal. Markdown fragments split in the middle of a list may settle as the rest arrives.
+
+## Work with a reply table
+
+Choose **View table** beside a completed Markdown table with at least two data rows. Type part of a visible value to filter the rows. Choose a column to sort and tap the direction control for descending order. **Reset order** preserves the current filter. Clear the filter to see the complete original set.
+
+The first column stays visible as you move across a wide table. Vey tries to show the selected column and keeps headers in view while scrolling down. Very long numbers and large accessibility fonts can wrap. Filtering uses the visible labels, including the text of a link. It never searches a hidden link destination.
+
+The type is chosen from the entire column before filtering. Plain signed decimal strings compare digit by digit, including large integers beyond floating-point precision. Valid calendar dates written as YYYY-MM-DD sort chronologically. A leading zero in an identifier, a currency symbol, a unit, an ambiguous date or a mixed column keeps text order. Text compares Unicode scalar values. Empty cells come last in either direction. Equal values stay in their original order.
+
+The view changes no messages, exports, speech, model context or copied table source. Closing the sheet discards the filter and sort order. Unsupported or oversized Markdown can remain plain text. The [AppUI table index](https://github.com/wxen/app-ui-sdk/blob/69956fdcc73f2f24330a63bbfe93c1bd598ac7e2/docs/replies.md#inspect-a-table) documents its bounds.
+
+## Quoted text and comparisons
+
+A line such as `> Check the dates first.` can appear as a quotation. Numeric comparisons such as `> 10 kg`, `> -2` and `>= 7` retain their operators. Code samples remain literal. Copying the original Markdown preserves the quote markers.
 
 ## While a reply is arriving
 

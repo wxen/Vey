@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Compare exact public links in a completed answer with the [web results passed to the model](docs/reply-sources.md). Keep uncited results separate and omit the link list from saved chats and exports.
+- Add [local table filtering and sorting](docs/reply-appearance.md#work-with-a-reply-table). Keep decimal precision, stable ties, clear date labels and the original reading order. Separate quotations from mathematical comparisons.
+- Restore ordinary text drafts in saved Android and Windows chats during the same session. Preserve newer edits while a history read is pending. Clear stale copy feedback on a chat switch.
+- Return local correction hints for invalid MCP argument alternatives. Keep permissions, request limits and server validation in place.
+- Keep a weaker duplicate from displacing a distinct saved note. Preserve integer revisions in the agent SDK and compare full note text when duplicate candidates compete in the Apple client’s local database.
+- Recognize spaces and line endings around tool-only messages in eligible web follow-ups. Explain when DeepSeek Fetch returns HTTP 404 without usable page text.
+
 - Add Standard, Subtle and Headings only under Appearance. Use Subtle for unconfigured themes. Keep the reply source, speech and provider requests unchanged when switching weight.
 - Preserve up to three levels of mixed lists, including numbered children. Read each item once.
 - On Android and Windows, display settled single-line headings and emphasized paragraphs during generation. Leave active selections, code and unfinished links alone.

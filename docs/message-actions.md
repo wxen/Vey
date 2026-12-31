@@ -23,3 +23,11 @@ Once content is handed to the system, closing Vey or changing the conversation c
 ## Verification
 
 The [Apple export fixture](../tests/apple-export) controls the order of historical reads and deferred transfers. The [shared tests](../platforms/shared/tests/context.cjs) delay storage callbacks and simulate the system boundary. These checks use synthetic text. The tests do not send messages, alter a real clipboard or select a user's file.
+
+## Return to an unfinished message
+
+Start typing in a saved ordinary chat and open another conversation. When you return to the original chat, Vey can restore the unsent text. A draft marker in history identifies chats with text waiting. The marker reveals no draft text.
+
+The desktop and mobile clients can hold up to 12 parked drafts using a combined 512 KiB of UTF-8 text during the current run. On Android and Windows a single parked draft is also limited to 200,000 bytes. Returning to a saved draft frees its slot for the text you are leaving. When a draft does not fit, the app asks before discarding it.
+
+Temporary chats, local-only examples, attachments and uncommitted voice input have separate handling. An empty new chat with no saved history on Android or Windows cannot hold a parked draft. Vey checks a changed destination before sending restored text. A draft is never part of history, search, model input or an export until you send it. Closing the app or restarting the web renderer can lose parked text. Save important work before quitting.

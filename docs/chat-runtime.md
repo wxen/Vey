@@ -42,6 +42,14 @@ A successful built-in read can return up to 100 event titles and times to the se
 
 Vey 1.7.0 supports [excluding a single saved note](note-scope.md) in the current chat. The choice applies before recall ranking and to later memory searches. Previous turns and summaries can still include excerpts. The default tool menu remains available when other eligible notes exist.
 
+## Correct a tool call
+
+A remote tool can ask for exactly one of two alternatives, such as an ID or a query. Vey checks the proposal against the same definition supplied to the model. A definite mismatch returns a short, fixed explanation with that call ID. It consumes the proposal budget and does not prompt for an operation that cannot run. If budget remains the model can submit corrected arguments with a new ID.
+
+Unresolved schema constraints keep the normal permission and server checks. An invalid schema or exceeded validation limit remains an error. This applies to bound remote MCP calls. A local correction grants no permission for a later operation. See [MCP validation](https://github.com/wxen/mcp-tools-sdk/blob/70fbef83de49fb1bb385a267676270c102261b9e/docs/integration.md#alternative-argument-shapes).
+
+A tool-only response can carry padding from a service. In eligible ordinary web follow-ups, spaces, newlines and paired CRLF alone do not count as an answer. Vey still charges the original representation against the existing context budget. Visible content, a refusal, cancellation or a change in permission retains its own handling.
+
 ## A web request
 
 1. Resolve one service for the requested operation. Never turn an unavailable choice into permission to contact another provider. The official DeepSeek automatic route shares the selected chat key and network policy. A model name alone cannot activate it.
