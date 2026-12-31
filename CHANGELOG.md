@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- When two eligible notes have the same text, keep a pin or a matching label from the selected source. Show that source in the reply details and recheck it before sending.
+
 ## 1.7.0 Preview · 30 December 2026
 
 - In ordinary chat, ask for the exact returned URL of a cited web record when a supported web tool is available. Preserve the original menu, review rules and research source labels.

@@ -1193,7 +1193,10 @@ void memoryContext() {
     m.transport=[&](const Request& req,const Sink& sink) {
         assert(req.body.find("DoNotSend")==std::string::npos);
         assert(req.body.find("local-only-id")==std::string::npos);
-        assert((req.body.find("NoteBodyMarker")!=std::string::npos)==present);
+        const auto first=req.body.find("NoteBodyMarker");
+        assert((first!=std::string::npos)==present);
+        assert(!present||req.body.find("NoteBodyMarker",first+1)==std::string::npos);
+        assert(req.body.find("a-copy")==std::string::npos);
         if(turns++==0)return callTool(sink,"calculate",{{"expression","6*7"}});
         return plain(sink,"42");
     };
@@ -1209,6 +1212,12 @@ void memoryContext() {
         assert(event.dump().find("NoteBodyMarker")==std::string::npos);
         if(event["event"]=="prepared")assert(event["value"]["memoryCount"]==1);
     }
+    // A same-text copy cannot hide the selected pin or replace its receipt.
+    auto duplicate=payload;
+    duplicate["memories"].push_back({{"id","a-copy"},{"text","NoteBodyMarker"},{"updated",456}});
+    duplicate["memories"].push_back({{"id","a-foreign"},{"text","NoteBodyMarker"},{"pinned",true},{"scope","other"}});
+    const auto repeated=m.call(duplicate);
+    assert(repeated.at("initialContext")==expected&&repeated.at("info").at("memoryCount")==1);
     present=false;
     for(const auto mode:{"temporary","researchWorker"}) {
         auto isolated=payload;

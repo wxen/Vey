@@ -55,6 +55,7 @@ extension Checks {
 
     static func noteChecks(_ path: URL) async throws {
         noteTitleEdits()
+        try await duplicateSourceChecks(path.appendingPathExtension(uuid()))
         try await notebookEditChecks(path.appendingPathExtension(uuid()))
         try await ignoredNoteChecks(path.appendingPathExtension(uuid()))
         let store = LocalStore(at: path.appendingPathExtension(uuid()), origin: "references")
@@ -156,6 +157,55 @@ extension Checks {
         print(
             "Initial note references, scope changes, stale edits, deletion, export and background recipients passed"
         )
+    }
+
+    private static func duplicateSourceChecks(_ path: URL) async throws {
+        let store = LocalStore(at: path, origin: "writer")
+        let reader = LocalStore(at: path, origin: "reader")
+        let thread = Conversation(title: "Test")
+        let question = Message(role: "user", text: "Which berth for Solandra?")
+        let copy = Recall(id: "a-copy", text: "Solandra takes berth 308.", updated: 4000)
+        let pinned = Recall(id: "z-original", text: copy.text, updated: 3000, pinned: true)
+        let disabled = Recall(id: "a-disabled", text: copy.text, updated: 5000, pinned: true, enabled: false)
+        let elsewhere = Recall(id: "a-elsewhere", text: copy.text, updated: 6000, pinned: true, scope: "other")
+        try await store.persist(thread, messages: [question])
+        for entry in [copy, pinned, disabled, elsewhere] {
+            try await store.save(entry, document: false)
+        }
+        var prefs = Preferences()
+        prefs.useMemory = true
+        let route = Service.preset(.chat, "openai-responses")
+        let log = IncludedNoteLog()
+        let host = Agent(prefs: prefs, store: reader, events: { await log.record($0) }, allow: { _ in false })
+        let turn = UserTurn(conversation: thread, history: [question], research: false, image: nil, mime: nil)
+        let (plan, messages, bench) = try await host.prepare(turn, routes: [route])
+        let wire = try Native.json(messages)
+        let refs = await log.included
+        guard (plan["used_memories"] as? [String]) == [pinned.id],
+              bench.evidence.memories == [pinned],
+              refs == [InitialNote(id: pinned.id, updated: pinned.updated)] else {
+            throw VeyFault.native("planned_duplicate_source")
+        }
+        precondition(wire.components(separatedBy: pinned.text).count == 2)
+        precondition(!wire.contains(pinned.id) && !wire.contains(copy.id))
+        let hit = try await bench.run(["id": uuid(), "name": "memory_search", "arguments": ["query": "Solandra"]])
+        precondition(hit.evidence.memories == [pinned])
+        let pending = [bench.evidence, hit.evidence].map { $0.validation(in: reader, thread: thread.id)! }
+        for validate in pending { try await validate() }
+        let removed = try await store.setNote(pinned, ignored: true, in: thread.id)
+        precondition(removed)
+        for validate in pending {
+            do {
+                try await validate()
+                preconditionFailure("A newly ignored pin cannot be replaced in flight by a matching copy")
+            } catch VeyFault.native("memory_changed") {}
+        }
+        let removedCopy = try await store.setNote(copy, ignored: true, in: thread.id)
+        precondition(removedCopy)
+        let (_, finalMessages, finalBench) = try await host.prepare(turn, routes: [route])
+        let finalWire = try Native.json(finalMessages)
+        precondition(finalBench.evidence.memories.isEmpty && !finalWire.contains(pinned.text))
+        print("Duplicate source attribution, single inclusion and revocation passed")
     }
 
     private static func ignoredNoteChecks(_ path: URL) async throws {
