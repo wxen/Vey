@@ -58,6 +58,13 @@ async function verify(host,locale) {
   assert.equal(blocks.children.at(-1).textContent,"普通の本文\nAnother line.");
   assert.deepEqual(blocks.walk().filter(n=>n.kind==="strong").map(n=>n.textContent),["标题","范围："]);
   assert.equal(render("### One\rPlain").querySelector("h3").textContent,"One");
+  const steps=render("### 対象 ###\n3. Third\n7. Seventh\n2026. Year\n\n## C#");
+  assert.equal(steps.querySelector("h3").textContent,"対象");
+  assert.equal(steps.querySelector("h2").textContent,"C#");
+  assert.deepEqual(steps.walk().filter(n=>n.kind==="li").map(n=>n.value),[3,7,2026]);
+  assert.equal(steps.querySelector("ol").className,"wide-markers");
+  assert.equal(render("123456789. Entry").querySelector("ol").className,"long-markers");
+  for(const code of ["0003. Label","1234567890. Identifier"])inspect(code,code);
   const source=["**结论：**见下表","Name | Code | Link","---|:---:|---:",
     "A \\| B | `x|y` | **[site](https://example.invalid/10~20?q=2**3)**",
     "C | ``a|b`` | \\*\\*Value\\*\\*","### 後記","本文"].join("\r\n");

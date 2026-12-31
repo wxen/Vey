@@ -37,6 +37,8 @@ class Element {
   }
   replaceChildren(...items){this.children=[];this.append(...items);}
   get parentElement(){return this.parentNode;}
+  get localName(){return this.kind;}
+  closest(tag){for(let e=this;e;e=e.parentNode)if(e.localName===tag)return e;return null;}
   addEventListener(type,fn){this.events[type]=fn;}
   dispatchEvent(e){return (this["on"+e.type] || this.events[e.type])?.(e);}
   setAttribute(key,value){this.attrs[key]=String(value);}

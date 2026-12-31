@@ -1854,8 +1854,8 @@ function hasExcerptNotice(message) {
     !message.importedHistory&&!message.failure&&!message.partial&&!message.incomplete&&
     typeof message.text==="string"&&!!message.text.trim();
 }
-function qualifiedText(message) {
-  return hasExcerptNotice(message)?t("searchExcerptsOnly")+"\n\n"+message.text:message.text;
+function qualifiedText(message,text=message.text) {
+  return hasExcerptNotice(message)?t("searchExcerptsOnly")+"\n\n"+text:text;
 }
 function budgetSelection(model,key,windowSize) {
   return officialDeepSeek(model)&&model.model==="deepseek-flash"&&model.contextWindow===windowSize&&
@@ -2959,7 +2959,7 @@ function markdownView(text) {
   const lines=text.split(/\r\n?|\n/);
   if(lines.length>8192)return plain();
   const root=dom("div",{class:"prose"});
-  const numbered=/^\s*\d+\.\s+/,unordered=/^\s*[-*+]\s+/;
+  const numbered=/^\s*(0|[1-9]\d{0,8})\.\s+/,unordered=/^\s*[-*+]\s+/;
   // A bare amount or arithmetic continuation needs its sign, including
   // immediately after a real list. Items with a description remain bullets.
   const amount=/^\s*[-*+]\s+(?:\p{Sc}\s*)?[.,]?\p{Nd}[\p{Nd}\p{Sc}.,%+\-*/×÷=()\s]*$/u;
@@ -3013,7 +3013,9 @@ function markdownView(text) {
     const heading=/^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line);
     if(heading) {
       flush();
-      root.append(dom(heading[1].length>=3?"h3":"h2",{},linked(heading[2])));
+      // Strip only a separated closing hash sequence. Keep C# and #tags.
+      const title=heading[2].trim().replace(/[ \t]+#+$/,"").trimEnd();
+      root.append(dom(title?(heading[1].length>=3?"h3":"h2"):"p",{},linked(title||line)));
       continue;
     }
     if(/^>/.test(line)) {flush();root.append(dom("blockquote",{},linked(line.replace(/^>\s?/,""))));continue;}
@@ -3021,9 +3023,17 @@ function markdownView(text) {
     if(ordered||isBullet(line)) {
       flush();
       const bullet=ordered?numbered:unordered,list=dom(ordered?"ol":"ul");
-      list.append(dom("li",{},linked(line.replace(bullet,""))));
-      while(i<lines.length&&(ordered?numbered.test(lines[i]):isBullet(lines[i])))
-        list.append(dom("li",{},linked(lines[i++].replace(bullet,""))));
+      let digits=0;
+      const appendItem=source=>{
+        const match=bullet.exec(source);
+        // The reply may refer to nonconsecutive entries in an earlier list.
+        // Preserve each explicit ordinal for both the browser and local speech.
+        if(ordered)digits=Math.max(digits,match[1].length);
+        list.append(dom("li",ordered?{value:Number(match[1])}:{},linked(source.slice(match[0].length))));
+      };
+      appendItem(line);
+      while(i<lines.length&&(ordered?numbered.test(lines[i]):isBullet(lines[i])))appendItem(lines[i++]);
+      if(digits>2)list.className=digits>4?"long-markers":"wide-markers";
       root.append(list);continue;
     }
     paragraph.push(line);
@@ -4329,9 +4339,30 @@ function mayReadAutomatically() {
   return !savingReading&&preferences.readAloud===true&&platform.speech===true&&
     !state.temporary&&!localChat()&&!listening&&!document.hidden;
 }
+// Reuse markdownView's existing blocks. textContent includes off-screen
+// cells and link labels without forcing layout or reading link destinations.
+function spokenReply(button) {
+  const prose=button?.closest("article")?.querySelector(".prose");
+  const lines=[];
+  const add=(text,prefix="")=>{if(text?.trim())lines.push(prefix+text);};
+  for(const block of prose?.children||[]) {
+    if(block.localName==="ol"||block.localName==="ul") {
+      for(const item of block.children)add(item.textContent,block.localName==="ol"?item.value+". ":"");
+    } else if(block.classList.contains("code")) {
+      // Exclude the fence language and the copy control.
+      add(block.querySelector("pre")?.textContent);
+    } else if(block.classList.contains("table")) {
+      for(const group of block.querySelector("table").children)
+        for(const row of group.children)add(Array.from(row.children,cell=>cell.textContent).join("\t"));
+    } else add(block.textContent);
+  }
+  return lines.join("\n");
+}
 function beginReading(message,button,automatic) {
   if(!state.messages.includes(message)||!message.text?.trim()||localChat()||listening||document.hidden||
     platform.speech===false||(automatic&&(!mayReadAutomatically()||speaking)))return;
+  const text=qualifiedText(message,spokenReply(button));
+  if(!text.trim())return;
   stopSpeaking();
   const job={message,button,automatic,thread:state.id,requests:new Set()};
   speaking=job;
@@ -4346,7 +4377,7 @@ function beginReading(message,button,automatic) {
   };
   // A successful speak receipt means the last chunk finished. Stop remains
   // available while the engine initializes and while it is producing sound.
-  void rpc("speak",{text:qualifiedText(message),locale:locales[locale],automatic,
+  void rpc("speak",{text,locale:locales[locale],automatic,
     temporary:!!state.temporary},null,job.requests).then(()=>finish(),finish);
 }
 function stopSpeaking() {

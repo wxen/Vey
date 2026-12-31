@@ -8,9 +8,10 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     model:"deepseek-flash",hasKey:true,routeVersion:7};
   const history=Array.from({length:144},(_,i)=>({role:i%2?"assistant":"user",
     text:"Turn "+i+" · A reader can return to this paragraph. あいう 海辺 👩‍🚀",model:"Fixture"}));
-  history.at(-1).text=["### Operators","- **乘方：**2**3 和 3**2","Plain text follows.",
+  history.at(-1).text=["### Operators ###","- **乘方：**2**3 和 3**2","Plain text follows.",
+    "3. Third","7. Seventh","2026. Year",
     "| Formula | Text | 日 | 月 | 火 | 水 |","| --- | ---: | --- | --- | --- | --- |",
-    "| `x|y` | `**literal**` | 3 | 5 | 8 | 13 |"].join("\r\n");
+    "| `x|y` | `**literal**` | 3 | 5 | 8 | [13](https://example.invalid/private) |"].join("\r\n");
   const records={prefs:{model:"model",modelVersion:7},
     index:{items:[{id:"book",title:"Book",updated:1}],last:"book"},
     "thread-book":{id:"book",title:"Book",historyRoute:{id:"model",version:7},messages:history}};
@@ -28,7 +29,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
         input_budget:16384,offset:0,toolScope:{tools:q.tools,mcpId:"",searchId:q.searchId,readId:q.readId}});
       case "web.begin":return answer(7);
       // These silent receipts only exercise the DOM and request lifecycle.
-      case "speak":reads.push({id:q.id,automatic:q.automatic});return;
+      case "speak":reads.push({id:q.id,automatic:q.automatic,text:q.text});return;
       case "stopSpeaking":stops.push(q.target);return answer(true);
       case "web.end":case "bars":case "cancel":return answer(true);
       case "chat":
@@ -94,6 +95,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
       const style=selector=>getComputedStyle(node.querySelector(selector));
       const stream=document.getElementById("stream"),table=node.querySelector(".table");
       return {heading:node.querySelector("h3").textContent,strong:[...node.querySelectorAll("strong")].map(n=>n.textContent),
+        ordinals:[...node.querySelectorAll("ol li")].map(n=>n.value),
         values:[...node.querySelectorAll("td")].map(n=>n.textContent),
         headerWeight:Number(style("h3").fontWeight),bodyWeight:Number(style("li").fontWeight),
         paragraphWeight:Number(style("p").fontWeight),headingSize:parseFloat(style("h3").fontSize),
@@ -101,6 +103,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
         overflow:stream.scrollWidth-stream.clientWidth};
     });
     assert.equal(markup.heading,"Operators");
+    assert.deepEqual(markup.ordinals,[3,7,2026]);
     assert.deepEqual(markup.strong,["乘方："]);
     assert.deepEqual(markup.values,["x|y","**literal**","3","5","8","13"]);
     assert(markup.headerWeight>markup.bodyWeight&&markup.headerWeight<=600);
@@ -199,6 +202,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await afterPaint();
     assert.equal(reads.length,1);
     assert(!reads[0].automatic);
+    assert.equal(reads[0].text,"Result\n"+output.trimEnd(),"read the full reply, including off-screen lines");
     assert.notEqual(await readerButton.getAttribute("aria-label"),inactive);
     assert.deepEqual(await readerButton.boundingBox(),pressed,"the speaker stays under the finger");
     assert.equal(await stop.getAttribute("aria-label"),await readerButton.getAttribute("aria-label"));
@@ -219,10 +223,14 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await shot("read-setting");
     await close();
     await begin("A short answer");
-    await tick({ok:true,value:{text:"The boat is ready."}});
+    const marked=history.at(-1).text+"\n~~~js\nconst n = x**2;\n~~~";
+    const spoken="Operators\n乘方：2**3 和 3**2\nPlain text follows.\n3. Third\n7. Seventh\n2026. Year\nFormula\tText\t日\t月\t火\t水"+
+      "\nx|y\t**literal**\t3\t5\t8\t13\nconst n = x**2;";
+    await tick({ok:true,value:{text:marked}});
     for(let i=0;i<20&&reads.length<2;i++)await afterPaint();
     assert.equal(reads.length,2);
     assert(reads[1].automatic);
+    assert.equal(reads[1].text,spoken,"labels and off-screen cells, without the code toolbar or URL");
     assert(await stop.isVisible());
     await emit(JSON.stringify({id:reads[0].id,ok:false,error:"speech_failed"}));
     await afterPaint();
@@ -241,6 +249,7 @@ module.exports=({page,locale,mode,emit,layout,shot,showSettings,close})=>{
     await readerButton.click();
     await afterPaint();
     assert.equal(reads.length,3);
+    assert.equal(reads[2].text,spoken,"manual and automatic speech agree");
     await page.locator("#stream").evaluate(area=>area.scrollTop=0);
     await afterPaint();
     assert((await readerButton.boundingBox()).y>page.viewportSize().height);

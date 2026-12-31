@@ -181,6 +181,8 @@ main.blank #stream { display:flex; flex-direction:column; justify-content:flex-e
 .prose li + li { margin-top:.3em; }
 .prose li::marker { color:var(--dim); font-size:.92em; }
 .prose ul,.prose ol { padding-inline-start:1.5em; }
+.prose ol.wide-markers { padding-inline-start:calc(4ch + 1em); }
+.prose ol.long-markers { list-style-position:inside; padding-inline-start:0; }
 .prose blockquote { border-left:3px solid var(--accent); padding:4px 0 4px 16px; color:var(--sub); }
 .prose code { font: .9em/1.6 Consolas,"Roboto Mono",monospace; padding:3px 5px; background:var(--tint); border-radius:6px; }
 .code { border-radius:16px; border:1px solid var(--line); overflow:hidden; background:var(--tint); }
