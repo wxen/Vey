@@ -236,12 +236,15 @@ Json tool(const Json& input) {
 Json validateTool(const Json& schemas, const Json& call, bool remote) {
     Json input{{"op","validate"},{"tools",schemas},{"name",call.at("name")},
                {"arguments",call.at("arguments")}};
-    if (!remote) return tool(input);
-    input["validate_alternatives"]=true;
+    if(!remote&&call.at("name")!="memory_search")return tool(input);
+    if(remote)input["validate_alternatives"]=true;
     auto result=sdkPacket(vey_tools(input.dump().c_str()),vey_tools_free,"tool");
     // Only fixed hints from this local check can reach the model. Keep
     // malformed schemas and validation limits terminal.
-    if (!result.value("ok",false)) check(result.at("error").value("code","")=="arguments","tool");
+    if(!result.value("ok",false)) {
+        check(result.at("error").value("code","")=="arguments","tool");
+        if(!remote)result["error"]["message"]="Provide only query as a short string";
+    }
     return result;
 }
 Json provider(const Json& input) {
@@ -268,14 +271,14 @@ struct BriefDelta {
     static constexpr size_t limit=8191, overlap=1024;
     std::array<char,limit+overlap+3> data;
     const size_t prefix;
-    const int64_t revision;
+    const int64_t revision,notesVersion;
     const bool screened;
     const Clock::time_point due=Clock::now()+16ms;
     uint64_t ticket=0;
     std::atomic<int> count{0};
     std::atomic<int> checked{0}; // a staged Android copy, never a claim
-    BriefDelta(std::string_view previous,std::string_view bytes,int64_t version,bool filter)
-        :prefix(previous.size()),revision(version),screened(filter) {
+    BriefDelta(std::string_view previous,std::string_view bytes,int64_t version,int64_t notes,bool filter)
+        :prefix(previous.size()),revision(version),notesVersion(notes),screened(filter) {
         std::copy(previous.begin(),previous.end(),data.begin());
         std::copy(bytes.begin(),bytes.end(),data.begin()+prefix);
         count.store(static_cast<int>(bytes.size()),std::memory_order_release);
@@ -349,7 +352,7 @@ struct DeltaWindow {
         return result;
     }
     void offer(Host& host,const std::string& key,const std::string& text,
-               const std::string& pending,int64_t revision) {
+               const std::string& pending,int64_t revision,int64_t notesVersion) {
         if(!enabled||delivered||pending.empty())return;
         if(pending.size()>BriefDelta::limit){retire();return;}
         if(slot) {
@@ -364,7 +367,7 @@ struct DeltaWindow {
         }
         try {
             slot=std::make_shared<BriefDelta>(std::string_view(text).substr(begin,sent-begin),
-                                               pending,revision,bool(host.restricted));
+                                               pending,revision,notesVersion,bool(host.restricted));
             {
                 Lock guard(activeMutex);
                 static uint64_t serial=0;
@@ -1050,6 +1053,8 @@ Json localCall(std::string name, const Json& args) {
     return {{"result",r}};
 }
 
+#include "note-lookup.h"
+
 struct Task {
     Host& host;
     std::string requestId;
@@ -1057,6 +1062,7 @@ struct Task {
     bool research=false,reviewer=false;
     int64_t authorizedMemory=-1;
     chat_notes::Lease chatNotes;
+    chat_notes::Search noteSearch;
     int64_t webRevision=-1;
     int64_t replyRevision=-1;
     int64_t selectedRevision=-1;
@@ -1271,6 +1277,10 @@ struct Task {
             if(webRevision>=0) {
                 const auto cfg=readConfig(host);
                 check(cfg.value("revision",int64_t(0))==webRevision,"consent");
+                if(req.modelRequest&&!noteSearch.owner.empty()) {
+                    check(currentReplyRoute(cfg,route,webRevision),"consent");
+                    noteSearch.verify(host,id(route.service),routeVersion(route));
+                }
                 if(!sustained.is_null()) {
                     const auto prefs=host.read("data-prefs");
                     check(!prefs.empty()&&controls(decode(prefs,"vault"))==settingsReceipt,"consent");
@@ -1916,6 +1926,7 @@ struct Task {
             }
             out.push_back(item);
             out.back().erase("review");
+            out.back().erase("lookupExcluded");
         }
         return out;
     }
@@ -2288,6 +2299,17 @@ struct Task {
     // behind the actual destination approval.
     static Json initialCatalog(const Json& input) {
         Json catalog=input.value("tools",false)?localCatalog():Json::array();
+        if(input.contains("noteLookup")) {
+            static const Json lookup=[]() -> Json {
+                const auto definitions=tool({{"op","catalog"}});
+                for(auto row:definitions.at("tools"))if(row.at("name")=="memory_search") {
+                    row["inputSchema"]["properties"]["query"]["maxLength"]=512;
+                    return row;
+                }
+                fail("tool");
+            }();
+            catalog.push_back(lookup);
+        }
         const auto search=field(input,"searchId",64,true),read=field(input,"readId",64,true);
         if(search.empty()&&read.empty())return catalog;
         const auto definitions=tool({{"op","catalog"}}).at("tools");
@@ -2402,12 +2424,27 @@ struct Task {
             for(const auto& item:names) {
                 check(item.is_string(),"consent");
                 auto name=item.get<std::string>();
-                if(name=="calculate"||name=="local_time"||name=="mcp")disabled.insert(name);
+                if(name=="calculate"||name=="local_time"||name=="memory_search"||name=="mcp")disabled.insert(name);
             }
         };
         apply(prefs);
         apply(input);
         if(!prefs.value("tools",true)) {disabled.insert("calculate");disabled.insert("local_time");}
+        if(input.contains("noteLookup")) {
+            const bool preview=input.value("op","")=="context.preview";
+            const auto& grant=input.at("noteLookup");
+            const auto version=grant.is_object()?grant.value("version",int64_t(-1)):-1;
+            const bool available=version>=0&&!disabled.count("memory_search")&&
+                !input.value("researchPlan",false)&&!input.value("research",false)&&!input.value("researchWorker",false)&&
+                !input.value("privateMode",false)&&!input.value("private",false)&&!input.value("temporary",false)&&
+                input.value("imageToken","").empty()&&input.value("sourceService",input.at("serviceId"))==input.at("serviceId")&&
+                chat_notes::Search::allowed(prefs,id(input,"serviceId"),version,false)&&
+                chat_notes::Search::hasCandidate(input);
+            if(!available) {
+                check(preview,"memory_revoked");
+                input.erase("noteLookup");
+            }
+        }
         if(disabled.count("mcp"))input["mcpId"]="";
         if(disabled.count("calculate")&&disabled.count("local_time"))input["tools"]=false;
         if(input.contains("disabledChatTools")||!disabled.empty())input["disabledChatTools"]=disabled;
@@ -2449,6 +2486,8 @@ struct Task {
                 {"mcpId",online?field(input,"mcpId",64,true):""},
                 {"searchId",web?field(input,"searchId",64,true):""},
                 {"readId",web?field(input,"readId",64,true):""}};
+        if(!local&&input.contains("noteLookup")&&selection.at("bindings").contains("memory_search"))
+            scope["noteLookup"]=true;
         if(hints.value("no_memory",false))scope["noMemory"]=true;
         if(hints.value("no_record",false))scope["noRecord"]=true;
         if(hints.value("current_only",false))scope["currentOnly"]=true;
@@ -2504,7 +2543,8 @@ struct Task {
         Json names=Json::array();
         for(const auto& entry:schemas) {
             const auto name=entry.value("name","");
-            if(name=="calculate"||name=="local_time"||name=="web_search"||name=="page_read")names.push_back(name);
+            if(name=="calculate"||name=="local_time"||name=="web_search"||name=="page_read"||
+               name=="memory_search")names.push_back(name);
         }
         return {{"op","prepare"},{"messages",messages},{"depth",input.value("depth","auto")},
             {"stable_prefix",true},{"available_tools",std::move(names)},
@@ -2532,6 +2572,11 @@ struct Task {
         const bool image=!field(input,"imageToken",64,true).empty();
         const auto scope=toolScope(input,selection,local);
         const bool remote=!scope.at("mcpId").get_ref<const std::string&>().empty();
+        if(scope.value("noteLookup",false))
+            check(!primary.value("fallback",false)&&!local&&
+                  input.at("noteLookup").value("version",int64_t(-1))==
+                  routeVersion({primary,primary.value("proxyId","").empty()?Json::object():
+                                get(cfg.at("proxies"),primary.at("proxyId"))}),"consent");
         const auto& schemas=selection.at("tools");
         const bool tools=remote||!schemas.empty();
         const auto primaryGrant=allowance(budgetFor(primary,input.value("depth","auto")));
@@ -2592,8 +2637,9 @@ struct Task {
         // A one-turn switch must not pass the original model's implicit web
         // binding to the new recipient. Recompute costs without those tools.
         if(id(chosen)!=source&&(scope.at("searchId")==source||scope.at("readId")==source||
-                               scope.at("readId")==devicePageID)) {
+                               scope.at("readId")==devicePageID||scope.value("noteLookup",false))) {
             auto reduced=input;
+            reduced.erase("noteLookup");
             for(const auto key:{"searchId","readId"})if(scope.at(key)==source)reduced[key]="";
             if(scope.at("readId")==devicePageID)reduced["readId"]="";
             return contextDecision(reduced,messages,selectTools(initialCatalog(reduced),reduced,messages),source,revision);
@@ -3952,6 +3998,16 @@ struct Task {
         }
         Peer peer{};
         const auto access=toolScope(input,selected,loop);
+        const bool lookup=access.value("noteLookup",false);
+        if(lookup) {
+            check(input.contains("approvedContext")&&input.contains("capabilityRevision")&&source==target&&
+                  !research&&!worker&&!loop&&!s.value("fallback",false)&&token.empty()&&
+                  !access.value("currentOnly",false)&&!access.value("noMemory",false)&&!access.contains("researchPlan")&&
+                  decision.at("toolScope")==access,"consent");
+            Lock guard(storageMutex);
+            noteSearch.bind(input,chat_notes::read(host,"data-prefs"),target,routeVersion(route));
+            authorizedMemory=input.at("memoryRevision").get<int64_t>();
+        } else check(!input.contains("lookupConsent")&&!input.contains("noteLookup"),"consent");
         const auto mcp=access.value("mcpId","");
         const auto searchId=access.value("searchId","");
         const auto readId=access.value("readId","");
@@ -4000,7 +4056,7 @@ struct Task {
         }
         if(input.value("publicReads",false)&&!loop&&!temporary&&mcp.empty()&&token.empty()&&
            !input.value("private",false)&&!input.value("privateMode",false)&&
-           input.value("memories",Json::array()).empty()&&
+           ((lookup&&noteSearch.automatic)||input.value("memories",Json::array()).empty())&&
            (worker?reviewed:research?input.contains("approvedMainTools"):input.contains("approvedContext"))&&
            input.contains("toolQuery")&&(research||input.at("toolQuery")==messages.back().at("content"))) {
             typedQuestion=input.at("toolQuery").get<std::string>();
@@ -4090,15 +4146,22 @@ struct Task {
         const int inputLimit=totalWindow?decision.at("input_budget").get<int>():inputBudget(input);
         check(inputLimit>=128+schemaCharge,"context");
         requested["budget"]=inputLimit-schemaCharge;
-        requested["memories"]=isolated?Json::array():eligibleNotes(input,versions);
+        // On a saved route, initial delivery requires automaticNotes too.
+        // A lookup grant alone can only supply notes after an actual tool
+        // request. Keep a negative preview empty without ranking it twice.
+        const bool laterOnly=noteSearch.automatic&&!automaticNotes;
+        requested["memories"]=isolated||laterOnly?Json::array():eligibleNotes(input,versions);
         if(automaticNotes)check(requested.at("memories").size()==input.at("memories").size(),"memory_revoked");
         if (input.value("research",false) && !input.value("retrievalQuery","").empty())
             requested["retrieval_query"]=input.at("retrievalQuery");
         auto plan = input.contains("replyCorrection")?includeCorrection(requested,input):
             isolated?agent(requested):prepareConversation(std::move(requested),input);
         auto references=isolated?Json::array():initialNotes(plan,versions);
-        if(automaticNotes)check(references.empty()==input.at("memories").empty()&&
-            !reviewNotes(input,plan.at("used_memories"))&&plan.value("recovered_turns",Json::array()).empty(),"consent");
+        if(automaticNotes||noteSearch.automatic) {
+            check(lookup||references.empty()==input.at("memories").empty(),"consent");
+            check((automaticNotes||references.empty())&&!reviewNotes(input,plan.at("used_memories"))&&
+                  plan.value("recovered_turns",Json::array()).empty(),"consent");
+        }
         trackNotes(input,references);
         // The preference alone is not a recovered excerpt. Check the final
         // prepared context before any automatic public lookup is possible.
@@ -4351,7 +4414,11 @@ struct Task {
             // credit prevents a fast producer flooding the host bridge.
             constexpr auto frameInterval=16ms;
             auto nextDelta=Clock::now()-3*frameInterval;
-            DeltaWindow delayed(*work,stream&&reportActivity&&!extended&&!loop&&authorizedMemory<0&&
+            // A later-only grant has not supplied personal text. Retain
+            // normal frame timing while that remains true. Recheck its
+            // generation on both Android staging and the eventual paint.
+            const bool noNoteText=authorizedMemory<0||(laterOnly&&noteSearch.handed.empty());
+            DeltaWindow delayed(*work,stream&&reportActivity&&!extended&&!loop&&noNoteText&&
                 noteDeadline==0&&bool(host.deferDelta));
             auto flush = [&](){
                 const size_t sentEarly=delayed.finish();
@@ -4425,7 +4492,7 @@ struct Task {
                 const bool remote = binding->value("source","") == "remote";
                 if (early && remote) return;
                 const auto valid=prepared?std::move(*prepared):validateTool(schemas,call,remote);
-                if (early && (name=="web_search" || name=="page_read")) return;
+                if (early && (name=="web_search" || name=="page_read" || name=="memory_search")) return;
                 check(issued.insert(key).second && ++callsMade <= maxCalls, "loop");
                 if (!valid.value("ok",false)) {
                     results[key]={{"error","invalid_arguments"},{"message","This call did not run. "+
@@ -4513,7 +4580,15 @@ struct Task {
                 } else {
                     check(!valid.value("partial",false), "tool");
                     ++startedCalls;
-                    results[key] = localCall(name,args);
+                    if(name=="memory_search") {
+                        check(lookup&&!early&&!remote,"consent");
+                        auto fits=[&](const Json& result) {
+                            const Json row{{"role","tool"},{"name",name},{"tool_call_id",key},{"content",result.dump()}};
+                            return charged+jsonCost(row)+16<=static_cast<size_t>(inputLimit);
+                        };
+                        results[key]=noteSearch.find(input,args,noteDeadline,fits);
+                        live();
+                    } else results[key] = localCall(name,args);
                 }
             };
             auto assistantMessage=[&] {
@@ -4557,7 +4632,7 @@ struct Task {
                     if(first || Clock::now()>=nextDelta || pending.size()>=8192 ||
                        fragment.value("done",false)||(fragment.contains("calls")&&!fragment.at("calls").empty()))flush();
                     else if(!chunk.empty()&&!refused&&!incomplete&&!done)
-                        delayed.offer(host,requestId,text,pending,selectedRevision);
+                        delayed.offer(host,requestId,text,pending,selectedRevision,authorizedMemory);
                 }
                 if (fragment.contains("usage") && fragment["usage"].is_object())
                     roundUsage.update(fragment["usage"]);
@@ -4734,6 +4809,7 @@ struct Task {
                 info["usage"] = usage;
                 if(usageByRound.size()>1)info["usageByRound"]=std::move(usageByRound);
                 info["rounds"] = round+1;
+                if(!noteSearch.handed.empty())info["lookupNotes"]=noteSearch.handed.size();
                 info["calls"] = callsMade;
                 Json reply{{"text",std::move(text)},{"info",std::move(info)}};
                 // A live reply only. Keep this out of saved info, provider
@@ -4971,11 +5047,17 @@ struct Task {
                     finishSearches=2;
                 }
             }
-            if(referenceReader&&reviewedSearch) {
-                // Validate the entire batch against the menu it received.
-                // A reviewed search cannot grant a reference, so the next
-                // model request gets the standard URL reader. Remove any
-                // newly prepared labels from a mixed, still undelivered batch.
+            // The model wrote this entire batch before seeing its results.
+            // Once a note reaches it, later proposals may use personal data.
+            // Keep the tools available under their ordinary review rules.
+            if(!noteSearch.handed.empty()) {
+                publicQuestion.clear();
+                typedQuestion.clear();
+                deviceQuestion={};
+            }
+            if(referenceReader&&(reviewedSearch||!noteSearch.handed.empty())) {
+                // The next request needs the standard URL reader. Remove
+                // labels assigned in the current, still undelivered batch.
                 for(auto i=messages.size()-calls.size();i<messages.size();++i) {
                     auto& message=messages[i];
                     if(message.at("name")!="web_search")continue;
@@ -5355,7 +5437,8 @@ DeltaStatus takeDelta(const std::string& id,uint64_t ticket,
     if(pass!=DeltaPass::direct&&!frame->screened)return DeltaStatus::stale;
     if(!committing&&frame->screened!=bool(restricted))return DeltaStatus::stale;
     auto valid=[&]{
-        return !owner->cancelled&&(frame->revision<0||capabilityRevision.load()==frame->revision);
+        return !owner->cancelled&&(frame->revision<0||capabilityRevision.load()==frame->revision)&&
+            (frame->notesVersion<0||memoryRevision.load()==frame->notesVersion);
     };
     int n=frame->count.load(std::memory_order_acquire);
     if(n<=0||!valid())return DeltaStatus::stale;

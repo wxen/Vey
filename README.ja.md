@@ -39,6 +39,8 @@ Apple 端末ではメッセージの操作から[テキストを選択](docs/mes
 
 Apple デバイスでは、テキストファイルの送信時に[このチャットでの修正を今回の回答にだけ含める](docs/note-scope.md#include-a-correction-with-one-text-file)ことができます。修正した内容はメッセージ本文とは別に渡されます。Android と Windows では、[添付時に選ばれたメモを確認](docs/note-scope.md#review-a-correction-while-sending-a-text-file)し、必要な場合に今回だけ修正を追加できます。
 
+Android と Windows では、続けて質問するときにプロジェクト名を省いても、モデルが[回答中に許可されたメモを検索](docs/note-scope.md#let-the-model-search-during-a-reply)できます。初回の照合だけを使うには、ツールで「チャットで保存メモを検索」をオフにします。
+
 ページを一度読んだモデルが次のメッセージで同じページを二度求めた場合、DeepSeek の残りの回数内で[一度読み直す](docs/web-routing.md#a-pair-immediately-after-a-successful-read)ことができます。読み直しに料金がかかることがあり、Android と Windows ではモデルへのリクエストも一回増える場合があります。
 
 最初の文章が届くまで時間がかかるときは、追加のデータを受け取った時点で[ステータス表示](docs/chat-diagnostics.md#a-response-can-start-before-text-appears)が変わります。残り時間の推測は表示しません。

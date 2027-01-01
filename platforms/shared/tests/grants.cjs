@@ -1367,6 +1367,7 @@ async function capabilitySettings(platform,lang) {
     if(!old)for(let lang=0;lang<3;lang++) {
       await require("./chat-corrections.cjs")(launch,platform,lang);
       await require("./review-file.cjs")(launch,platform,lang);
+      await require("./note-lookup.cjs")(launch,platform,lang);
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await finishPreference(platform,lang);

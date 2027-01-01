@@ -323,6 +323,59 @@ void stopDuringAuthorization() {
     assert(stopped&&h.rounds==0&&result.at("error")=="cancelled");
     assert(h.shown.empty()&&h.offers==0);
 }
+
+// A permission to look up notes has not, by itself, disclosed any personal
+// text to the model. A short burst can still paint during a network pause.
+void pendingLookup() {
+    for(const std::string mode:{"idle","write","staged","off","cancel","appearance"}) {
+        Fixture h;
+        const auto version=Json::parse(h.records.at("services")).at("services").at(0).at("routeVersion");
+        Json prefs={{"model","model"},{"modelVersion",version},{"notes",true},
+                    {"noteRoute",{{"id","model"},{"version",version}}}};
+        h.records["data-prefs"]=prefs.dump();
+        const auto note=Json{{"id","example"},{"updated",100},{"text","Library reading room on Tuesdays"}};
+        const Json save{{"op","write"},{"record","memory"},{"value",Json::array({note})},
+                        {"withRevision",true},{"id","new-note"}};
+        const auto revision=Json::parse(run(h,save.dump())).at("value").at("revision");
+        h.chat.update({{"noteLookup",{{"owner","room"},{"version",version}}},
+                       {"memories",Json::array({note})},{"memoryRevision",revision}});
+        auto preview=h.chat;
+        preview.update({{"op","context.preview"},{"id","preview"},{"revision",h.chat.at("approvedRevision")},
+                        {"checkNoteUse",true}});
+        auto decision=Json::parse(run(h,preview.dump())).at("value");
+        assert(decision.at("usesNotes")==false&&decision.at("toolScope").at("noteLookup")==true);
+        decision.erase("usesNotes");
+        h.chat.update({{"approvedContext",decision},{"lookupConsent","saved"},
+                       {"capabilityRevision",decision.at("toolScope").at("capabilityRevision")}});
+        const bool accept=mode=="idle"||mode=="appearance";
+        if(mode=="staged")h.restricted=[](std::string_view){return false;};
+        h.stream=[&](const Sink& sink) {
+            h.paused(sink);
+            if(mode=="staged") {
+                const auto status=takeDelta("reply",h.ticket,h.restricted,[](const auto&){return true;},DeltaPass::stage);
+                assert(status==DeltaStatus::staged);
+            }
+            if(mode=="write"||mode=="staged")assert(Json::parse(run(h,save.dump())).at("ok")==true);
+            if(mode=="off"||mode=="appearance") {
+                if(mode=="off")prefs["notes"]=false;
+                else prefs["theme"]="dark";
+                const Json edit{{"op","write"},{"record","prefs"},{"value",prefs},{"id","prefs-edit"}};
+                assert(Json::parse(run(h,edit.dump())).at("ok")==true);
+            }
+            if(mode=="cancel")cancel("reply");
+            if(mode=="staged")assert(takeDelta("reply",h.ticket,{},{},DeltaPass::commit)==DeltaStatus::stale);
+            else assert(h.take(h.ticket)==(accept?DeltaStatus::ready:DeltaStatus::stale));
+            assert((h.shown==h.sent)==accept);
+            if(accept)return Fixture::finish(sink);
+            assert(!sink(": end\n\n"));
+            return Response{200,0,{},{}};
+        };
+        const auto result=h.complete();
+        assert(result.at("ok")==accept&&h.rounds==1);
+        if(accept)assert(!result.at("value").at("info").contains("lookupNotes"));
+    }
+}
+
 void quietStreamRevocation() {
     for(const std::string mode:{"heartbeat","partial","appearance"}) {
         Fixture h;
@@ -473,6 +526,7 @@ int main(){
     cancellation();
     stopDuringAuthorization();
     quietStreamRevocation();
+    pendingLookup();
     screened();
     slowConsumer();
     tool();

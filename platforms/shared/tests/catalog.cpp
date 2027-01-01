@@ -103,7 +103,8 @@ void contract() {
 struct Fixture final:Host {
     std::map<std::string,Bytes> storage;
     Json feeds=Json::object(),trace=Json::array();
-    bool failNext=false,windows=false;
+    bool failNext=false,windows=false,declineWeb=false;
+    unsigned declinedWeb=0;
     bool localHTTP() const override {return windows;}
     bool offlineCalculator() const override {return !windows;}
     Bytes read(const std::string& name) override {
@@ -115,7 +116,14 @@ struct Fixture final:Host {
         storage[name]=value;
     }
     void erase(const std::string& name) override {storage.erase(name);}
-    void emit(const Json& event) override {assert(event.at("event")!="permission");}
+    void emit(const Json& event) override {
+        if(event.at("event")!="permission")return;
+        const auto& request=event.at("value");
+        assert(declineWeb&&request.contains("web")&&
+               (request.at("tool")=="web_search"||request.at("tool")=="page_read"));
+        ++declinedWeb;
+        assert(answer(event.at("id"),request.at("challenge"),false));
+    }
     Response request(const Request& request,const Sink& sink,const std::atomic_bool& cancelled) override {
         assert(!cancelled);
         const auto& url=request.url;
@@ -185,11 +193,13 @@ struct Fixture final:Host {
     Json operation(const Json& input) {
         const auto op=input.at("op").get<std::string>();
         if(op=="fixture.seed") {
-            storage.clear();trace=Json::array();feeds=Json::object();
+            storage.clear();trace=Json::array();feeds=Json::object();declineWeb=false;declinedWeb=0;
             for(const auto& record:input.at("records").items())storage[record.key()]=record.value().dump();
         } else if(op=="fixture.platform")windows=input.at("platform")=="windows";
         else if(op=="fixture.feed")feeds=input.at("feeds");
         else if(op=="fixture.fail")failNext=true;
+        else if(op=="fixture.declineWeb")declineWeb=true;
+        else if(op=="fixture.declinedWeb")return {{"ok",true},{"value",declinedWeb}};
         else if(op=="fixture.trace")return {{"ok",true},{"value",trace}};
         else if(op=="fixture.parse")return {{"ok",true},{"value",vey::catalog::parse(input.at("raw").get<std::string>())}};
         else return Json::parse(run(*this,input.dump()));

@@ -44,12 +44,16 @@ module.exports=async function reviewFile(launch,platform,lang) {
         confirm.showModal=previous;
         const card=confirm.querySelector(".file-correction"),toggle=card?.querySelector("input");
         assert(card&&toggle&&!toggle.checked&&card.textContent.includes(t("includeFileCorrection")));
+        assert(confirm.textContent.includes(t("lookupDisclosure"))&&card.textContent.includes(t("lookupCorrectionOff")));
         const view=card.querySelector("details");
         assert(!view.open&&!view.textContent.includes(change));
         view.open=true;view.events.toggle();
         assert(view.textContent.includes(change)&&!view.textContent.includes(original.text)&&!view.querySelector("b"));
         assert.equal(view.textContent.includes(competitor.text),mode==="compete");
-        return {task,view,select:()=>{toggle.checked=true;toggle.events.change();}};
+        return {task,view,select:()=>{
+          toggle.checked=true;toggle.events.change();
+          assert(!card.textContent.includes(t("lookupCorrectionOff"))&&card.textContent.includes(t("includeFileCorrectionNote")));
+        }};
       };
       const calls=async()=>(await host.run("fixture.trace")).length;
       const handoffs=()=>requests.filter(x=>x.op==="chat");
@@ -95,6 +99,8 @@ module.exports=async function reviewFile(launch,platform,lang) {
       assert.equal(problem,null);
       const request=handoffs().at(-1);
       assert(request.replyCorrection&&request.approvedContext.correctionIncluded&&!request.automaticNotes);
+      assert(request.noteLookup&&request.lookupConsent==="reviewed");
+      assert(!requests.some(q=>q.op==="context.preview"&&q.lookupConsent));
       assert(!request.publicReads&&!request.memories.find(n=>n.id===current.id).pinned);
       assert.equal(await calls(),2);
       const last=thread.messages.at(-1),refs=last.initialContext.notes;

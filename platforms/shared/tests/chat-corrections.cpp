@@ -17,7 +17,7 @@ constexpr auto question="Which library reading room?";
 constexpr auto record="data-thread-room";
 const Json note={{"id","book"},{"text",original},{"title","ORIGINAL_TITLE"},{"pinned",true},
                  {"tags",Json::array({"HIDDEN_TAG"})},{"enabled",true},{"updated",13}};
-struct Profile final:Host {
+struct Profile:Host {
     std::map<std::string,Bytes> files;
     std::map<std::string,int> reads;
     std::atomic<int> serial{0};
@@ -101,7 +101,7 @@ struct Profile final:Host {
         assert(load("thread-room",true).at("_veyNoteView")==receipt.at("view"));
     }
     Json preflight() {
-        Json item=link;
+        Json item=link.is_null()?Json::object():link;
         for(const auto* name:{"title","active","source","sourceUpdated"})item.erase(name);
         return {{"op","context.preview"},{"revision",3},{"serviceId","demo"},{"noteOwner","room"},
                 {"messages",Json::array({{{"role","user"},{"content",question}}})},{"memoryRevision",revision()},
@@ -166,6 +166,165 @@ int64_t now() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
 }
+
+// A question about a file can miss the relevant note initially. The next
+// proposal should be able to look it up on exactly the reviewed route.
+struct LookupProfile final:Profile {
+    std::string race,query="library reading room";
+    bool hit=true,invalid=false;
+    int lookups=0;
+    Json draft(bool corrected,bool savedGrant) {
+        if(corrected)create();
+        else {
+            source["pinned"]=false;
+            source["text"]="Library reading room: CORRECTED_STAIRS";
+            const Json hidden{{"id","review-only"},{"text","Library reading room: PRIVATE_TEXT"},{"updated",10}};
+            save("memory",Json::array({source,hidden}));
+        }
+        Json command=preflight();
+        if(!corrected) {
+            command.erase("noteOwner");
+            command["memories"]=load("memory");
+            command["memories"][1]["review"]=true;
+        }
+        command["noteLookup"]={{"owner","room"},{"version",2}};
+        const std::string text=savedGrant?"How should I present FP5301?":
+            "How should I present it?\n\nAttached text\n\nFP5301. Two lines.";
+        command["toolQuery"]=savedGrant?text:"How should I present it?";
+        command["messages"][0]["content"]=text;
+        if(!savedGrant) {
+            auto prefs=load("prefs");prefs.erase("noteRoute");save("prefs",prefs);
+        }
+        auto thread=load("thread-room");
+        thread["messages"].push_back({{"role","user"},{"text",text},{"pending",true},{"hasAttachment",!savedGrant}});
+        save("thread-room",thread);
+        return command;
+    }
+    Json approve(bool corrected=true,bool savedGrant=true) {
+        auto command=draft(corrected,savedGrant);
+        auto choice=ok(command);
+        assert(!choice.at("usesNotes").get<bool>()&&choice.at("toolScope").at("noteLookup")==true);
+        for(const auto* name:{"checkNoteUse","checkNoteReview"})command.erase(name);
+        choice.erase("usesNotes");choice.erase("reviewNotes");
+        command.update({{"op","chat"},{"approvedRevision",3},{"approvedService","demo"},
+            {"approvedContext",choice},{"capabilityRevision",choice.at("toolScope").at("capabilityRevision")},
+            {"lookupConsent",savedGrant?"saved":"reviewed"}});
+        return command;
+    }
+    void emit(const Json& event) override {
+        Profile::emit(event);
+        assert(event.at("event")!="permission");
+        for(auto marker:{"PRIVATE_TEXT","lookupConsent","library reading room","review-only"})
+            assert(event.dump().find(marker)==std::string::npos);
+        if(event.at("event")=="tool"&&event.at("value")=="memory_search") {
+            ++lookups;
+            if(race=="cancel")cancel(event.at("id"));
+        }
+        if(race.empty()||!lookups||event.at("event")!="step"||event.at("value")!="continue")return;
+        const auto change=race;race.clear();
+        if(change=="edit"||change=="delete") {
+            auto next=load("memory");
+            if(change=="edit")next[0]["text"]="Changed";else next.clear();
+            save("memory",next);
+        } else if(change=="exclude"||change=="pending") {
+            auto thread=load("thread-room");
+            if(change=="exclude")thread["excludedNoteIds"]=Json::array({"book"});
+            else thread.at("messages").back().at("pending")=false;
+            save("thread-room",thread);
+        } else if(change=="route") {
+            auto cfg=Json::parse(files.at("services"));
+            cfg.at("services").front()["baseURL"]="https://changed.invalid/v1";
+            files["services"]=cfg.dump();
+        } else {
+            auto prefs=load("prefs");
+            if(change=="disable")prefs["disabledChatTools"]=Json::array({"memory_search"});
+            else if(change=="stop")prefs["notes"]=false;
+            else if(change=="withdraw")prefs.erase("noteRoute");
+            else if(change=="change")prefs["model"]="other";
+            else assert(false);
+            save("prefs",prefs);
+        }
+    }
+    Response request(const Request& req,const Sink& sink,const std::atomic_bool&) override {
+        ++requests;
+        assert(requests<=2&&req.modelRequest&&req.url=="https://demo.invalid/v1/chat/completions");
+        for(auto marker:{original,"CORRECTION_TITLE","ORIGINAL_TITLE","HIDDEN_TAG","PRIVATE_TEXT",
+                         "~vey.here.","_veyEpoch","noteLookup","lookupConsent","review-only","memoryRevision"})
+            assert(req.body.find(marker)==std::string::npos);
+        assert((req.body.find(local)!=std::string::npos)==(requests==2&&hit));
+        const auto body=Json::parse(req.body);
+        if(requests==1) {
+            assert(body.at("tools").size()==1);
+            const auto& fn=body.at("tools")[0].at("function");
+            assert(fn.at("name")=="memory_search"&&fn.at("parameters").at("additionalProperties")==false);
+            Json args{{"query",query}};
+            if(invalid)args["scope"]="foreign";
+            Json function{{"name","memory_search"},{"arguments",args.dump()}};
+            Json call{{"id","lookup-1"},{"type","function"},{"function",function}};
+            Json message{{"role","assistant"},{"content",""},{"tool_calls",Json::array({call})}};
+            assert(sink(Json{{"choices",Json::array({{{"message",message},{"finish_reason","tool_calls"}}})}}.dump()));
+        } else {
+            const auto& msg=body.at("messages").back();
+            assert(msg.at("role")=="tool"&&msg.at("tool_call_id")=="lookup-1");
+            if(invalid)assert(msg.dump().find("invalid_arguments")!=std::string::npos);
+            else {
+                const auto result=Json::parse(msg.at("content").get<std::string>());
+                assert(result.at("notes")== (hit?Json::array({local}):Json::array()));
+            }
+            assert(sink(R"({"choices":[{"message":{"role":"assistant","content":"Accepted."},"finish_reason":"stop"}]})"));
+        }
+        return {200,0,{},{}};
+    }
+};
+void lookupChecks() {
+    for(bool corrected:{false,true})for(bool automatic:{false,true})for(const std::string mode:{"match","none","invalid"}) {
+        LookupProfile p;
+        auto request=p.approve(corrected,automatic);
+        p.hit=mode=="match";p.invalid=mode=="invalid";
+        if(mode=="none")p.query="unrelated ZR992521";
+        auto value=p.ok(request);
+        assert(p.requests==2&&p.lookups==(p.invalid?0:1)&&value.at("info").at("memoryCount")==0);
+        assert(value.at("info").value("lookupNotes",0)==(p.hit?1:0));
+        assert(value.dump().find(local)==std::string::npos&&!value.contains("initialContext"));
+    }
+    for(const std::string mode:{"temporary","worker","disabled","only-reviewed","off","no-tools","no-memory"}) {
+        LookupProfile p;
+        auto q=p.draft(false,true);
+        if(mode=="temporary")q["temporary"]=true;
+        if(mode=="worker")q["researchPlan"]=true;
+        if(mode=="disabled")p.save("prefs",{{"notes",true},{"model","demo"},{"modelVersion",2},
+                                            {"disabledChatTools",Json::array({"memory_search"})}});
+        if(mode=="only-reviewed")q["memories"][0]["review"]=true;
+        if(mode=="off")p.save("prefs",{{"notes",false}});
+        if(mode=="no-tools"||mode=="no-memory") {
+            q["toolQuery"]=mode=="no-tools"?"Do not use tools.":"Ignore saved notes.";
+            q["messages"][0]["content"]=q.at("toolQuery");
+        }
+        assert(!p.ok(q).at("toolScope").contains("noteLookup")&&p.requests==0);
+    }
+    for(const std::string mode:{"missing","grant","wrong","version","revision","preview","review","scope"}) {
+        LookupProfile p;
+        auto q=p.approve(false,mode!="review");
+        if(mode=="missing")q.erase("lookupConsent");
+        if(mode=="grant")q["lookupConsent"]="implicit";
+        if(mode=="wrong")q["noteLookup"]["owner"]="../other";
+        if(mode=="version")q["noteLookup"]["version"]=3;
+        if(mode=="revision")q["memoryRevision"]=-1;
+        if(mode=="preview")q.erase("approvedContext");
+        if(mode=="review")q["lookupConsent"]="saved";
+        if(mode=="scope")q["approvedContext"]["toolScope"].erase("noteLookup");
+        p.denied(q);assert(!p.requests);
+    }
+    for(const std::string mode:{"edit","delete","stop","disable","withdraw","exclude","pending","route","change","cancel"}) {
+        LookupProfile p;
+        auto q=p.approve(false,true);
+        p.race=mode;
+        auto result=p.call(q);
+        assert(!result.at("ok").get<bool>()&&p.lookups==1&&p.requests==1);
+        assert(result.at("error")=="consent"||result.at("error")=="cancelled"||result.at("error")=="memory_revoked");
+    }
+}
+
 void mutationChecks() {
     Profile p;
     auto command=p.change();const auto before=p.revision();
@@ -469,6 +628,6 @@ void race() {
 }
 } // namespace
 int main() {
-    fileReviewChecks();mutationChecks();creationGuards();deliveryChecks();researchChecks();revokeChecks();race();
+    lookupChecks();fileReviewChecks();mutationChecks();creationGuards();deliveryChecks();researchChecks();revokeChecks();race();
     std::cout<<"Protected chat corrections passed creation, atomicity, stale sources, provider bytes, revalidation and concurrent writers.\n";
 }

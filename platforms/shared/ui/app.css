@@ -533,6 +533,14 @@ dialog header .ico+h2 { padding-left:0; }
 #confirm .button-row { position:sticky; bottom:0; padding:7px 0 4px; background:var(--sheet); backdrop-filter:var(--frost); }
 /* Keep scrolled text out of the safe-area gap below the pinned controls. */
 #confirm .file-correction ~ .button-row {box-shadow:0 max(24px,env(safe-area-inset-bottom)) var(--surface);}
+/* Keep the note recipient and opt-in together above the keyboard. */
+@media (max-height:580px) {
+  #confirm .lookup-recipient {padding:8px 12px; margin-bottom:8px;}
+  #confirm .lookup-recipient p {margin-top:2px; line-height:1.4;}
+  #confirm .lookup-recipient ~ .file-correction {padding:7px 12px;}
+  #confirm .lookup-recipient ~ .file-correction .toggle {gap:12px; margin-bottom:2px;}
+  #confirm .lookup-recipient ~ .file-correction .toggle p {margin-top:2px; line-height:1.4;}
+}
 @media (max-width:600px) {
   #footnote .destination { flex-basis:100%; }
   .photo-receipt img {width:48px;height:48px;}

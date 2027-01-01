@@ -57,7 +57,7 @@ function projection(local) {
     try {
       result.chat=codec.validate({version:1,notes:[],chat}).chat;
       if(thread.messages.length!==chat.messages.length)excluded.add("transferOmitted");
-      if(thread.messages.some(m=>m?.initialContext?.notes?.length||m?.info?.memories?.length||m?.info?.recovered))
+      if(thread.messages.some(m=>m?.initialContext?.notes?.length||m?.info?.memories?.length||m?.info?.lookupNotes||m?.lookupContext||m?.info?.recovered))
         excluded.add("visibleQuotes");
     } catch(e) {excluded.add(e.error||"transferInvalid");}
   } else excluded.add(thread?.localOnly||thread?.offlineDemo?"localTransfer":thread?.temporary||thread?.privateMode?"transferPrivate":"transferNoChat");

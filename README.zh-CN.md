@@ -39,6 +39,8 @@ Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions
 
 在 Apple 设备上，发送文字附件时可以[只为本次回答带上对话中的更正](docs/note-scope.md#include-a-correction-with-one-text-file)。更正内容与消息正文分开。在安卓和 Windows 上，可以[核对随附件选中的其他记忆](docs/note-scope.md#review-a-correction-while-sending-a-text-file)，还没选中更正时可手动补上。
 
+在安卓和 Windows 上，追问时没再提项目名，模型也可以[在回答过程中检索获准的笔记](docs/note-scope.md#let-the-model-search-during-a-reply)。如果只想保留首轮匹配，可在「工具」里关闭「对话中检索笔记」。
+
 模型读过一个网页，下一条消息又同时两次要求重读时，Vey 可以在本轮 DeepSeek 额度内[重新读取一次](docs/web-routing.md#a-pair-immediately-after-a-successful-read)。重读可能计费，安卓和 Windows 还可能增加一次模型请求。
 
 等待较久时，[状态行](docs/chat-diagnostics.md#a-response-can-start-before-text-appears)会在确实收到后续数据后更新。它只说明发生了什么，不估算还要等多久。

@@ -604,6 +604,31 @@ function activeSearch() {
 }
 // The summary and local preflight use the same choices. An MCP selection
 // identifies a recipient only. Its methods require a separate discovery.
+// A saved destination covers model-driven lookup only on this generation.
+// An unsent chat already has an owner ID. Its pending record is committed
+// before the native chat command checks that owner.
+function lookupAvailable(model) {
+  return preferences.notes===true&&permitsNotes(state)&&!state.localOnly&&!state.importedHistory&&
+    typeof state.id==="string"&&/^[\w-]{1,57}$/.test(state.id)&&!research&&!selectedImage&&
+    !preferences.disabledChatTools.includes("memory_search")&&usableChatModel(model)&&
+    !model.localOnly&&!model.fallback&&Number.isSafeInteger(preferences.modelVersion)&&
+    currentDestination("model",model);
+}
+function lookupValid(request,model) {
+  const intent=request.noteLookup;
+  if(!intent||intent.owner!==state.id||intent.version!==routeVersion(model)||model!==service()||
+     !lookupAvailable(model)||request.memoryRevision!==memoryRevision||
+     (request.lookupConsent==="saved"?!acceptsNotes(model):request.lookupConsent!=="reviewed"))return false;
+  // The shortlist may be smaller than the notebook. Check that every
+  // candidate still has the same source, revision, scope and expiry.
+  const current=new Map(eligibleNotes(true).map(n=>[n.id,n]));
+  return request.memories.some(n=>!n.review&&!n.lookupExcluded)&&request.memories.every(n=>{
+    const value=current.get(n.id);
+    return value&&(!value.review||n.review)&&value.text===n.text&&value.updated===n.updated&&value.scope===n.scope&&
+      value.expiresAt===n.expiresAt&&value.pinned===n.pinned&&value.lookupExcluded===n.lookupExcluded&&
+      JSON.stringify(value.tags)===JSON.stringify(n.tags);
+  });
+}
 function chatCapabilities() {
   const model=service();
   const ready=usableChatModel(model)&&!state.offlineDemo&&(!state.localOnly||!!model.localOnly);
@@ -614,7 +639,11 @@ function chatCapabilities() {
   const search=online&&activeSearch(),reader=online&&webChoice("readId");
   const mcp=online&&enabled("mcp")&&config.services.find(s=>
     s.id===preferences.mcpId&&s.provider==="mcp"&&usableRoute(s));
-  return {ready,calculate,clock,search,reader,mcp,any:!!(calculate||clock||search||reader||mcp)};
+  // Skip scanning notes when a visible tool already accounts for the button.
+  let available;
+  const lookup=()=>available??=lookupAvailable(model)&&eligibleNotes(true).some(n=>!n.lookupExcluded&&!n.review&&!sensitiveText(n.text));
+  return {ready,calculate,clock,search,reader,mcp,get lookup(){return lookup();},
+    get any(){return !!(calculate||clock||search||reader||mcp||lookup());}};
 }
 const displayWeb=text=>text.replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
   c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
@@ -1252,7 +1281,7 @@ function sustainedSummary() {
 }
 const sustainedTotal=()=>tokenCount(preferences.sustainedTokens)+" "+t("tokenUnit");
 function chatTools(up=null) {
-  const {calculate,clock,search,reader,mcp,any}=chatCapabilities();
+  const {calculate,clock,search,reader,mcp,lookup,any}=chatCapabilities();
   if(!any) {if(up)up();else closePanel();return;}
   const rows=[];
   const destination=s=>dom("p",{dir:"auto"},s===deviceReader?t("deviceReader"):displayWeb(s.name)+" · "+recipient(s));
@@ -1260,6 +1289,7 @@ function chatTools(up=null) {
     icon(sym),dom("div",{},t(key),source?destination(source):null));
   if(calculate)rows.push(row("calculate","calculator","chatCalculate"));
   if(clock)rows.push(row("local_time","time","chatClock"));
+  if(lookup)rows.push(row("memory_search","memory","lookupTool",service()));
   if(search)rows.push(row("web_search","search","webSearch",search));
   if(reader)rows.push(row("page_read","network","pageRead",reader));
   page(t("chatTools"),[
@@ -1378,6 +1408,44 @@ function finishFromSearchControl(ticket) {
   const box=row.querySelector("input");
   return row;
 }
+// Disabling is immediate. A failed enable must not make saved notes
+// available to a future lookup. The initial selection has its own policy.
+function lookupControl(ticket) {
+  const current=()=>panel.open&&panelRevision===ticket;
+  const enabled=()=>!preferences.disabledChatTools.includes("memory_search");
+  const row=toggle("lookupTool",enabled(),async on=>{
+    if(!current()||box.disabled)return;
+    box.disabled=true;
+    try {
+      if(!on) {
+        preferences.disabledChatTools=[...new Set([...preferences.disabledChatTools,"memory_search"])].sort();
+        if(confirmation.open&&confirmation.querySelector(".lookup-disclosure"))back();
+        if(running?.noteLookup)revokeActiveNotes();else invalidateApprovals();
+        renderControls();
+      }
+      const saveOff=async()=>{
+        const write=()=>recordRPC("write",{record:"prefs",value:preferences});
+        try {await write();}
+        catch(e) {if(e?.error!=="vault")throw e;await write();}
+      };
+      const task=pendingWrites.then(async()=>{
+        if(!on)return saveOff();
+        if(!current()||pendingWrites!==settled)return;
+        const disabled=preferences.disabledChatTools.filter(name=>name!=="memory_search");
+        await recordRPC("write",{record:"prefs",value:{...preferences,disabledChatTools:disabled}});
+        if(!current()||pendingWrites!==settled)return saveOff();
+        preferences.disabledChatTools=disabled;
+        invalidateApprovals();
+        renderControls();
+      });
+      const settled=task.catch(()=>{});
+      pendingWrites=settled;
+      await task;
+    } finally {box.checked=enabled();box.disabled=false;}
+  },"lookupToolHint");
+  const box=row.querySelector("input");
+  return row;
+}
 function tools(up=settings) {
   const here=()=>tools(up);
   const automatic=deepSeekWeb();
@@ -1457,7 +1525,7 @@ function tools(up=settings) {
   });
   page(t("tools"),[
     reselect?item("model",t("selectAgain"),selectModel,selected.name):null,
-    capability("chatCalculate","calculate"),capability("chatClock","local_time"),
+    capability("chatCalculate","calculate"),capability("chatClock","local_time"),lookupControl(ticket),
     switchPref("incremental","incrementalNote"),
     heading("connectors"),capability("chatMcp","mcp"),server,selector("webSearch","searchId"),
     trialSearchSetup(ticket,here),
@@ -1672,7 +1740,7 @@ function localScope(items) {
 // Only pass the fields consumed by ranking, expiration and local references.
 // Reject collisions before filtering. A hidden duplicate cannot be mistaken
 // for a separately enabled note. Existing records are never rewritten here.
-function eligibleNotes() {
+function eligibleNotes(lookup=false) {
   const excluded=permitsNotes(state)&&chatExclusions(state);
   if(!excluded)return [];
   const ids=new Map();
@@ -1685,6 +1753,13 @@ function eligibleNotes() {
     if(n.pinned===true)value.pinned=true;
     if(Array.isArray(n.tags))value.tags=n.tags.filter(x=>typeof x==="string").slice(0,64);
     if(n.expiresAt!=null)value.expiresAt=typeof n.expiresAt==="number"?n.expiresAt:Date.parse(n.expiresAt);
+    // Legacy dates can still participate in initial matching. A later
+    // search needs an exact stored revision and numeric expiration.
+    if(lookup) {
+      if(n.review===true)value.review=true;
+      if((n.expiresAt!=null&&!Number.isSafeInteger(n.expiresAt))||
+         (n.updated!=null&&value.updated===undefined)||exceedsBytes(n.text,8192))value.lookupExcluded=true;
+    }
     result.push(value);
   }
   if(preferences.notes&&!localChat())for(const row of corrections()) {
@@ -1944,7 +2019,7 @@ function openNoteContext(message) {
 function hideSensitiveContext() {
   fileReviewEpoch++;
   if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")||
-     confirmation.querySelector(".file-correction")))back();
+     confirmation.querySelector(".file-correction")||confirmation.querySelector(".lookup-disclosure")))back();
   if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")&&
                    !panel.classList.contains("reply-link-context")&&!panel.classList.contains("reply-table-view")&&
                    !panel.classList.contains("saved-search")))return;
@@ -1998,6 +2073,13 @@ function publicInfo(raw,ms,direct) {
 }
 function attachReceipt(reply,result,request) {
   if(request.temporary||request.researchWorker||state.temporary)return;
+  const scope=request.approvedContext?.toolScope;
+  if(request.noteLookup&&scope?.noteLookup===true&&validLookupCount(result.info?.lookupNotes)) {
+    // Keep the warning about possible quotations even when activity
+    // diagnostics are suppressed. Never record the query or matched text.
+    if(scope.noRecord)reply.lookupContext=true;
+    else if(canKeepActivity(request))reply.info.lookupNotes=result.info.lookupNotes;
+  }
   const refs=initialNotes({role:"assistant",initialContext:result.initialContext,info:result.info});
   if(!refs||refs.some(ref=>!request.memories.some(n=>n.id===ref.id)))return;
   reply.info.memoryCount=refs.length;
@@ -2207,7 +2289,7 @@ function toolActivityCard(message) {
     counts.pageIssue?dom("p",{class:"muted"},pageIssueText(counts.pageIssue)):null);
 }
 function hasPrivateContext(message) {
-  return !!initialNotes(message)?.length || (!!message?.info?.recovered && !state.temporary);
+  return !!initialNotes(message)?.length || lookupHistory(message) || (!!message?.info?.recovered && !state.temporary);
 }
 // A pending history read can switch threads while an existing copy or
 // share question is on screen. Cancel only that question, never a send.
@@ -2236,7 +2318,7 @@ async function shareVisible(thread,op,shown=()=>true) {
   const live=()=>shown()&&state===owner&&thread.title===title&&thread.messages===messages&&
     messages.length===length&&thread.temporary===temporary&&thread.localOnly===localOnly&&thread.offlineDemo===offlineDemo;
   const sensitive=messages.some(m=>m?.initialContext?.notes?.length ||
-    m?.info?.memories?.length || m?.info?.recovered);
+    m?.info?.memories?.length || lookupHistory(m) || m?.info?.recovered);
   return deliverText(op,()=>markdown(thread),live,localOnly||offlineDemo,sensitive);
 }
 
@@ -2252,7 +2334,7 @@ function acceptsNotes(model,prefs=preferences) {
 }
 function clearNoteRoute() {
   delete preferences.noteRoute;
-  if(running?.automaticNotes)revokeActiveNotes();
+  if(running?.automaticNotes||running?.noteLookup)revokeActiveNotes();
   else invalidateApprovals();
 }
 async function refreshNoteRoute() {
@@ -3694,7 +3776,11 @@ function details(message,inline=false) {
     t("contextReserve")+" "+tokenCount(info.reserve||0));
   if(info.switched)values.push(t("contextOnce"));
   if(info.attachmentOmitted)values.push(t("attachmentOmitted"));
-  if(!state.temporary)values.push(refs?t("notesSupplied")+" · "+refs.length:t("noNoteRecord"));
+  if(!state.temporary) {
+    const later=!message.lookupContext&&validLookupCount(message.info?.lookupNotes);
+    values.push(refs?t(later?"initialNoteCount":"notesSupplied")+" · "+refs.length:t("noNoteRecord"));
+    if(later)values.push(t("lookupCount")+" · "+message.info.lookupNotes);
+  }
   if(info.recovered&&!state.temporary)values.push(info.recovered+" "+t(info.recovered===1?"olderRecoveredOne":"olderRecovered"));
   return dom("div",{class:"stats"},...values.map(x=>dom("span",{},x)));
 }
@@ -4030,7 +4116,17 @@ function sameHistoryDestination(model) {
   const version=routeVersion(model);
   return version>=0 && state.historyRoute?.id===model.id && state.historyRoute?.version===version;
 }
-const noteHistory=m=>!!(m.info?.memoryCount||m.initialContext?.notes?.length||m.info?.memories?.length);
+const validLookupCount=n=>Number.isSafeInteger(n)&&n>=1&&n<=64;
+const firstNoteHistory=m=>!!(m.info?.memoryCount||m.initialContext?.notes?.length||m.info?.memories?.length);
+const lookupHistory=m=>!!(m?.info?.lookupNotes||m?.lookupContext);
+const noteHistory=m=>firstNoteHistory(m)||lookupHistory(m);
+function coveredNoteHistory(m) {
+  if(firstNoteHistory(m)&&!initialNotes(m)?.length)return false;
+  if(!lookupHistory(m))return true;
+  return m.role==="assistant"&&!m.failure&&!m.importedHistory&&permitsNotes(m)&&
+    (m.lookupContext===true?m.info?.lookupNotes===undefined:
+      m.lookupContext===undefined&&validLookupCount(m.info?.lookupNotes));
+}
 // Legacy records may have a localized file separator but no trustworthy
 // split point. Only restrict automatic excerpts. Never reconstruct a file.
 function attachmentTurn(message) {
@@ -4057,7 +4153,7 @@ function ordinaryText(model,context,replay,allowNotes=false) {
   // A note permission covers valid note receipts only. Recovered excerpts,
   // malformed receipts, file text and sensitive content keep their own review.
   return !replay.some(m=>attachmentTurn(m)||m.info?.recovered||
-    (noteHistory(m)&&(!allowNotes||!initialNotes(m)?.length))||sensitiveText(m.text));
+    (noteHistory(m)&&(!allowNotes||!coveredNoteHistory(m)))||sensitiveText(m.text));
 }
 function permissionKey(model) {
   return JSON.stringify([model.id, config.revision||0, state.id, preferences.mcpId, preferences.searchId, preferences.readId,
@@ -4105,13 +4201,15 @@ function disclosure(model,plan=null,context=null,ordinary=false,correction=null)
   const reader=online&&(!scopeForTurn||scopeForTurn.readId)&&options.reader;
   const mcp=online&&(scopeForTurn?.mcpId??options.mcp?.id);
   const routes=online?[model,...config.services.filter(s=>s!==model&&(s.id===mcp||s===search||s===reader))]:[model];
-  const details=routes.map(s=>dom("div",{class:"recipient"},
+  const details=routes.map(s=>dom("div",{class:s===model&&scopeForTurn?.noteLookup===true?"recipient lookup-recipient":"recipient"},
     dom("strong",{dir:"ltr"},s.localOnly||(s===model&&context?.switched)?s.baseURL:recipient(s)),
     s===search||s===reader?dom("p",{},[s===search?t("webSearch"):"",s===reader?t("pageRead"):"",
       s.keyless?t("webTrial"):""].filter(Boolean).join(" · ")):null,
     dom("p",{},[s.name,s.model||formats[s.provider][0],proxyName(s.proxyId),serviceOrigin(s)].filter(Boolean).map(displayWeb).join(" · ")),
     s===model&&context?.proxyHost?dom("p",{dir:"ltr"},context.proxyHost):null,
     s.fallback?dom("p",{class:"error"},t("fallbackNote")):null));
+  if(scopeForTurn?.noteLookup===true)
+    details[0].append(dom("p",{class:"lookup-disclosure"},t("lookupDisclosure")));
   const scope=[t("sendQuestion")];
   if(!scopeForTurn?.currentOnly&&state.messages.some(m=>!m.failure))scope.push(t("sendContext"));
   if(!scopeForTurn?.currentOnly&&preferences.instructions.trim())scope.push(t("instructions"));
@@ -4170,7 +4268,7 @@ function fileCorrectionSource(model,thread) {
     ((refs[0].id===row.id&&refs[0].updated===row.updated)||
      (refs[0].id===row.source&&refs[0].updated===row.sourceUpdated)))||null;
 }
-function reviewFileCorrection(model,row,slots,candidates,current) {
+function reviewFileCorrection(model,row,slots,candidates,current,lookup) {
   if(!row||!Array.isArray(slots)||slots.length>4||new Set(slots).size!==slots.length||
      slots.some(i=>!Number.isSafeInteger(i)||i<0||i>=candidates.length))return null;
   const selected=candidates.find(i=>i.id===row.id),thread=state,previous=thread.messages.at(-1),epoch=fileReviewEpoch;
@@ -4189,8 +4287,12 @@ function reviewFileCorrection(model,row,slots,candidates,current) {
   });
   const choice={selected:false,valid,clear:()=>replace(body),approval:{
     id:row.id,updated:row.updated,position:thread.messages.length-1,version:routeVersion(model),slots}};
-  choice.card=dom("section",{class:"card file-correction"},already?muted("fileCorrectionPresent"):
-    toggle("includeFileCorrection",false,value=>{choice.selected=value;},"includeFileCorrectionNote"),details);
+  const hint=lookup?"lookupCorrectionOff":"includeFileCorrectionNote";
+  const control=already?muted("fileCorrectionPresent"):toggle("includeFileCorrection",false,value=>{
+    choice.selected=value;
+    if(lookup)control.querySelector("p").textContent=t(value?"includeFileCorrectionNote":hint);
+  },hint);
+  choice.card=dom("section",{class:"card file-correction"},control,details);
   return choice;
 }
 async function approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft,correction=null) {
@@ -5717,7 +5819,7 @@ function streamEvent(task,worker=false,stage=null) {
        event==="webStatus"||event==="reset"))
       retireTextWait(task);
     if(stage)researchEvent(task.review,stage,event,value);
-    if(event==="prepared"&&!worker&&value?.memoryCount===0)task.usesNotes=false;
+    if(event==="prepared"&&!worker&&!task.noteLookup&&value?.memoryCount===0)task.usesNotes=false;
     if(event==="webPartial"&&value===true)task.webPartial=true;
     if(event==="permission") {
       const current=()=>!value.web||(service()&&task.authorized===permissionKey(task.destination));
@@ -5769,12 +5871,14 @@ function streamEvent(task,worker=false,stage=null) {
       return;
     }
     if(event==="tool") {
+      if(value==="memory_search"&&task.noteLookup)task.lookupStarted=true;
       task.timing?.proposal(value);
       webOutcome="";
       // A web tool can still be declined or blocked. Wait for the native
       // operation status. Never echo a connector's own name in this line.
       if(value!=="web_search"&&value!=="page_read")
-        status(t(value==="calculate"?"calculator":value==="local_time"?"checkingTime":"tools"));
+        status(t(value==="calculate"?"calculator":value==="local_time"?"checkingTime":
+          value==="memory_search"&&task.noteLookup?"lookupProgress":"tools"));
     }
     if(event==="webStatus") {
       const {stage:operation,count}=value||{};
@@ -6177,7 +6281,7 @@ async function sendMessage() {
   if(selectedImage&&research){notify(t("imageResearch"));return;}
   const thread=state,content=$("draft").value,file=selectedFile,version=fileRevision,image=selectedImage;
   const text=[question,file?t("attachment")+"\n\n"+file:""].filter(Boolean).join("\n\n");
-  const mode=research,scope=permissionKey(primary);
+  const mode=research,scope=permissionKey(primary),reviewEpoch=fileReviewEpoch;
   const finishStamp=preferences.finishFromSearch===true?finishRevocations:-1;
   // The last plain user message already carries the full question. Avoid
   // duplicating large drafts on the bridge. Files and worker reports must
@@ -6239,18 +6343,24 @@ async function sendMessage() {
     const mainOnly=automaticMainOnly(plan);
     const corrected=file&&question&&!history.historyOffset&&replay.at(-2)===thread.messages.at(-1)
       ?fileCorrectionSource(primary,thread):null;
-    const checkNotes=(!mode||mainOnly)&&!state.temporary&&preferences.notes&&(preferences.confirmEvery===false||!!corrected);
+    const lookupRoute=lookupAvailable(primary)?{owner:thread.id,version:routeVersion(primary)}:null;
+    const checkNotes=(!mode||mainOnly)&&!state.temporary&&preferences.notes&&
+      (preferences.confirmEvery===false||!!corrected||!!lookupRoute);
     const revisionAtPreview=memoryRevision;
-    const notesForCheck=checkNotes?eligibleNotes():[];
+    const notesForCheck=checkNotes?eligibleNotes(!!lookupRoute):[];
     let candidates=notesForCheck.length?await boundedNotes(notesForCheck,question||text,true):[];
     const noteAccess=!mode&&checkNotes&&permitsNotes(state)&&acceptsNotes(primary);
-    const inspect=()=>{
+    let lookup=null;
+    const inspect=(offer=true)=>{
+      lookup=null;
       if(!candidates?.length)return rpc("context.preview",preview);
-      // Mark only local candidate objects. A sensitive match must be
-      // reviewed, while an unrelated entry cannot change the decision.
-      if(noteAccess)for(const n of candidates)if(sensitiveText(n.text))n.review=true;
+      // Sensitive bodies can still participate in a reviewed initial
+      // selection, never in a new lookup initiated by the model.
+      if(noteAccess||lookupRoute)for(const n of candidates)if(sensitiveText(n.text))n.review=true;
+      if(offer&&lookupRoute&&candidates.some(n=>!n.review&&!n.lookupExcluded))lookup=lookupRoute;
       return rpc("context.preview",{...preview,checkNoteUse:true,reviewFileNotes:!!corrected||undefined,
         checkNoteReview:noteAccess||undefined,
+        ...(lookup?{noteLookup:lookup,memoryRevision:revisionAtPreview}:{}),
         memories:candidates,...localScope(candidates)});
     };
     let decision=await inspect();
@@ -6259,6 +6369,13 @@ async function sendMessage() {
       candidates=await boundedNotes(notesForCheck,question||text);
       decision=await inspect();
     }
+    if(lookup&&decision?.switched) {
+      if(!current()||memoryRevision!==revisionAtPreview)throw {error:"consent"};
+      decision=await inspect(false);
+    }
+    if(decision?.toolScope?.noteLookup!==true)lookup=null;
+    else if(!lookup||decision?.toolScope?.noMemory||decision?.toolScope?.currentOnly||
+            !Number.isSafeInteger(decision.toolScope.capabilityRevision))throw {error:"consent"};
     const {usesNotes,reviewNotes,noteSlots,searchFinishRevision,...context}=decision||{};
     delete preview.checkSearchFinish;
     model=models().find(s=>s.id===context?.id);
@@ -6315,12 +6432,13 @@ async function sendMessage() {
       Number.isSafeInteger(access?.capabilityRevision)&&!history.historyEvidence.length&&
       (!candidates?.length||(typeof usesNotes==="boolean"&&reviewNotes===false));
     const reviewDraft=restoredRoute&&(restoredRoute.id!==model.id||restoredRoute.version!==routeVersion(model));
-    const ordinary=!reviewHistory&&!reviewDraft&&ordinaryText(model,context,visible,covered)&&
+    const ordinary=(!lookup||noteAccess)&&!reviewHistory&&!reviewDraft&&ordinaryText(model,context,visible,covered)&&
       (covered||noMemory||((!candidates?.length||usesNotes===false)&&!(mode&&!mainOnly&&preferences.notes&&eligibleNotes().length)));
     const correction=corrected&&!ordinary&&!reviewHistory&&!reviewDraft&&!access?.noRecord&&!noMemory&&
       !context.switched&&!context.needs_compaction&&!access?.sustained&&!preview.mcpId&&!history.historyEvidence.length&&
       model===primary&&candidates?.length?reviewFileCorrection(model,corrected,noteSlots,candidates,
-        ()=>current()&&revisionAtPreview===memoryRevision):null;
+        ()=>current()&&revisionAtPreview===memoryRevision,!!lookup):null;
+    if(lookup&&!ordinary&&(document.hidden||reviewEpoch!==fileReviewEpoch))throw {error:"consent"};
     if(!await approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft,correction))return;
     if(correction&&!correction.valid())throw {error:"memory_revoked"};
     if(!current()||!currentResearchPlan(plan)||(checkNotes&&memoryRevision!==revisionAtPreview))throw {error:"consent"};
@@ -6328,7 +6446,7 @@ async function sendMessage() {
     // Keep a negative preflight empty. Reuse the inspected shortlist on a
     // positive automatic send, including the exact bounded batch ranking.
     const directPlan=ordinary&&mainOnly&&access.researchPlan===true;
-    skipNotes=noMemory||(ordinary&&!mode)||directPlan||(!mode&&usesNotes===false);
+    skipNotes=!!lookup||noMemory||(ordinary&&!mode)||directPlan||(!mode&&usesNotes===false);
     if(directPlan||automaticNotes)history.recoverHistory=false;
     request={...preview,...history,sourceService:primary.id,serviceId:model.id,approvedService:model.id,
       interactiveChat:model.provider==="anthropic"&&!mode&&!image&&!file&&!state.temporary&&!context.switched
@@ -6341,22 +6459,29 @@ async function sendMessage() {
       ...(watchRead&&Number.isSafeInteger(searchFinishRevision)&&searchFinishRevision>=0
         ?{searchFinishRevision}:{finishFromSearch:false}),
       ...(automaticNotes?{automaticNotes:true,memoryRevision:revisionAtPreview}:{}),
-      incremental:preferences.incremental,memories:automaticNotes&&usesNotes?candidates:[]};
-    if(correction&&!correction.selected) {
+      ...(lookup?{noteLookup:lookup,lookupConsent:ordinary&&noteAccess?"saved":"reviewed",
+        memoryRevision:revisionAtPreview,...localScope(candidates)}:{}),
+      incremental:preferences.incremental,memories:(lookup||automaticNotes&&usesNotes)?candidates:[]};
+    if((correction||lookup&&!ordinary)&&!correction?.selected) {
       // The optional fit pass below checks the native generation only
       // on inclusion. Recheck a normal review before clearing its draft.
       const saved=await rpc("read",{record:"prefs",withRevision:true});
-      if(saved?.revision!==revisionAtPreview||saved.value?.notes!==true||!correction.valid())
-        throw {error:"memory_revoked"};
+      if(saved?.revision!==revisionAtPreview||saved.value?.notes!==true||(correction&&!correction.valid())||
+         (lookup&&(saved.value.model!==model.id||saved.value.modelVersion!==lookup.version||
+                   saved.value.disabledChatTools?.includes("memory_search"))))throw {error:"memory_revoked"};
     }
     if(correction?.selected) {
       Object.assign(request,{memories:candidates,...localScope(candidates),replyCorrection:correction.approval});
       // No draft or history is committed until the exact approved plan fits.
-      const {correctionIncluded,...checked}=await rpc("context.preview",request);
+      const fit={...request};
+      delete fit.lookupConsent;
+      const {correctionIncluded,...checked}=await rpc("context.preview",fit);
       if(correctionIncluded!==true||!correction.valid()||JSON.stringify(checked)!==JSON.stringify(context))
         throw {error:"consent"};
       request.approvedContext.correctionIncluded=true;
     }
+    if(lookup&&(!current()||!lookupValid(request,model)||
+       (!ordinary&&(document.hidden||reviewEpoch!==fileReviewEpoch))))throw {error:"memory_revoked"};
   } catch(error) {
     // A rejected preflight leaves the original draft intact. Point to the
     // local selection control without opening the file or starting another turn.
@@ -6380,7 +6505,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
   const photo=selectedImage;
   selectedImage=null;
   const task={authorized,destination:model,publicReads:!!request.publicReads,automaticNotes:!!request.automaticNotes,
-    usesNotes:!!request.automaticNotes,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
+    usesNotes:!!(request.automaticNotes||request.noteLookup),noteLookup:!!request.noteLookup,requests:new Set(),cancelled:false,partialText:"",partial:false,direct:false,frame:0,
     outputRun:null,unpainted:"",
     review:plan?.jobs.length?researchRun(plan,!!thread.temporary):null};
   stopSpeaking();
@@ -6421,7 +6546,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       if(result.summary.kind!=="total")reply.demoCount=result.summary.characters;
       return;
     }
-    if(!request.automaticNotes&&!request.replyCorrection)request.memories=await boundedNotes(allowedNotes,question||text);
+    if(!request.automaticNotes&&!request.replyCorrection&&!request.noteLookup)
+      request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
     if(request.searchId===model.id||request.readId===model.id) {
@@ -6438,6 +6564,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     await pendingWrites;
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
+    if(request.noteLookup&&!lookupValid(request,model))throw {error:"memory_revoked"};
     if(request.automaticNotes&&(!acceptsNotes(model)||memoryRevision!==request.memoryRevision||
         request.memories.some(n=>!eligibleCandidate(n))))throw {error:"memory_revoked"};
     if(request.replyCorrection&&(memoryRevision!==request.memoryRevision||request.memories.some(n=>!eligibleCandidate(n))))
@@ -6522,6 +6649,9 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     const revoked=task.revoked||e?.error==="memory_revoked";
     const blocked=platform.platform==="android"&&["restricted_request","restricted_reply","model_refused"].includes(e?.error);
     reply.text=revoked||blocked?"":task.partialText;
+    // A retained fragment may quote a note even without a terminal
+    // receipt. Warn before sharing without claiming a hit or adding metrics.
+    if(task.lookupStarted&&reply.text.trim())reply.lookupContext=true;
     const failure=known(errorMap,e?.error)?e.error:"internal";
     reply.failure={error:revoked?"memory_revoked":task.cancelled?"cancelled":failure,
       status:Number.isInteger(e?.status)&&e.status>=100&&e.status<600?e.status:0};

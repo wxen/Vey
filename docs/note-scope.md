@@ -69,7 +69,25 @@ On Android and Windows, open **Memory**, enable **Use relevant notes across chat
 
 This local permission belongs to the selected service and its route version. Changing the selection or its route, disabling memory, stopping automatic sending or switching on strict review clears it. A one-time approval never enables it. The app saves the permission only on this device. A persistent write failure can prevent a preference change from surviving a restart.
 
-A sensitive match, a recovered excerpt, an attachment, a temporary chat, a different recipient or a research plan still has separate checks. A turn involving the saved notes or their previous replies cannot silently pass their contents to a search engine or page reader. The note setting leaves those tools available with their own review. Disabling one note in this chat still takes precedence. A lookup that selected nothing in preflight stays empty at handoff.
+A sensitive match, a recovered excerpt, an attachment, a temporary chat, a different recipient or a research plan still has separate checks. A turn involving the saved notes or their previous replies cannot silently pass their contents to a search engine or page reader. The note setting leaves those tools available with their own review. Disabling one note in this chat still takes precedence. The initial request keeps an empty preflight selection empty. A separately enabled local search can supply a match later in the same reply.
+
+## Let the model search during a reply
+
+In the Android and Windows development source after 1.8.0, the model can ask for a saved fact while answering an ordinary question. A user might ask whether to remove a button after discussing a project by name earlier in the conversation. The local matcher can miss that project in the short follow-up. The model can look up the project name with `memory_search` and use the result without asking the user to repeat the details.
+
+- Turn on **Use relevant notes across chats** in **Memory**. With eligible notes and a supported route, **Tools → Search saved notes in chat** starts enabled. Turning off the tool keeps the initial relevance check. Turning off memory prevents both on future turns.
+- **Allow notes for this model** covers the same selected account and route in ordinary conversations, including a new chat. Other eligible sends describe the possible search on the existing review sheet. Sending one attachment does not save a grant. A search is local, but matching text goes to the selected model. Each follow-up can add a billed model request and input tokens.
+- The switch on an attachment review controls the **first request**. When search is enabled, a later lookup can find the current correction even with that switch off. To keep a particular record out of this conversation, check its eligibility in Memory before sending. To skip this later search for all notes, turn it off in Tools.
+- Vey offers no built-in note search on a temporary chat, a local-only model, a research plan, an image turn, a route with automatic fallback or a one-turn model switch. Disabling notes or tools for the current message takes priority. Removing an unrelated tool such as the clock leaves note search available.
+- An excluded or expired record, a different chat’s correction and a note marked for separate review cannot be retrieved by this tool. Older text-form expiry dates still work for initial matching. Save a current numeric expiry in the editor before relying on later search.
+
+A search operates on the bounded list of eligible candidates for this send. A pin alone does not make a note match. The local ranker can return up to four complete passages totaling at most 8 KiB per search, subject to remaining context. A matching word can refer to the wrong project. A missing result cannot establish that the notebook is empty. The model can choose to skip a search entirely.
+
+In reply details, **Notes retrieved during this reply** counts distinct records returned by later searches. The initial note list still describes the first request. A number tells you what was available. It cannot establish which facts affected the answer. The app does not save the lookup query or result text in this receipt. Separate sharing checks apply even when an interrupted reply might have included a note. The answer itself may quote the text.
+
+A lookup never calls a web service or an MCP connector. A web tool proposed after the model receives note text goes through its own review. An ordinary approved public search can still start automatically when note search is available but unused and no other personal context requires review.
+
+[Native lookup and withdrawal checks](../platforms/shared/tests/chat-corrections.cpp) · [Shared interface tests](../platforms/shared/tests/note-lookup.cjs) · [Deferred stream tests](../platforms/shared/tests/reply-release.cpp)
 
 ## What remains
 

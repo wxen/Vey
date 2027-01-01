@@ -39,6 +39,8 @@ On Apple devices, [select text](docs/message-actions.md) across paragraphs, list
 
 On Apple devices you can [include a correction with a text file](docs/note-scope.md#include-a-correction-with-one-text-file) for one reply. The reviewed note stays separate from your message. On Android and Windows, [review the notes selected with a text file](docs/note-scope.md#review-a-correction-while-sending-a-text-file) and add the correction for this reply if needed.
 
+On Android and Windows the model can [search permitted notes during a reply](docs/note-scope.md#let-the-model-search-during-a-reply) when a short follow-up leaves out a project name. Switch off **Search saved notes in chat** in Tools to keep only initial matching.
+
 When the model has seen a page and then asks twice for it in the same message, Vey can [check again once](docs/web-routing.md#a-pair-immediately-after-a-successful-read) within the current DeepSeek allowance. This can incur a new read and, on Android or Windows, one additional model request.
 
 If the first words take a while, [the status line](docs/chat-diagnostics.md#a-response-can-start-before-text-appears) can confirm that more data arrived. It makes no prediction about the time remaining.

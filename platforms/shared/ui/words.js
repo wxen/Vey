@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // English, Simplified Chinese, Japanese
 const lexicon = {
+  lookupTool: ["Search saved notes in chat", "对话中检索笔记", "チャットで保存メモを検索"],
+  lookupToolHint: ["Allow the model to request matching notes during a reply when memory is on. Turning this off keeps the initial note selection.", "开启记忆后，模型可以在回复过程中请求匹配的笔记。关闭此项仍会保留首轮笔记匹配。", "メモリが有効な場合、回答中にモデルが関連メモを検索できます。オフにしても最初のメモ選択は変わりません。"],
+  lookupDisclosure: ["For this reply, the model can search eligible notes and read matches.", "本次模型可检索获准的笔记并读取匹配正文。", "今回の回答中、モデルは許可されたメモを検索し、該当する本文を読めます。"],
+  lookupProgress: ["Searching saved notes", "正在检索已保存的笔记", "保存メモを検索中"],
+  initialNoteCount: ["Notes in the initial request", "首次请求附带的笔记", "最初の送信に含めたメモ"],
+  lookupCount: ["Notes retrieved during this reply", "回复中检索到的笔记", "回答中に検索で取得したメモ"],
+  lookupCorrectionOff: ["Off skips this correction at first. The model can still search eligible notes.", "关闭时，首次请求不附上这条更正。模型仍可检索可用笔记。", "オフなら初回は訂正を送りません。許可されたメモは引き続き検索できます。"],
   notesSupplied: ["Saved notes sent", "已提供的笔记", "送信したメモ"],
   contextNotes: ["Notes for this reply", "本次回复的笔记", "この回答に送信したメモ"],
   reviewNotes: ["Review saved notes sent for this reply", "查看随本次初始请求发送的笔记", "この回答の最初のリクエストに含めたメモを確認"],
@@ -570,7 +577,7 @@ const lexicon = {
   seconds: ["s", "秒", "秒"],
   notes: ["Use relevant notes across chats", "跨对话使用相关笔记", "関連メモをチャット間で参照"],
   autoNotes: ["Allow notes for this model", "允许此模型自动使用笔记", "このモデルでメモの自動利用を許可"],
-  autoNotesNote: ["Skip repeated prompts for relevant notes and replies that used them in ordinary chats. Web searches and page reads still need approval on these turns.", "普通对话中，相关笔记及引用过笔记的回复可直接发给下方模型。涉及这些内容时，搜索和读页仍需确认。", "通常のチャットで関連メモとそれを使った過去の回答を下記のモデルに毎回の確認なしで送ります。その際もウェブ検索とページの読み込みには確認が必要です。"],
+  autoNotesNote: ["In ordinary chats this model can receive relevant notes and replies that used them without asking again. With note search enabled in Tools it can also request matching notes. Web access has separate controls.", "普通对话中，相关笔记及引用过笔记的回复可直接发给下方模型。在「工具」中开启笔记检索后，模型还可主动请求匹配的笔记。联网权限另行控制。", "通常のチャットでは関連メモやそれを使った回答をこのモデルに毎回の確認なしで送信します。ツールでメモ検索が有効なら、モデルからも関連メモを求められます。ウェブの権限は別に管理します。"],
   notesNote: ["When enabled, relevant saved notes may be sent to the selected model. Temporary chats never use them.", "开启后，相关笔记可能会发送给所选模型。临时对话不会使用笔记。", "有効にすると、関連するメモを選択中のモデルに送信することがあります。一時チャットでは参照しません。"],
   addNote: ["Add a note", "添加笔记", "メモを追加"],
   addNoteTitle: ["Add title to note text", "将标题放到正文开头", "タイトルを本文の先頭に追加"],

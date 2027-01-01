@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Android and Windows, let the selected model [search eligible saved notes](docs/note-scope.md#let-the-model-search-during-a-reply) during an ordinary answer. Reuse the existing note permission, keep a separate Tools switch and distinguish later matches from the initial selection.
+- Preserve the short streaming updates for an unused note lookup. Discard a waiting update when the note permission changes.
+
 - On Android and Windows, finish a [fresh page check](docs/web-routing.md#a-pair-immediately-after-a-successful-read) through the same fixed proxy. A successful second read can now reach the model without a spurious permission error.
 
 - Check [grouped DeepSeek lookups](docs/web-routing.md#before-sending-a-group-of-lookups) before spending a search or page read on Android and Windows. Keep valid refreshes within their original allowance.
