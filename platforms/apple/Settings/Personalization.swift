@@ -469,14 +469,18 @@ private struct ChatToolSettings: View {
                     get: { app.prefs.searchNotesDuringReply },
                     set: { app.prefs.searchNotesDuringReply = $0 }
                 )) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("Search saved notes in chat"))
-                        Text(L("Allow the model to request matching notes during a reply when memory is on. Turning this off keeps the initial note selection."))
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L("Search saved notes in chat"))
+                            Text(L("Allow the model to request matching notes during a reply when memory is on. Turning this off keeps the initial note selection."))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } icon: {
+                        Image(systemName: "arrow.turn.down.right").imageScale(.small)
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
-                .padding(.leading, 24)
                 .disabled(!app.prefs.enabledTools)
                 .accessibilityIdentifier("search-notes-during-reply")
             }
