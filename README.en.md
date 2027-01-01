@@ -37,7 +37,7 @@ On Apple devices, [select text](docs/message-actions.md) across paragraphs, list
 
 [Find an earlier message](docs/history-search.md) by a phrase from the middle of a long reply. View the matching words in context. The search runs on this device.
 
-On Apple devices you can [include a correction with a text file](docs/note-scope.md#include-a-correction-with-one-text-file) for one reply. The reviewed note stays separate from your message.
+On Apple devices you can [include a correction with a text file](docs/note-scope.md#include-a-correction-with-one-text-file) for one reply. The reviewed note stays separate from your message. On Android and Windows, [review the notes selected with a text file](docs/note-scope.md#review-a-correction-while-sending-a-text-file) and add the correction for this reply if needed.
 
 When the model has seen a page and then asks twice for it in the same message, Vey can [check again once](docs/web-routing.md#a-pair-immediately-after-a-successful-read) within the current DeepSeek allowance. This can incur a new read and, on Android or Windows, one additional model request.
 

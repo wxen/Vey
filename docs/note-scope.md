@@ -53,6 +53,16 @@ The local copy depends on the saved source version. A changed, disabled, missing
 
 A correction is eligible for retrieval. Its relevance, model permission and the available context budget still determine whether it is used. Editing, comparing or restoring it makes no model request.
 
+### Review a correction while sending a text file
+
+The development version can show **Review notes for this file** within an ordinary attachment approval. Open it to inspect the current correction and any other notes selected by the local planner. A template number can match an unrelated project. To avoid sending a particular note, cancel and adjust the attachment or the note’s eligibility before sending.
+
+If the correction is missing, **Include the correction for this reply** adds it once and keeps the other selected notes. Each review starts with the choice off. If the correction was already selected, the panel reports that instead. A reply can quote anything supplied to the model.
+
+The previous complete reply must have one saved reference to the original or its current correction. Vey checks both revisions, this conversation, the selected service and the existing attachment review. It skips temporary chats, local-only models, changed destinations, research, image input, MCP discovery, extended turns and shortened history. The correction must fit alongside all the selected notes and retained messages. If that check fails, the existing draft and file stay in place. No note, draft, instruction or stored authorization is rewritten by the choice.
+
+See the [renderer checks](../platforms/shared/tests/review-file.cjs) and [native checks](../platforms/shared/tests/chat-corrections.cpp).
+
 ## Allow relevant notes on one model
 
 On Android and Windows, open **Memory**, enable **Use relevant notes across chats**, then check the displayed model and host. For an eligible selected route, **Allow notes for this model** lets ordinary messages include relevant notes and the visible replies that used them without a separate model review each time. It starts off on both new and existing installations.

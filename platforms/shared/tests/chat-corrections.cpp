@@ -146,6 +146,11 @@ struct Profile final:Host {
         ++requests;
         assert(request.modelRequest);
         assert(request.body.find(local)!=std::string::npos);
+        if(request.body.find("Ref: FY2026")!=std::string::npos) {
+            assert(request.body.find("REHEARSAL_NOTE")!=std::string::npos);
+            assert(request.body.find("replyCorrection")==std::string::npos);
+            assert(request.body.find("correctionIncluded")==std::string::npos);
+        }
         for(const auto* excluded:{original,"ORIGINAL_TITLE","CORRECTION_TITLE","HIDDEN_TAG","~vey.here.","_veyEpoch","noteOwner"})
             assert(request.body.find(excluded)==std::string::npos);
         const auto count=reads;
@@ -346,6 +351,114 @@ void researchChecks() {
         else {p.ok(q);assert(p.requests==1);}
     }
 }
+// The earlier reply identified a note that the user later corrected for
+// this specific chat. A template ID would select only the competing note.
+Json fileReview(Profile& p,bool previousLocal=false) {
+    p.create();
+    Json other={{"id","agenda"},{"text","FY2026 REHEARSAL_NOTE"},{"updated",21}};
+    p.save("memory",Json::array({p.source,other}));
+    auto thread=p.load("thread-room");
+    thread["historyRoute"]={{"id","demo"},{"version",2}};
+    if(previousLocal)thread["messages"][1]["initialContext"]["notes"][0]=
+        {{"id",p.link.at("id")},{"updated",p.link.at("updated")}};
+    p.save("thread-room",thread);
+    auto command=p.preflight();
+    command["memories"].push_back(other);
+    const std::string caption=question,divider="\n\nAttached text\n\n";
+    const auto text=caption+divider+"Ref: FY2026. Use three lines.";
+    command["messages"]=Json::array({{{"role","user"},{"content","Start"}},
+        {{"role","assistant"},{"content","Previous reply."}},{{"role","user"},{"content",text}}});
+    command["reviewFileNotes"]=true;
+    auto baseline=p.ok(command);
+    assert(baseline.at("noteSlots")==Json::array({1})&&baseline.at("usesNotes")==true);
+    for(const auto name:{"reviewFileNotes","checkNoteUse","checkNoteReview"})command.erase(name);
+    command["replyCorrection"]={{"id",p.link.at("id")},{"updated",p.link.at("updated")},{"position",1},
+                                {"version",2},{"slots",baseline.at("noteSlots")}};
+    auto decision=p.ok(command);
+    assert(decision.at("correctionIncluded")==true&&decision.dump().find("~vey.here.")==std::string::npos);
+    thread["messages"].push_back({{"role","user"},{"text",text},{"pending",true},{"hasAttachment",true},
+        {"typedEnd",caption.size()},{"fileAt",caption.size()+divider.size()}});
+    p.save("thread-room",thread);
+    command.update({{"op","chat"},{"approvedService","demo"},{"approvedRevision",3},{"approvedContext",decision},
+                    {"capabilityRevision",decision.at("toolScope").at("capabilityRevision")}});
+    return command;
+}
+void fileReviewChecks() {
+    for(bool latest:{false,true}) {
+        Profile p;
+        const auto command=fileReview(p,latest);
+        auto answer=p.ok(command);
+        assert(p.requests==1&&answer["info"]["memoryCount"]==2);
+        const auto& refs=answer.at("initialContext").at("notes");
+        assert(refs.at(0).at("id")==p.link.at("id")&&refs.at(1).at("id")=="agenda");
+        // The state is never persisted as an instruction to a future turn.
+        auto previous=p.load("thread-room");
+        assert(previous.dump().find(local)==std::string::npos&&!previous.contains("replyCorrection"));
+        previous["messages"].back().erase("pending");
+        previous["messages"].push_back(previous.at("messages").at(1));
+        previous["messages"].push_back(Json(previous.at("messages").at(2)));
+        previous["messages"].back()["pending"]=true;
+        p.save("thread-room",previous);
+        p.denied(command);assert(p.requests==1);
+    }
+    for(const std::string mode:{"remove","changed","off","direct","foreign"}) {
+        Profile p;auto command=fileReview(p);
+        p.mutation=mode;
+        auto failed=p.call(command);
+        assert(failed.at("ok")==false&&p.requests==0&&p.mutation.empty());
+    }
+    for(const std::string mode:{"wrongID","stale","wrongSlot","differentRoute","wrongPosition","missingChoice","automatic",
+          "missingApproval","trim","disabled","hash","noFile","photo","wrongFileAt","wrongCaption","older","imported",
+          "original","newTarget","expired","inactive","ambiguous","manual","wrongOwner","researchPlan","private",
+          "temporary","publicReads","invalidFile","role","duplicate","userChanged","switched","noMemory","refused","expiredOriginal","expiredRecord"}) {
+        Profile p;auto command=fileReview(p);
+        auto thread=Json::parse(p.files.at(record));
+        auto& choice=command["replyCorrection"];auto& pending=thread["messages"].back();
+        auto& prior=thread["messages"][1];
+        if(mode=="wrongID")choice["id"]="agenda";
+        if(mode=="stale")choice["updated"]=0;
+        if(mode=="wrongSlot")choice["slots"]=Json::array();
+        if(mode=="differentRoute")choice["version"]=0;
+        if(mode=="wrongPosition")choice["position"]=2;
+        if(mode=="missingChoice")command.erase("replyCorrection");
+        if(mode=="automatic")command["automaticNotes"]=true;
+        if(mode=="missingApproval")command["approvedContext"].erase("correctionIncluded");
+        if(mode=="trim")command["historyOffset"]=2;
+        if(mode=="disabled")p.files["data-prefs"]=Json{{"notes",false}}.dump();
+        if(mode=="hash")command["memories"][0]["text"]="Another choice";
+        if(mode=="noFile")pending.erase("hasAttachment");
+        if(mode=="photo")pending["photo"]=Json::object();
+        if(mode=="wrongFileAt")pending["fileAt"]=1;
+        if(mode=="wrongCaption")pending["typedEnd"]=0;
+        if(mode=="older")thread["messages"].insert(thread["messages"].begin(),Json{{"role","user"},{"text","Earlier"}});
+        if(mode=="imported")prior["importedHistory"]=true;
+        if(mode=="original")prior["initialContext"]["notes"][0]["updated"]=99;
+        if(mode=="newTarget")thread["historyRoute"]["id"]="other";
+        if(mode=="expired")command["memories"][0]["expiresAt"]=1;
+        if(mode=="inactive")thread["excludedNoteIds"].push_back(p.link["id"]);
+        if(mode=="ambiguous")prior["initialContext"]["notes"][0]["ambiguous"]=true;
+        if(mode=="manual")prior["initialContext"]["notes"].push_back(Json{{"id","agenda"},{"updated",21}});
+        if(mode=="wrongOwner")command["noteOwner"]="other";
+        if(mode=="researchPlan"||mode=="private"||mode=="temporary"||mode=="publicReads")command[mode]=true;
+        if(mode=="invalidFile")pending["text"]="No attached document.";
+        if(mode=="role")prior["role"]="user";
+        if(mode=="duplicate")command["memories"].push_back(Json(command["memories"][0]));
+        if(mode=="userChanged")command["toolQuery"]="Changed";
+        if(mode=="switched")prior["info"]["switched"]=true;
+        if(mode=="refused")prior["refused"]=true;
+        if(mode=="expiredOriginal") {
+            auto source=Json::parse(p.files.at("data-memory"));
+            source[0]["expiresAt"]=now()-1;
+            p.files["data-memory"]=source.dump();
+        }
+        if(mode=="expiredRecord")thread["_veyCorrections"][0]["sourceExpires"]=now()-1;
+        if(mode=="noMemory")command["toolQuery"]="Use only this message.";
+        p.files[record]=thread.dump();
+        const auto result=p.call(command);
+        if(result.value("ok",false)||p.requests)std::cerr<<"Unexpected file proposal "<<mode<<'\n';
+        assert(!result.value("ok",false)&&!p.requests);
+    }
+}
 void race() {
     Profile p;auto q=p.change();Json one,two;
     auto second=q;second["text"]="Concurrent change";
@@ -356,6 +469,6 @@ void race() {
 }
 } // namespace
 int main() {
-    mutationChecks();creationGuards();deliveryChecks();researchChecks();revokeChecks();race();
+    fileReviewChecks();mutationChecks();creationGuards();deliveryChecks();researchChecks();revokeChecks();race();
     std::cout<<"Protected chat corrections passed creation, atomicity, stale sources, provider bytes, revalidation and concurrent writers.\n";
 }

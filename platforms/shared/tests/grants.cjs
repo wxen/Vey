@@ -1366,6 +1366,7 @@ async function capabilitySettings(platform,lang) {
     if(!old){await boundaries(platform);await selectedLookups(platform);await deepSeekLookups(platform);await replay(platform);await historyRoutes(platform);await compactHistoryRoutes(platform);}
     if(!old)for(let lang=0;lang<3;lang++) {
       await require("./chat-corrections.cjs")(launch,platform,lang);
+      await require("./review-file.cjs")(launch,platform,lang);
       await noteDestination(platform,lang);
       await completeDeepSeek(platform,lang);
       await finishPreference(platform,lang);

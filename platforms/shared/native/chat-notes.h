@@ -185,15 +185,14 @@ bool preserve(Host& host,const std::string& name,Json& thread) {
     thread[links]=prior.at(links);
     return true;
 }
-void verifyReceipt(const Json& input,const Json& thread,const Json& source) {
-    const auto& at=input.at("position");
+void verifyReceiptAt(const Json& at,const Json& reply,const Json& thread,const Json& source) {
     check(stamp(at)&&at<thread.at("messages").size(),"memory_revoked");
     if(thread.contains("branch")&&!thread.at("branch").is_null()) {
         const auto& fork=thread.at("branch").at("position");
         check(stamp(fork)&&at>fork,"memory_revoked");
     }
     const auto& message=thread.at("messages").at(at.get<size_t>());
-    check(available(message)&&message==input.at("reply")&&message.value("role","")=="assistant"&&
+    check(available(message)&&message==reply&&message.value("role","")=="assistant"&&
           visibleReply(message.at("text").get_ref<const std::string&>())&&message.value("complete",true)&&
           !message.contains("failure")&&!message.value("partial",false)&&!message.value("incomplete",false)&&
           !message.value("pending",false),"memory_revoked");
@@ -211,6 +210,9 @@ void verifyReceipt(const Json& input,const Json& thread,const Json& source) {
             matched=ref.contains("updated")&&stamp(ref.at("updated"))&&ref.at("updated")==source.at("updated");
     }
     check(matched,"memory_revoked");
+}
+void verifyReceipt(const Json& input,const Json& thread,const Json& source) {
+    verifyReceiptAt(input.at("position"),input.at("reply"),thread,source);
 }
 // One protected record commit. Compute the complete response and check
 // the full storage size before attempting the only write.
@@ -293,6 +295,32 @@ struct Lease {
     bool sending=false,research=false;
     std::map<std::string,Json> expected,originals;
     std::set<std::string> sensitive;
+    // These fields exist only during an explicit one-reply file review.
+    // Bind the current text and prior saved receipt to the same account.
+    Json choice;
+    std::string prior,recipient,typed;
+    size_t fileAt=0;
+    void bindChoice(const Json& input) {
+        choice=input.at("replyCorrection");
+        check(choice.is_object()&&choice.size()==5&&key(choice.at("id"))&&stamp(choice.at("updated"))&&
+              stamp(choice.at("position"))&&stamp(choice.at("version"))&&choice.at("slots").is_array()&&
+              choice.at("slots").size()<=4&&expected.count(choice.at("id").get<std::string>())&&
+              (sending||input.at("op")=="context.preview"),"memory_revoked");
+        recipient=id(input,"serviceId");
+        const auto& messages=input.at("messages");
+        check(messages.size()>=3&&messages.at(messages.size()-2).at("role")=="assistant","memory_revoked");
+        prior=messages.at(messages.size()-2).at("content").get<std::string>();
+        typed=input.at("toolQuery").get<std::string>();
+        const auto& text=messages.back().at("content").get_ref<const std::string&>();
+        check(visibleReply(typed)&&text.compare(0,typed.size(),typed)==0,"consent");
+        for(std::string_view divider:{"\n\nAttached text\n\n","\n\n已附加文本\n\n","\n\n添付テキスト\n\n"}) {
+            const auto end=typed.size()+divider.size();
+            if(text.size()<=end||text.compare(typed.size(),divider.size(),divider)!=0)continue;
+            for(unsigned char c:std::string_view(text).substr(0,end))if((c&0xc0)!=0x80)fileAt+=c>=0xf0?2:1;
+            break;
+        }
+        check(fileAt>0,"consent");
+    }
     void verify(Host& host,const Json* incoming=nullptr) {
         if(expected.empty())return;
         const auto prefs=read(host,"data-prefs");
@@ -305,6 +333,8 @@ struct Lease {
             check(index.value("last","")==owner&&pending.value("role","")=="user"&&pending.value("pending",false)&&
                   pending.at("text").is_string()&&available(pending),"memory_revoked");
             check(matchesPending(pending,posted,research),"memory_revoked");
+            if(!choice.is_null())check(pending.value("hasAttachment",false)&&!pending.contains("photo")&&
+                pending.at("fileAt")==fileAt&&matchesPending(pending,typed,true),"memory_revoked");
         }
         const auto ignored=exclusions(thread);
         if(incoming)for(const auto& item:*incoming)if(item.contains("id")&&item.at("id").is_string())
@@ -320,6 +350,21 @@ struct Lease {
             if(wanted==expected.end())continue;
             auto source=sourceOf(row,notes);
             check(source&&!ignored.count(key)&&candidate(row,*source)==wanted->second,"memory_revoked");
+            if(!choice.is_null()&&choice.at("id")==key) {
+                const auto& at=choice.at("position");
+                const auto& list=thread.at("messages");
+                const auto& route=thread.at("historyRoute");
+                check(at.get<uint64_t>()+(sending?2:1)==list.size()&&choice.at("updated")==row.at("updated")&&
+                      prefs.at("model")==recipient&&prefs.at("modelVersion")==choice.at("version")&&
+                      route.at("id")==recipient&&route.at("version")==choice.at("version"),"memory_revoked");
+                const auto& reply=list.at(at.get<size_t>());
+                const auto& refs=reply.at("initialContext").at("notes");
+                check(refs.is_array()&&refs.size()==1&&reply.at("text")==prior&&!reply.value("unsaved",false)&&
+                      !reply.at("info").value("switched",false),"memory_revoked");
+                for(auto flag:{"refused","declined","truncated","cancelled","streaming","exclude_from_recall"})
+                    check(!reply.value(flag,false),"memory_revoked");
+                verifyReceiptAt(at,reply,thread,refs.front().at("id")==key?row:*source);
+            }
             if(incoming) {
                 originals[key]=*source;
                 if(row.value("review",false))sensitive.insert(key);
@@ -344,6 +389,7 @@ struct Lease {
               input.contains("noteOwner")&&input.contains("memoryRevision"),"memory_revoked");
         owner=id(input,"noteOwner");
         sending=input.value("op","")=="chat";
+        if(input.contains("replyCorrection"))bindChoice(input);
         if(sending) {
             research=input.value("research",false);
             check(input.contains(research?"approvedMainTools":"approvedContext"),"consent");

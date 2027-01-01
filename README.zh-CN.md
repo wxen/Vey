@@ -37,7 +37,7 @@ Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions
 
 记得长回答中间的一句话，也能在本机[找到原消息](docs/history-search.md)，直接看匹配处的前后文。
 
-在 Apple 设备上，发送文字附件时可以[只为本次回答带上对话中的更正](docs/note-scope.md#include-a-correction-with-one-text-file)。更正内容与消息正文分开。
+在 Apple 设备上，发送文字附件时可以[只为本次回答带上对话中的更正](docs/note-scope.md#include-a-correction-with-one-text-file)。更正内容与消息正文分开。在安卓和 Windows 上，可以[核对随附件选中的其他记忆](docs/note-scope.md#review-a-correction-while-sending-a-text-file)，还没选中更正时可手动补上。
 
 模型读过一个网页，下一条消息又同时两次要求重读时，Vey 可以在本轮 DeepSeek 额度内[重新读取一次](docs/web-routing.md#a-pair-immediately-after-a-successful-read)。重读可能计费，安卓和 Windows 还可能增加一次模型请求。
 

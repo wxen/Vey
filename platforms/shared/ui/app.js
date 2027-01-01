@@ -116,7 +116,7 @@ const errorMap = {
   context_bytes:"contextBytes",context_message:"contextMessage",context_record:"contextRecord",
   context_bridge:"contextBridge",provider_context:"providerContext",output_limit:"replyLimit",model_refused:"replyRefused",
   web_key:"webKey",web_url:"webURL",web_failed:"webFailed",web_query:"webQueryLong",
-  memory_revoked:"memoryRevoked",local_route:"localRoute",local_key:"localKey",local_conversation:"localConversation",
+  correction_fit:"fileCorrectionFit",memory_revoked:"memoryRevoked",local_route:"localRoute",local_key:"localKey",local_conversation:"localConversation",
   catalog_changed:"catalogChanged",adapter_changed:"adapterChanged",local_unavailable:"localUnavailable",
   worker_refused:"workerRefused",worker_length:"workerLength",research_output_limit:"researchOutputLimit",
   research_plan:"researchPlanInvalid",researchLimit:"researchLimit",noteChanged:"noteChanged",transferInvalid:"transferInvalid",transferAuth:"transferAuth",transferLarge:"transferLarge",
@@ -1942,7 +1942,9 @@ function openNoteContext(message) {
     ...rows,action(t("memory"),()=>memories(again),"secondary stretch","memory")],null,"note-context");
 }
 function hideSensitiveContext() {
-  if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")))back();
+  fileReviewEpoch++;
+  if(confirmation.open&&(confirmation.querySelector(".research-editor")||confirmation.querySelector(".research-plan")||
+     confirmation.querySelector(".file-correction")))back();
   if(!panel.open||(!panel.classList.contains("note-context")&&!panel.classList.contains("research-context")&&
                    !panel.classList.contains("reply-link-context")&&!panel.classList.contains("reply-table-view")&&
                    !panel.classList.contains("saved-search")))return;
@@ -4096,7 +4098,7 @@ function contextReview(model,context) {
   rows.push(muted("contextEstimateHint"));
   return [dom("section",{class:"card context-review"},...rows)];
 }
-function disclosure(model,plan=null,context=null,ordinary=false) {
+function disclosure(model,plan=null,context=null,ordinary=false,correction=null) {
   // Only the main reply can inherit the ordinary connector choices.
   const scopeForTurn=context?.toolScope,online=!model.localOnly,options=chatCapabilities();
   const search=online&&(!scopeForTurn||scopeForTurn.searchId)&&options.search;
@@ -4117,7 +4119,9 @@ function disclosure(model,plan=null,context=null,ordinary=false) {
   if(!scopeForTurn?.noMemory&&!state.temporary&&preferences.olderEvidence&&state.messages.length)scope.push(t("olderEvidence"));
   if(selectedFile)scope.push(fileSummary());
   if((scopeForTurn?.tools??(options.calculate||options.clock))||routes.length>1||search||reader)scope.push(t("toolData"));
-  return [muted(model.localOnly?"localRisk":"sendNotice"),...details,...contextReview(model,context),
+  // Keep the choice next to the recipients even when the keyboard
+  // reduces the review height. Estimates and the scope stay available.
+  return [muted(model.localOnly?"localRisk":"sendNotice"),...details,correction?.card,...contextReview(model,context),
     reader===deviceReader?muted("deviceReaderNote"):null,
     model.localOnly?muted("localBoundary"):null,
     model.localOnly&&model.baseURL.startsWith("http://")?muted("localPlain"):null,
@@ -4151,15 +4155,54 @@ function privacy(up=null) {
     },"secondary stretch","shield")
   ],up);
 }
-async function approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft) {
+let fileReviewEpoch=0;
+// A local association can follow a receipt for either the original note
+// or its correction. An earlier chat, fork or stale revision cannot opt in.
+function fileCorrectionSource(model,thread) {
+  if(!selectedFile||selectedImage||research||!preferences.notes||thread.localOnly||!savedNoteChat(thread)||
+     model.localOnly||model.fallback||!currentDestination("model",model)||!sameHistoryDestination(model))return null;
+  const reply=thread.messages.at(-1),refs=initialNotes(reply);
+  if(!reply?.initialContext||reply.importedHistory||reply.pending||reply.incomplete||reply.partial||reply.unsaved||
+     reply.complete===false||reply.info?.switched||reply.info?.memoryCount!==1||refs?.length!==1||
+     refs[0].ambiguous||!Number.isSafeInteger(refs[0].updated)||
+     (thread.branch&&thread.messages.length-1<=thread.branch.position))return null;
+  return corrections(thread).find(row=>localCandidate(row)&&
+    ((refs[0].id===row.id&&refs[0].updated===row.updated)||
+     (refs[0].id===row.source&&refs[0].updated===row.sourceUpdated)))||null;
+}
+function reviewFileCorrection(model,row,slots,candidates,current) {
+  if(!row||!Array.isArray(slots)||slots.length>4||new Set(slots).size!==slots.length||
+     slots.some(i=>!Number.isSafeInteger(i)||i<0||i>=candidates.length))return null;
+  const selected=candidates.find(i=>i.id===row.id),thread=state,previous=thread.messages.at(-1),epoch=fileReviewEpoch;
+  if(!selected||!eligibleCandidate(selected))return null;
+  const original=slots.map(i=>candidates[i]),already=original.includes(selected);
+  const body=dom("div",{}),details=dom("details",{},dom("summary",{},t("reviewFileNotes")),body);
+  const preview=note=>dom("p",{class:"note",dir:"auto",tabIndex:0},note.text);
+  const valid=()=>epoch===fileReviewEpoch&&current()&&!document.hidden&&state===thread&&thread.messages.at(-1)===previous&&
+    fileCorrectionSource(model,thread)===row&&eligibleCandidate(selected)&&original.every(eligibleCandidate);
+  details.addEventListener("toggle",()=>{
+    replace(body);
+    if(!details.open||!confirmation.open||!valid())return;
+    const others=original.filter(note=>note!==selected);
+    replace(body,heading("currentFileCorrection"),preview(selected),
+      others.length?heading("otherFileNotes"):null,...others.map(preview));
+  });
+  const choice={selected:false,valid,clear:()=>replace(body),approval:{
+    id:row.id,updated:row.updated,position:thread.messages.length-1,version:routeVersion(model),slots}};
+  choice.card=dom("section",{class:"card file-correction"},already?muted("fileCorrectionPresent"):
+    toggle("includeFileCorrection",false,value=>{choice.selected=value;},"includeFileCorrectionNote"),details);
+  return choice;
+}
+async function approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft,correction=null) {
   if(ordinary&&((!research&&!plan)||(context.toolScope.researchPlan===true&&automaticMainOnly(plan))))return true;
   const key=permissionKey(model);
   // Only this freshly reviewed plan may use its main call after all workers hit length.
   const single=plan?.countOnly&&context.toolScope?.researchPlan===true&&!context.toolScope.sustained;
-  const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context,ordinary),
+  const decision=await ask(t("sendToModel"),[...disclosure(model,plan,context,ordinary,correction),
     single?muted("researchCountLimit"):null,
     reviewHistory?muted("historyRouteReview"):reviewDraft?muted("draftRouteReview"):null,
     !currentDestination("model",model)?muted("routeReview"):null],t("send"));
+  correction?.clear();
   if(!decision)return false;
   if(service()?.id!==context.source||permissionKey(model)!==key)throw {error:"consent"};
   if(single)plan.singleReplyApproved=true;
@@ -6194,7 +6237,9 @@ async function sendMessage() {
     // The local planner checks the same ranked notes and budget as dispatch. No
     // note content or IDs are returned in the disclosure or stored in approvals.
     const mainOnly=automaticMainOnly(plan);
-    const checkNotes=(!mode||mainOnly)&&!state.temporary&&preferences.notes&&preferences.confirmEvery===false;
+    const corrected=file&&question&&!history.historyOffset&&replay.at(-2)===thread.messages.at(-1)
+      ?fileCorrectionSource(primary,thread):null;
+    const checkNotes=(!mode||mainOnly)&&!state.temporary&&preferences.notes&&(preferences.confirmEvery===false||!!corrected);
     const revisionAtPreview=memoryRevision;
     const notesForCheck=checkNotes?eligibleNotes():[];
     let candidates=notesForCheck.length?await boundedNotes(notesForCheck,question||text,true):[];
@@ -6204,7 +6249,8 @@ async function sendMessage() {
       // Mark only local candidate objects. A sensitive match must be
       // reviewed, while an unrelated entry cannot change the decision.
       if(noteAccess)for(const n of candidates)if(sensitiveText(n.text))n.review=true;
-      return rpc("context.preview",{...preview,checkNoteUse:true,checkNoteReview:noteAccess||undefined,
+      return rpc("context.preview",{...preview,checkNoteUse:true,reviewFileNotes:!!corrected||undefined,
+        checkNoteReview:noteAccess||undefined,
         memories:candidates,...localScope(candidates)});
     };
     let decision=await inspect();
@@ -6213,7 +6259,7 @@ async function sendMessage() {
       candidates=await boundedNotes(notesForCheck,question||text);
       decision=await inspect();
     }
-    const {usesNotes,reviewNotes,searchFinishRevision,...context}=decision||{};
+    const {usesNotes,reviewNotes,noteSlots,searchFinishRevision,...context}=decision||{};
     delete preview.checkSearchFinish;
     model=models().find(s=>s.id===context?.id);
     if(!current()||!currentResearchPlan(plan)||!model||context.source!==primary.id||
@@ -6271,7 +6317,12 @@ async function sendMessage() {
     const reviewDraft=restoredRoute&&(restoredRoute.id!==model.id||restoredRoute.version!==routeVersion(model));
     const ordinary=!reviewHistory&&!reviewDraft&&ordinaryText(model,context,visible,covered)&&
       (covered||noMemory||((!candidates?.length||usesNotes===false)&&!(mode&&!mainOnly&&preferences.notes&&eligibleNotes().length)));
-    if(!await approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft))return;
+    const correction=corrected&&!ordinary&&!reviewHistory&&!reviewDraft&&!access?.noRecord&&!noMemory&&
+      !context.switched&&!context.needs_compaction&&!access?.sustained&&!preview.mcpId&&!history.historyEvidence.length&&
+      model===primary&&candidates?.length?reviewFileCorrection(model,corrected,noteSlots,candidates,
+        ()=>current()&&revisionAtPreview===memoryRevision):null;
+    if(!await approveSend(model,plan,context,ordinary,reviewHistory,reviewDraft,correction))return;
+    if(correction&&!correction.valid())throw {error:"memory_revoked"};
     if(!current()||!currentResearchPlan(plan)||(checkNotes&&memoryRevision!==revisionAtPreview))throw {error:"consent"};
     const automaticNotes=ordinary&&covered;
     // Keep a negative preflight empty. Reuse the inspected shortlist on a
@@ -6291,6 +6342,21 @@ async function sendMessage() {
         ?{searchFinishRevision}:{finishFromSearch:false}),
       ...(automaticNotes?{automaticNotes:true,memoryRevision:revisionAtPreview}:{}),
       incremental:preferences.incremental,memories:automaticNotes&&usesNotes?candidates:[]};
+    if(correction&&!correction.selected) {
+      // The optional fit pass below checks the native generation only
+      // on inclusion. Recheck a normal review before clearing its draft.
+      const saved=await rpc("read",{record:"prefs",withRevision:true});
+      if(saved?.revision!==revisionAtPreview||saved.value?.notes!==true||!correction.valid())
+        throw {error:"memory_revoked"};
+    }
+    if(correction?.selected) {
+      Object.assign(request,{memories:candidates,...localScope(candidates),replyCorrection:correction.approval});
+      // No draft or history is committed until the exact approved plan fits.
+      const {correctionIncluded,...checked}=await rpc("context.preview",request);
+      if(correctionIncluded!==true||!correction.valid()||JSON.stringify(checked)!==JSON.stringify(context))
+        throw {error:"consent"};
+      request.approvedContext.correctionIncluded=true;
+    }
   } catch(error) {
     // A rejected preflight leaves the original draft intact. Point to the
     // local selection control without opening the file or starting another turn.
@@ -6355,7 +6421,7 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
       if(result.summary.kind!=="total")reply.demoCount=result.summary.characters;
       return;
     }
-    if(!request.automaticNotes)request.memories=await boundedNotes(allowedNotes,question||text);
+    if(!request.automaticNotes&&!request.replyCorrection)request.memories=await boundedNotes(allowedNotes,question||text);
     if(task.cancelled)throw {error:"cancelled"};
     if(permissionKey(model)!==authorized)throw {error:"consent"};
     if(request.searchId===model.id||request.readId===model.id) {
@@ -6374,6 +6440,8 @@ async function runTurn({request,model,message,title,plan,question,text,skipNotes
     if(permissionKey(model)!==authorized)throw {error:"consent"};
     if(request.automaticNotes&&(!acceptsNotes(model)||memoryRevision!==request.memoryRevision||
         request.memories.some(n=>!eligibleCandidate(n))))throw {error:"memory_revoked"};
+    if(request.replyCorrection&&(memoryRevision!==request.memoryRevision||request.memories.some(n=>!eligibleCandidate(n))))
+      throw {error:"memory_revoked"};
     request.memories=request.memories.filter(eligibleCandidate);
     if(request.memories.length) {
       Object.assign(request,localScope(request.memories));

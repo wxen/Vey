@@ -1916,6 +1916,41 @@ struct Task {
         return out;
     }
 
+    // Indices into this local candidate array let a file review show the
+    // exact matched bodies. No note ID or text is added to the approval.
+    static Json noteSlots(const Json& input,const Json& used) {
+        Json slots=Json::array();
+        const auto& rows=input.at("memories");
+        for(const auto& key:used) {
+            const auto it=std::find_if(rows.begin(),rows.end(),[&](const Json& r){return r.contains("id")&&r.at("id")==key;});
+            check(it!=rows.end(),"memory_revoked");
+            slots.push_back(size_t(it-rows.begin()));
+        }
+        return slots;
+    }
+    // Recompute the ordinary selection first. Only one validated scoped
+    // correction may be added. No other note or chat turn may be dropped.
+    static Json includeCorrection(Json& requested,const Json& input) {
+        auto base=agent(requested);
+        const auto& choice=input.at("replyCorrection");
+        const auto& original=base.at("used_memories");
+        check(base.at("omitted_messages")==0,"correction_fit");
+        check(noteSlots(input,original)==choice.at("slots"),"memory_revoked");
+        auto keep=original.get<std::set<std::string>>();
+        const auto chosen=choice.at("id").get<std::string>();
+        if(!keep.insert(chosen).second)return base;
+        Json selected=Json::array();
+        for(auto& item:requested.at("memories"))if(keep.count(item.at("id").get<std::string>())) {
+            if(item.at("id")==chosen)item["pinned"]=true;
+            selected.push_back(std::move(item));
+        }
+        check(selected.size()==keep.size(),"memory_revoked");
+        requested["memories"]=std::move(selected);
+        auto plan=agent(requested);
+        check(plan.at("omitted_messages")==0&&plan.at("used_memories").get<std::set<std::string>>()==keep,
+              "correction_fit");
+        return plan;
+    }
     // An unrelated sensitive note must not trigger review. Only return the
     // boolean, never the matched identifiers, in the preflight response.
     static bool reviewNotes(const Json& input,const Json& selected) {
@@ -2587,6 +2622,25 @@ struct Task {
         // still exists. History may be shortened, never the active turn.
         const int room=result.at("input_budget").get<int>()-query.at("overhead").get<int>();
         check(room>=128,"context");
+        if(input.contains("replyCorrection")) {
+            const auto proxy=selected.value("proxyId","");
+            const Route route{selected,proxy.empty()?Json::object():get(cfg.at("proxies"),proxy)};
+            check(!chatNotes.choice.is_null()&&id(chosen)==source&&id(input,"serviceId")==source&&
+                  !scope.value("noMemory",false)&&!scope.value("noRecord",false)&&!scope.value("currentOnly",false)&&
+                  !input.value("researchPlan",false)&&!input.value("automaticNotes",false)&&!input.value("publicReads",false)&&
+                  !local&&!image&&!remote&&!planning&&worker.empty()&&primaryGrant.is_null()&&
+                  !selected.value("fallback",false)&&chatNotes.choice.at("version")==routeVersion(route)&&
+                  result.at("offset")==0&&!result.value("needs_compaction",false)&&
+                  input.value("historyEvidence",Json::array()).empty(),"consent");
+            if(input.at("op")=="context.preview") {
+                auto draft=plannerInput(input,messages,tools,schemas,selected);
+                draft["budget"]=room;
+                Versions versions;
+                draft["memories"]=eligibleNotes(input,versions);
+                includeCorrection(draft,input);
+            }
+            result["correctionIncluded"]=true;
+        }
         if(input.value("checkNoteUse",false)&&input.value("op","")=="context.preview") {
             if(scope.value("noMemory",false))result["usesNotes"]=false;
             else {
@@ -2598,6 +2652,8 @@ struct Task {
                 const auto used=agent(draft).at("used_memories");
                 result["usesNotes"]=!used.empty();
                 if(input.value("checkNoteReview",false))result["reviewNotes"]=reviewNotes(input,used);
+                if(input.value("reviewFileNotes",false)&&!chatNotes.expected.empty())
+                    result["noteSlots"]=noteSlots(input,used);
             }
         }
         if(result.at("needs_compaction")==true) {
@@ -3824,6 +3880,8 @@ struct Task {
         auto mode = s.value("provider","");
         check(modelProvider(mode),"provider");
         const bool loop=localModel(s);
+        if(input.contains("replyCorrection"))check(input.contains("approvedContext")&&
+            input.at("approvedContext").value("correctionIncluded",false)&&source==target,"consent");
         if(loop) {
             checkLocal(s,host.localHTTP());
             check(input.value("approvedLocal",false)&&route.proxy.empty()&&
@@ -4014,7 +4072,8 @@ struct Task {
         if(automaticNotes)check(requested.at("memories").size()==input.at("memories").size(),"memory_revoked");
         if (input.value("research",false) && !input.value("retrievalQuery","").empty())
             requested["retrieval_query"]=input.at("retrievalQuery");
-        auto plan = isolated?agent(requested):prepareConversation(std::move(requested),input);
+        auto plan = input.contains("replyCorrection")?includeCorrection(requested,input):
+            isolated?agent(requested):prepareConversation(std::move(requested),input);
         auto references=isolated?Json::array():initialNotes(plan,versions);
         if(automaticNotes)check(references.empty()==input.at("memories").empty()&&
             !reviewNotes(input,plan.at("used_memories"))&&plan.value("recovered_turns",Json::array()).empty(),"consent");

@@ -37,7 +37,7 @@ Apple 端末ではメッセージの操作から[テキストを選択](docs/mes
 
 長い返信の途中にある言葉から[以前のメッセージを検索](docs/history-search.md)できます。端末内で検索し、該当箇所の前後を表示します。
 
-Apple デバイスでは、テキストファイルの送信時に[このチャットでの修正を今回の回答にだけ含める](docs/note-scope.md#include-a-correction-with-one-text-file)ことができます。修正した内容はメッセージ本文とは別に渡されます。
+Apple デバイスでは、テキストファイルの送信時に[このチャットでの修正を今回の回答にだけ含める](docs/note-scope.md#include-a-correction-with-one-text-file)ことができます。修正した内容はメッセージ本文とは別に渡されます。Android と Windows では、[添付時に選ばれたメモを確認](docs/note-scope.md#review-a-correction-while-sending-a-text-file)し、必要な場合に今回だけ修正を追加できます。
 
 ページを一度読んだモデルが次のメッセージで同じページを二度求めた場合、DeepSeek の残りの回数内で[一度読み直す](docs/web-routing.md#a-pair-immediately-after-a-successful-read)ことができます。読み直しに料金がかかることがあり、Android と Windows ではモデルへのリクエストも一回増える場合があります。
 
