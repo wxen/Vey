@@ -70,6 +70,8 @@ This requires the same approved automatic account, a public reference returned t
 
 On Apple devices this uses the existing answer-only step. If the reader cannot confirm the update, the host reports the gap and marks the earlier information as potentially stale. Android and Windows previously stopped at this repeated pair. After a usable new read they can issue one additional, potentially billable answer request without tools. A transport failure still ends that path. The ordinary [answer from search results](#answer-from-search-results-if-reading-fails) preference covers a different case where no page text was received.
 
+On Android and Windows the refresh also works through a fixed proxy with direct fallback disabled. The search, both reads and the last answer use the same route. A changed or disabled proxy, a revoked approval or an authentication failure stops the handoff. The setting for answering from search snippets on a failed first read still requires a direct connection. The optional local cache note also stays limited to direct connections.
+
 The [Apple](../tests/apple-research-modes/WebChecks.swift) and [shared client](../platforms/shared/tests/engine.cpp) fixtures check the earlier and current editions, the number of calls and the outcome after a failed refresh.
 
 ## Following a cited record

@@ -962,11 +962,7 @@ Route resolve(Host& host, std::string key, int64_t revision = -1) {
     auto route = service.value("proxyId","");
     return {service, route.empty() ? Json::object() : get(cfg["proxies"],route)};
 }
-bool currentReplyRoute(const Json& cfg,const Route& route,int64_t revision) {
-    if(cfg.value("revision",int64_t(0))!=revision)return false;
-    const auto& services=cfg.at("services");
-    auto service=locate(services,id(route.service));
-    if(service==services.end()||*service!=route.service)return false;
+bool sameProxyRoute(const Json& cfg,const Route& route) {
     if(route.proxy.empty())return true;
     const auto& proxies=cfg.at("proxies");
     auto proxy=locate(proxies,id(route.proxy));
@@ -974,6 +970,13 @@ bool currentReplyRoute(const Json& cfg,const Route& route,int64_t revision) {
     return proxy!=proxies.end()&&proxy->value("url","")==route.proxy.at("url")&&
            proxy->value("routeVersion",int64_t(0))==route.proxy.value("routeVersion",int64_t(0))&&
            proxy->value("enabled",true)&&!proxy->value("disabled",false);
+}
+bool currentReplyRoute(const Json& cfg,const Route& route,int64_t revision) {
+    if(cfg.value("revision",int64_t(0))!=revision)return false;
+    const auto& services=cfg.at("services");
+    auto service=locate(services,id(route.service));
+    if(service==services.end()||*service!=route.service)return false;
+    return sameProxyRoute(cfg,route);
 }
 void account(Host& host, const Route& route, size_t bytes, bool fallback, int64_t replyRevision) {
     const auto& proxy=route.proxy;
@@ -1304,7 +1307,8 @@ struct Task {
                         proof.web=DeepSeekWeb::read;
                         proof.pageReference=true;
                         checkTurn(proof,cfg); // Validate a spent slot without another debit.
-                    } else check(route.web==DeepSeekWeb::read&&route.pageReference&&route.automaticWeb,"consent");
+                    } else check(route.web==DeepSeekWeb::read&&route.pageReference&&route.automaticWeb&&
+                                 sameProxyRoute(cfg,route),"consent");
                     const auto position=webTurns.find(webTurn);
                     check(position!=webTurns.end()&&!position->second.workers&&position->second.searches&&
                           position->second.pages==(req.modelRequest?2u:1u),"consent");
@@ -3565,12 +3569,20 @@ struct Task {
             (!prefs.contains("instructions")||prefs.at("instructions")=="")&&
             (!prefs.contains("description")||prefs.at("description")=="native");
     }
-    static bool plainRoute(const Route& route) {
-        const auto& s=route.service;
-        return s.is_object()&&route.proxy.empty()&&s.value("proxyId","").empty()&&
-            !s.value("fallback",false)&&s.value("enabled",true)&&!s.value("disabled",false)&&
+    static bool fixedService(const Json& s) {
+        return s.is_object()&&!s.value("fallback",false)&&s.value("enabled",true)&&!s.value("disabled",false)&&
             !s.contains("binding")&&!s.value("legacy",false)&&s.contains("routeVersion")&&
             s.at("routeVersion").is_number_integer()&&s.at("routeVersion")>0;
+    }
+    static bool plainRoute(const Route& route) {
+        return route.proxy.empty()&&route.service.is_object()&&route.service.value("proxyId","").empty()&&
+            fixedService(route.service);
+    }
+    static bool fixedPageRoute(const Route& route) {
+        if(route.proxy.empty())return plainRoute(route);
+        return fixedService(route.service)&&route.service.value("proxyId","")==id(route.proxy)&&
+            route.proxy.contains("routeVersion")&&route.proxy.at("routeVersion").is_number_integer()&&
+            route.proxy.at("routeVersion")>0&&route.proxy.value("enabled",true)&&!route.proxy.value("disabled",false);
     }
 
     // Optional local explanation for one failed request. A settings read or
@@ -4215,7 +4227,7 @@ struct Task {
             (!webTurn||referenceReader||readId.empty());
         const bool canRefresh=canShareLookup&&officialDeepSeek&&webTurn&&referenceReader&&
             !automaticNotes&&!typedQuestion.empty()&&customInstructions.empty()&&
-            !s.value("fallback",false)&&(!s.contains("params")||s.at("params").empty());
+            fixedPageRoute(route)&&(!s.contains("params")||s.at("params").empty());
         std::string previousPageID;
         const bool mayFinish=canCloseRead();
         std::string hostedReadIssue;
@@ -4273,9 +4285,11 @@ struct Task {
             // diagnostic must never make an otherwise usable request fail.
             if(round==0&&reportActivity&&officialDeepSeek&&source==target&&
                (!s.contains("legacy")||s.at("legacy").is_boolean())&&
-               (!s.contains("fallback")||s.at("fallback").is_boolean())&&plainRoute(route))
+               (!s.contains("fallback")||s.at("fallback").is_boolean())&&(canRefresh||plainRoute(route)))
                 sentToolList=wire.contains("tools")&&wire.at("tools").is_array()&&!wire.at("tools").empty();
-            const bool finalToolResults=sentToolList&&round>0&&parameters.value("answerFromResults",false)&&
+            // A tool-free evidence envelope is also valid on a fixed proxy.
+            // The cache explanation is a separate direct-route diagnostic.
+            const bool evidenceEnvelope=sentToolList&&round>0&&parameters.value("answerFromResults",false)&&
                 !wire.contains("tools")&&!wire.contains("functions")&&startedCalls>0&&
                 (nonWebResult||(delivery.known&&(delivery.searches||delivery.pages)));
             if(round==1&&finishSearches&&(terminal||delivery.searches!=finishSearches||
@@ -4283,7 +4297,7 @@ struct Task {
             if(!previousPageID.empty()&&!WebDelivery::deliveredTail(messages,wire,"page_read",0))
                 previousPageID.clear();
             if(refreshPage) {
-                check(terminal&&finalToolResults&&wire.contains("messages")&&
+                check(terminal&&canRefresh&&evidenceEnvelope&&wire.contains("messages")&&
                       completedCalls==callsMade&&delivery.pages==2,"consent");
                 check(jsonCost(wire.at("messages"))<=static_cast<size_t>(inputLimit),"context");
             }
@@ -4733,7 +4747,7 @@ struct Task {
                         delivery.projectLinks(reply);
                     }
                     if(answeredRead)reply["hostedReadIssue"]=hostedReadIssue;
-                    if(finalToolResults)reply["finalToolResults"]=true;
+                    if(evidenceEnvelope&&plainRoute(route))reply["finalToolResults"]=true;
                 }
                 // Only a completed follow-up round can deliver a material
                 // receipt. No excerpts are placed in progress or diagnostics.

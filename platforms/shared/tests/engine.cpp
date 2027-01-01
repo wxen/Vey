@@ -2214,12 +2214,12 @@ void combinedTools() {
 void deepSeekWeb() {
     const std::string root="https://api.deepseek.com",page="https://example.com/library",
         proxy="https://userX:onlyForMock@proxy.example:443",question="Find the library hours.";
-    auto save=[&](Mock& m,std::string base,bool relay=false) {
+    auto save=[&](Mock& m,std::string base,bool relay=false,bool fallback=true) {
         auto model=demoService();
         model.update({{"provider","deepseek"},{"model","deepseek-v4-flash"},{"baseURL",base},{"stream",false}});
         if(relay) {
             m.call({{"op","proxy.save"},{"value",{{"id","relay"},{"name","Proxy"},{"url",proxy}}}});
-            model.update({{"proxyId","relay"},{"fallback",true}});
+            model.update({{"proxyId","relay"},{"fallback",fallback}});
         }
         auto config=m.call({{"op","service.save"},{"value",model}});
         m.data["data-prefs"]=Json{{"model","model"},{"modelVersion",config.at("services")[0].at("routeVersion")}}.dump();
@@ -2366,11 +2366,15 @@ void deepSeekWeb() {
     }
     // A fresh observation can still fit when the new model message
     // requests the same delivered page twice. Never try the sibling again.
-    for(int format:{0,1,2})for(const std::string mode:{"fresh","earlier-pair","partial","earlier-partial","second-failed",
-                                 "changed","mixed","third","missing","manual","cancel","withdraw",
-                                 "stale","before-answer","reused","tight","wrong","empty","escaped","extra","unissued-first","spaces","too-long","missing-first"}) {
+    for(bool fixed:{false,true})for(int format:{0,1,2})for(const std::string mode:{
+        "fresh","earlier-pair","partial","earlier-partial","second-failed","changed","mixed","third",
+        "missing","manual","cancel","withdraw","stale","before-answer","reused","tight","wrong","empty",
+        "escaped","extra","unissued-first","spaces","too-long","missing-first","proxy-rejected",
+        "proxy-edited","proxy-withdrawn","proxy-before-answer"}) {
+        const bool proxyCase=mode.find("proxy-")==0;
+        if(proxyCase&&!fixed)continue;
         Mock m;
-        save(m,root);
+        save(m,root,fixed,false);
         if(format) {
             auto config=Json::parse(m.data.at("services"));
             config["services"][0]["stream"]=true;
@@ -2390,15 +2394,25 @@ void deepSeekWeb() {
             prefs["confirmEvery"]=true;
             m.data["data-prefs"]=prefs.dump();
         };
+        auto changeProxy=[&] {
+            auto cfg=Json::parse(m.data.at("services"));
+            auto& relay=cfg.at("proxies").front();
+            if(mode=="proxy-withdrawn")relay["disabled"]=true;
+            else relay["routeVersion"]=relay.at("routeVersion").get<int>()+1;
+            m.data["services"]=cfg.dump();
+        };
         m.onWebStatus=[&](const Json& event) {
             if(event.at("stage")=="reading"&&++readEvents==2) {
+                if(mode=="proxy-edited"||mode=="proxy-withdrawn")changeProxy();
                 if(mode=="withdraw")withdraw();
                 if(mode=="cancel")cancel("test");
                 if(mode=="stale")end(m,q);
             }
             if(mode=="before-answer"&&reads==2&&event.at("stage")=="pageReceived")withdraw();
+            if(mode=="proxy-before-answer"&&reads==2&&event.at("stage")=="pageReceived")changeProxy();
         };
         auto produce=[&](const Request& req,const Sink& sink) {
+            assert(req.proxy==(fixed?proxy:""));
             const auto body=Json::parse(req.body);
             if(!req.modelRequest) {
                 if(req.url==root+"/v1/tools/search") {
@@ -2406,6 +2420,7 @@ void deepSeekWeb() {
                     return response(req,sink);
                 }
                 assert(req.url==root+"/v1/tools/fetch"&&body.at("url")==page&&++reads<=2);
+                if(reads==2&&mode=="proxy-rejected")return Response{0,407,{},{}};
                 if(reads==2&&mode=="second-failed")return Response{404,0,{},{}};
                 if(reads==2&&mode=="empty") {
                     sink(R"({"content":""})");
@@ -2497,18 +2512,24 @@ void deepSeekWeb() {
         const bool invalid=mode=="mixed"||mode=="missing"||mode=="missing-first"||mode=="extra"||
             mode=="spaces"||mode=="too-long";
         const bool wrong=mode=="wrong"||mode=="unissued-first";
-        const bool contact=success||mode=="second-failed"||mode=="empty"||mode=="before-answer";
+        const bool contact=success||mode=="second-failed"||mode=="empty"||mode=="before-answer"||
+            mode=="proxy-before-answer"||mode=="proxy-rejected";
+        if(fixed) {
+            const auto relay=Json::parse(m.data.at("services")).at("proxies").front();
+            assert(relay.at("requests")==models+searches+reads&&relay.value("fallbacks",0)==0);
+        }
         assert(searches==1&&reads==(contact?2:1)&&prompts(m)==0);
         assert(models==(success?4:3)&&packet.at("ok")==success);
         if(invalid||wrong)assert(readEvents==1);
         if(success) {
             const auto& reply=packet.at("value");
-            assert(reply.at("text")=="New answer");
+            assert(reply.at("text")=="New answer"&&reply.contains("finalToolResults")==!fixed);
             activity(reply,4,initialPair?5:4,3);
             webReceipt(reply,1,2);
         } else {
             assert(!packet.contains("value"));
-            const std::string expected=mode=="second-failed"?"http":mode=="empty"?"web_failed":
+            const std::string expected=mode=="proxy-rejected"?"proxy_auth":proxyCase?"consent":
+                mode=="second-failed"?"http":mode=="empty"?"web_failed":
                 mode=="cancel"?"cancelled":mode=="reused"?"agent":wrong?"web_url":
                 invalid?"tool":mode=="manual"||mode=="withdraw"||mode=="stale"||mode=="before-answer"?
                 "consent":"loop";
