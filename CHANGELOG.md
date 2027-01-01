@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.9.0 Candidate · Build 24
 
 - On Android and Windows, let the selected model [search eligible saved notes](docs/note-scope.md#let-the-model-search-during-a-reply) during an ordinary answer. Reuse the existing note permission, keep a separate Tools switch and distinguish later matches from the initial selection.
 - Preserve the short streaming updates for an unused note lookup. Discard a waiting update when the note permission changes.

@@ -33,7 +33,7 @@ Vey 是一款本地优先的 AI 对话应用，支持 iPhone、iPad、Mac、Wind
 
 Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions.md)，跨段落、列表和表格连续选择，或切换到 Markdown 原文。切换会话或导出格式后，旧的读取结果会失效。
 
-## 1.8.0 之后的开发进展
+## Vey 1.9.0 · 开发构建 24
 
 记得长回答中间的一句话，也能在本机[找到原消息](docs/history-search.md)，直接看匹配处的前后文。
 

@@ -33,7 +33,7 @@ A [reply heading](tests/apple-markdown/README.md) now ends at the next line. Lis
 
 On Apple devices, [select text](docs/message-actions.md) across paragraphs, lists and tables, or switch to the original Markdown. Chat exports now retire stale reads when you change conversations or formats.
 
-## In development after 1.8.0
+## Vey 1.9.0 · Build 24 in development
 
 [Find an earlier message](docs/history-search.md) by a phrase from the middle of a long reply. View the matching words in context. The search runs on this device.
 
