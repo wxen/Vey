@@ -6,6 +6,13 @@ const assert=require("node:assert/strict");
 const {spawnSync}=require("node:child_process");
 const {setup}=require("./context.cjs");
 const driverPath=require("./driver-path.cjs");
+const flowLimitMs=120000;
+function native(name,input) {
+  // A synchronous helper can block the event loop that guards an approval.
+  const proc=spawnSync(driverPath(name),[],{input,encoding:"utf8",maxBuffer:16*1024*1024,timeout:flowLimitMs});
+  assert.equal(proc.status,0,String(proc.error||proc.stderr));
+  return proc.stdout;
+}
 const pair=(u,a)=>[{role:"user",text:u},{role:"assistant",text:a}];
 const short={id:"local",model:"basic",name:"Selected",provider:"openai",baseURL:"https://demo.invalid/v1",
   stream:false,contextWindow:4096};
@@ -22,9 +29,7 @@ function fixture(host,lang,{first=short,second=long,messages=baseline,temporary=
     proxies:[{...proxy,url:"https://fixture:unused@relay.invalid:443"}]};
   app.bridge["context.preview"]=app.bridge.chat=(command,done,emit)=>{
     const input=JSON.stringify({testProfile,testResponse:response,command})+"\n";
-    const proc=spawnSync(driverPath("outbound"),[],{input,encoding:"utf8",maxBuffer:16*1024*1024});
-    assert.equal(proc.status,0,String(proc.error||proc.stderr));
-    const row=JSON.parse(proc.stdout);
+    const row=JSON.parse(native("outbound",input));
     if(command.op==="chat")app.transport.push(row);
     else {
       assert.equal(row.calls,0);
@@ -298,10 +303,8 @@ async function unicodeRestart() {
   }
   const keys=["thread-current","index"];
   const commands=[...ops,...keys.map(record=>({id:"read-"+record,op:"read",record}))];
-  const proc=spawnSync(driverPath("catalog"),[],{
-    input:commands.map(q=>JSON.stringify(q)).join("\n")+"\n",encoding:"utf8"});
-  assert.equal(proc.status,0,proc.stderr);
-  const rows=proc.stdout.trim().split("\n").map(row=>JSON.parse(row));
+  const output=native("catalog",commands.map(q=>JSON.stringify(q)).join("\n")+"\n");
+  const rows=output.trim().split("\n").map(row=>JSON.parse(row));
   for(const [i,r] of rows.entries()){assert(r.ok);assert.equal(r.id,commands[i].id);}
   const reopened=await restart("android",Object.fromEntries(keys.map((k,i)=>[k,rows[ops.length+i].value])));
   assert.equal(reopened.api.scope().state.messages[0].text,text);
@@ -435,26 +438,42 @@ async function attachmentHistory(host) {
   assert.equal(first.app.transport.at(-1).calls,0);
 }
 
-async function main() {
-  await completedEvidence();
-  for(const host of ["android","windows"])await attachmentHistory(host);
-  console.log("Whole attachment history, legacy markers, review binding and explicit evidence passed.");
-  for(const host of ["windows","android"])await legacyRestart(host);
-  for(const error of ["network","model_refused","cancelled"])await failedWrite("windows",error);
-  await unicodeRestart();
-  for(const stream of [false,true])await partialRestart(stream);
-  console.log("Route-sized evidence, restarted legacy and failed records, supplementary previews and partial replies passed.");
-  await routedWeb();
-  for(const host of ["android","windows"]) {
-    for(let lang=0;lang<3;lang++){await settings(host,lang);await review(host,lang);}
-    await limits(host);
+// Instrumented builds can spend much longer than a single approval
+// deadline on several independent multi-megabyte sends combined. Start
+// a new timer for each flow and keep fixture text out of error labels.
+async function runFlow(flow,...args) {
+  const label=flow===large?args[0]:[flow.name,...args].join("/");
+  let timer;
+  const started=performance.now();
+  try {
+    const expired=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error("No completion for "+label)),flowLimitMs);
+    });
+    await Promise.race([flow(...args),expired]);
+    assert(performance.now()-started<flowLimitMs,"Time limit exceeded for "+label);
+  } finally {
+    clearTimeout(timer);
   }
-  await large("ASCII history",pair("START","A".repeat(2988000)+" END"),"Keep all markers.",0);
-  await large("Multilingual",pair("记号","東京界".repeat(220000)+" 終"),"完整保留",0);
-  await large("One large message",[],"A".repeat(2990000)+" END",0);
-  await large("Over 3 MiB, whole turns",[...pair("old","0".repeat(210000)),...pair("KEEP","A".repeat(2988000))],
+}
+async function main() {
+  await runFlow(completedEvidence);
+  for(const host of ["android","windows"])await runFlow(attachmentHistory,host);
+  console.log("Whole attachment history, legacy markers, review binding and explicit evidence passed.");
+  for(const host of ["windows","android"])await runFlow(legacyRestart,host);
+  for(const error of ["network","model_refused","cancelled"])await runFlow(failedWrite,"windows",error);
+  await runFlow(unicodeRestart);
+  for(const stream of [false,true])await runFlow(partialRestart,stream);
+  console.log("Route-sized evidence, restarted legacy and failed records, supplementary previews and partial replies passed.");
+  await runFlow(routedWeb);
+  for(const host of ["android","windows"]) {
+    for(let lang=0;lang<3;lang++){await runFlow(settings,host,lang);await runFlow(review,host,lang);}
+    await runFlow(limits,host);
+  }
+  await runFlow(large,"ASCII history",pair("START","A".repeat(2988000)+" END"),"Keep all markers.",0);
+  await runFlow(large,"Multilingual",pair("记号","東京界".repeat(220000)+" 終"),"完整保留",0);
+  await runFlow(large,"One large message",[],"A".repeat(2990000)+" END",0);
+  await runFlow(large,"Over 3 MiB, whole turns",[...pair("old","0".repeat(210000)),...pair("KEEP","A".repeat(2988000))],
     "Answer.",2,{...long,contextWindow:2000000});
   console.log("Window controls, consent, UTF-8 boundaries and serialized payloads passed.");
 }
-const timeout=setTimeout(()=>{throw Error("Approval left pending");},120000);
-main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(timeout));
+main().catch(e=>{console.error(e);process.exitCode=1;});
