@@ -22,7 +22,8 @@ def compile_core(compiler: Path | str, out: Path, native: list[Path], flags: lis
     """Compile separate translation units and reuse objects only for matching inputs."""
     out.mkdir(parents=True, exist_ok=True)
     includes = [ROOT / "vendor", SHARED / "native"]
-    sources = [SHARED / "native/engine.cpp", *native]
+    engine = SHARED / "native/engine.cpp"
+    sources = [engine, *native]
     inputs = [ROOT / "vendor/nlohmann/json.hpp", *sorted((SHARED/"native").glob("*.h*"))]
     for folder in sorted({path.parent for path in native}):
         inputs.extend(sorted(folder.glob("*.h*")))
@@ -41,6 +42,13 @@ def compile_core(compiler: Path | str, out: Path, native: list[Path], flags: lis
 
     def one(source: Path) -> Path:
         digest = fingerprint.copy()
+        if source == engine:
+            # The coordinator also includes headers outside the platform
+            # tree. The host and SDK objects do not depend on these files.
+            for header in sorted((ROOT / "core/include").rglob("*.h*")):
+                data = header.read_bytes()
+                digest.update(repr((header.relative_to(ROOT).as_posix(), len(data))).encode())
+                digest.update(data)
         digest.update(source.read_bytes())
         key = digest.hexdigest()
         obj, stamp = out / (source.stem + ".o"), out / (source.stem + ".sha256")

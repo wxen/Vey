@@ -203,6 +203,8 @@ Version 1 accepts the supported Sub2API model provider adapter only. A catalog c
 
 Use the pinned repositories under [vendor](../../vendor) by default. For coordinated development, set VEY_SDK_ROOT to the absolute path of a separate SDK workspace containing the same three projects. Never commit local credentials, traces, mock runtime state or signing keys.
 
+Run `python3 -IB platforms/shared/tests/build_inputs.py` with a local C++17 compiler to check the Android and Windows incremental builds. The fixture changes a shared core header without changing its length or timestamp and runs the linked result. The engine must rebuild while the other objects remain reusable.
+
 Run the integration checks with a C++17 compiler and ASan/UBSan. Use SANITIZE=0 only when the toolchain lacks sanitizers.
 
 ~~~sh
