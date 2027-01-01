@@ -53,7 +53,54 @@ extension Checks {
         print("Optional title insertion retained edits, UTF-8 limits and exact first-line ownership.")
     }
 
+    private static func pairedNoteChecks(_ path: URL) async throws {
+        let store = LocalStore(at: path, origin: "paired-notes")
+        let chat = Conversation(title: "Harbor schedule")
+        let user = Message(role: "user", text: "Where do we meet?")
+        let body = "Use the south gate. " + String(repeating: "Bring the original pass. ", count: 10)
+        let source = Recall(text: body, tags: ["Ship-217", "Pier-451"], scope: chat.id)
+        let other = Recall(text: body, tags: ["Route-782"])
+        let short = Recall(text: "Use the stairs.", tags: ["Steps-213", "Ramp-317"])
+        try await store.persist(chat, messages: [user])
+        for note in [source, other, short] { try await store.save(note, document: false) }
+        var prefs = Preferences()
+        prefs.useMemory = true
+        let agent = Agent(prefs: prefs, store: store, events: { _ in }, allow: { _ in false })
+        let turn = UserTurn(conversation: chat, history: [user], research: false, image: nil, mime: nil)
+        let (_, _, bench) = try await agent.prepare(turn, routes: [Service.preset(.chat, "openai-responses")])
+
+        func check(_ queries: [String], _ expected: [Recall], shared: Bool) async throws {
+            let calls: [Object] = queries.map { ["id": uuid(), "name": "memory_search", "arguments": ["query": $0]] }
+            let assistant: Object = ["role": "assistant", "content": "", "calls": calls]
+            var batch = try FollowUpBatch(assistant: assistant, pending: calls, capacity: 4096, bench: bench)
+            var full = [assistant]
+            for (index, call) in calls.enumerated() {
+                let result = try await bench.run(call)
+                precondition(result.enteredHandler && result.outcome == .matches(1))
+                precondition(result.evidence.memories == [expected[index]] && result.content == expected[index].text)
+                full.append(result.message)
+                try batch.append(result, at: index)
+            }
+            let fitted = try batch.finish(capacity: 4096)
+            let charge = try ContextPlan.toolAllowance(full)
+            let rows = fitted.messages.dropFirst()
+            precondition(fitted.charge == charge && rows.map { $0.string("tool_call_id") } == calls.map { $0.string("id") })
+            let receipt = "Same saved note as the preceding result in this pair. Count one source."
+            let contents = shared ? [body, receipt] : expected.map(\.text)
+            precondition(rows.map { $0.string("content") } == contents)
+        }
+        try await check(["Ship-217", "Pier-451"], [source, source], shared: true)
+        try await check(["Ship-217", "Route-782"], [source, other], shared: false)
+        try await check(["Steps-213", "Ramp-317"], [short, short], shared: false)
+        var changed = source
+        changed.text = "Use the north gate."
+        changed.updated += 1
+        try await store.save(changed, document: false)
+        try await check(["Ship-217"], [changed], shared: false)
+    }
+
     static func noteChecks(_ path: URL) async throws {
+        try await pairedNoteChecks(path.appendingPathExtension(uuid()))
         noteTitleEdits()
         try await duplicateSourceChecks(path.appendingPathExtension(uuid()))
         try await notebookEditChecks(path.appendingPathExtension(uuid()))

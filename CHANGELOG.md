@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Keep [one complete copy of a repeated local note](docs/note-scope.md#multiple-searches-for-the-same-note) in eligible batches. Run each search and retain its own result. Keep the original allowance for the next model request.
+
 ## 1.9.0 Candidate · Build 24
 
 - On Android and Windows, let the selected model [search eligible saved notes](docs/note-scope.md#let-the-model-search-during-a-reply) during an ordinary answer. Reuse the existing note permission, keep a separate Tools switch and distinguish later matches from the initial selection.

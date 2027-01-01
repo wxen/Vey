@@ -8,6 +8,7 @@
 #include <iostream>
 #include <map>
 #include <thread>
+#include <vector>
 
 using namespace vey::client;
 namespace {
@@ -169,7 +170,7 @@ int64_t now() {
 
 // A question about a file can miss the relevant note initially. The next
 // proposal should be able to look it up on exactly the reviewed route.
-struct LookupProfile final:Profile {
+struct LookupProfile:Profile {
     std::string race,query="library reading room";
     bool hit=true,invalid=false;
     int lookups=0;
@@ -201,7 +202,9 @@ struct LookupProfile final:Profile {
         return command;
     }
     Json approve(bool corrected=true,bool savedGrant=true) {
-        auto command=draft(corrected,savedGrant);
+        return approveDraft(draft(corrected,savedGrant),savedGrant);
+    }
+    Json approveDraft(Json command,bool savedGrant) {
         auto choice=ok(command);
         assert(!choice.at("usesNotes").get<bool>()&&choice.at("toolScope").at("noteLookup")==true);
         for(const auto* name:{"checkNoteUse","checkNoteReview"})command.erase(name);
@@ -276,6 +279,148 @@ struct LookupProfile final:Profile {
         return {200,0,{},{}};
     }
 };
+// Inspect the provider's actual result rows. A distinct-note count alone
+// cannot tell us which records survived a constrained continuation.
+struct GroupedLookup final:LookupProfile {
+    std::vector<std::vector<std::string>> batches;
+    Json records=Json::array(),results=Json::array();
+    size_t proposals=0;
+
+    std::string add(std::string words,size_t bytes) {
+        assert(words.size()<=bytes);
+        words.resize(bytes,'x');
+        records.push_back({{"id","private-label-"+std::to_string(records.size())},
+                           {"text",words},{"updated",30-records.size()}});
+        return words;
+    }
+    Json command() {
+        auto q=draft(false,true);
+        save("memory",records);
+        auto settings=load("prefs");
+        settings["budget"]=q["budget"]=4096;
+        save("prefs",settings);
+        q["memoryRevision"]=revision();
+        q["memories"]=records;
+        return approveDraft(q,true);
+    }
+    void complete(size_t distinct) {
+        const auto answer=ok(command());
+        assert(requests==static_cast<int>(batches.size())+1&&lookups==static_cast<int>(proposals));
+        assert(answer.at("info").at("memoryCount")==0&&!answer.contains("initialContext"));
+        assert(answer.at("info").at("lookupNotes")==distinct);
+    }
+    Response request(const Request& req,const Sink& sink,const std::atomic_bool&) override {
+        assert(req.modelRequest&&req.url=="https://demo.invalid/v1/chat/completions");
+        assert(req.body.find("private-label-")==std::string::npos);
+        if(!requests)for(const auto& row:records)
+            assert(req.body.find(row.at("text").get<std::string>())==std::string::npos);
+        const auto packet=Json::parse(req.body);
+        size_t i=0;
+        for(const auto& m:packet.at("messages"))if(m.at("role")=="tool") {
+            assert(m.at("tool_call_id")=="find-"+std::to_string(i));
+            const auto result=Json::parse(m.at("content").get<std::string>());
+            if(i<results.size())assert(results.at(i)==result);
+            else results.push_back(result);
+            ++i;
+        }
+        assert(i==proposals);
+        const size_t round=requests++;
+        assert(round<=batches.size());
+        Json message{{"role","assistant"},{"content","Accepted."}};
+        if(round<batches.size()) {
+            message["content"]="";
+            for(const auto& term:batches[round]) {
+                const Json args{{"query",term}};
+                const Json fn{{"name","memory_search"},{"arguments",args.dump()}};
+                message["tool_calls"].push_back({{"id","find-"+std::to_string(proposals++)},
+                    {"type","function"},{"function",fn}});
+            }
+        }
+        const Json choice{{"message",message},{"finish_reason",round<batches.size()?"tool_calls":"stop"}};
+        assert(sink(Json{{"choices",Json::array({choice})}}.dump()));
+        return {200,0,{},{}};
+    }
+};
+void groupedLookupChecks() {
+    const auto full=[](const std::string& text){return Json{{"notes",Json::array({text})}};};
+    const auto shared=[](int lookup,int position,Json notes=Json::array()) {
+        const Json ref{{"lookup",lookup},{"note",position}};
+        return Json{{"notes",notes},{"also_matched_1based",Json::array({ref})}};
+    };
+    {
+        // At this budget two full copies allowed an answer, but the final
+        // distinct fact was clipped. All three searches still run.
+        GroupedLookup p;
+        const auto a=p.add("The cedar room overlooks the river. ",4820);
+        const auto b=p.add("Lantern kits are stored downstairs. ",1500);
+        p.batches={{"cedar","river","lantern"}};
+        p.complete(2);
+        assert(p.results==Json::array({full(a),shared(1,1),full(b)}));
+    }
+    {
+        // Even when a short reference would fit, preserve an exhausted
+        // budget. Do not start a previously unaffordable model request.
+        GroupedLookup p;
+        p.add("The cedar room overlooks the river. ",5140);
+        p.add("Lantern kits are stored downstairs. ",1500);
+        p.batches={{"cedar","river","lantern"}};
+        const auto result=p.call(p.command());
+        assert(result.at("ok")==false&&result.at("error")=="context");
+        assert(p.requests==1&&p.lookups==3);
+    }
+    {
+        // Savings from the first message must not admit an oversized
+        // record in the next message at the expense of a smaller fact.
+        GroupedLookup p;
+        const auto a=p.add("The cedar room overlooks the river. ",4100);
+        p.add("Lantern kits are stored downstairs. ",5300);
+        const auto b=p.add("A compass is available at reception. ",1200);
+        p.batches={{"cedar","river"},{"lantern","compass"}};
+        p.complete(2);
+        const Json clipped{{"notes",Json::array()},{"limited",true}};
+        assert(p.results==Json::array({full(a),shared(1,1),clipped,full(b)}));
+    }
+    {
+        // The second lookup contains two new rows and one earlier match.
+        // Positions refer to its visible array. A new batch gets fresh text.
+        GroupedLookup p;
+        const auto a=p.add("Clubhouse cedar. ",180);
+        const auto b=p.add("Clubhouse willow. ",180);
+        const auto c=p.add("Clubhouse maple. ",180);
+        p.batches={{"cedar","clubhouse","maple","willow"},{"cedar"}};
+        p.complete(3);
+        assert(p.results==Json::array({full(a),shared(1,1,Json::array({b,c})),shared(2,2),shared(2,1),full(a)}));
+    }
+    {
+        // Equal text can belong to two distinct records with different tags.
+        GroupedLookup p;
+        const auto a=p.add("The main desk can issue tickets. ",180);
+        p.add(a,180);
+        p.records.at(0)["tags"]=Json::array({"balcony"});
+        p.records.at(1)["tags"]=Json::array({"terrace"});
+        p.batches={{"balcony","terrace"}};
+        p.complete(2);
+        assert(p.results==Json::array({full(a),full(a)}));
+    }
+    {
+        // An invalid sibling keeps ordinary per-call replies.
+        GroupedLookup p;
+        const auto a=p.add("The cedar room overlooks the river. ",180);
+        p.batches={{"cedar","river","  "}};
+        p.complete(1);
+        assert(p.results.at(0)==full(a)&&p.results.at(1)==full(a)&&p.results.at(2).at("error")=="invalid_arguments");
+    }
+    {
+        GroupedLookup p;
+        p.add("The cedar room overlooks the river. ",180);
+        p.batches={{"cedar","river"}};
+        p.race="withdraw";
+        const auto result=p.call(p.command());
+        assert(!result.at("ok").get<bool>()&&p.lookups==2&&p.requests==1);
+        assert(result.at("error")=="consent"||result.at("error")=="memory_revoked");
+    }
+}
+
 void lookupChecks() {
     for(bool corrected:{false,true})for(bool automatic:{false,true})for(const std::string mode:{"match","none","invalid"}) {
         LookupProfile p;
@@ -628,6 +773,7 @@ void race() {
 }
 } // namespace
 int main() {
-    lookupChecks();fileReviewChecks();mutationChecks();creationGuards();deliveryChecks();researchChecks();revokeChecks();race();
+    lookupChecks();groupedLookupChecks();fileReviewChecks();mutationChecks();creationGuards();
+    deliveryChecks();researchChecks();revokeChecks();race();
     std::cout<<"Protected chat corrections passed creation, atomicity, stale sources, provider bytes, revalidation and concurrent writers.\n";
 }

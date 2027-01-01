@@ -89,6 +89,19 @@ A lookup never calls a web service or an MCP connector. A web tool proposed afte
 
 [Native lookup and withdrawal checks](../platforms/shared/tests/chat-corrections.cpp) · [Shared interface tests](../platforms/shared/tests/note-lookup.cjs) · [Deferred stream tests](../platforms/shared/tests/reply-release.cpp)
 
+## Multiple searches for the same note
+
+The source after build 24 can reduce repeated note text in a single model message. For example, a lookup for a reading room and another for its building may return the very same saved entry. Both searches run, both are checked and both keep their own call IDs. The model can receive one complete passage and a short reference to that passage.
+
+This applies to local note searches. Two records with identical wording and different identities stay separate. A new model message starts without any references from this batch. A new user question can therefore retrieve an edited note. A changed permission or source can still interrupt a pending send. The first selection of notes in the conversation stays unchanged. Web lookups follow their [own refresh rules](web-routing.md#when-the-model-checks-the-same-source-again).
+
+- Apple devices can shorten the second result of an eligible pair after both complete results fit. Each must be a single matching entry with the same identity, revision and body. Short text, incomplete excerpts and mixed tool batches keep ordinary handling.
+- On Android and Windows, eligible ordinary requests in one message can refer to a passage from an earlier lookup in that message. The return field `also_matched_1based` gives the lookup number and the position in its visible `notes` array, both starting at one. These are temporary positions. No notebook identifiers are added. A separate passage in the last result may fit where a second copy previously took the available space.
+
+Vey still checks the previous budget charge before allowing another model request. This prevents smaller receipts from enabling another request on a previously exhausted path. A model can still choose a different next action based on the content it receives. The changes offer no guarantee about provider caching, billed input or the quality of an individual answer.
+
+[Apple result checks](../tests/apple-host/NoteChecks.swift) · [Shared client checks](../platforms/shared/tests/chat-corrections.cpp)
+
 ## What remains
 
 Existing messages, summaries and copies of the note can still include the same words. Editing the original note preserves its identity. A second note with the same text has a different identity. Removing a match also leaves room for other relevant or distracting entries. Review the next reply’s list if the subject changes.

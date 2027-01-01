@@ -309,6 +309,41 @@ struct ContextPlan: Sendable {
 /// provider exchange. Only the new batch can be reduced, using its local provenance.
 /// The caller has already charged previous messages, schemas and wire-only data.
 struct FollowUpBatch {
+    // Both searches execute and produce independent outcomes. This local
+    // evidence is discarded with this assistant batch.
+    private struct NotePair {
+        static let receipt = "Same saved note as the preceding result in this pair. Count one source."
+        let scope: String
+        private var first: Recall?
+        private(set) var repeated = false
+
+        init?(_ pending: [Object], bench: ToolBench) {
+            guard pending.count == 2, !bench.privateMode, !bench.researchTurn, !bench.externalContext,
+                  bench.cacheableChat, !bench.alternateAccount, bench.prefs.useMemory, !bench.prefs.confirmEveryTime,
+                  bench.evidence.documents.isEmpty,
+                  bench.bindings.object("memory_search")["source"] as? String == "",
+                  pending[0].string("id") != pending[1].string("id"),
+                  pending.allSatisfy({ call in
+                      let args = call.object("arguments")
+                      return call.string("name") == "memory_search" && bench.canBegin(call)
+                          && !call.string("id").isEmpty && args.count == 1
+                          && (1...2048).contains(args.string("query").utf8.count)
+                  }) else { return nil }
+            scope = bench.scope
+        }
+
+        mutating func record(_ result: ToolDelivery, at offset: Int) {
+            guard result.name == "memory_search", result.enteredHandler, !result.approvalMissing,
+                  result.outcome == .matches(1), result.evidence.documents.isEmpty,
+                  result.evidence.memories.count == 1, let item = result.evidence.memories.first,
+                  item.available(in: scope), (128...8192).contains(item.text.utf8.count),
+                  result.content.utf8.elementsEqual(item.text.utf8) else { return }
+            if offset == 0 { first = item }
+            else if let first, first == item, first.text.utf8.elementsEqual(item.text.utf8) { repeated = true }
+        }
+    }
+    private var notePair: NotePair?
+
     /// A batch of local reads of the same explicitly attached text. Keep
     /// this out of remote, mixed and saved-library batches, even when an
     /// external method has the same name as the built-in lookup.
@@ -587,6 +622,7 @@ struct FollowUpBatch {
             throw VeyFault.malformed
         }
         reservedCapacity = capacity
+        notePair = NotePair(pending, bench: bench)
         attachment = Attachment(currentAttachment, pending: pending, bench: bench)
         // A familiar name does not give a remote method the semantics of
         // the built-in reader. Mixed or unknown batches must fit unchanged.
@@ -648,6 +684,7 @@ struct FollowUpBatch {
             attachment = nil
         }
         batch[index] = value.message
+        notePair?.record(value, at: offset)
         structuredSearch = structuredSearch && value.automaticPublicRead
         bytes += minimums[offset]
         let whole = try Self.encoded(value.content)
@@ -707,7 +744,16 @@ struct FollowUpBatch {
         // A reviewed read can replace reference-only schemas with URL schemas.
         bytes += 2 * (capacity - reservedCapacity)
         let full = try ContextPlan.toolAllowance(batch)
-        if full <= capacity { return (batch, full, false) }
+        if full <= capacity {
+            // Preserve the original fit decision and charge. A shorter wire
+            // receipt cannot free capacity for another action or model step.
+            if notePair?.repeated == true {
+                var projected = batch
+                projected[2]["content"] = NotePair.receipt
+                return (projected, full, false)
+            }
+            return (batch, full, false)
+        }
         if let attachment {
             let result = try attachment.fit(batch, capacity: capacity)
             shortenedDocument = result.shortened

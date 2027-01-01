@@ -98,14 +98,27 @@ struct Search {
         }
     }
 
+    // One assistant message of validated local lookups only. Reference the
+    // producing lookup and its visible notes array, never a private record ID.
+    struct Batch {
+        size_t count=0,lookup=0,held=0;
+        std::map<std::string,std::pair<size_t,size_t>> delivered;
+    };
+    static bool validQuery(const std::string& query) {
+        return query.size()<=2048&&visibleReply(query)&&printable(query);
+    }
+
     // The SDK uses a pin to include a note unconditionally at the beginning of a
     // reply. A later search needs a real match even if a note was pinned.
-    template<class Fits>
-    Json find(const Json& input,const Json& args,double& deadline,Fits fits) {
+    template<class Cost>
+    Json find(const Json& input,const Json& args,double& deadline,Cost cost,size_t room,Batch& batch) {
         check(!owner.empty(),"consent");
         const auto& query=args.at("query").get_ref<const std::string&>();
-        if(query.size()>2048||!visibleReply(query)||!printable(query))
+        if(!validQuery(query))
             return {{"error","invalid_arguments"},{"message","Use a short, specific topic."}};
+        // Compaction must not change admission of later sibling results.
+        const bool last=batch.count&&++batch.lookup==batch.count;
+        const auto originalRoom=room-std::min(room,batch.held);
         const auto time=now();
         Json request{{"op","retrieve"},{"query",query},{"memory_limit",4},{"memories",Json::array()}};
         const auto& rows=input.at("memories");
@@ -119,6 +132,8 @@ struct Search {
         }
         const auto result=agent(request);
         Json answer{{"notes",Json::array()}};
+        std::vector<size_t> omitted;
+        Json refs;
         size_t bytes=0;
         for(const auto& hit:result.at("records")) {
             const auto& name=hit.at("id").get_ref<const std::string&>();
@@ -127,10 +142,30 @@ struct Search {
             check(row.at("text")==hit.at("text"),"memory_revoked");
             if(bytes+text.size()>8192){answer["limited"]=true;break;}
             answer["notes"].push_back(text);
-            if(!fits(answer)) {
-                answer["notes"].erase(answer["notes"].end()-1);
-                answer["limited"]=true;
-                break;
+            const auto spent=cost(answer);
+            if(spent+16>originalRoom) {
+                // Only a single new final hit can spend this batch's savings.
+                // Its charge must replace the exact cost of the clipped reply.
+                Json clipped{{"notes",Json::array()},{"limited",true}};
+                const auto ceiling=last&&result.at("records").size()==1&&!batch.delivered.count(name)
+                    ?batch.held+cost(clipped):0;
+                if(spent>ceiling||spent+16>room) {
+                    answer["notes"].erase(answer["notes"].end()-1);
+                    answer["limited"]=true;
+                    break;
+                }
+                batch.held=ceiling-spent;
+            }
+            // A nested reference costs less than 64 wire bytes. Tiny notes
+            // keep their original body. Only reference a fully admitted hit.
+            if(batch.count) {
+                const auto index=answer["notes"].size();
+                const auto [prior,first]=batch.delivered.try_emplace(name,batch.lookup,index-omitted.size());
+                if(!first&&text.size()>=64) {
+                    const auto [lookup,position]=prior->second;
+                    refs.push_back({{"lookup",lookup},{"note",position}});
+                    omitted.push_back(index-1);
+                }
             }
             bytes+=text.size();
             handed.emplace(name,row);
@@ -139,7 +174,14 @@ struct Search {
                 if(!deadline||until<deadline)deadline=until;
             }
         }
-        if(answer.at("notes").empty()&&!answer.contains("limited"))
+        if(!omitted.empty()) {
+            const auto original=cost(answer);
+            for(auto i=omitted.rbegin();i!=omitted.rend();++i)answer["notes"].erase(*i);
+            answer["also_matched_1based"]=std::move(refs);
+            const auto actual=cost(answer);
+            check(actual<=original,"context");
+            batch.held+=original-actual;
+        } else if(answer.at("notes").empty()&&!answer.contains("limited"))
             answer["message"]="No permitted note matched this query. Other notes may exist.";
         return answer;
     }

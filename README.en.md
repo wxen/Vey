@@ -41,6 +41,8 @@ On Apple devices you can [include a correction with a text file](docs/note-scope
 
 On Android and Windows the model can [search permitted notes during a reply](docs/note-scope.md#let-the-model-search-during-a-reply) when a short follow-up leaves out a project name. Switch off **Search saved notes in chat** in Tools to keep only initial matching.
 
+In source after build 24, [separate queries that return one saved note](docs/note-scope.md#multiple-searches-for-the-same-note) can share its text in the same message. A later request searches again.
+
 When the model has seen a page and then asks twice for it in the same message, Vey can [check again once](docs/web-routing.md#a-pair-immediately-after-a-successful-read) within the current DeepSeek allowance. This can incur a new read and, on Android or Windows, one additional model request.
 
 If the first words take a while, [the status line](docs/chat-diagnostics.md#a-response-can-start-before-text-appears) can confirm that more data arrived. It makes no prediction about the time remaining.

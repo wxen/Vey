@@ -41,6 +41,8 @@ Apple デバイスでは、テキストファイルの送信時に[このチャ�
 
 Android と Windows では、続けて質問するときにプロジェクト名を省いても、モデルが[回答中に許可されたメモを検索](docs/note-scope.md#let-the-model-search-during-a-reply)できます。初回の照合だけを使うには、ツールで「チャットで保存メモを検索」をオフにします。
 
+ビルド 24 より後のソースでは、同じメッセージ内で[複数の検索が同じメモを返した場合](docs/note-scope.md#multiple-searches-for-the-same-note)、本文の重複を減らせます。次のメッセージでは改めて検索します。
+
 ページを一度読んだモデルが次のメッセージで同じページを二度求めた場合、DeepSeek の残りの回数内で[一度読み直す](docs/web-routing.md#a-pair-immediately-after-a-successful-read)ことができます。読み直しに料金がかかることがあり、Android と Windows ではモデルへのリクエストも一回増える場合があります。
 
 最初の文章が届くまで時間がかかるときは、追加のデータを受け取った時点で[ステータス表示](docs/chat-diagnostics.md#a-response-can-start-before-text-appears)が変わります。残り時間の推測は表示しません。

@@ -4444,6 +4444,7 @@ struct Task {
             bool automaticBatch=true;
             std::string heldRead;
             BatchLookups batch{{},coalesced};
+            chat_notes::Search::Batch noteBatch;
             auto execute = [&](const Json& call, bool early, Json* prepared=nullptr) {
                 const auto key = field(call,"id",256);
                 if (results.count(key)) return;
@@ -4582,11 +4583,11 @@ struct Task {
                     ++startedCalls;
                     if(name=="memory_search") {
                         check(lookup&&!early&&!remote,"consent");
-                        auto fits=[&](const Json& result) {
+                        auto cost=[&](const Json& result) {
                             const Json row{{"role","tool"},{"name",name},{"tool_call_id",key},{"content",result.dump()}};
-                            return charged+jsonCost(row)+16<=static_cast<size_t>(inputLimit);
+                            return jsonCost(row);
                         };
-                        results[key]=noteSearch.find(input,args,noteDeadline,fits);
+                        results[key]=noteSearch.find(input,args,noteDeadline,cost,inputLimit-charged,noteBatch);
                         live();
                     } else results[key] = localCall(name,args);
                 }
@@ -4904,7 +4905,21 @@ struct Task {
             // before any network request, including with streaming off.
             // Permission, account, stop and budget checks remain live.
             std::vector<Json> prepared;
-            if(officialDeepSeek&&canShareLookup&&referenceReader&&calls.size()>1&&
+            if(lookup&&!extended&&calls.size()>1&&std::all_of(calls.begin(),calls.end(),[&](const Json& call) {
+                if(call.at("name")!="memory_search")return false;
+                const auto bound=bindings.find("memory_search");
+                return bound!=bindings.end()&&bound->at("source")==""&&bound->at("name")=="memory_search";
+            })) {
+                noteBatch.count=calls.size();
+                prepared.reserve(calls.size());
+                for(const auto& call:calls) {
+                    live();
+                    (void)field(call,"id",256);
+                    const auto& valid=prepared.emplace_back(validateTool(schemas,call,false));
+                    if(!valid.value("ok",false)||valid.value("partial",false)||!chat_notes::Search::validQuery(
+                        valid.at("arguments").at("query").get_ref<const std::string&>()))noteBatch.count=0;
+                }
+            } else if(officialDeepSeek&&canShareLookup&&referenceReader&&calls.size()>1&&
                std::all_of(calls.begin(),calls.end(),[&](const Json& call) {
                    const auto& name=call.at("name").get_ref<const std::string&>();
                    const auto bound=bindings.find(name);
@@ -4999,6 +5014,12 @@ struct Task {
                     }
                     check(needed<=room,"context");
                 }
+            }
+            // Check and restore the original charge, even when a compact
+            // receipt fits by itself. No extra model request is authorized.
+            if(noteBatch.held) {
+                check(charged+noteBatch.held<=static_cast<size_t>(inputLimit),"context");
+                charged+=noteBatch.held;
             }
             if(full>room)fitPages(pages,room,searchPass);
             // The minimum useful page costs roughly 417 units before its
