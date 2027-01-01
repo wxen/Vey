@@ -271,6 +271,25 @@ private func check(_ ok: Bool, _ name: String) {
               "token-weighted multi-round result")
         totals.add(input:40,output:5,cached:nil)
         check(totals.cached == nil && totals.input == 296 && totals.summary?.contains("%") == false, "no partial ratio")
+        let rest = L("Input not read from cache")
+        let paired = L("Requests reporting both input and cache reads")
+        check(totals.summary?.contains(paired + " 2/3") == true &&
+              totals.summary?.contains(rest) == false, "count complete readings without estimating missing usage")
+        var absent = TurnUsage()
+        absent.add(input: 100, output: nil, cached: 0)
+        absent.add(input: nil, output: nil, cached: nil)
+        check(absent.summary?.contains(paired + " 1/2") == true &&
+              absent.summary?.contains("%") == false, "even a missing total preserves coverage")
+        var weighted = TurnUsage()
+        weighted.add(input: 100, output: 2, cached: 0)
+        weighted.add(input: 900, output: 10, cached: 900)
+        check(weighted.summary?.contains(rest + " 100") == true &&
+              weighted.summary?.contains("900 (90.0%)") == true, "input outside reads uses the weighted total")
+        var incompatibleTotals = TurnUsage()
+        incompatibleTotals.add(input: 10, output: 1, cached: 11)
+        incompatibleTotals.add(input: 300, output: 4, cached: 10)
+        check(incompatibleTotals.summary?.contains("%") == false &&
+              incompatibleTotals.summary?.contains(rest) == false, "one inconsistent request cannot become a valid total")
         let pricing = ReportedUsage(["inputTokens":1024,"cachedTokens":800,"cacheWriteTokens":220,
                                      "cacheWrite30mTokens":200,"cacheWrite12hTokens":20], provider:"openai-responses")
         check(pricing.ordinary == 4 && pricing.writes == 220 && pricing.miss == nil, "no double billing")
@@ -280,6 +299,7 @@ private func check(_ ok: Bool, _ name: String) {
         check(invalid.writes == nil && invalid.ordinary == nil, "impossible write split")
         var combined = TurnUsage()
         combined.add(pricing); combined.add(pricing)
+        check(combined.summary?.contains(rest + " 448") == true, "writes already included in input outside reads")
         check(combined.input == 2048 && combined.writes == 440 && combined.ordinary == 8 &&
               combined.summary?.contains(L("30 min writes")) == true, "multiround writes")
         combined.add(ReportedUsage(["inputTokens":10,"cachedTokens":0], provider:"openai-responses"))

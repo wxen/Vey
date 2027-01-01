@@ -1303,8 +1303,72 @@ async function afterSearch(platform,lang) {
     }
   }
 }
+async function usageDetails(platform,lang) {
+  const {api,t,panel,button,requests}=setup(platform,lang);
+  const input=512,zero={inputTokens:input,cachedTokens:0,outputTokens:11};
+  const show=async(usage,parts=[])=>{
+    const info={usage,rounds:parts.length||1,usageByRound:parts};
+    const message={role:"assistant",text:"Visible answer",info};
+    const before=JSON.stringify(message),calls=requests.length;
+    const row=api.turn(message,1);
+    assert(!row.textContent.includes(t("tokenUsage")));
+    await button("diagnostics",row).click();
+    assert.equal(requests.length,calls);
+    assert.equal(JSON.stringify(message),before);
+    const card=panel.querySelector(".usage-card");
+    assert(card&&card.textContent.includes(t("tokenUsage"))&&!card.textContent.includes("PRIVATE_VALUE"));
+    api.closePanel();
+    return card;
+  };
+  const empty=await show({bad:"PRIVATE_VALUE"},[{},{}]);
+  assert(empty.textContent.includes(t("noMetrics"))&&!empty.textContent.includes("{}")&&!empty.querySelector("details"));
+  const none=await show({inputTokens:input,outputTokens:7});
+  assert(none.textContent.includes(t("noMetrics"))&&!none.textContent.includes("%"));
+  const noneHit=await show(zero);
+  assert.equal(noneHit.querySelector(".usage-share").textContent,t("readShare")+"0%");
+  assert(!noneHit.textContent.includes(t("noMetrics")));
+  const mixed=await show({inputTokens:1024,outputTokens:19},[zero,{inputTokens:512,outputTokens:8}]);
+  assert(!mixed.querySelector(".usage-share")&&!mixed.querySelector(".usage-meter"));
+  assert(mixed.textContent.includes(t("usagePartial").replace("{shown}","1").replace("{all}","2")));
+  const full=await show({inputTokens:1024,cachedTokens:512,outputTokens:19,
+    cacheWriteTokens:128,uncachedInputTokens:384},[zero,{inputTokens:512,cachedTokens:512,outputTokens:8}]);
+  assert.equal(full.querySelector(".usage-share").textContent,t("readShare")+"50.0%");
+  assert(full.textContent.includes(t("usageRemaining")+"512")&&full.textContent.includes(t("writtenInput")+"128"));
+  assert(full.textContent.includes(t("ordinaryInput")+"384")&&full.textContent.includes("cachedTokens 0"));
+  const detail=full.querySelector(".usage-requests");
+  assert(!detail.open&&detail.textContent.includes("(0%)")&&detail.textContent.includes("(100%)"));
+  // The aggregate must weight tokens, not each model request equally.
+  const weighted=await show({inputTokens:1000,cachedTokens:900,raw:"PRIVATE_VALUE"},
+    [{inputTokens:100,cachedTokens:0},{inputTokens:900,cachedTokens:900,body:"PRIVATE_VALUE"}]);
+  assert.equal(weighted.querySelector(".usage-share").textContent,t("readShare")+"90.0%");
+  const missingInput=await show({cachedTokens:0,cacheMissTokens:90});
+  assert(!missingInput.querySelector(".usage-share")&&missingInput.textContent.includes(t("usageRead")+"0"));
+  for(const [u,parts]of [
+    [{inputTokens:6,cachedTokens:7}],
+    [{inputTokens:6,cachedTokens:5,cacheMissTokens:2}],
+    [{inputTokens:6,cachedTokens:5,cacheWriteTokens:6}],
+    [{inputTokens:1024,cachedTokens:100},[zero,zero]],
+    [{inputTokens:1024,cachedTokens:512},[zero,{inputTokens:512,cachedTokens:513}]]
+  ]) {
+    const card=await show(u,parts);
+    assert(!card.querySelector(".usage-share")&&card.textContent.includes(t("usageConflict")));
+  }
+  for(const [n,r,quantity]of [[0,0,""],[10000,1,"<0.1%"],[10000,9999,">99.9%"],[10000,10000,"100%"]]) {
+    const panel=await show({inputTokens:n,cachedTokens:r});
+    assert.equal(panel.querySelector(".usage-share")?.textContent||"",quantity?t("readShare")+quantity:"");
+  }
+  for(const value of [-1,"PRIVATE_VALUE",false,NaN,Number.MAX_SAFE_INTEGER+1]) {
+    const panel=await show({inputTokens:100,cachedTokens:value});
+    assert(!panel.querySelector(".usage-share")&&panel.textContent.includes(t("noMetrics")));
+  }
+  const limit=await show({},new Array(73).fill(zero));
+  assert.equal(limit.walk().filter(e=>e.classList.contains("usage-row")).length,73);
+  const over=await show({},new Array(74).fill(zero));
+  assert(!over.querySelector(".usage-requests"));
+}
 (async()=>{
   for(const platform of ["windows","android"])for(let lang=0;lang<3;lang++) {
+    await usageDetails(platform,lang);
     await replyLinks(platform,lang);
     await unusableSearch(platform,lang);
     await finalToolResults(platform,lang);

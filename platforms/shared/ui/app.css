@@ -237,6 +237,23 @@ th { background:var(--tint); }
 .read-aloud-setting { margin-inline:12px; }
 .read-aloud-setting > div { min-width:0; }
 .read-aloud-setting span { color:var(--ink); font-weight:500; }
+.usage-card {font-variant-numeric:tabular-nums; min-width:0;}
+.usage-card .usage-value {display:flex; justify-content:space-between; gap:8px 18px; align-items:baseline;
+  color:var(--sub); font-size:14px; line-height:1.5; padding:3px 0; overflow-wrap:anywhere;}
+.usage-card .usage-value strong {color:var(--ink); font-weight:500; text-align:end; max-width:60%; min-width:0;}
+.usage-card .usage-share {color:var(--ink);}
+.usage-card .usage-share strong {font-size:20px; line-height:1.25; letter-spacing:-.02em;}
+.usage-card .usage-meter {height:5px; border-radius:10px; background:var(--line); overflow:hidden;}
+.usage-card .usage-meter div {background:var(--accent); border-radius:10px; height:100%;}
+.usage-card details {border-top:1px solid var(--line);}
+.usage-card summary {cursor:pointer; min-height:44px; line-height:1.4; padding:12px 1px 8px; font-size:14px;}
+.usage-card summary:focus-visible {outline:2px solid var(--accent); border-radius:6px;}
+.usage-card .usage-row {padding:6px 0 10px;}
+.usage-card .usage-row + .usage-row {border-top:1px solid var(--line);}
+.usage-card .usage-row .usage-value:first-child {font-weight:560; color:var(--ink);}
+.usage-card .usage-raw :is(p,pre) {font-size:13px; line-height:1.65; margin:5px 0; color:var(--sub);
+  overflow-wrap:anywhere; white-space:pre-wrap; user-select:text; -webkit-user-select:text;}
+.usage-card > details:not(:last-child) {margin-bottom:0;}
 .stats { font-size:12px; display:flex; flex-wrap:wrap; gap:8px; color:var(--dim); padding:9px 0 0; }
 .failure { display:flex; flex-wrap:wrap; align-items:center; color:var(--danger); gap:10px; padding:10px 0; font-size:14px; }
 #partial { margin-top:var(--gap); }

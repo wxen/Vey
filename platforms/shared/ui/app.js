@@ -2036,18 +2036,79 @@ function contextButton(message) {
 }
 const usageKeys=["inputTokens","outputTokens","totalTokens","cachedTokens","cacheMissTokens","cacheWriteTokens",
   "cacheWrite30mTokens","cacheWrite12hTokens","uncachedInputTokens","reasoningTokens"];
-function cacheOverview(raw) {
-  const u=publicUsage(raw),read=u.cachedTokens,input=u.inputTokens;
-  if(read===undefined||input===undefined||read>input||input<=0)return null;
-  const rate=100*read/input;
-  const percent=read===0?"0":read===input?"100":rate<0.1?"<0.1":rate>99.9?">99.9":rate.toFixed(1);
-  const fields=[t("researchHits")+" "+tokenCount(read)+" / "+tokenCount(input)+" ("+percent+"%)"];
-  if(u.cacheWriteTokens!==undefined&&u.cacheWriteTokens<=input-read){
-    fields.push(t("writtenInput")+" "+tokenCount(u.cacheWriteTokens));
-    if(u.uncachedInputTokens===input-read-u.cacheWriteTokens)
-      fields.push(t("ordinaryInput")+" "+tokenCount(u.uncachedInputTokens));
+// Read only the numeric allowlist. A complete turn is distinct from the
+// requests that supplied just some of its counters.
+function usageCard(source) {
+  const {usage,usageByRound:parts=[]}=publicInfo(source,0,false);
+  const present=u=>Object.keys(u).length>0;
+  const line=(key,value,style="")=>dom("div",{class:"usage-value "+style},
+    dom("span",{},t(key)),dom("strong",{},value));
+  const amount=n=>n===undefined?t("noMetrics"):tokenCount(n);
+  const rate=(read,total)=>{
+    const percent=100*read/total;
+    return (read===0?"0":read===total?"100":percent<0.1?"<0.1":percent>99.9?">99.9":percent.toFixed(1))+"%";
+  };
+  const card=dom("section",{class:"card usage-card"},dom("h3",{},t("tokenUsage")));
+  if(!present(usage)&&!parts.some(present)){
+    card.append(muted("noMetrics"));
+    return card;
   }
-  return dom("p",{class:"cache-overview"},fields.join(" · "));
+  const valid=u=>{
+    const {inputTokens:n,cachedTokens:r,cacheWriteTokens:w,cacheMissTokens:m}=u;
+    if(n===undefined)return true;
+    if(r>n||w>n||m>n)return false;
+    return (r===undefined||m===undefined||m===n-r)&&(r===undefined||w===undefined||w<=n-r);
+  };
+  const measured=u=>u.inputTokens!==undefined&&u.cachedTokens!==undefined;
+  const paired=parts.filter(x=>measured(x)&&valid(x)).length;
+  // Arithmetic is display-only. Avoid filling an absent total, including
+  // when older clients saved per-request counts without a total.
+  const conflict=!valid(usage)||parts.some(x=>!valid(x))||
+    (parts.length&&["inputTokens","cachedTokens"].some(k=>usage[k]!==undefined&&
+      parts.every(x=>x[k]!==undefined)&&parts.reduce((n,x)=>n+x[k],0)!==usage[k]));
+  const partial=parts.length&&paired!==parts.length;
+  const complete=!conflict&&!partial&&measured(usage);
+  const total=usage.inputTokens,hits=usage.cachedTokens;
+  if(complete&&total>0) {
+    card.append(line("readShare",rate(hits,total),"usage-share"));
+    const bar=dom("div",{class:"usage-meter","aria-hidden":"true"}),fill=dom("div");
+    fill.style.width=(100*hits/total)+"%";bar.append(fill);card.append(bar);
+  }
+  const totals=dom("div",{class:"usage-totals"});
+  if(total!==undefined)totals.append(line("usageInput",amount(total)));
+  if(!conflict&&!partial)totals.append(line("usageRead",amount(hits)));
+  if(complete&&total>0)totals.append(line("usageRemaining",amount(total-hits)));
+  if(!conflict&&usage.cacheWriteTokens!==undefined)totals.append(line("writtenInput",amount(usage.cacheWriteTokens)));
+  if(!conflict&&usage.uncachedInputTokens!==undefined)totals.append(line("ordinaryInput",amount(usage.uncachedInputTokens)));
+  if(usage.outputTokens!==undefined)totals.append(line("usageOutput",amount(usage.outputTokens)));
+  if(totals.children.length)card.append(totals);
+  if(conflict)card.append(muted("usageConflict"));
+  else if(partial)card.append(dom("p",{class:"muted"},t("usagePartial")
+      .replace("{shown}",tokenCount(paired)).replace("{all}",tokenCount(parts.length))));
+  if(parts.length){
+    const byRequest=dom("details",{class:"usage-requests"},dom("summary",{},t("usageRounds")+" · "+parts.length));
+    for(const [i,u] of parts.entries()){
+      const n=u.inputTokens,r=u.cachedTokens;
+      const row=dom("div",{class:"usage-row"},
+        line("modelReceipt",String(i+1)));
+      if(!present(u))row.append(muted("noMetrics"));
+      else if(!valid(u))row.append(muted("usageConflict"));
+      else {
+        row.append(line("usageInput",amount(n)),line("usageRead",amount(r)+
+          (measured(u)&&n>0?" ("+rate(r,n)+")":"")));
+        if(u.cacheWriteTokens!==undefined)row.append(line("writtenInput",amount(u.cacheWriteTokens)));
+        if(u.outputTokens!==undefined)row.append(line("usageOutput",amount(u.outputTokens)));
+      }
+      byRequest.append(row);
+    }
+    card.append(byRequest);
+  }
+  const raw=dom("details",{class:"usage-raw"},dom("summary",{},t("reportedFields")));
+  if(present(usage))raw.append(dom("pre",{class:"muted"},JSON.stringify(usage,null,2)));
+  for(const [i,u]of parts.entries())raw.append(dom("p",{},t("modelReceipt")+" "+(i+1)+" · "+
+    (Object.entries(u).map(([key,n])=>key+" "+tokenCount(n)).join(" · ")||t("noMetrics"))));
+  card.append(raw);
+  return card;
 }
 function publicUsage(usage) {
   const clean={};
@@ -3858,11 +3919,7 @@ function turn(message,position,point=null) {
   }
   if(message.info)controls.append(ico("code",t("diagnostics"),()=>page(t("diagnostics"),[
     details(message),replyTimingCard(message),toolActivityCard(message),effortCard(message.info.effort,message.info.depth),
-    cacheOverview(message.info.usage),
-    dom("pre",{class:"muted"},JSON.stringify(publicUsage(message.info.usage),null,2)),
-    ...(publicInfo(message.info,0,false).usageByRound||[]).map((values,i)=>
-      dom("p",{},t("modelReceipt")+" "+(i+1)+" · "+
-        (Object.entries(values).map(([key,n])=>key+" "+tokenCount(n)).join(" · ")||t("noMetrics"))))
+    usageCard(message.info)
   ])));
   content.append(controls);
   if(message.info && preferences.metrics)content.append(details(message,true));

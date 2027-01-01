@@ -161,6 +161,7 @@ struct ActivityCursor: Sendable {
 /// if even one contributing request omitted that field. A reported zero remains a zero.
 struct TurnUsage: Sendable {
     private(set) var count = 0
+    private var pairedReports = 0
     private(set) var input: Int? = 0
     private(set) var output: Int? = 0
     private(set) var cached: Int? = 0
@@ -182,6 +183,7 @@ struct TurnUsage: Sendable {
             return overflow ? nil : total
         }
         count += 1
+        if let input, let cached, cached >= 0, cached <= input { pairedReports += 1 }
         self.input = sum(self.input, input)
         self.output = sum(self.output, output)
         self.cached = sum(self.cached, cached)
@@ -194,11 +196,15 @@ struct TurnUsage: Sendable {
     var summary: String? {
         guard count > 0 else { return nil }
         let unknown = L("Not reported")
-        if input == nil && output == nil && cached == nil { return L("Tokens") + " · " + unknown }
+        let partial = pairedReports > 0 && pairedReports < count
+        let coverage = L("Requests reporting both input and cache reads") + " \(pairedReports)/\(count)"
+        if input == nil && output == nil && cached == nil {
+            return L("Tokens") + " · " + unknown + (partial ? "\n" + coverage : "")
+        }
         let up = input.map(String.init) ?? "—"
         let down = output.map(String.init) ?? "—"
         var read = cached.map(String.init) ?? unknown
-        if let cached, let input, input > 0, cached <= input {
+        if pairedReports == count, let cached, let input, input > 0, cached <= input {
             let rate = 100 * Double(cached) / Double(input)
             let percent: String
             if cached == 0 { percent = "0" }
@@ -209,6 +215,12 @@ struct TurnUsage: Sendable {
             read += " (\(percent)%)"
         }
         var lines = ["↑ \(up)  ↓ \(down)  " + L("Cached") + " " + read]
+        if partial {
+            lines.append(coverage)
+        } else if pairedReports == count, let cached, let input, input > 0, cached <= input {
+            // Cache writes, when present, are part of this difference.
+            lines.append(L("Input not read from cache") + " " + String(input - cached))
+        }
         if let writes {
             var write = L("Cache writes") + " " + String(writes)
             if writes > 0, let write30m, let write12h {
