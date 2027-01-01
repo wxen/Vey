@@ -56,6 +56,12 @@ As soon as the model has seen the result, it can ask again. The next message sta
 
 This applies to eligible ordinary chats with official DeepSeek search and result references or supported standard Exa and Tavily services. It skips incomplete and empty results, manual approvals, temporary chats, research, direct device reads and private connectors. The host records the IDs of [confirmed shared siblings](https://github.com/wxen/agents-sdk/blob/b766c3b1f06be0510ddc95076cf291399ca00677/docs/integration.md#account-for-a-shared-read). It clears that ledger at the next user message.
 
+### Before sending a group of lookups
+
+In an ordinary Android or Windows chat with automatic DeepSeek result references, Vey can check a group of built-in web proposals before sending the first one. A malformed argument or a reference absent from the earlier delivered results can already make the entire group unusable. Rejecting that group locally saves an earlier search or read that would otherwise be discarded. A search in this same group cannot supply a reference to a sibling proposal.
+
+This check adds no model request. It leaves valid groups, including a new read of an earlier page, under their normal permissions and turn limits. Changing connection or permission settings and pressing Stop can still interrupt a later handoff.
+
 ### A pair immediately after a successful read
 
 Suppose the model has seen the timetable and then asks for it twice in its next message. On an eligible ordinary DeepSeek turn, Vey can spend the second and last page attempt on one new Fetch. It retains both new call IDs. The second ID has no separate network path. After a complete read it gets a sharing receipt. If the result is incomplete it can only get a skipped status. A fresh request can still return unchanged or cached content.

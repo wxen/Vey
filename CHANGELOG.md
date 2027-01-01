@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check [grouped DeepSeek lookups](docs/web-routing.md#before-sending-a-group-of-lookups) before spending a search or page read on Android and Windows. Keep valid refreshes within their original allowance.
+
 - On Android and Windows, [review the correction for the current conversation](docs/note-scope.md#review-a-correction-while-sending-a-text-file) alongside other selected notes. Keep the draft and attachment if memory is disabled before sending.
 
 - On Apple devices, carry a sidebar search into the library. Preview a distant result before choosing whether to load all newer messages.

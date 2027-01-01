@@ -3611,6 +3611,17 @@ struct Task {
         } catch(...) { return 0; }
     }
 
+    // Only the keys from a completed delivery can be used in this
+    // assistant message. A search ahead of this read cannot add a key.
+    const std::string* pageForReference(const std::string& ref) const {
+        for(size_t i=0;i<publishedRefs;++i) {
+            if(ref!="p"+std::to_string(i+1))continue;
+            const auto& url=pageRefs[i];
+            return publicPages.count(url)&&safePage(url)?&url:nullptr;
+        }
+        return nullptr;
+    }
+
     Json webLookup(Route target,const Route& model,const std::string& name,const Json& args,
                    bool temporary,ResearchMaterials& materials,bool& automaticBatch,bool& fromResult,
                    BatchLookups* batch,const std::string& callID) {
@@ -3624,10 +3635,9 @@ struct Task {
         auto value=field(args,read?(referenceReader?"ref":"url"):"query",read?512:512*4);
         if(read&&referenceReader) {
             check(target.web==DeepSeekWeb::read&&id(service)==id(model.service),"web_url");
-            size_t i=0;
-            while(i<publishedRefs&&value!="p"+std::to_string(i+1))++i;
-            check(i<publishedRefs&&publicPages.count(pageRefs[i])&&safePage(pageRefs[i]),"web_url");
-            value=pageRefs[i];
+            const auto* page=pageForReference(value);
+            check(page!=nullptr,"web_url");
+            value=*page;
             target.pageReference=true;
         }
         if(read)check(displaySource(value),"web_url");
@@ -4353,7 +4363,7 @@ struct Task {
             bool automaticBatch=true;
             std::string heldRead;
             BatchLookups batch{{},coalesced};
-            auto execute = [&](const Json& call, bool early) {
+            auto execute = [&](const Json& call, bool early, Json* prepared=nullptr) {
                 const auto key = field(call,"id",256);
                 if (results.count(key)) return;
                 if(canDecline&&!terminal&&(officialDeepSeek||closeUnavailable)&&unoffered(call)) {
@@ -4400,7 +4410,7 @@ struct Task {
                 const auto name = binding->at("name").get<std::string>();
                 const bool remote = binding->value("source","") == "remote";
                 if (early && remote) return;
-                const auto valid=validateTool(schemas,call,remote);
+                const auto valid=prepared?std::move(*prepared):validateTool(schemas,call,remote);
                 if (early && (name=="web_search" || name=="page_read")) return;
                 check(issued.insert(key).second && ++callsMade <= maxCalls, "loop");
                 if (!valid.value("ok",false)) {
@@ -4797,10 +4807,34 @@ struct Task {
                     const auto& value=field->get_ref<const std::string&>();
                     if(!read)return publicText(lowerASCII(value));
                     if(!referenceReader)return safePage(value);
-                    for(size_t i=0;i<publishedRefs;++i)
-                        if(value=="p"+std::to_string(i+1))return publicPages.count(pageRefs[i])&&safePage(pageRefs[i]);
-                    return false;
+                    return pageForReference(value)!=nullptr;
                 });
+            // A fatal error in a later native lookup would discard the
+            // entire answer. Resolve the immutable parts of that batch
+            // before any network request, including with streaming off.
+            // Permission, account, stop and budget checks remain live.
+            std::vector<Json> prepared;
+            if(officialDeepSeek&&canShareLookup&&referenceReader&&calls.size()>1&&
+               std::all_of(calls.begin(),calls.end(),[&](const Json& call) {
+                   const auto& name=call.at("name").get_ref<const std::string&>();
+                   const auto bound=bindings.find(name);
+                   return (name=="page_read"||name=="web_search")&&bound!=bindings.end()&&
+                       bound->at("source")==""&&bound->at("name")==name;
+               })) {
+                prepared.reserve(calls.size());
+                for(const auto& call:calls) {
+                    live();
+                    (void)field(call,"id",256);
+                    prepared.push_back(validateTool(schemas,call,false));
+                    check(!prepared.back().value("partial",false),"tool");
+                }
+                for(size_t i=0;i<calls.size();++i) {
+                    const auto& args=prepared[i].at("arguments");
+                    if(calls[i].at("name")=="page_read")
+                        check(pageForReference(field(args,"ref",512))!=nullptr,"web_url");
+                    else check(field(args,"query",512*4).find_first_not_of(" ")!=std::string::npos,"tool");
+                }
+            }
             auto room=static_cast<size_t>(inputLimit)-charged;
             if(!heldRead.empty()) {
                 // The final request wraps all earlier outcomes too. Reserve
@@ -4837,10 +4871,11 @@ struct Task {
             };
             size_t full=0;
             bool searchPass=false;
-            for (const auto& call : calls) {
+            for (size_t i=0;i<calls.size();++i) {
+                const auto& call=calls[i];
                 live();
                 canFinish();
-                execute(call,false);
+                execute(call,false,prepared.empty()?nullptr:&prepared[i]);
                 const auto& result=results.at(call.at("id").get<std::string>());
                 screenValues(result);
                 if(sentToolList&&!nonWebResult&&(result.contains("result")||result.contains("time")||

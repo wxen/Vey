@@ -2366,12 +2366,19 @@ void deepSeekWeb() {
     }
     // A fresh observation can still fit when the new model message
     // requests the same delivered page twice. Never try the sibling again.
-    for(const std::string mode:{"fresh","earlier-pair","partial","earlier-partial","second-failed",
+    for(int format:{0,1,2})for(const std::string mode:{"fresh","earlier-pair","partial","earlier-partial","second-failed",
                                  "changed","mixed","third","missing","manual","cancel","withdraw",
-                                 "stale","before-answer","reused","tight","wrong","empty","escaped"}) {
+                                 "stale","before-answer","reused","tight","wrong","empty","escaped","extra","unissued-first","spaces","too-long","missing-first"}) {
         Mock m;
         save(m,root);
+        if(format) {
+            auto config=Json::parse(m.data.at("services"));
+            config["services"][0]["stream"]=true;
+            m.data["services"]=config.dump();
+        }
         auto q=make(m);
+        q["incremental"]=format==2;
+        refresh(m,q);
         const bool initialPair=mode=="earlier-pair";
         int models=0,reads=0,searches=0,readEvents=0;
         if(mode=="tight") {
@@ -2391,7 +2398,7 @@ void deepSeekWeb() {
             }
             if(mode=="before-answer"&&reads==2&&event.at("stage")=="pageReceived")withdraw();
         };
-        m.transport=[&](const Request& req,const Sink& sink) {
+        auto produce=[&](const Request& req,const Sink& sink) {
             const auto body=Json::parse(req.body);
             if(!req.modelRequest) {
                 if(req.url==root+"/v1/tools/search") {
@@ -2446,8 +2453,14 @@ void deepSeekWeb() {
                 const bool last=models==3&&i==1;
                 Json args{{"ref",last&&mode=="wrong"?"p2":"p1"}};
                 if(last&&mode=="missing")args=Json::object();
+                if(last&&mode=="extra")args["extra"]=true;
+                if(last&&mode=="spaces")args={{"query","    "}};
+                if(last&&mode=="too-long")args={{"query",std::string(513,'a')}};
+                if(models==3&&!last&&mode=="unissued-first")args["ref"]="p2";
+                if(models==3&&!last&&mode=="missing-first")args=Json::object();
                 const auto key=mode=="reused"&&last?"id20":"id"+std::to_string(models)+std::to_string(i);
-                Json fn{{"name",mode=="mixed"&&last?"web_search":"page_read"},{"arguments",args.dump()}};
+                const bool searchCall=last&&(mode=="mixed"||mode=="spaces"||mode=="too-long");
+                Json fn{{"name",searchCall?"web_search":"page_read"},{"arguments",args.dump()}};
                 calls.push_back({{"id",key},{"type","function"},{"function",fn}});
             }
             Json msg{{"role","assistant"},{"content",mode=="changed"&&models==3?"Other text":""},
@@ -2455,17 +2468,39 @@ void deepSeekWeb() {
             sink(Json{{"choices",Json::array({{{"message",msg},{"finish_reason","tool_calls"}}})}}.dump());
             return Response{200,0,{},{}};
         };
+        // Frame the same model response three ways. No framing can
+        // consume a page before a later fatal argument or reference error.
+        m.transport=[&](const Request& req,const Sink& sink) {
+            if(!format||!req.modelRequest)return produce(req,sink);
+            std::string raw;
+            const auto status=produce(req,[&](std::string_view chunk){raw+=chunk;return true;});
+            const auto item=Json::parse(raw).at("choices").front();
+            auto delta=item.at("message");
+            if(delta.contains("tool_calls")) {
+                int index=0;
+                for(auto& call:delta.at("tool_calls"))call["index"]=index++;
+            }
+            const auto frame=[](const Json& fields,const Json& finish) {
+                Json choice{{"index",0},{"delta",fields},{"finish_reason",finish}};
+                return "data: "+Json{{"choices",Json::array({choice})}}.dump()+"\r\n\r\n";
+            };
+            const auto data=frame(delta,nullptr)+frame(Json::object(),item.at("finish_reason"))+"data: [DONE]\r\n\r\n";
+            for(size_t i=0;i<data.size();i+=11)
+                if(!sink(std::string_view(data).substr(i,11)))break;
+            return status;
+        };
         q["approvedService"]=q.at("serviceId");
         q["approvedRevision"]=Json::parse(m.data.at("services")).at("revision");
         q["id"]="test";
         const auto packet=Json::parse(run(m,q.dump()));
         const bool success=mode=="fresh"||initialPair||mode=="partial"||mode=="escaped";
-        // Two distinct proposals use the ordinary dispatcher. In those
-        // fixtures the first valid proposal precedes a failing second one.
-        const bool distinct=mode=="mixed"||mode=="missing"||mode=="wrong";
-        const bool contact=success||mode=="second-failed"||mode=="empty"||mode=="before-answer"||distinct;
+        const bool invalid=mode=="mixed"||mode=="missing"||mode=="missing-first"||mode=="extra"||
+            mode=="spaces"||mode=="too-long";
+        const bool wrong=mode=="wrong"||mode=="unissued-first";
+        const bool contact=success||mode=="second-failed"||mode=="empty"||mode=="before-answer";
         assert(searches==1&&reads==(contact?2:1)&&prompts(m)==0);
         assert(models==(success?4:3)&&packet.at("ok")==success);
+        if(invalid||wrong)assert(readEvents==1);
         if(success) {
             const auto& reply=packet.at("value");
             assert(reply.at("text")=="New answer");
@@ -2474,8 +2509,8 @@ void deepSeekWeb() {
         } else {
             assert(!packet.contains("value"));
             const std::string expected=mode=="second-failed"?"http":mode=="empty"?"web_failed":
-                mode=="cancel"?"cancelled":mode=="reused"?"agent":mode=="wrong"?"web_url":
-                distinct?"tool":mode=="manual"||mode=="withdraw"||mode=="stale"||mode=="before-answer"?
+                mode=="cancel"?"cancelled":mode=="reused"?"agent":wrong?"web_url":
+                invalid?"tool":mode=="manual"||mode=="withdraw"||mode=="stale"||mode=="before-answer"?
                 "consent":"loop";
             assert(packet.at("error")==expected);
         }
@@ -2899,7 +2934,10 @@ void deepSeekWeb() {
         };
         m.call(q,mode=="disabled"?"":mode=="receiver"||mode=="revoke"?"consent":
                  mode=="strict"||mode=="manual"?"tool":"web_url");
-        assert(outbound==1&&models==(mode=="same-batch"?1:2)&&prompts(m)==(mode=="manual"||mode=="strict"));
+        // A reference guessed in the same message cannot be resolved.
+        // Do not spend even the earlier search when the batch must fail.
+        assert(outbound==(mode=="same-batch"?0:1)&&models==(mode=="same-batch"?1:2)&&
+               prompts(m)==(mode=="manual"||mode=="strict"));
         end(m,q);
     }
     std::cout<<"DeepSeek p1-p10 references, stable ranks, exact URLs, read limits and local refusal passed.\n";
