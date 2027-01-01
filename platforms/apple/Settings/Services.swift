@@ -337,6 +337,13 @@ struct Preferences: Codable, Equatable, Sendable {
     var enabledTools = true
     /// Absent in older settings. A switch can narrow, but never grant, a capability.
     var disabledChatTools: [String]?
+    /// The original Saved notes switch also controls initial recall and automatic saving.
+    /// This narrower choice only removes the model's built-in lookup from replies.
+    private var replyNoteSearch: Bool?
+    var searchNotesDuringReply: Bool {
+        get { replyNoteSearch ?? true }
+        set { replyNoteSearch = newValue ? nil : false }
+    }
     // The explicit, saved false value on an older installation stays strict.
     var alwaysAllowReadTools = true
     var builtInSearch = true
@@ -367,6 +374,7 @@ struct Preferences: Codable, Equatable, Sendable {
     }
     func allowsChatTool(_ name: String) -> Bool {
         enabledTools && disabledChatTools?.contains(name) != true
+            && (name != "memory_search" || searchNotesDuringReply)
     }
     mutating func setChatTool(_ name: String, enabled: Bool) {
         var disabled = Set(disabledChatTools ?? [])

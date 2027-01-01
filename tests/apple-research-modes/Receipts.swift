@@ -429,7 +429,7 @@ extension Integration {
         check(try await store.correction(for:local, in:"unrelated") == nil)
         app.dismissDelivery(sheet.id)
         check(app.draft == question && app.attachment?.id == file.id)
-        for mode in ["sheet","same-text","file","chat","temporary","reply","disabled","route","service","role","imported"] {
+        for mode in ["sheet","same-text","file","chat","temporary","reply","disabled","lookup","route","service","role","imported"] {
             let current = present()
             let active = await app.correctionChoice(current)!
             switch mode {
@@ -439,6 +439,7 @@ extension Integration {
             case "temporary": app.current.privateMode = true
             case "reply": app.messages[1].id = uuid()
             case "disabled": app.prefs.useMemory = false
+            case "lookup": app.prefs.searchNotesDuringReply = false
             case "route": app.current.reviewNextModel = true
             case "service": app.prefs.services[0].keyID = "changed"
             case "role": app.messages[1].role = "user"
@@ -471,12 +472,18 @@ extension Integration {
         check(plain.2.evidence.memories.isEmpty && selected.2.evidence.memories == [note])
         let validate = selected.2.evidence.validation(in:store, thread:chat.id)!
         try await validate()
-        for turn in [normal,chosen,normal] {
+        // A reviewed correction remains eligible even if later lookups are off.
+        var firstOnly = settings
+        firstOnly.searchNotesDuringReply = false
+        let limited = Agent(prefs:firstOnly, store:store, events:{ _ in }, allow:{ _ in false })
+        for (turn,agent) in [(normal,host),(chosen,host),(chosen,limited),(normal,host)] {
             await Fixture.shared.reset(["stop"])
-            try await host.run(turn, commit:{})
+            try await agent.run(turn, commit:{})
             let (bodies,_) = await Fixture.shared.result()
             check(bodies.count == 1)
             let request = try Native.object(bodies[0])
+            let names = request.objects("tools").map { $0.object("function").string("name") }
+            check(names.contains("memory_search") == agent.prefs.searchNotesDuringReply)
             let sent = request.objects("messages").last!.string("content")
             check(sent.hasSuffix(turn.history.last!.promptText))
             check(sent.contains(change) == (turn.correction != nil))

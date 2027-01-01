@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Apple devices, [turn off further note searches](docs/note-scope.md#choose-when-apple-devices-can-search-notes) while keeping the first selection. Show the scope on an existing send or model change review.
+
 - Keep [one complete copy of a repeated local note](docs/note-scope.md#multiple-searches-for-the-same-note) in eligible batches. Run each search and retain its own result. Keep the original allowance for the next model request.
 
 ## 1.9.0 Candidate · Build 24

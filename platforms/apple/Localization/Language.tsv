@@ -728,6 +728,9 @@ Cache misses	未命中	キャッシュミス
 Local date and time	本地日期和时间	現地の日付と時刻
 Calendar events	日历日程	カレンダーの予定
 Saved notes	已保存的笔记	保存したメモ
+Search saved notes in chat	对话中检索笔记	チャットで保存メモを検索
+Allow the model to request matching notes during a reply when memory is on. Turning this off keeps the initial note selection.	开启记忆后，模型可以在回复过程中请求匹配的笔记。关闭此项仍会保留首轮笔记匹配。	メモリが有効な場合、回答中にモデルが関連メモを検索できます。オフにしても最初のメモ選択は変わりません。
+For this reply, the model can search eligible notes and read matches.	本次模型可检索获准的笔记并读取匹配正文。	今回の回答中、モデルは許可されたメモを検索し、該当する本文を読めます。
 Document search	文档检索	文書の検索
 Chat tools	对话工具	チャットツール
 Tools also need an available source or service. Turning off saved notes or document search here also stops automatic use of that library in chat. Text you attach still accompanies your message.	工具还需要可用的来源或服务。在这里关闭已保存的笔记或文档检索，对话中也会停止自动使用相应的资料库。你主动附上的文字仍会随消息发送。	ツールには利用可能な情報源やサービスも必要です。ここで保存したメモや文書の検索をオフにすると、チャットで該当ライブラリの自動使用も停止します。添付したテキストは引き続きメッセージと一緒に送信されます。

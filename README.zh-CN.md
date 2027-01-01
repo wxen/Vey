@@ -41,6 +41,8 @@ Apple 设备上，可以从消息菜单打开[选择文字](docs/message-actions
 
 在安卓和 Windows 上，追问时没再提项目名，模型也可以[在回答过程中检索获准的笔记](docs/note-scope.md#let-the-model-search-during-a-reply)。如果只想保留首轮匹配，可在「工具」里关闭「对话中检索笔记」。
 
+在构建 24 之后的源码中，Apple 设备也能在[设置 → 管理工具](docs/note-scope.md#choose-when-apple-devices-can-search-notes)里单独关闭「对话中检索笔记」。保留「已保存的笔记」即可继续使用首轮匹配。
+
 构建 24 之后的源码支持在同一条消息内[减少重复的笔记正文](docs/note-scope.md#multiple-searches-for-the-same-note)。每次查询照常执行，下一条消息会重新查找。
 
 模型读过一个网页，下一条消息又同时两次要求重读时，Vey 可以在本轮 DeepSeek 额度内[重新读取一次](docs/web-routing.md#a-pair-immediately-after-a-successful-read)。重读可能计费，安卓和 Windows 还可能增加一次模型请求。

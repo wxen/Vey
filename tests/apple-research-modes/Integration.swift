@@ -994,7 +994,7 @@ extension Integration {
         model.keyID = "fixture-web-key"
         var prefs = Preferences()
         let initial = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
-        precondition(initial.disabledChatTools == nil && initial.longTokenLimit == 0)
+        precondition(initial.disabledChatTools == nil && initial.longTokenLimit == 0 && initial.searchNotesDuringReply)
         precondition(initial.longMinuteLimit == 60 && initial.longRoundLimit == initial.maxRounds)
         for tokens in [32768, 65536, 131072, 262144] {
             prefs.sustainedTokens = tokens
@@ -1029,8 +1029,9 @@ extension Integration {
         let previewSession = Session()
         try await previewSession.store.save(Recall(text: "SCOPED-MEMORY", pinned: true, scope: thread.id), document: false)
         try await previewSession.store.save(Recall(text: "SCOPED-DOCUMENT", scope: thread.id), document: true)
+        let noteNotice = L("For this reply, the model can search eligible notes and read matches.")
         func menu(_ settings: Preferences, _ text: String, temporary: Bool = false,
-                  attachment: Bool = false) async throws -> ToolBench {
+                  attachment: Bool = false, initialNote: Bool? = nil) async throws -> ToolBench {
             var current = thread
             current.privateMode = temporary
             let message = Message(role: "user", text: text, attachmentExcerpt: attachment ? "ATTACHED" : nil)
@@ -1053,7 +1054,16 @@ extension Integration {
             let web = !Set(names).isDisjoint(with: ["web_search", "page_read"])
             let citations = packet.string("system").components(separatedBy: "Link each cited record with its exact returned URL.")
             precondition(citations.count == (web && settings.services[0].instructionProfile == "decision" ? 2 : 1))
-            if !settings.allowsChatTool("memory_search") && settings.enabledTools {
+            // Both databases have a matching scoped note. A follow-up lookup must
+            // agree across the disclosure, preview, instructions and bound tools.
+            let review = try previewSession.disclosure(.chat)!
+            precondition(review.data.contains(noteNotice) == names.contains("memory_search"))
+            precondition(packet.string("system").contains("memory_search") == names.contains("memory_search"))
+            if let initialNote {
+                precondition(base.last!.string("content").contains("SCOPED-MEMORY") == initialNote)
+                precondition(bench.evidence.memories.contains { $0.text == "SCOPED-MEMORY" } == initialNote)
+            }
+            if settings.disabledChatTools?.contains("memory_search") == true {
                 precondition(!bench.prefs.useMemory && !bench.prefs.autoRemember && !bench.prefs.retrieveEarlier)
                 precondition(!base.last!.string("content").contains("SCOPED-MEMORY"))
             }
@@ -1062,8 +1072,63 @@ extension Integration {
         }
         let full: Set<String> = ["calculate", "local_time", "calendar_list", "memory_search", "document_find",
                                  "web_search", "page_read", "image_generate", "video_generate", "speech_synthesize"]
-        let initialMenu = try await menu(prefs, "Hello")
+        let initialMenu = try await menu(prefs, "Hello", initialNote: true)
         precondition(Set(initialMenu.availableTools) == full)
+        let originalReview = try previewSession.disclosure(.chat)!
+        var matching = prefs
+        matching.searchNotesDuringReply = false
+        matching = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(matching))
+        precondition(!matching.searchNotesDuringReply && !matching.allowsChatTool("memory_search"))
+        let firstOnly = try await menu(matching, "Hello", initialNote: true)
+        precondition(Set(firstOnly.availableTools) == full.subtracting(["memory_search"]))
+        precondition(firstOnly.prefs.useMemory && firstOnly.prefs.autoRemember && firstOnly.prefs.retrieveEarlier)
+        precondition(firstOnly.prefs.approvedMemoryService(current: matching) == model)
+        let revised = try previewSession.disclosure(.chat)!
+        precondition(revised.fingerprint != originalReview.fingerprint && revised.automaticText)
+        let late: Object = ["id": uuid(), "name": "memory_search", "arguments": ["query": "SCOPED-MEMORY"]]
+        precondition(!firstOnly.canBegin(late))
+        let denied = try await firstOnly.run(late)
+        precondition(denied.outcome == .declined && !denied.enteredHandler && denied.evidence.memories.isEmpty)
+        matching.setChatTool("memory_search", enabled: false)
+        matching.setChatTool("memory_search", enabled: true)
+        precondition(!matching.searchNotesDuringReply)
+        matching.searchNotesDuringReply = true
+        let restoredMenu = try await menu(matching, "Hello", initialNote: true)
+        precondition(Set(restoredMenu.availableTools) == full && restoredMenu.canBegin(late))
+        // Older settings could disable the whole notebook. The new switch cannot grant it.
+        var legacy = prefs
+        legacy.disabledChatTools = ["memory_search"]
+        legacy = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(legacy))
+        legacy.searchNotesDuringReply = true
+        let blocked = try await menu(legacy, "Hello", initialNote: false)
+        precondition(!blocked.availableTools.contains("memory_search") && !blocked.prefs.autoRemember)
+        matching.useMemory = false
+        let noLibrary = try await menu(matching, "Hello", initialNote: false)
+        let noTurn = try await menu(prefs, "Don't use my saved notes.", initialNote: false)
+        precondition(!noLibrary.canBegin(late) && !noTurn.canBegin(late))
+        // Removing the permission while waiting closes the review or cancels
+        // the active reply without resetting an unrelated microphone session.
+        previewSession.prefs = prefs
+        let editTicket = uuid()
+        previewSession.reviewingLibrary = editTicket
+        previewSession.delivery = originalReview
+        previewSession.voiceBoundary.dictating = true
+        let voiceEpoch = previewSession.voiceBoundary.revocations
+        previewSession.prefs.searchNotesDuringReply = false
+        precondition(previewSession.delivery == nil && previewSession.reviewingLibrary == editTicket)
+        previewSession.reviewingLibrary = nil
+        precondition(previewSession.voiceBoundary.dictating && previewSession.voiceBoundary.revocations == voiceEpoch)
+        previewSession.voiceBoundary.dictating = false
+        previewSession.prefs = prefs
+        previewSession.draft = "Use the matching notes for the courtyard."
+        previewSession.running = true
+        let task = Task<Void, Never> { try? await Task.sleep(for: .seconds(5)) }
+        previewSession.run = task
+        previewSession.prefs.searchNotesDuringReply = false
+        precondition(task.isCancelled && previewSession.draft == "Use the matching notes for the courtyard.")
+        previewSession.run = nil
+        previewSession.running = false
+        print("Initial matching, independent lookup, legacy settings, local tool scope and revocation passed.")
         let encoded = try Native.json(initialMenu.selected)
         for text in ["今天的风真舒服。", "What tools can you use?", "メニューを見せて", "Draw a video and read it aloud."] {
             let other = try await menu(prefs, text)
@@ -1088,7 +1153,7 @@ extension Integration {
         }
         let isolated = try await menu(prefs, "Use only this message.")
         precondition(Set(isolated.availableTools) == ["calculate","local_time"])
-        let privateMenu = try await menu(prefs, "Hello", temporary: true)
+        let privateMenu = try await menu(prefs, "Hello", temporary: true, initialNote: false)
         precondition(Set(privateMenu.availableTools) == full.subtracting(["memory_search","document_find"]))
         let attached = try await menu(prefs, "Hello", temporary: true, attachment: true)
         precondition(attached.availableTools.contains("document_find"))

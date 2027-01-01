@@ -143,6 +143,39 @@ extension Integration {
         let math = UserTurn(conversation:chat,history:[Message(role:"user",text:"Calculate 3 * 6")],
                             research:false,image:nil,mime:nil)
         try await attempt(withTools,math,["tiny","tiny"],["calculator","context"],count:0,failure:.contextLimit)
+        // Both a local preflight and a provider context rejection can change
+        // the destination. Disclose only the lookup that the new model gets.
+        let regular = Conversation(title:"Shared notes")
+        let note = Recall(text:"Fixture shelf 492",pinned:true,scope:regular.id)
+        try await store.save(note,document:false)
+        let history = [Message(role:"user",text:previous.text,time:1),
+                       Message(role:"assistant",text:"Acknowledged.",time:2),
+                       Message(role:"user",text:"Current request",time:3)]
+        try await store.persist(regular,messages:history)
+        for afterLimit in [false,true] {
+            for lookup in [false,true] {
+                var selected = withTools
+                selected.useMemory = true
+                selected.searchNotesDuringReply = lookup
+                let pending = afterLimit ? [Message(role:"user",text:"Can we proceed?")] : history
+                let input = UserTurn(conversation:regular,history:pending,research:false,image:nil,mime:nil,
+                                     staged:afterLimit)
+                await Fixture.shared.reset(afterLimit ? ["context","stop"] : ["stop"])
+                let log = RouteLog()
+                let runner = Agent(prefs:selected,store:store,events:{_ in},allow:{await log.decide($0,grant:true)})
+                try await runner.run(input,commit:{})
+                let (reviews,_) = await log.read()
+                let (raw,_) = await Fixture.shared.result()
+                precondition(reviews.count == 1 && reviews[0].capacityChange && raw.count == (afterLimit ? 2 : 1))
+                let text = reviews[0].preview
+                precondition(!text.contains(note.text) && text.contains(Decision.noteSearchDisclosure) == lookup)
+                let sent = try Native.object(raw.last!)
+                let names = sent.objects("tools").map { $0.object("function").string("name") }
+                precondition(names.contains("memory_search") == lookup)
+                precondition(sent.objects("messages").contains { $0.string("content").contains(note.text) })
+            }
+        }
+        print("Both context handoff paths preserved initial notes and the exact later search choice.")
         let issue = Data(#"{"error":{"code":"context_length_exceeded"}}"#.utf8)
         for code in [400,401,402,403,407,413,422,429,500] {
             precondition(Wire.isContextRejection(status:code,data:issue) == [400,422].contains(code))

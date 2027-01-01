@@ -44,6 +44,10 @@ The ordinary DeepSeek reader fixture also checks the advertised schema on a real
 
 The [receipt tests](Receipts.swift) compare the number of functions on the first serialized request with the counts available in reply details. They exercise an ordinary local model, a disabled menu, a successful calculator call, a denial, an unavailable operation, no-record controls, interruptions and a changed recipient. The [device test](../apple-ui/Smoke.swift) also compares the visible numbers before and after disabling the calculator, using an on-device HTTP fixture.
 
+## Note search during a reply
+
+[Tool availability](Integration.swift) compares the first selection, preview, delivery review, system instructions, bindings and a late proposal after disabling the separate lookup. The [file case](Receipts.swift) verifies that a chosen correction can still accompany a file. The [approval lifecycle](Review.swift) covers changing the preference twice while a document review is running. [Backup](WebChecks.swift) and [context](ContextChecks.swift) cases compare the review text with the receiving model's access. All use in-memory replies.
+
 ## Billing and replay
 
 The Responses fixture sends a structured credit failure inside a successful HTTP exchange. When the operator configured a backup credential, a fresh answer can try it once. A failed backup, missing backup, unrelated error message, visible output or completed tool operation must not trigger another attempt. This also exercises the buffered response form. No real service is contacted. The separate [web budget checks](../apple-page-budget/README.md) cover continuation near the input ceiling.

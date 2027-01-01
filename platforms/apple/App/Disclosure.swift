@@ -174,7 +174,12 @@ extension Session {
                 if prefs.singleTimeline && prefs.retrieveEarlier && current.id == prefs.longID {
                     data.append(L("Relevant earlier requests from this chat"))
                 }
-                if prefs.useMemory { data.append(L("Selected saved notes")) }
+                if prefs.useMemory {
+                    data.append(L("Selected saved notes"))
+                    // Retain the original scope for old settings. Approval of the
+                    // narrower scope cannot enable a lookup on a later send.
+                    if !prefs.searchNotesDuringReply { keys.append("initial-notes-only") }
+                }
                 if prefs.useDocuments {
                     data.append(plan?.documents == nil ? L("Relevant document passages") : L("Only selected library documents"))
                 }
@@ -187,6 +192,10 @@ extension Session {
             let web = online && policy.permitsWeb
             let mayUseTools = prefs.enabledTools && prefs.maxRounds > 0 && policy.permitsTools && first.useTools
             if mayUseTools {
+                if !current.privateMode, prefs.useMemory, prefs.allowsChatTool("memory_search"),
+                    (try? ModelCapacity.canStartTools(first, preferences: prefs)) == true {
+                    data.append(Decision.noteSearchDisclosure)
+                }
                 data.append(L("Results from permitted tools"))
                 if !current.privateMode && prefs.description == "delegate" && prefs.theme.showToolActivity {
                     include(candidates.first(where: { $0.id == prefs.narrator }), "Description model")
@@ -352,6 +361,9 @@ extension Session {
         if let plan = review.research, let documents = plan.documents {
             // A change in the library must not consume the user's draft, file or one-turn settings.
             let ticket = uuid()
+            // A toggle and its reversal must still retire a pending approval.
+            // Keep the shared library lock until its owning operation finishes.
+            let lookupRevision = noteLookupRevision
             reviewingLibrary = ticket
             let activeStore = store
             let budget = prefs.boundedInput
@@ -364,12 +376,13 @@ extension Session {
                 } catch {
                     guard let self, self.reviewingLibrary == ticket else { return }
                     self.reviewingLibrary = nil
-                    if self.stillMatches(review) { self.fail(error) }
+                    if self.noteLookupRevision == lookupRevision && self.stillMatches(review) { self.fail(error) }
                     return
                 }
                 guard let self, self.reviewingLibrary == ticket else { return }
                 self.reviewingLibrary = nil
-                guard self.stillMatches(review), self.prefs.boundedInput == budget else { return }
+                guard self.noteLookupRevision == lookupRevision, self.stillMatches(review),
+                    self.prefs.boundedInput == budget else { return }
                 self.send(approved: review.fingerprint)
             }
             return

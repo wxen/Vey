@@ -994,6 +994,30 @@ extension Integration {
         let (sent,_) = await Fixture.shared.result()
         let (asked,_) = await WebLog.shared.data()
         precondition(sent.count==1 && asked.count==1 && asked[0].destination.contains("backup.example"))
+        precondition(!asked[0].preview.contains(Decision.noteSearchDisclosure))
+        let note = Recall(text:"Fictional berth 421", pinned:true, scope:thread.id)
+        try await store.save(note, document:false)
+        for (lookup,tools) in [(true,true),(false,true),(true,false)] {
+            var choice = prefs
+            choice.useMemory = true
+            choice.searchNotesDuringReply = lookup
+            choice.services[1].useTools = tools
+            await Fixture.shared.reset(["rate"])
+            await WebLog.shared.clear()
+            do {
+                try await Agent(prefs:choice,store:store,events:{_ in},allow:{
+                    await WebLog.shared.decide($0,allow:false)
+                }).run(turn)
+                preconditionFailure("Declined note delivery")
+            } catch is CancellationError {}
+            let (attempts,_) = await Fixture.shared.result()
+            let (reviews,_) = await WebLog.shared.data()
+            precondition(attempts.count == 1 && reviews.count == 1)
+            let text = reviews[0].preview
+            precondition(text.contains(L("Selected saved notes")) && !text.contains(note.text))
+            precondition(text.contains(Decision.noteSearchDisclosure) == (lookup && tools))
+        }
+        try await store.remove("memory", id:note.id)
         var bench=ToolBench(prefs:standard,store:store,memories:[],documents:[],events:{_ in},allow:{
             await WebLog.shared.decide($0,allow:false)
         },exchangeID:uuid())

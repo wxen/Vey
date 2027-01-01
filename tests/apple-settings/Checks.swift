@@ -81,6 +81,19 @@ import Foundation
                 precondition(reopened.selectedChat == preference.selectedChat)
             }
             print("Missing reply style and the three explicit appearance choices survived local settings reload.")
+            var notes = migrated
+            precondition(previous["replyNoteSearch"] == nil && notes.searchNotesDuringReply)
+            notes.useMemory = true
+            notes.searchNotesDuringReply = false
+            try notes.save()
+            let limited = try Preferences.load()
+            precondition(limited == notes && limited.useMemory && !limited.allowsChatTool("memory_search"))
+            notes.searchNotesDuringReply = true
+            notes.setChatTool("memory_search", enabled: false)
+            try notes.save()
+            let blocked = try Preferences.load()
+            precondition(blocked == notes && blocked.searchNotesDuringReply && !blocked.allowsChatTool("memory_search"))
+            print("Missing lookup preference, initial matching and disabled saved notes survived a restart.")
             try FileManager.default.removeItem(at: settings)
         }
         if CommandLine.arguments.count == 2 {

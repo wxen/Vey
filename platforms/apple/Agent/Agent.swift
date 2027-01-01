@@ -957,7 +957,8 @@ struct Agent: Sendable {
                         let next = try await ContextPlan.afterLimit(
                             preferences: prefs, routes: routes, turn: turn, depth: depth,
                             used: required, overhead: service.useTools ? overhead : 0,
-                            schemas: service.useTools ? bench.selected : [], allow: allow)
+                            schemas: service.useTools ? bench.selected : [],
+                            noteSearch: service.useTools && bench.availableTools.contains("memory_search"), allow: allow)
                     else { throw error }
                     longerUsed = true
                     routes = [next.chosen.service]
@@ -984,7 +985,10 @@ struct Agent: Sendable {
                         let host = URL(string: next.baseURL)?.host ?? L("Unavailable")
                         let profile = prefs.proxies.first { $0.id == next.proxyID }
                         let path = profile?.name ?? (next.proxyID == nil ? L("Direct") : L("Unavailable"))
+                        let noteSearch = next.useTools && preparedBench.availableTools.contains("memory_search")
                         let detail = [L("Your current message"), L("Relevant chat context and enabled instructions"),
+                                      preparedBench.evidence.memories.isEmpty ? "" : L("Selected saved notes"),
+                                      noteSearch ? Decision.noteSearchDisclosure : "",
                                       L("Results from permitted tools"),
                                       next.directOnProxyAuth ? L("Direct requests can disclose your source IP.") : ""]
                             .filter { !$0.isEmpty }.joined(separator: "\n")

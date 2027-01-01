@@ -256,13 +256,15 @@ struct ContextPlan: Sendable {
         guard input >= 128 else { throw VeyFault.native("context_reserve") }
         let plan = ContextPlan(current: current, chosen: selected, estimate: estimate, input: input,
                                overhead: overhead, triggeredByServer: false)
-        if plan.switched { try await plan.confirm(preferences, allow: allow) }
+        if plan.switched {
+            try await plan.confirm(preferences, noteSearch: availableTools.contains("memory_search"), allow: allow)
+        }
         return plan
     }
 
     static func afterLimit(
         preferences: Preferences, routes: [Service], turn: UserTurn, depth: String,
-        used: Int, overhead: Int, schemas: [Object], allow: Permission
+        used: Int, overhead: Int, schemas: [Object], noteSearch: Bool, allow: Permission
     ) async throws -> ContextPlan? {
         guard let first = routes.first, preferences.canRouteLonger, first.totalWindow > 0 else { return nil }
         let current = try ModelCapacity(first, depth: depth, schemas: schemas, preferences: preferences)
@@ -271,11 +273,11 @@ struct ContextPlan: Sendable {
         guard let next = options.first(where: { $0.available(budget) >= used + overhead }) else { return nil }
         let plan = ContextPlan(current: current, chosen: next, estimate: used + overhead,
                                input: next.available(budget) - overhead, overhead: overhead, triggeredByServer: true)
-        try await plan.confirm(preferences, allow: allow)
+        try await plan.confirm(preferences, noteSearch: noteSearch, allow: allow)
         return plan
     }
 
-    private func confirm(_ prefs: Preferences, allow: Permission) async throws {
+    private func confirm(_ prefs: Preferences, noteSearch: Bool, allow: Permission) async throws {
         try Task.checkCancellation()
         let item = chosen.service
         let url = URL(string: item.baseURL)
@@ -286,7 +288,7 @@ struct ContextPlan: Sendable {
         if item.model != item.title { destination.append(item.model) }
         destination += [host, profile?.name ?? L("Direct")]
         if profile != nil && item.directOnProxyAuth { destination.append(L("Direct requests can disclose your source IP.")) }
-        let fields = [
+        var fields = [
             triggeredByServer ? L("The current provider rejected the input length. No output or tool call has started.")
                 : L("This history would be shortened on the selected model."),
             current.service.title + " · " + current.service.model,
@@ -297,6 +299,7 @@ struct ContextPlan: Sendable {
             L("Input budget for this turn") + " · " + input.formatted(),
             L("This service can receive your message, conversation history, enabled notes and tool results. A longer request may cost more. The default model stays the same."),
         ]
+        if noteSearch { fields.append(Decision.noteSearchDisclosure) }
         try Task.checkCancellation()
         let approved = await allow(Decision(name: L("Long context"), destination: destination.joined(separator: " · "),
                                             preview: fields.joined(separator: "\n"), capacityChange: true))

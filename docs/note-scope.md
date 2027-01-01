@@ -71,6 +71,22 @@ This local permission belongs to the selected service and its route version. Cha
 
 A sensitive match, a recovered excerpt, an attachment, a temporary chat, a different recipient or a research plan still has separate checks. A turn involving the saved notes or their previous replies cannot silently pass their contents to a search engine or page reader. The note setting leaves those tools available with their own review. Disabling one note in this chat still takes precedence. The initial request keeps an empty preflight selection empty. A separately enabled local search can supply a match later in the same reply.
 
+## Choose when Apple devices can search notes
+
+The source after build 24 adds a choice under **Settings → Manage tools → Saved notes**. Enable **Use cross-chat memory** in **Memory** first. Leave **Saved notes** on and switch off **Search saved notes in chat** to keep the first selection and prevent the model from asking Vey for more notes. This preference is local to this device.
+
+| Setting | First selection | Further built-in note search |
+| --- | --- | --- |
+| Memory off, Saved notes off, or a temporary chat | Off | Off |
+| Memory and Saved notes on, Search saved notes in chat off | Eligible | Off |
+| All three on | Eligible | Eligible when the model and turn permit tools |
+
+Selecting notes for the first request can already send their contents to the chosen model. A later search runs locally and may send additional matching text to that model. The existing delivery review describes that possibility. Changing the choice retires a pending review. Disabling search during an eligible reply stops that reply. It cannot recall information already delivered.
+
+The narrower setting leaves automatic saving, manually included corrections and earlier messages in an ongoing chat under their own existing controls. The broader **Saved notes** switch still disables automatic use of this library. Existing installations retain their choice, including a disabled library. The new switch starts on and remembers its own setting when you turn the broader switch off and back on.
+
+[Apple preference checks](../tests/apple-settings/Checks.swift) · [Initial and later note checks](../tests/apple-research-modes/Integration.swift) · [Long-context checks](../tests/apple-research-modes/ContextChecks.swift)
+
 ## Let the model search during a reply
 
 In the Android and Windows development source after 1.8.0, the model can ask for a saved fact while answering an ordinary question. A user might ask whether to remove a button after discussing a project by name earlier in the conversation. The local matcher can miss that project in the short follow-up. The model can look up the project name with `memory_search` and use the result without asking the user to repeat the details.

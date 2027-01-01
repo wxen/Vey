@@ -3,6 +3,10 @@ import EventKit
 import PDFKit
 
 struct Decision: Identifiable, Sendable {
+    static var noteSearchDisclosure: String {
+        L("For this reply, the model can search eligible notes and read matches.")
+    }
+
     let id = uuid()
     let name: String
     let destination: String

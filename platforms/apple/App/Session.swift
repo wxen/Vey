@@ -327,6 +327,7 @@ final class ReplyStream {
 @Observable @MainActor
 final class Session {
     @ObservationIgnored private var activity = ActivityCursor()
+    @ObservationIgnored private(set) var noteLookupRevision: UInt64 = 0
     #if VEY_INTERNAL
         // Only the empty chat present at the first import gets the switch hint.
         var presetHintThread: String?
@@ -350,7 +351,16 @@ final class Session {
                 || prefs.webChoices != oldValue.webChoices || prefs.webRouting != oldValue.webRouting
                 || prefs.builtInSearch != oldValue.builtInSearch || prefs.alwaysAllowReadTools != oldValue.alwaysAllowReadTools
                 || prefs.confirmEveryTime != oldValue.confirmEveryTime || prefs.autoFallback != oldValue.autoFallback
-            if running && (routesChanged || (oldValue.useMemory && !prefs.useMemory)
+            // A local lookup change invalidates the pending scope. It does not
+            // change the model connection, MCP catalog or microphone session.
+            let lookupChanged = prefs.searchNotesDuringReply != oldValue.searchNotesDuringReply
+            if lookupChanged {
+                noteLookupRevision &+= 1
+                delivery = nil
+            }
+            if running && (routesChanged || (lookupChanged && oldValue.searchNotesDuringReply
+                && oldValue.useMemory && mode.kind == .chat && !current.privateMode)
+                || (oldValue.useMemory && !prefs.useMemory)
                 || (oldValue.useDocuments && !prefs.useDocuments) || (oldValue.enabledTools && !prefs.enabledTools))
             {
                 // Revoking global access invalidates even records that are still individually enabled.
@@ -606,7 +616,7 @@ final class Session {
         let attached = attachment?.text?.isEmpty == false
         let past = !policy.currentOnly && messages.suffix(11).contains { $0.attachmentExcerpt?.isEmpty == false }
         bench.attachmentCount = attached || past ? 1 : 0
-        if !temporary && settings.useMemory {
+        if !temporary && settings.useMemory && settings.allowsChatTool("memory_search") {
             bench.hasNotes = try await store.matching(false, query: question, thread: scope).hasEligibleRecords
         }
         if !temporary && settings.useDocuments && bench.attachmentCount == 0 {

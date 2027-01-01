@@ -182,8 +182,12 @@ extension Integration {
             precondition(invalid.error != nil && invalid.delivery == nil && invalid.lastPlan == nil)
             precondition(invalid.draft.utf8.count == 65_537)
         }
-        for action in ["removed", "edited", "changedDraft", "changedModel", "changedPlan", "stable"] {
+        for action in ["removed", "edited", "changedDraft", "changedModel", "changedPlan", "lookupRoundTrip", "stable"] {
             let app = setup()
+            if action == "lookupRoundTrip" {
+                app.prefs.useMemory = true
+                app.researchPlan.search = true
+            }
             let doc = Recall(id: "file-" + action, title: "In-memory review", text: "Snapshot.", updated: 193)
             try await app.store.save(doc, document: true)
             let ref = try ResearchDocument(doc)
@@ -211,6 +215,13 @@ extension Integration {
             if action == "changedDraft" { app.draft += " Edited." }
             if action == "changedModel" { app.prefs.services[0].model = "deepseek-v4-pro" }
             if action == "changedPlan" { app.researchPlan.documents = nil }
+            if action == "lookupRoundTrip" {
+                precondition(approval.data.contains(Decision.noteSearchDisclosure))
+                let ticket = app.reviewingLibrary
+                app.prefs.searchNotesDuringReply = false
+                app.prefs.searchNotesDuringReply = true
+                precondition(app.reviewingLibrary == ticket && !app.maySend)
+            }
             for _ in 0..<1000 {
                 if app.reviewingLibrary == nil { break }
                 try await Task.sleep(nanoseconds: 1_000_000)
